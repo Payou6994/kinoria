@@ -48,24 +48,119 @@ export interface HomeQuery {
   view?: "new";
 }
 
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Session expirée : l'application repasse sur l'écran de connexion. */
+export const UNAUTHORIZED = "bingarr:unauthorized";
+
+async function check(r: Response, path: string): Promise<Response> {
+  if (r.ok) return r;
+  if (r.status === 401 && !path.startsWith("/api/login") && !path.startsWith("/api/me")) {
+    window.dispatchEvent(new Event(UNAUTHORIZED));
+  }
+  throw new HttpError(r.status, (await r.text()).trim() || `HTTP ${r.status}`);
+}
+
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const r = await fetch(path, {
     method,
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
-  return r;
+  return check(r, path);
 }
 
 async function get<T>(path: string, params: Record<string, string | undefined> = {}, signal?: AbortSignal): Promise<T> {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
   const qs = q.toString();
-  const r = await fetch(qs ? `${path}?${qs}` : path, { signal });
-  if (!r.ok) throw new Error(`${path} : HTTP ${r.status}`);
+  const r = await check(await fetch(qs ? `${path}?${qs}` : path, { signal }), path);
   return r.json() as Promise<T>;
 }
+
+export interface User {
+  id: number;
+  username: string;
+  isAdmin: boolean;
+  createdAt: number;
+  profiles?: number;
+}
+
+export interface ServerSettings {
+  dispatcharrUrl: string;
+  dispatcharrUser: string;
+  dispatcharrPasswordSet: boolean;
+  tmdbKeySet: boolean;
+  tmdbLanguage: string;
+  syncIntervalMinutes: number;
+  excludeGenres: string[];
+}
+
+export interface SettingsInput {
+  dispatcharrUrl: string;
+  dispatcharrUser: string;
+  dispatcharrPassword?: string | null;
+  tmdbKey?: string | null;
+  tmdbLanguage: string;
+  syncIntervalMinutes: number;
+  excludeGenres: string[];
+}
+
+export interface AdminStatus {
+  titles: { movie: number; series: number };
+  sync: {
+    running: boolean;
+    phase?: "dispatcharr" | "tmdb";
+    started?: string;
+    finished?: string;
+    movies: number;
+    series: number;
+    excluded: number;
+    error?: string;
+  };
+  trending: { at?: string; error?: string };
+  dispatcharrReady: boolean;
+  tmdbReady: boolean;
+  syncIntervalMin: number;
+}
+
+export interface TestResult {
+  ok: boolean;
+  message: string;
+}
+
+const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
+
+export const auth = {
+  setupNeeded: () => get<{ needed: boolean }>("/api/setup"),
+  setup: (username: string, password: string) => json<User>(send("POST", "/api/setup", { username, password })),
+  login: (username: string, password: string) => json<User>(send("POST", "/api/login", { username, password })),
+  logout: () => send("POST", "/api/logout"),
+  me: () => get<User>("/api/me"),
+  changePassword: (current: string, next: string) => send("PUT", "/api/me/password", { current, new: next }),
+};
+
+export const admin = {
+  status: () => get<AdminStatus>("/api/admin/status"),
+  sync: () => send("POST", "/api/admin/sync"),
+  settings: () => get<ServerSettings>("/api/admin/settings"),
+  saveSettings: (s: SettingsInput) => json<ServerSettings>(send("PUT", "/api/admin/settings", s)),
+  testDispatcharr: (url: string, user: string, password: string) =>
+    json<TestResult>(send("POST", "/api/admin/test/dispatcharr", { url, user, password })),
+  testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
+  users: () => get<User[]>("/api/admin/users"),
+  createUser: (username: string, password: string, isAdmin: boolean) =>
+    json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
+  updateUser: (id: number, patch: { password?: string; isAdmin?: boolean }) => send("PUT", `/api/admin/users/${id}`, patch),
+  deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
+};
 
 export const api = {
   home: (q: HomeQuery, signal?: AbortSignal) => get<Home>("/api/home", { ...q }, signal),

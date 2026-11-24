@@ -78,11 +78,16 @@ func sameOrigin(r *http.Request) bool {
 	if origin == "" {
 		return true
 	}
-	host := r.Header.Get("X-Forwarded-Host")
-	if host == "" {
-		host = r.Host
+	o := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
+	// Derrière un reverse proxy, l'hôte public peut n'apparaître que dans X-Forwarded-Host.
+	for _, h := range []string{r.Host, r.Header.Get("X-Forwarded-Host")} {
+		for _, part := range strings.Split(h, ",") {
+			if part = strings.TrimSpace(part); part != "" && strings.EqualFold(part, o) {
+				return true
+			}
+		}
 	}
-	return strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://") == host
+	return false
 }
 
 func secureRequest(r *http.Request) bool {

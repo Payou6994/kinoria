@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Title } from "./api";
+import { api, type Title, type User } from "./api";
+import { AdminPage } from "./components/Admin";
+import { AccountPage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
@@ -9,9 +11,20 @@ import { installKeyboardNav } from "./nav";
 import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
 import { useLocation } from "./router";
+import { useSession } from "./session";
 
 export default function App() {
+  const session = useSession();
+  if (session.state === "loading") return <div className="auth" />;
+  if (session.state === "error") return <p className="error pad">Serveur injoignable : {session.message}</p>;
+  if (session.state === "setup") return <SetupPage />;
+  if (session.state === "login") return <LoginPage />;
+  return <SignedIn user={session.user} />;
+}
+
+function SignedIn({ user }: { user: User }) {
   const profile = useProfile();
+  const { path } = useLocation();
 
   // Un profil supprimé ailleurs ne doit pas rester sélectionné.
   useEffect(() => {
@@ -32,10 +45,12 @@ export default function App() {
     [],
   );
 
-  return profile ? <Shell /> : <ProfileGate />;
+  // Administration et compte restent accessibles sans choisir de profil.
+  if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
+  return <Shell user={user} />;
 }
 
-function Shell() {
+function Shell({ user }: { user: User }) {
   const { path, params } = useLocation();
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const shownAt = useRef(0);
@@ -84,6 +99,9 @@ function Shell() {
     case "/recherche":
       page = <SearchPage q={params.get("q") ?? ""} />;
       break;
+    case "/compte":
+      page = <AccountPage username={user.username} />;
+      break;
     case "/personne": {
       const name = params.get("nom") ?? "";
       page = name ? <PersonPage name={name} /> : <Browse query={{}} />;
@@ -91,13 +109,15 @@ function Shell() {
     }
     default: {
       const m = path.match(/^\/titre\/(\d+)$/);
-      page = m ? <TitlePage id={Number(m[1])} /> : <Browse query={{}} />;
+      if (m) page = <TitlePage id={Number(m[1])} />;
+      else if (path.startsWith("/admin") && user.isAdmin) page = <AdminPage path={path} me={user} />;
+      else page = <Browse query={{}} />;
     }
   }
 
   return (
     <PreviewContext.Provider value={previewApi}>
-      <Header />
+      <Header user={user} />
       <main>{page}</main>
       {preview && <Preview key={preview.title.id} state={preview} onClose={closePreview} />}
     </PreviewContext.Provider>

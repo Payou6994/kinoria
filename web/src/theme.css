@@ -55,3 +55,75 @@
 .genre-btn { border-radius: 10px; background: rgba(20, 13, 18, 0.7); border-color: rgba(255, 237, 220, 0.5); }
 .genre-list, .profile-dropdown { border-radius: 12px; background: rgba(28, 19, 25, 0.97); }
 .btn-outline { border-radius: 12px; }
+
+/* ---------- Connexion / premier démarrage ---------- */
+.auth {
+  min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem;
+  background: radial-gradient(ellipse at 30% 20%, rgba(255, 122, 69, 0.14), transparent 55%), radial-gradient(ellipse at 80% 90%, rgba(255, 181, 71, 0.1), transparent 50%), var(--bg);
+}
+.auth-card { width: min(440px, 100%); padding: 2.4rem 2.2rem; background: rgba(33, 22, 30, 0.85); border: 1px solid rgba(255, 237, 220, 0.08); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.auth-brand { display: inline-block; font-size: 2.2rem; margin-bottom: 1.2rem; }
+.auth-card h1 { font-family: var(--display); font-size: 1.7rem; margin: 0 0 0.4rem; }
+.auth-card > .muted { margin: 0 0 1.4rem; line-height: 1.45; }
+.auth-form { display: flex; flex-direction: column; gap: 1rem; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); }
+.field input, .field select {
+  padding: 0.75rem 0.9rem; font: inherit; font-size: 1rem; color: var(--fg); background: rgba(20, 13, 18, 0.8);
+  border: 1px solid rgba(255, 237, 220, 0.16); border-radius: 10px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.18); }
+.field input::placeholder { color: #7d6f6e; }
+.btn-block { justify-content: center; width: 100%; padding: 0.85rem; margin-top: 0.4rem; }
+.success { color: #7fd89a; }
+.error { color: #ff8a7a; }
+
+/* ---------- Administration ---------- */
+.admin { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 3vw; padding: 100px var(--gutter) 5rem; min-height: 100vh; }
+.admin-nav h1 { font-family: var(--display); font-size: 1.3rem; margin: 0 0 1.2rem; }
+.admin-nav nav { display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-nav a { padding: 0.6rem 0.9rem; border-radius: 10px; color: var(--muted); }
+.admin-nav a:hover { color: var(--fg); background: rgba(255, 237, 220, 0.06); }
+.admin-nav a.active { color: #1a0f0a; background: var(--warm-grad); font-weight: 700; }
+.admin-title { font-family: var(--display); font-size: 1.8rem; margin: 0 0 1.4rem; }
+.panel { background: var(--panel); border: 1px solid rgba(255, 237, 220, 0.06); border-radius: 16px; padding: 1.4rem 1.6rem; margin-bottom: 1.4rem; }
+.panel h2, .panel h3 { font-family: var(--display); margin: 0 0 0.6rem; font-size: 1.15rem; }
+.panel > .muted { margin: 0 0 1rem; font-size: 0.9rem; }
+.panel a { color: var(--accent); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
+.panel-head h3 { margin: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.form-grid .wide { grid-column: 1 / -1; }
+.check { display: flex; align-items: center; gap: 0.5rem; align-self: end; padding-bottom: 0.8rem; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.notice { padding: 0.9rem 1.2rem; margin-bottom: 1.4rem; border-radius: 12px; background: rgba(255, 181, 71, 0.1); border: 1px solid rgba(255, 181, 71, 0.35); line-height: 1.5; }
+.notice a { color: var(--accent); font-weight: 700; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+.stat { display: flex; flex-direction: column; gap: 0.3rem; padding: 1.2rem 1.4rem; background: var(--panel); border-radius: 16px; border: 1px solid rgba(255, 237, 220, 0.06); }
+.stat-label { color: var(--muted); font-size: 0.85rem; }
+.stat-value { font-family: var(--display); font-size: 2.2rem; font-weight: 800; background: var(--warm-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat-small { font-size: 0.95rem; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1.5rem; margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; }
+.pulse { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; transform: scale(0.8); } }
+.table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 0.6rem 0.6rem; }
+.table td { padding: 0.75rem 0.6rem; border-top: 1px solid rgba(255, 237, 220, 0.07); }
+.row-actions { display: flex; gap: 1rem; justify-content: flex-end; flex-wrap: wrap; }
+.link { color: var(--accent); font-size: 0.9rem; }
+.link:hover { text-decoration: underline; }
+.link.danger { color: #ff8a7a; }
+.chip { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.8rem; background: rgba(255, 181, 71, 0.15); color: var(--accent); }
+.inline-form { display: flex; align-items: flex-end; gap: 0.8rem; flex-wrap: wrap; margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid rgba(255, 237, 220, 0.08); }
+.inline-form p { margin: 0; flex-basis: 100%; }
+.inline-form .field { flex: 1; min-width: 240px; }
+.page.narrow { max-width: 640px; }
+.avatar-empty { background: rgba(255, 237, 220, 0.12); color: var(--fg); border-radius: 50%; }
+@media (max-width: 799px) {
+  .admin { grid-template-columns: 1fr; padding-top: 80px; }
+  .admin-nav nav { flex-direction: row; overflow-x: auto; }
+  .table th:nth-child(3), .table td:nth-child(3), .table th:nth-child(4), .table td:nth-child(4) { display: none; }
+}
+.gate-form input { border-radius: 10px; background: rgba(20, 13, 18, 0.8); border-color: rgba(255, 237, 220, 0.16); }
+.gate-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.18); }

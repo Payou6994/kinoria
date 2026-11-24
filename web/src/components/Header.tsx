@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { User } from "../api";
 import { Icon } from "../icons";
 import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
+import { signOut } from "../session";
 import { Avatar } from "./Profiles";
 
 const links = [
@@ -12,7 +14,7 @@ const links = [
   ["/ma-liste", "Ma liste"],
 ] as const;
 
-export function Header() {
+export function Header({ user }: { user: User }) {
   const { path, params } = useLocation();
   const profile = useProfile();
   const [menu, setMenu] = useState(false);
@@ -81,27 +83,36 @@ export function Header() {
             onBlur={() => q === "" && setOpen(false)}
           />
         </div>
-        {profile && (
-          <div className="profile-menu" onMouseLeave={() => setMenu(false)}>
-            <button className="profile-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Profil">
-              <Avatar profile={profile} />
-              <Icon name="down" size={14} />
-            </button>
-            {menu && (
-              <div className="profile-dropdown">
-                <p className="muted">{profile.name}</p>
+        <div className="profile-menu" onMouseLeave={() => setMenu(false)}>
+          <button className="profile-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Menu du compte">
+            {profile ? <Avatar profile={profile} /> : <span className="avatar avatar-empty"><Icon name="user" size={18} /></span>}
+            <Icon name="down" size={14} />
+          </button>
+          {menu && (
+            <div className="profile-dropdown">
+              <p className="muted">
+                {profile ? `${profile.name} · ` : ""}
+                {user.username}
+              </p>
+              {[
+                ["Changer de profil", () => setProfile(null)],
+                ["Mon compte", () => navigate("/compte")],
+                ...(user.isAdmin ? [["Administration", () => navigate("/admin")] as const] : []),
+                ["Se déconnecter", () => void signOut()],
+              ].map(([label, act]) => (
                 <button
+                  key={label as string}
                   onClick={() => {
                     setMenu(false);
-                    setProfile(null);
+                    (act as () => void)();
                   }}
                 >
-                  Changer de profil
+                  {label as string}
                 </button>
-              </div>
-            )}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
