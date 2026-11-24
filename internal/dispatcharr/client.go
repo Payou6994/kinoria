@@ -130,3 +130,16 @@ func (c *Client) do(ctx context.Context, method, path, tok string, body, out any
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// Test se connecte et renvoie le nombre de films et de séries vus par Dispatcharr.
+func (c *Client) Test(ctx context.Context) (movies, series int, err error) {
+	var p page
+	if err = c.getJSON(ctx, "/api/vod/movies/?page_size=1", &p); err != nil {
+		return 0, 0, err
+	}
+	movies = p.Count
+	if err = c.getJSON(ctx, "/api/vod/series/?page_size=1", &p); err != nil {
+		return 0, 0, err
+	}
+	return movies, p.Count, nil
+}

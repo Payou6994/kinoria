@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -14,11 +15,13 @@ import (
 	"bingarr/internal/store"
 )
 
+// Source fournit le client Dispatcharr courant (nil s'il n'est pas configuré) et les genres exclus.
+type Source func() (*dispatcharr.Client, []string)
+
 type Syncer struct {
-	src     *dispatcharr.Client
-	st      *store.Store
-	exclude []string
-	enrich  func(context.Context)
+	source Source
+	st     *store.Store
+	enrich func(context.Context)
 
 	mu      sync.Mutex
 	running bool
@@ -27,6 +30,7 @@ type Syncer struct {
 
 type Status struct {
 	Running  bool      `json:"running"`
+	Phase    string    `json:"phase,omitempty"`
 	Started  time.Time `json:"started,omitempty"`
 	Finished time.Time `json:"finished,omitempty"`
 	Movies   int       `json:"movies"`
@@ -35,12 +39,18 @@ type Status struct {
 	Error    string    `json:"error,omitempty"`
 }
 
-func NewSyncer(src *dispatcharr.Client, st *store.Store, excludeGenres []string) *Syncer {
-	return &Syncer{src: src, st: st, exclude: excludeGenres}
+func NewSyncer(st *store.Store, source Source) *Syncer {
+	return &Syncer{st: st, source: source}
 }
 
 // OnSynced enregistre une étape lancée après chaque sync réussie (enrichissement TMDb).
 func (s *Syncer) OnSynced(fn func(context.Context)) { s.enrich = fn }
+
+func (s *Syncer) setPhase(p string) {
+	s.mu.Lock()
+	s.last.Phase = p
+	s.mu.Unlock()
+}
 
 func (s *Syncer) Status() Status {
 	s.mu.Lock()
@@ -76,31 +86,18 @@ func (s *Syncer) Run(ctx context.Context) bool {
 	return true
 }
 
-// Loop synchronise toutes les `every` ; après un échec, réessaie plus tôt (1 min, doublé jusqu'à `every`).
-func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
-	retry := time.Minute
-	for {
-		s.Run(ctx)
-		wait := every
-		if s.Status().Error != "" {
-			wait = min(retry, every)
-			retry *= 2
-		} else {
-			retry = time.Minute
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
-		}
-	}
-}
+var ErrNotConfigured = errors.New("Dispatcharr n'est pas configuré")
 
 func (s *Syncer) run(ctx context.Context, res *Status) error {
+	src, exclude := s.source()
+	if src == nil {
+		return ErrNotConfigured
+	}
+	s.setPhase("dispatcharr")
 	for _, k := range []struct{ kind, path string }{{"movie", "/api/vod/movies/"}, {"series", "/api/vod/series/"}} {
 		start := time.Now()
 		n, page := 0, 0
-		err := s.src.EachPage(ctx, k.path, func(items []map[string]any, total int) error {
+		err := src.EachPage(ctx, k.path, func(items []map[string]any, total int) error {
 			page++
 			if page%25 == 1 {
 				slog.Info("sync en cours", "type", k.kind, "page", page, "lus", n, "total", total)
@@ -111,7 +108,7 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 				if t.SourceID == 0 || t.Name == "" {
 					continue
 				}
-				if s.excluded(t.Genres) {
+				if excluded(exclude, t.Genres) {
 					res.Excluded++
 					continue
 				}
@@ -137,17 +134,18 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		}
 	}
 	if s.enrich != nil {
+		s.setPhase("tmdb")
 		s.enrich(ctx)
 	}
 	return nil
 }
 
-func (s *Syncer) excluded(genres string) bool {
-	if len(s.exclude) == 0 || genres == "" {
+func excluded(exclude []string, genres string) bool {
+	if len(exclude) == 0 || genres == "" {
 		return false
 	}
 	g := strings.ToLower(genres)
-	for _, x := range s.exclude {
+	for _, x := range exclude {
 		if strings.Contains(g, x) {
 			return true
 		}

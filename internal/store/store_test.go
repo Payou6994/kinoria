@@ -88,11 +88,15 @@ func TestProfilesListAndPerson(t *testing.T) {
 		t.Fatalf("trending = %+v", got)
 	}
 
-	p, err := st.CreateProfile(ctx, " Jérémy ")
+	admin, err := st.Setup(ctx, "admin", "motdepasse1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := st.CreateProfile(ctx, admin.ID, " Jérémy ")
 	if err != nil || p.Name != "Jérémy" {
 		t.Fatalf("CreateProfile = %+v, %v", p, err)
 	}
-	if _, err := st.CreateProfile(ctx, "Jérémy"); err != ErrConflict {
+	if _, err := st.CreateProfile(ctx, admin.ID, "Jérémy"); err != ErrConflict {
 		t.Fatalf("doublon : %v", err)
 	}
 	if err := st.SetInList(ctx, p.ID, 1, true); err != nil {

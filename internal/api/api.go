@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -12,14 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/catalog"
+	"bingarr/internal/app"
 	"bingarr/internal/store"
 )
 
 type Server struct {
-	st   *store.Store
-	sync *catalog.Syncer
-	web  fs.FS
+	st    *store.Store
+	app   *app.App
+	web   fs.FS
+	limit limiter
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -36,10 +36,26 @@ const (
 	cacheTTL = 10 * time.Minute
 )
 
-func New(st *store.Store, sync *catalog.Syncer, web fs.FS) http.Handler {
-	s := &Server{st: st, sync: sync, web: web, cache: map[string]cached{}}
+func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
+	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/setup", s.setupStatus)
+	mux.HandleFunc("POST /api/setup", s.setup)
+	mux.HandleFunc("POST /api/login", s.login)
+	mux.HandleFunc("POST /api/logout", s.logout)
+	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("PUT /api/me/password", s.changeMyPassword)
+	mux.HandleFunc("GET /api/admin/status", s.adminStatus)
+	mux.HandleFunc("POST /api/admin/sync", s.adminSync)
+	mux.HandleFunc("GET /api/admin/settings", s.getSettings)
+	mux.HandleFunc("PUT /api/admin/settings", s.putSettings)
+	mux.HandleFunc("POST /api/admin/test/dispatcharr", s.testDispatcharr)
+	mux.HandleFunc("POST /api/admin/test/tmdb", s.testTMDB)
+	mux.HandleFunc("GET /api/admin/users", s.listUsers)
+	mux.HandleFunc("POST /api/admin/users", s.createUser)
+	mux.HandleFunc("PUT /api/admin/users/{uid}", s.updateUser)
+	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
 	mux.HandleFunc("GET /api/home", s.home)
 	mux.HandleFunc("GET /api/genres", s.genres)
 	mux.HandleFunc("GET /api/titles", s.titles)
@@ -54,11 +70,9 @@ func New(st *store.Store, sync *catalog.Syncer, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/profiles/{pid}/list/ids", s.myListIDs)
 	mux.HandleFunc("PUT /api/profiles/{pid}/list/{id}", s.setInList(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/list/{id}", s.setInList(false))
-	mux.HandleFunc("GET /api/sync", s.syncStatus)
-	mux.HandleFunc("POST /api/sync", s.syncStart)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return mux
+	return s.withAuth(mux)
 }
 
 type row struct {
@@ -290,33 +304,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	counts, err := s.st.Counts(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, map[string]any{"status": "ok", "titles": counts})
-}
-
-func (s *Server) syncStatus(w http.ResponseWriter, r *http.Request) {
-	if s.sync == nil {
-		writeJSON(w, map[string]any{"enabled": false})
-		return
-	}
-	writeJSON(w, s.sync.Status())
-}
-
-func (s *Server) syncStart(w http.ResponseWriter, r *http.Request) {
-	if s.sync == nil {
-		http.Error(w, "Dispatcharr non configuré", http.StatusServiceUnavailable)
-		return
-	}
-	if s.sync.Status().Running {
-		http.Error(w, "sync déjà en cours", http.StatusConflict)
-		return
-	}
-	go s.sync.Run(context.WithoutCancel(r.Context()))
-	w.WriteHeader(http.StatusAccepted)
+	writeJSON(w, map[string]string{"status": "ok"})
 }
 
 // spa sert le front embarqué et renvoie index.html pour les routes côté client.
@@ -396,92 +384,4 @@ func (s *Server) person(w http.ResponseWriter, r *http.Request) {
 func pathID(r *http.Request, name string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	return id, err == nil && id > 0
-}
-
-func (s *Server) profiles(w http.ResponseWriter, r *http.Request) {
-	ps, err := s.st.Profiles(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, ps)
-}
-
-func (s *Server) createProfile(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name string `json:"name"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
-		http.Error(w, "JSON invalide", http.StatusBadRequest)
-		return
-	}
-	p, err := s.st.CreateProfile(r.Context(), in.Name)
-	switch {
-	case errors.Is(err, store.ErrInvalid):
-		http.Error(w, "nom invalide (1 à 30 caractères)", http.StatusBadRequest)
-	case errors.Is(err, store.ErrConflict):
-		http.Error(w, "ce profil existe déjà", http.StatusConflict)
-	case err != nil:
-		fail(w, err)
-	default:
-		w.WriteHeader(http.StatusCreated)
-		writeJSON(w, p)
-	}
-}
-
-func (s *Server) deleteProfile(w http.ResponseWriter, r *http.Request) {
-	pid, ok := pathID(r, "pid")
-	if !ok {
-		http.Error(w, "id invalide", http.StatusBadRequest)
-		return
-	}
-	if err := s.st.DeleteProfile(r.Context(), pid); err != nil {
-		fail(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *Server) myList(w http.ResponseWriter, r *http.Request) {
-	pid, ok := pathID(r, "pid")
-	if !ok {
-		http.Error(w, "id invalide", http.StatusBadRequest)
-		return
-	}
-	items, err := s.st.MyList(r.Context(), pid)
-	s.titlesJSON(w, r, items, err)
-}
-
-func (s *Server) myListIDs(w http.ResponseWriter, r *http.Request) {
-	pid, ok := pathID(r, "pid")
-	if !ok {
-		http.Error(w, "id invalide", http.StatusBadRequest)
-		return
-	}
-	ids, err := s.st.MyListIDs(r.Context(), pid)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, ids)
-}
-
-func (s *Server) setInList(in bool) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		pid, ok1 := pathID(r, "pid")
-		id, ok2 := pathID(r, "id")
-		if !ok1 || !ok2 {
-			http.Error(w, "id invalide", http.StatusBadRequest)
-			return
-		}
-		if err := s.st.SetInList(r.Context(), pid, id, in); err != nil {
-			if strings.Contains(err.Error(), "FOREIGN KEY") {
-				http.NotFound(w, r)
-				return
-			}
-			fail(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 	"time"
@@ -20,8 +21,8 @@ var (
 
 var palette = []string{"#f5a524", "#e5484d", "#3e9b4f", "#3b82f6", "#a855f7", "#14b8a6"}
 
-func (s *Store) Profiles(ctx context.Context) ([]Profile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM profiles ORDER BY id`)
+func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM profiles WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -38,12 +39,12 @@ func (s *Store) Profiles(ctx context.Context) ([]Profile, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) CreateProfile(ctx context.Context, name string) (*Profile, error) {
+func (s *Store) CreateProfile(ctx context.Context, userID int64, name string) (*Profile, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 30 {
 		return nil, ErrInvalid
 	}
-	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (name, created_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING`, name, time.Now().Unix())
+	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +61,16 @@ func (s *Store) CreateProfile(ctx context.Context, name string) (*Profile, error
 func (s *Store) DeleteProfile(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM profiles WHERE id = ?`, id)
 	return err
+}
+
+// ProfileOwner renvoie le compte propriétaire d'un profil (0 si inconnu).
+func (s *Store) ProfileOwner(ctx context.Context, id int64) (int64, error) {
+	var owner sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM profiles WHERE id = ?`, id).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return owner.Int64, err
 }
 
 func (s *Store) MyList(ctx context.Context, profile int64) ([]Title, error) {

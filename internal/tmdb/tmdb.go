@@ -297,28 +297,40 @@ func (c *Client) trending(ctx context.Context, kind string) ([]string, error) {
 	return ids, nil
 }
 
-// TrendingLoop met à jour la tendance chaque jour (nouvel essai une heure plus tard en cas d'échec).
-func (c *Client) TrendingLoop(ctx context.Context, st *store.Store) {
-	for {
-		wait := 24 * time.Hour
-		for _, kind := range []string{"movie", "series"} {
-			ids, err := c.trending(ctx, kind)
-			if err == nil {
-				err = st.SetTrending(ctx, kind, ids)
-			}
-			if err != nil {
-				slog.Warn("tmdb: tendance", "type", kind, "err", err)
-				wait = time.Hour
-				continue
-			}
-			slog.Info("tmdb: tendance mise à jour", "type", kind, "titres", len(ids))
+// RefreshTrending met à jour la tendance des films et des séries.
+func (c *Client) RefreshTrending(ctx context.Context, st *store.Store) error {
+	for _, kind := range []string{"movie", "series"} {
+		ids, err := c.trending(ctx, kind)
+		if err == nil {
+			err = st.SetTrending(ctx, kind, ids)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait):
+		if err != nil {
+			return fmt.Errorf("tendance %s : %w", kind, err)
 		}
+		slog.Info("tmdb: tendance mise à jour", "type", kind, "titres", len(ids))
 	}
+	return nil
+}
+
+// Test vérifie la clé auprès de TMDb.
+func (c *Client) Test(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/configuration", nil)
+	if err != nil {
+		return err
+	}
+	c.authorize(req, url.Values{})
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return errors.New("clé TMDb refusée")
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("TMDb : HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
 
 // authorize ajoute la clé : v3 (32 caractères) en paramètre, jeton v4 (JWT) en Bearer.

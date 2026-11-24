@@ -94,9 +94,11 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("schema: %w", err)
+	for _, sc := range []string{schema, usersSchema} {
+		if _, err := db.Exec(sc); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("schema: %w", err)
+		}
 	}
 	if err := migrate(db); err != nil {
 		db.Close()
@@ -146,6 +148,16 @@ func migrate(db *sql.DB) error {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}
+		}
+	}
+	// Profils rattachés à un compte (les profils créés avant les comptes reviennent au premier administrateur).
+	var hasUser int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('profiles') WHERE name = 'user_id'`).Scan(&hasUser); err != nil {
+		return err
+	}
+	if hasUser == 0 {
+		if _, err := db.Exec(`ALTER TABLE profiles ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE`); err != nil {
+			return err
 		}
 	}
 	for _, q := range []string{

@@ -12,11 +12,9 @@ import (
 	"time"
 
 	"bingarr/internal/api"
-	"bingarr/internal/catalog"
+	"bingarr/internal/app"
 	"bingarr/internal/config"
-	"bingarr/internal/dispatcharr"
 	"bingarr/internal/store"
-	"bingarr/internal/tmdb"
 	"bingarr/web"
 )
 
@@ -28,10 +26,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
+	cfg := config.Load()
 	st, err := store.Open(cfg.DBPath)
 	if err != nil {
 		return err
@@ -41,20 +36,17 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	var syncer *catalog.Syncer
-	if cfg.DispatcharrEnabled() {
-		syncer = catalog.NewSyncer(dispatcharr.New(cfg.DispatcharrURL, cfg.DispatcharrUser, cfg.DispatcharrPass), st, cfg.ExcludeGenres)
-		if cfg.TMDBKey != "" {
-			tm := tmdb.New(cfg.TMDBKey, cfg.TMDBLanguage)
-			syncer.OnSynced(func(ctx context.Context) { tm.Enrich(ctx, st) })
-			go tm.TrendingLoop(ctx, st)
-		} else {
-			slog.Info("TMDB_API_KEY absente : pas d'enrichissement TMDb")
-		}
-		go syncer.Loop(ctx, cfg.SyncInterval)
-	} else {
-		slog.Warn("DISPATCHARR_URL/USER/PASSWORD absents : sync désactivée")
+	a, err := app.New(ctx, st, app.Settings{
+		DispatcharrURL: cfg.DispatcharrURL, DispatcharrUser: cfg.DispatcharrUser, DispatcharrPassword: cfg.DispatcharrPass,
+		TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage, SyncInterval: cfg.SyncInterval, ExcludeGenres: cfg.ExcludeGenres,
+	})
+	if err != nil {
+		return err
 	}
+	if n, err := st.UserCount(ctx); err == nil && n == 0 {
+		slog.Warn("aucun compte : ouvrez l'interface pour créer l'administrateur")
+	}
+	go a.Run(ctx)
 
 	dist, err := fs.Sub(web.Dist, "dist")
 	if err != nil {
@@ -62,7 +54,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(st, syncer, dist),
+		Handler:           api.New(st, a, dist),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
