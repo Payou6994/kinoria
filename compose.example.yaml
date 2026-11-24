@@ -1,11 +1,27 @@
 services:
+  bingarr-init:
+    image: alpine:3.20
+    command: ["sh", "-c", "mkdir -p /data && chown ${PUID:-1000}:${PGID:-1000} /data"]
+    volumes:
+      - ${BINGARR_DATA:-./data}:/data
+    restart: "no"
+
   bingarr:
-    image: bingarr:dev
+    image: ghcr.io/payou6994/bingarr:latest
     container_name: bingarr
     restart: unless-stopped
-    user: "1026:100"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    depends_on:
+      bingarr-init:
+        condition: service_completed_successfully
     ports:
       - "8085:8080"
     volumes:
-      - ./data:/data
-    env_file: .env
+      - ${BINGARR_DATA:-./data}:/data
+    environment:
+      TZ: Europe/Paris
+      DISPATCHARR_URL: ${DISPATCHARR_URL}
+      DISPATCHARR_USER: ${DISPATCHARR_USER}
+      DISPATCHARR_PASSWORD: ${DISPATCHARR_PASSWORD}
+      BINGARR_SYNC_INTERVAL: ${BINGARR_SYNC_INTERVAL:-6h}
+      BINGARR_EXCLUDE_GENRES: ${BINGARR_EXCLUDE_GENRES:-}

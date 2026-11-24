@@ -7,8 +7,7 @@ Bingarr lit le catalogue VOD exposé par [Dispatcharr](https://github.com/Dispat
 ## Démarrage
 
 ```sh
-cp .env.example .env        # renseigner l'accès Dispatcharr
-docker build -t bingarr:dev .
+cp .env.example .env        # renseigner l'accès Dispatcharr et PUID/PGID
 docker compose -f compose.example.yaml up -d
 ```
 
