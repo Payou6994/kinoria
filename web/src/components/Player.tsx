@@ -184,6 +184,11 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
           <Icon name="left" size={30} />
         </button>
         {t && <span className="player-title">{t.name}</span>}
+        {info && (
+          <span className="player-format" title={remux ? "Converti à la volée par le serveur" : "Lu tel quel par le navigateur"}>
+            {info.container.toUpperCase()} · {remux ? "conversion" : "lecture directe"}
+          </span>
+        )}
       </div>
 
       {(waiting || !info) && !error && <div className="player-spinner" aria-label="Chargement" />}
