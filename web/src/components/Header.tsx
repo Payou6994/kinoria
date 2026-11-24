@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "../icons";
+import { navigate, useLocation } from "../router";
+
+const links = [
+  ["/", "Accueil"],
+  ["/series", "Séries"],
+  ["/films", "Films"],
+  ["/nouveautes", "Nouveautés"],
+  ["/ma-liste", "Ma liste"],
+] as const;
+
+export function Header() {
+  const { path, params } = useLocation();
+  const [solid, setSolid] = useState(false);
+  const [open, setOpen] = useState(path === "/recherche");
+  const input = useRef<HTMLInputElement>(null);
+  const back = useRef("/");
+  const q = path === "/recherche" ? (params.get("q") ?? "") : "";
+
+  useEffect(() => {
+    const onScroll = () => setSolid(window.scrollY > 10);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (path !== "/recherche") back.current = path + location.search;
+  }, [path]);
+
+  const onSearch = (v: string) => {
+    if (v.trim() === "") {
+      navigate(back.current, { replace: true });
+      return;
+    }
+    const to = `/recherche?q=${encodeURIComponent(v)}`;
+    navigate(to, { replace: path === "/recherche", keepScroll: path === "/recherche" });
+  };
+
+  return (
+    <header className={`topbar${solid ? " solid" : ""}`}>
+      <a className="brand" href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
+        BINGARR
+      </a>
+      <nav className="nav">
+        {links.map(([to, label]) => (
+          <a
+            key={to}
+            href={to}
+            className={path === to ? "active" : ""}
+            onClick={(e) => (e.preventDefault(), navigate(to))}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+      <div className="tools">
+        <div className={`searchbox${open ? " open" : ""}`}>
+          <button
+            className="icon-btn"
+            aria-label="Rechercher"
+            onClick={() => {
+              setOpen(true);
+              setTimeout(() => input.current?.focus(), 0);
+            }}
+          >
+            <Icon name="search" size={22} />
+          </button>
+          <input
+            ref={input}
+            type="search"
+            placeholder="Titres, genres…"
+            value={q}
+            onChange={(e) => onSearch(e.target.value)}
+            onBlur={() => q === "" && setOpen(false)}
+          />
+        </div>
+        <span className="avatar" title="Profil">
+          <Icon name="user" size={18} />
+        </span>
+      </div>
+    </header>
+  );
+}

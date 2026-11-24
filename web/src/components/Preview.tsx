@@ -1,0 +1,82 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { genresOf, img, type Title } from "../api";
+import { Icon } from "../icons";
+import { useMyList } from "../mylist";
+import { setParams } from "../router";
+
+export interface PreviewState {
+  title: Title;
+  rect: DOMRect;
+}
+
+const SCALE = 1.5;
+
+/** Vignette agrandie au survol, positionnée au-dessus de la carte d'origine. */
+export function Preview({ state, onClose }: { state: PreviewState; onClose: () => void }) {
+  const { title, rect } = state;
+  const list = useMyList();
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+
+  const width = rect.width * SCALE;
+  const margin = window.innerWidth * 0.04;
+  let left = rect.left + rect.width / 2 - width / 2;
+  let origin = "center";
+  if (left < margin) {
+    left = rect.left;
+    origin = "left";
+  } else if (left + width > window.innerWidth - margin) {
+    left = rect.right - width;
+    origin = "right";
+  }
+  const top = rect.top + window.scrollY - (rect.height * SCALE - rect.height) / 2;
+
+  useLayoutEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  const open = () => {
+    onClose();
+    setParams({ t: String(title.id) });
+  };
+  const src = img(title.backdrop, "w780") ?? img(title.poster, "w500");
+
+  return (
+    <div
+      ref={ref}
+      className={`preview${shown ? " shown" : ""}`}
+      style={{ left, top, width, transformOrigin: `${origin} top` }}
+      onMouseLeave={onClose}
+    >
+      <button className="preview-media" onClick={open} aria-label={title.name}>
+        {src && <img src={src} alt="" className={title.backdrop ? "" : "is-poster"} />}
+        <span className="card-title">{title.name}</span>
+      </button>
+      <div className="preview-body">
+        <div className="preview-actions">
+          <button className="round white" disabled title="Lecture : prochaine étape" aria-label="Lecture">
+            <Icon name="play" size={20} />
+          </button>
+          <button
+            className="round"
+            onClick={() => list.toggle(title.id)}
+            aria-label={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
+            title={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
+          >
+            <Icon name={list.has(title.id) ? "check" : "plus"} size={18} />
+          </button>
+          <button className="round push" onClick={open} aria-label="Plus d'infos" title="Plus d'infos">
+            <Icon name="down" size={18} />
+          </button>
+        </div>
+        <p className="preview-meta">
+          {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
+          {title.year ? <span>{title.year}</span> : null}
+          <span className="badge">{title.kind === "series" ? "Série" : "Film"}</span>
+        </p>
+        <p className="preview-genres">{genresOf(title).slice(0, 3).join(" • ")}</p>
+      </div>
+    </div>
+  );
+}

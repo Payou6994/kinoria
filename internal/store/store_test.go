@@ -39,7 +39,7 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 	if p, _ := st.PendingEnrich(ctx, 10); len(p) != 0 {
 		t.Fatalf("titre encore en attente : %v", p)
 	}
-	rows, err := st.ByGenre(ctx, "movie", "Aventure", 10)
+	rows, err := st.List(ctx, Filter{Kind: "movie", Genre: "Aventure"}, "rating", 10)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("ByGenre = %v, %v", rows, err)
 	}

@@ -156,21 +156,124 @@ func (s *Store) Get(ctx context.Context, id int64) (*Title, error) {
 	return &ts[0], nil
 }
 
-func (s *Store) Latest(ctx context.Context, kind string, limit int) ([]Title, error) {
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE kind = ? AND poster <> '' ORDER BY added_at DESC, id DESC LIMIT ?`, kind, limit)
+// Filter restreint une requête de catalogue ; les champs vides sont ignorés.
+type Filter struct {
+	Kind    string
+	Genre   string
+	MinYear int
+	MaxYear int
 }
 
-func (s *Store) ByGenre(ctx context.Context, kind, genre string, limit int) ([]Title, error) {
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE kind = ? AND poster <> '' AND (',' || genres || ',') LIKE ? ORDER BY rating DESC, year DESC LIMIT ?`,
-		kind, "%,"+genre+",%", limit)
+func (f Filter) where() (string, []any) {
+	w := []string{"(poster <> '' OR backdrop <> '')"}
+	var args []any
+	if f.Kind != "" {
+		w = append(w, "kind = ?")
+		args = append(args, f.Kind)
+	}
+	if f.Genre != "" {
+		w = append(w, "(',' || genres || ',') LIKE ?")
+		args = append(args, "%,"+f.Genre+",%")
+	}
+	if f.MinYear > 0 {
+		w = append(w, "year >= ?")
+		args = append(args, f.MinYear)
+	}
+	if f.MaxYear > 0 {
+		w = append(w, "year > 0 AND year <= ?")
+		args = append(args, f.MaxYear)
+	}
+	return strings.Join(w, " AND "), args
 }
 
-func (s *Store) Featured(ctx context.Context) (*Title, error) {
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE (backdrop <> '' OR poster <> '') AND description <> '' AND rating >= 7 ORDER BY (backdrop <> '') DESC, random() LIMIT 1`)
+// List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
+func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
+	w, args := f.where()
+	ob := "added_at DESC, id DESC"
+	switch order {
+	case "rating":
+		w += " AND rating >= 6.5"
+		ob = "(backdrop <> '') DESC, rating DESC, year DESC"
+	case "year":
+		ob = "year DESC, rating DESC"
+	}
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ?`, append(args, limit)...)
+}
+
+func (s *Store) Featured(ctx context.Context, f Filter) (*Title, error) {
+	w, args := f.where()
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND rating >= 7 ORDER BY random() LIMIT 1`, args...)
 	if err != nil || len(ts) == 0 {
 		return nil, err
 	}
 	return &ts[0], nil
+}
+
+func (s *Store) GetMany(ctx context.Context, ids []int64) ([]Title, error) {
+	if len(ids) == 0 {
+		return []Title{}, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE id IN (`+ph+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	pos := make(map[int64]int, len(ids))
+	for i, id := range ids {
+		pos[id] = i
+	}
+	sort.Slice(ts, func(i, j int) bool { return pos[ts[i].ID] < pos[ts[j].ID] })
+	return ts, nil
+}
+
+// Similar classe les titres du même type par nombre de genres communs, puis par note.
+func (s *Store) Similar(ctx context.Context, t *Title, limit int) ([]Title, error) {
+	genres := splitGenres(t.Genres)
+	if len(genres) == 0 {
+		return []Title{}, nil
+	}
+	cands, err := s.List(ctx, Filter{Kind: t.Kind, Genre: genres[0]}, "rating", 300)
+	if err != nil {
+		return nil, err
+	}
+	want := map[string]bool{}
+	for _, g := range genres {
+		want[g] = true
+	}
+	score := func(c Title) int {
+		n := 0
+		for _, g := range splitGenres(c.Genres) {
+			if want[g] {
+				n++
+			}
+		}
+		return n
+	}
+	out := cands[:0]
+	for _, c := range cands {
+		if c.ID != t.ID {
+			out = append(out, c)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return score(out[i]) > score(out[j]) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func splitGenres(s string) []string {
+	var out []string
+	for _, g := range strings.Split(s, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error) {
