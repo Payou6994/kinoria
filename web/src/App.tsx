@@ -5,12 +5,13 @@ import { AccountPage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
+import { Player } from "./components/Player";
 import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
 import { installKeyboardNav } from "./nav";
 import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
-import { useLocation } from "./router";
+import { navigate, useLocation } from "./router";
 import { useSession } from "./session";
 
 export default function App() {
@@ -47,6 +48,10 @@ function SignedIn({ user }: { user: User }) {
 
   // Administration et compte restent accessibles sans choisir de profil.
   if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
+  const play = path.match(/^\/lecture\/(\d+)$/);
+  if (play && profile) {
+    return <Player id={Number(play[1])} onExit={() => (history.length > 1 ? history.back() : navigate("/"))} />;
+  }
   return <Shell user={user} />;
 }
 

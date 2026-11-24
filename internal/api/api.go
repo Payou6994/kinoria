@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bingarr/internal/app"
+	"bingarr/internal/play"
 	"bingarr/internal/store"
 )
 
@@ -21,6 +22,7 @@ type Server struct {
 	app   *app.App
 	web   fs.FS
 	limit limiter
+	play  *play.Player
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -38,7 +40,7 @@ const (
 )
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
-	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}}
+	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/setup", s.setupStatus)
@@ -62,6 +64,8 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles", s.titles)
 	mux.HandleFunc("GET /api/titles/{id}", s.title)
 	mux.HandleFunc("GET /api/titles/{id}/similar", s.similar)
+	mux.HandleFunc("GET /api/titles/{id}/play", s.playInfo)
+	mux.HandleFunc("GET /api/titles/{id}/stream", s.stream)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/person", s.person)
 	mux.HandleFunc("GET /api/profiles", s.profiles)

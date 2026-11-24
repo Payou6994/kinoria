@@ -165,6 +165,7 @@ func toTitle(kind string, m map[string]any) store.Title {
 		Rating:      num(m["rating"]),
 		Poster:      logo(m["logo"]),
 		TMDBID:      str(m["tmdb_id"]),
+		Duration:    int(num(m["duration_secs"])),
 	}
 }
 

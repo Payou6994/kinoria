@@ -178,6 +178,13 @@ func (a *App) Settings() Settings {
 	return a.settings
 }
 
+// Dispatcharr renvoie le client courant (nil si Dispatcharr n'est pas configuré).
+func (a *App) Dispatcharr() *dispatcharr.Client {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.dc
+}
+
 func (a *App) TMDB() *tmdb.Client {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

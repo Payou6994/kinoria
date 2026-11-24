@@ -4,7 +4,7 @@ import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { navigate } from "../router";
 import { CardArt } from "./Card";
-import { titlePath } from "../paths";
+import { playPath, titlePath } from "../paths";
 import { Trailer } from "./Trailer";
 
 export interface PreviewState {
@@ -55,7 +55,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
       </button>
       <div className="preview-body">
         <div className="preview-actions">
-          <button className="round white" disabled title="Lecture : prochaine étape" aria-label="Lecture">
+          <button className="round white" disabled={title.kind !== "movie"} onClick={() => (onClose(), navigate(playPath(title.id)))} title="Lecture" aria-label="Lecture">
             <Icon name="play" size={20} />
           </button>
           <button

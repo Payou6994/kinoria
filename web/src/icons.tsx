@@ -11,6 +11,10 @@ const paths = {
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
   sound: "M4 9v6h4l5 4V5L8 9H4ZM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
   mute: "M4 9v6h4l5 4V5L8 9H4ZM16 9l5 6M21 9l-5 6",
+  pause: "M8 5v14M16 5v14",
+  back10: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
+  fwd10: "M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4",
+  fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
 } as const;
 
 export type IconName = keyof typeof paths;

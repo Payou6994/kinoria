@@ -129,3 +129,32 @@
 .gate-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.18); }
 
 .panel.auth-form > .btn { align-self: flex-start; }
+
+/* ---------- Lecteur ---------- */
+.player { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; cursor: default; }
+.player.hide-ui { cursor: none; }
+.player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.player-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.35; filter: blur(2px); }
+.player-top, .player-bottom { position: absolute; left: 0; right: 0; z-index: 2; padding: 1.2rem 2.5vw; transition: opacity 0.35s; }
+.player-top { top: 0; display: flex; align-items: center; gap: 1rem; background: linear-gradient(rgba(0, 0, 0, 0.7), transparent); }
+.player-bottom { bottom: 0; padding-top: 3rem; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); }
+.player.hide-ui .player-top, .player.hide-ui .player-bottom { opacity: 0; pointer-events: none; }
+.player-title { font-family: var(--display); font-size: 1.3rem; font-weight: 700; }
+.player-btn { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; transition: transform 0.15s, color 0.15s; }
+.player-btn:hover, .player-btn:focus-visible { transform: scale(1.15); color: var(--accent); outline: none; }
+.player-btn.push { margin-left: auto; }
+.player-progress { position: relative; height: 6px; margin-bottom: 0.8rem; border-radius: 3px; background: rgba(255, 255, 255, 0.25); cursor: pointer; }
+.player-progress:hover { height: 9px; }
+.player-progress-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--warm-grad); }
+.player-progress-knob { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px rgba(255, 181, 71, 0.7); }
+.player-controls { display: flex; align-items: center; gap: 0.6rem; }
+.player-time { font-variant-numeric: tabular-nums; font-size: 0.95rem; margin-left: 0.6rem; }
+.player-name { flex: 1; text-align: center; color: #ddd; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-spinner {
+  position: absolute; top: 50%; left: 50%; z-index: 1; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  border: 4px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent); animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.player-error { position: absolute; top: 50%; left: 50%; z-index: 3; transform: translate(-50%, -50%); width: min(560px, 90vw); padding: 2rem; text-align: center; background: rgba(33, 22, 30, 0.95); border-radius: 16px; line-height: 1.5; }
+.player-error p { margin: 0 0 1.4rem; }
+@media (max-width: 640px) { .player-name { display: none; } }

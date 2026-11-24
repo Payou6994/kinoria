@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { api, genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
-import { personPath } from "../paths";
+import { personPath, playPath } from "../paths";
 import { navigate } from "../router";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { Row } from "./Row";
@@ -76,7 +76,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
           <div className="hero-actions">
-            <button className="btn btn-play" disabled title="Lecture : prochaine étape" data-nav-item>
+            <button className="btn btn-play" disabled={title.kind !== "movie"} title={title.kind === "movie" ? "Lecture" : "Lecture des séries : bientôt"} onClick={() => navigate(playPath(title.id))} data-nav-item>
               <Icon name="play" size={24} /> Lecture
             </button>
             <button className="btn btn-more" onClick={() => list.toggle(title.id)} data-nav-item>

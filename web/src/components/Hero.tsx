@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
-import { titlePath } from "../paths";
+import { titlePath, playPath } from "../paths";
 import { Trailer } from "./Trailer";
 
 export function TitleArt({ title, className }: { title: Title; className: string }) {
@@ -61,7 +61,7 @@ export function Hero({ title }: { title: Title }) {
         </p>
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">
-          <button className="btn btn-play" disabled title="Lecture : prochaine étape" data-nav-item>
+          <button className="btn btn-play" disabled={title.kind !== "movie"} title={title.kind === "movie" ? "Lecture" : "Lecture des séries : bientôt"} onClick={() => navigate(playPath(title.id))} data-nav-item>
             <Icon name="play" size={24} /> Lecture
           </button>
           <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))} data-nav-item>

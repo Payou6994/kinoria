@@ -28,6 +28,7 @@ type Title struct {
 	Cast        []string `json:"cast,omitempty"`
 	Directors   []string `json:"directors,omitempty"`
 	Trailer     string   `json:"trailer,omitempty"`
+	Duration    int      `json:"duration,omitempty"`
 	TMDBID      string   `json:"tmdbId,omitempty"`
 	AddedAt     int64    `json:"-"`
 	New         bool     `json:"new,omitempty"`
@@ -135,6 +136,7 @@ func migrate(db *sql.DB) error {
 		{"trailer", "TEXT NOT NULL DEFAULT ''"},
 		{"popularity", "REAL NOT NULL DEFAULT 0"},
 		{"tmdb_poster", "TEXT NOT NULL DEFAULT ''"},
+		{"duration", "INTEGER NOT NULL DEFAULT 0"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -179,8 +181,8 @@ func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) erro
 	}
 	defer tx.Rollback()
 	st, err := tx.PrepareContext(ctx, `
-INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, added_at, seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, source_id) DO UPDATE SET
 	uuid = excluded.uuid, name = excluded.name, year = excluded.year,
 	description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE titles.description END,
@@ -188,6 +190,7 @@ ON CONFLICT (kind, source_id) DO UPDATE SET
 	rating      = CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE titles.rating END,
 	poster      = CASE WHEN excluded.poster <> '' THEN excluded.poster ELSE titles.poster END,
 	enriched_at = CASE WHEN excluded.tmdb_id <> titles.tmdb_id THEN 0 ELSE titles.enriched_at END,
+	duration    = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE titles.duration END,
 	tmdb_id = excluded.tmdb_id, seen_at = excluded.seen_at`)
 	if err != nil {
 		return err
@@ -195,7 +198,7 @@ ON CONFLICT (kind, source_id) DO UPDATE SET
 	defer st.Close()
 	ts := seen.Unix()
 	for _, t := range titles {
-		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, ts, ts); err != nil {
+		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, t.Duration, ts, ts); err != nil {
 			return fmt.Errorf("upsert %s %d: %w", t.Kind, t.SourceID, err)
 		}
 	}
@@ -211,7 +214,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -224,7 +227,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		var t Title
 		var cast, dirs, tmdbPoster string
 		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
-			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster); err != nil {
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration); err != nil {
 			return nil, err
 		}
 		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle de Dispatcharr en secours.
