@@ -16,8 +16,6 @@ const links = [
 
 export function Header({ user }: { user: User }) {
   const { path, params } = useLocation();
-  const profile = useProfile();
-  const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(path === "/recherche");
   const input = useRef<HTMLInputElement>(null);
@@ -83,37 +81,72 @@ export function Header({ user }: { user: User }) {
             onBlur={() => q === "" && setOpen(false)}
           />
         </div>
-        <div className="profile-menu" onMouseLeave={() => setMenu(false)}>
-          <button className="profile-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Menu du compte">
-            {profile ? <Avatar profile={profile} /> : <span className="avatar avatar-empty"><Icon name="user" size={18} /></span>}
-            <Icon name="down" size={14} />
-          </button>
-          {menu && (
-            <div className="profile-dropdown">
-              <p className="muted">
-                {profile ? `${profile.name} · ` : ""}
-                {user.username}
-              </p>
-              {[
-                ["Changer de profil", () => setProfile(null)],
-                ["Mon compte", () => navigate("/compte")],
-                ...(user.isAdmin ? [["Administration", () => navigate("/admin")] as const] : []),
-                ["Se déconnecter", () => void signOut()],
-              ].map(([label, act]) => (
-                <button
-                  key={label as string}
-                  onClick={() => {
-                    setMenu(false);
-                    (act as () => void)();
-                  }}
-                >
-                  {label as string}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <AccountMenu user={user} />
       </div>
     </header>
+  );
+}
+
+/** Menu du compte : s'ouvre au clic, se ferme au clic extérieur, avec Échap ou en changeant de page. */
+function AccountMenu({ user }: { user: User }) {
+  const profile = useProfile();
+  const { path } = useLocation();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setOpen(false), [path]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  const items: [string, () => void][] = [
+    ["Changer de profil", () => setProfile(null)],
+    ["Mon compte", () => navigate("/compte")],
+    ...(user.isAdmin ? ([["Administration", () => navigate("/admin")]] as [string, () => void][]) : []),
+    ["Se déconnecter", () => void signOut()],
+  ];
+
+  return (
+    <div className="profile-menu" ref={ref}>
+      <button className="profile-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu du compte">
+        {profile ? (
+          <Avatar profile={profile} />
+        ) : (
+          <span className="avatar avatar-empty">
+            <Icon name="user" size={18} />
+          </span>
+        )}
+        <Icon name="down" size={14} />
+      </button>
+      {open && (
+        <div className="profile-dropdown" role="menu">
+          <p className="muted">
+            {profile ? `${profile.name} · ` : ""}
+            {user.username}
+          </p>
+          {items.map(([label, act]) => (
+            <button
+              key={label}
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                act();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

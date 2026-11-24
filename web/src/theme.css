@@ -127,3 +127,5 @@
 }
 .gate-form input { border-radius: 10px; background: rgba(20, 13, 18, 0.8); border-color: rgba(255, 237, 220, 0.16); }
 .gate-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.18); }
+
+.panel.auth-form > .btn { align-self: flex-start; }
