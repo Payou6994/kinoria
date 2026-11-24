@@ -1,0 +1,9 @@
+/data/
+/bingarr
+/bingarr.exe
+*.db
+*.db-*
+.env
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep

@@ -1,0 +1,111 @@
+:root {
+  --bg: #0b0b0f;
+  --fg: #f3f3f5;
+  --muted: #9a9aa6;
+  --accent: #f5a524;
+  --card-w: clamp(110px, 13vw, 190px);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 24px;
+  padding: 14px 4vw;
+  background: linear-gradient(var(--bg), rgba(11, 11, 15, 0.85) 70%, transparent);
+}
+.brand { font-weight: 900; letter-spacing: 0.12em; color: var(--accent); font-size: 1.4rem; }
+.topbar nav { display: flex; gap: 6px; }
+.topbar nav button { background: none; border: 0; padding: 6px 10px; color: var(--muted); }
+.topbar nav button.active, .topbar nav button:hover { color: var(--fg); }
+.search {
+  margin-left: auto; width: min(280px, 40vw);
+  padding: 8px 12px; border-radius: 6px;
+  border: 1px solid #333; background: #16161c; color: var(--fg);
+}
+
+.hero {
+  position: relative; min-height: 62vh;
+  background-size: cover; background-position: center 20%;
+  display: flex; align-items: flex-end;
+}
+.hero-shade {
+  width: 100%; padding: 12vh 4vw 6vh;
+  background: linear-gradient(90deg, rgba(11, 11, 15, 0.95) 0%, rgba(11, 11, 15, 0.6) 45%, transparent 75%),
+              linear-gradient(0deg, var(--bg) 0%, transparent 40%);
+}
+.hero h1 { font-size: clamp(2rem, 5vw, 3.6rem); margin: 0 0 8px; max-width: 18ch; }
+.hero .synopsis {
+  max-width: 55ch; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.meta { color: var(--muted); }
+.actions { display: flex; gap: 10px; margin-top: 18px; }
+.btn { border: 0; border-radius: 6px; padding: 10px 22px; font-weight: 600; background: rgba(120, 120, 130, 0.5); }
+.btn.primary { background: var(--fg); color: #000; }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.row { margin: 10px 0 26px; }
+.row h2, .grid-page h2 { font-size: 1.15rem; margin: 0 4vw 10px; }
+.row-wrap { position: relative; }
+.row-track {
+  display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory;
+  padding: 6px 4vw; scrollbar-width: none;
+}
+.row-track::-webkit-scrollbar { display: none; }
+.arrow {
+  position: absolute; top: 0; bottom: 0; z-index: 2; width: 4vw; min-width: 28px;
+  border: 0; background: rgba(11, 11, 15, 0.6); font-size: 2.2rem; opacity: 0; transition: opacity 0.2s;
+}
+.arrow.left { left: 0; }
+.arrow.right { right: 0; }
+.row-wrap:hover .arrow { opacity: 1; }
+
+.card {
+  flex: 0 0 var(--card-w); aspect-ratio: 2 / 3; padding: 0; border: 0; border-radius: 6px;
+  overflow: hidden; background: #1c1c24; scroll-snap-align: start;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover, .card:focus-visible { transform: scale(1.06); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); outline: none; }
+.card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-fallback { display: flex; align-items: center; justify-content: center; height: 100%; padding: 10px; text-align: center; font-size: 0.9rem; }
+
+.grid-page { padding-top: 10px; }
+.grid {
+  display: grid; gap: 14px 8px; padding: 0 4vw 40px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
+}
+
+.modal-bg {
+  position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.7);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.modal {
+  position: relative; display: flex; gap: 20px; width: min(820px, 100%); max-height: 90vh; overflow: auto;
+  background: #16161c; border-radius: 10px; padding: 20px;
+}
+.modal-poster { width: 220px; border-radius: 6px; align-self: flex-start; }
+.modal-body h2 { margin-top: 0; }
+.modal-body p { line-height: 1.5; }
+.close { position: absolute; top: 10px; right: 12px; background: none; border: 0; font-size: 1.2rem; }
+
+.muted { color: var(--muted); }
+.pad { padding: 20vh 4vw; text-align: center; }
+.error { color: #ff6b6b; padding: 20px 4vw; }
+
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; gap: 10px; }
+  .search { width: 100%; margin-left: 0; }
+  .modal { flex-direction: column; }
+  .modal-poster { width: 140px; }
+}

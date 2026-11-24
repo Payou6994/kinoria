@@ -1,0 +1,203 @@
+package catalog
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"bingarr/internal/dispatcharr"
+	"bingarr/internal/store"
+)
+
+type Syncer struct {
+	src     *dispatcharr.Client
+	st      *store.Store
+	exclude []string
+
+	mu      sync.Mutex
+	running bool
+	last    Status
+}
+
+type Status struct {
+	Running  bool      `json:"running"`
+	Started  time.Time `json:"started,omitempty"`
+	Finished time.Time `json:"finished,omitempty"`
+	Movies   int       `json:"movies"`
+	Series   int       `json:"series"`
+	Excluded int       `json:"excluded"`
+	Error    string    `json:"error,omitempty"`
+}
+
+func NewSyncer(src *dispatcharr.Client, st *store.Store, excludeGenres []string) *Syncer {
+	return &Syncer{src: src, st: st, exclude: excludeGenres}
+}
+
+func (s *Syncer) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.last
+	st.Running = s.running
+	return st
+}
+
+// Run lance une sync complète ; renvoie false si une sync tourne déjà.
+func (s *Syncer) Run(ctx context.Context) bool {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return false
+	}
+	s.running = true
+	s.last = Status{Started: time.Now()}
+	s.mu.Unlock()
+
+	res := s.last
+	err := s.run(ctx, &res)
+	res.Finished = time.Now()
+	if err != nil {
+		res.Error = err.Error()
+		slog.Error("sync", "err", err)
+	} else {
+		slog.Info("sync terminée", "films", res.Movies, "series", res.Series, "exclus", res.Excluded, "durée", res.Finished.Sub(res.Started).Round(time.Second))
+	}
+	s.mu.Lock()
+	s.running, s.last = false, res
+	s.mu.Unlock()
+	return true
+}
+
+func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
+	s.Run(ctx)
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.Run(ctx)
+		}
+	}
+}
+
+func (s *Syncer) run(ctx context.Context, res *Status) error {
+	for _, k := range []struct{ kind, path string }{{"movie", "/api/vod/movies/"}, {"series", "/api/vod/series/"}} {
+		start := time.Now()
+		n := 0
+		err := s.src.EachPage(ctx, k.path, func(items []map[string]any, _ int) error {
+			batch := make([]store.Title, 0, len(items))
+			for _, it := range items {
+				t := toTitle(k.kind, it)
+				if t.SourceID == 0 || t.Name == "" {
+					continue
+				}
+				if s.excluded(t.Genres) {
+					res.Excluded++
+					continue
+				}
+				batch = append(batch, t)
+			}
+			n += len(batch)
+			return s.st.Upsert(ctx, batch, start)
+		})
+		if err != nil {
+			return err
+		}
+		purged, err := s.st.Purge(ctx, k.kind, start)
+		if err != nil {
+			return fmt.Errorf("purge %s: %w", k.kind, err)
+		}
+		if purged > 0 {
+			slog.Info("titres retirés", "type", k.kind, "nb", purged)
+		}
+		if k.kind == "movie" {
+			res.Movies = n
+		} else {
+			res.Series = n
+		}
+	}
+	return nil
+}
+
+func (s *Syncer) excluded(genres string) bool {
+	if len(s.exclude) == 0 || genres == "" {
+		return false
+	}
+	g := strings.ToLower(genres)
+	for _, x := range s.exclude {
+		if strings.Contains(g, x) {
+			return true
+		}
+	}
+	return false
+}
+
+func toTitle(kind string, m map[string]any) store.Title {
+	return store.Title{
+		Kind:        kind,
+		SourceID:    int64(num(m["id"])),
+		UUID:        str(m["uuid"]),
+		Name:        strings.TrimSpace(str(m["name"])),
+		Year:        int(num(m["year"])),
+		Description: strings.TrimSpace(firstStr(m, "description", "plot")),
+		Genres:      normGenres(str(m["genre"])),
+		Rating:      num(m["rating"]),
+		Poster:      logo(m["logo"]),
+		TMDBID:      str(m["tmdb_id"]),
+	}
+}
+
+func normGenres(s string) string {
+	var out []string
+	for _, g := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '/' || r == '|' }) {
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+func logo(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case map[string]any:
+		return firstStr(x, "url", "cache_url")
+	}
+	return ""
+}
+
+func firstStr(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s := str(m[k]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func str(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	}
+	return ""
+}
+
+func num(v any) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f
+	}
+	return 0
+}

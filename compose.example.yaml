@@ -1,0 +1,11 @@
+services:
+  bingarr:
+    image: bingarr:dev
+    container_name: bingarr
+    restart: unless-stopped
+    user: "1026:100"
+    ports:
+      - "8085:8080"
+    volumes:
+      - ./data:/data
+    env_file: .env
