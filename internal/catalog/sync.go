@@ -71,16 +71,22 @@ func (s *Syncer) Run(ctx context.Context) bool {
 	return true
 }
 
+// Loop synchronise toutes les `every` ; après un échec, réessaie plus tôt (1 min, doublé jusqu'à `every`).
 func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
-	s.Run(ctx)
-	t := time.NewTicker(every)
-	defer t.Stop()
+	retry := time.Minute
 	for {
+		s.Run(ctx)
+		wait := every
+		if s.Status().Error != "" {
+			wait = min(retry, every)
+			retry *= 2
+		} else {
+			retry = time.Minute
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			s.Run(ctx)
+		case <-time.After(wait):
 		}
 	}
 }
