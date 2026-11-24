@@ -33,6 +33,18 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.Poster != "p.jpg" {
+		t.Fatalf("sans affiche TMDb, l'affiche fournisseur doit rester : %q", got.Poster)
+	}
+	if err := st.SetEnriched(ctx, got.ID, &Enrichment{Poster: "tmdb.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Upsert(ctx, []Title{base}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = st.Get(ctx, got.ID); got.Poster != "tmdb.jpg" {
+		t.Fatalf("l'affiche TMDb doit primer après une sync : %q", got.Poster)
+	}
 	if got.Description != "Paul Atréides…" || got.Genres != "Science-Fiction,Aventure" || got.Backdrop != "b.jpg" || got.Rating != 7.8 {
 		t.Fatalf("enrichissement écrasé : %+v", got)
 	}

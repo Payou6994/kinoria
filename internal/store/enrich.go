@@ -56,11 +56,11 @@ UPDATE titles SET
 	rating      = CASE WHEN rating = 0 THEN ? ELSE rating END,
 	poster      = CASE WHEN poster = '' THEN ? ELSE poster END,
 	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
-	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?,
+	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?, tmdb_poster = ?,
 	enriched_at = ?
 WHERE id = ?`,
 		e.Description, e.Description, e.Genres, e.Genres, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
-		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, now, id)
+		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, now, id)
 	return err
 }
 

@@ -132,6 +132,7 @@ func migrate(db *sql.DB) error {
 		{"directors", "TEXT NOT NULL DEFAULT ''"},
 		{"trailer", "TEXT NOT NULL DEFAULT ''"},
 		{"popularity", "REAL NOT NULL DEFAULT 0"},
+		{"tmdb_poster", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -141,7 +142,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
-		if c.name == "logo" && have["enriched_at"] {
+		if (c.name == "logo" || c.name == "tmdb_poster") && have["enriched_at"] {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}
@@ -198,7 +199,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -209,10 +210,14 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 	out := []Title{}
 	for rows.Next() {
 		var t Title
-		var cast, dirs string
+		var cast, dirs, tmdbPoster string
 		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
-			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt); err != nil {
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster); err != nil {
 			return nil, err
+		}
+		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle de Dispatcharr en secours.
+		if tmdbPoster != "" {
+			t.Poster = tmdbPoster
 		}
 		t.Cast, t.Directors = splitNames(cast), splitNames(dirs)
 		out = append(out, t)
