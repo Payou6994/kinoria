@@ -335,6 +335,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func fail(w http.ResponseWriter, err error) {
+	// Requête abandonnée par le navigateur (changement de page) : rien à signaler, personne n'attend la réponse.
+	if errors.Is(err, context.Canceled) {
+		return
+	}
 	slog.Error("api", "err", err)
 	http.Error(w, "erreur interne", http.StatusInternalServerError)
 }
