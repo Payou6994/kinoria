@@ -13,19 +13,24 @@
   --accent: #ffb547;
   --accent-2: #ff7a45;
   --score: #ffcf7a;
+  --display: "Fraunces Variable", Georgia, serif;
 }
+[data-theme="cine"][data-font="bricolage"] { --display: "Bricolage Grotesque Variable", system-ui, sans-serif; }
+[data-theme="cine"][data-font="outfit"] { --display: "Outfit Variable", system-ui, sans-serif; }
+[data-theme="cine"][data-font="dmserif"] { --display: "DM Serif Display", Georgia, serif; }
+[data-theme="cine"][data-font="jakarta"] { --display: "Plus Jakarta Sans Variable", system-ui, sans-serif; }
 [data-theme="cine"] body { font-family: "Inter Variable", system-ui, sans-serif; }
 [data-theme="cine"] .brand {
-  font-family: "Fraunces Variable", Georgia, serif; font-style: italic; font-weight: 700; letter-spacing: 0;
+  font-family: var(--display); font-style: italic; font-weight: 700; letter-spacing: 0;
   text-transform: lowercase; font-size: 1.75rem;
   background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 [data-theme="cine"] .topbar.solid { background-color: rgba(20, 13, 18, 0.96); box-shadow: 0 1px 0 rgba(255, 181, 71, 0.08); }
 [data-theme="cine"] .nav a.active { color: var(--accent); }
 [data-theme="cine"] .hero-title:not(img), [data-theme="cine"] .page-title, [data-theme="cine"] .subheader h1, [data-theme="cine"] .gate h1 {
-  font-family: "Fraunces Variable", Georgia, serif; font-weight: 600; letter-spacing: -0.01em;
+  font-family: var(--display); font-weight: 600; letter-spacing: -0.01em;
 }
-[data-theme="cine"] .row-head h2 { font-family: "Fraunces Variable", Georgia, serif; font-weight: 600; font-size: clamp(1.1rem, 1.6vw, 1.6rem); color: var(--fg); }
+[data-theme="cine"] .row-head h2 { font-family: var(--display); font-weight: 600; font-size: clamp(1.1rem, 1.6vw, 1.6rem); color: var(--fg); }
 [data-theme="cine"] .hero-vignette {
   background:
     radial-gradient(ellipse at 20% 70%, rgba(20, 13, 18, 0.85) 0%, transparent 60%),
@@ -43,7 +48,7 @@
 [data-theme="cine"] .card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent), 0 10px 30px rgba(255, 122, 69, 0.35); }
 [data-theme="cine"] .round.white { background: var(--accent); border-color: var(--accent); }
 [data-theme="cine"] .hero-rating { border-left-color: var(--accent); background: rgba(33, 22, 30, 0.7); border-radius: 10px 0 0 10px; }
-[data-theme="cine"] .top-rank { -webkit-text-stroke-color: rgba(255, 181, 71, 0.55); font-family: "Fraunces Variable", Georgia, serif; font-style: italic; }
+[data-theme="cine"] .top-rank { -webkit-text-stroke-color: rgba(255, 181, 71, 0.55); font-family: var(--display); font-style: italic; }
 [data-theme="cine"] .card-new, [data-theme="cine"] .new-badge { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 [data-theme="cine"] .row-dots li.on { background: var(--accent); }
 [data-theme="cine"] .gate-profile .avatar { border-radius: 50%; }
@@ -163,3 +168,9 @@
 }
 .theme-switch button { padding: 0.4rem 0.8rem; border-radius: 6px; color: #ccc; }
 .theme-switch button.on { background: #fff; color: #000; font-weight: 700; }
+
+[data-theme="cine"][data-font] .brand, [data-theme="cine"][data-font] .top-rank { font-style: normal; font-weight: 800; }
+.theme-switch { flex-direction: column; align-items: stretch; }
+.theme-row { display: flex; gap: 4px; align-items: center; }
+.theme-row + .theme-row { padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+.theme-row small { color: #888; padding: 0 0.4rem; min-width: 48px; }
