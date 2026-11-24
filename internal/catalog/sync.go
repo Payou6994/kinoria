@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ type Syncer struct {
 	src     *dispatcharr.Client
 	st      *store.Store
 	exclude []string
+	enrich  func(context.Context)
 
 	mu      sync.Mutex
 	running bool
@@ -36,6 +38,9 @@ type Status struct {
 func NewSyncer(src *dispatcharr.Client, st *store.Store, excludeGenres []string) *Syncer {
 	return &Syncer{src: src, st: st, exclude: excludeGenres}
 }
+
+// OnSynced enregistre une étape lancée après chaque sync réussie (enrichissement TMDb).
+func (s *Syncer) OnSynced(fn func(context.Context)) { s.enrich = fn }
 
 func (s *Syncer) Status() Status {
 	s.mu.Lock()
@@ -94,8 +99,12 @@ func (s *Syncer) Loop(ctx context.Context, every time.Duration) {
 func (s *Syncer) run(ctx context.Context, res *Status) error {
 	for _, k := range []struct{ kind, path string }{{"movie", "/api/vod/movies/"}, {"series", "/api/vod/series/"}} {
 		start := time.Now()
-		n := 0
-		err := s.src.EachPage(ctx, k.path, func(items []map[string]any, _ int) error {
+		n, page := 0, 0
+		err := s.src.EachPage(ctx, k.path, func(items []map[string]any, total int) error {
+			page++
+			if page%25 == 1 {
+				slog.Info("sync en cours", "type", k.kind, "page", page, "lus", n, "total", total)
+			}
 			batch := make([]store.Title, 0, len(items))
 			for _, it := range items {
 				t := toTitle(k.kind, it)
@@ -127,6 +136,9 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			res.Series = n
 		}
 	}
+	if s.enrich != nil {
+		s.enrich(ctx)
+	}
 	return nil
 }
 
@@ -148,7 +160,7 @@ func toTitle(kind string, m map[string]any) store.Title {
 		Kind:        kind,
 		SourceID:    int64(num(m["id"])),
 		UUID:        str(m["uuid"]),
-		Name:        strings.TrimSpace(str(m["name"])),
+		Name:        CleanName(str(m["name"]), int(num(m["year"]))),
 		Year:        int(num(m["year"])),
 		Description: strings.TrimSpace(firstStr(m, "description", "plot")),
 		Genres:      normGenres(str(m["genre"])),
@@ -156,6 +168,25 @@ func toTitle(kind string, m map[string]any) store.Title {
 		Poster:      logo(m["logo"]),
 		TMDBID:      str(m["tmdb_id"]),
 	}
+}
+
+var (
+	providerPrefix = regexp.MustCompile(`^\s*(?:\|[A-Z0-9]{2,6}\|\s*|[A-Z][A-Z0-9]{1,5}\s*\|\s*|[A-Z]{2,3}\s+-\s+)`)
+	trailingYear   = regexp.MustCompile(`\s*[(\[](\d{4})[)\]]\s*$`)
+)
+
+// CleanName retire le préfixe fournisseur (« FR | », « |FR| »…) et l'année finale quand elle double le champ year.
+func CleanName(name string, year int) string {
+	n := strings.TrimSpace(providerPrefix.ReplaceAllString(name, ""))
+	if m := trailingYear.FindStringSubmatch(n); m != nil {
+		if y, _ := strconv.Atoi(m[1]); year == 0 || y == year {
+			n = strings.TrimSpace(n[:len(n)-len(m[0])])
+		}
+	}
+	if n == "" {
+		return strings.TrimSpace(name)
+	}
+	return n
 }
 
 func normGenres(s string) string {

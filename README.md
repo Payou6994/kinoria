@@ -23,6 +23,8 @@ Interface : http://localhost:8085.
 | `DISPATCHARR_USER` / `DISPATCHARR_PASSWORD` | | Compte Dispatcharr (lecture) |
 | `BINGARR_SYNC_INTERVAL` | `6h` | Fréquence de synchronisation |
 | `BINGARR_EXCLUDE_GENRES` | | Genres ignorés, séparés par des virgules |
+| `TMDB_API_KEY` | | Clé API v3 ou jeton v4 TMDb : genres, résumés et fonds d'écran manquants |
+| `TMDB_LANGUAGE` | `fr-FR` | Langue des métadonnées TMDb |
 
 ## Développement
 

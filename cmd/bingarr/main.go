@@ -16,6 +16,7 @@ import (
 	"bingarr/internal/config"
 	"bingarr/internal/dispatcharr"
 	"bingarr/internal/store"
+	"bingarr/internal/tmdb"
 	"bingarr/web"
 )
 
@@ -43,6 +44,12 @@ func run() error {
 	var syncer *catalog.Syncer
 	if cfg.DispatcharrEnabled() {
 		syncer = catalog.NewSyncer(dispatcharr.New(cfg.DispatcharrURL, cfg.DispatcharrUser, cfg.DispatcharrPass), st, cfg.ExcludeGenres)
+		if cfg.TMDBKey != "" {
+			tm := tmdb.New(cfg.TMDBKey, cfg.TMDBLanguage)
+			syncer.OnSynced(func(ctx context.Context) { tm.Enrich(ctx, st) })
+		} else {
+			slog.Info("TMDB_API_KEY absente : pas d'enrichissement TMDb")
+		}
 		go syncer.Loop(ctx, cfg.SyncInterval)
 	} else {
 		slog.Warn("DISPATCHARR_URL/USER/PASSWORD absents : sync désactivée")

@@ -10,6 +10,7 @@ export interface Title {
   genres?: string;
   rating?: number;
   poster?: string;
+  backdrop?: string;
   tmdbId?: string;
 }
 

@@ -15,6 +15,8 @@ type Config struct {
 	DispatcharrPass string
 	SyncInterval    time.Duration
 	ExcludeGenres   []string
+	TMDBKey         string
+	TMDBLanguage    string
 }
 
 func Load() (Config, error) {
@@ -24,6 +26,8 @@ func Load() (Config, error) {
 		DispatcharrURL:  strings.TrimRight(os.Getenv("DISPATCHARR_URL"), "/"),
 		DispatcharrUser: os.Getenv("DISPATCHARR_USER"),
 		DispatcharrPass: os.Getenv("DISPATCHARR_PASSWORD"),
+		TMDBKey:         os.Getenv("TMDB_API_KEY"),
+		TMDBLanguage:    env("TMDB_LANGUAGE", "fr-FR"),
 	}
 	d, err := time.ParseDuration(env("BINGARR_SYNC_INTERVAL", "6h"))
 	if err != nil {

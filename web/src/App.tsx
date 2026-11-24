@@ -104,7 +104,7 @@ export default function App() {
 
 function Hero({ title, onOpen }: { title: Title; onOpen: (t: Title) => void }) {
   return (
-    <section className="hero" style={{ backgroundImage: `url("${title.poster}")` }}>
+    <section className="hero" style={{ backgroundImage: `url("${title.backdrop || title.poster}")` }}>
       <div className="hero-shade">
         <h1>{title.name}</h1>
         <p className="meta">

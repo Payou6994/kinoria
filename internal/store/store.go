@@ -23,6 +23,7 @@ type Title struct {
 	Genres      string  `json:"genres,omitempty"`
 	Rating      float64 `json:"rating,omitempty"`
 	Poster      string  `json:"poster,omitempty"`
+	Backdrop    string  `json:"backdrop,omitempty"`
 	TMDBID      string  `json:"tmdbId,omitempty"`
 }
 
@@ -77,6 +78,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migration: %w", err)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -95,9 +100,13 @@ func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) erro
 INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, added_at, seen_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, source_id) DO UPDATE SET
-	uuid = excluded.uuid, name = excluded.name, year = excluded.year, description = excluded.description,
-	genres = excluded.genres, rating = excluded.rating, poster = excluded.poster, tmdb_id = excluded.tmdb_id,
-	seen_at = excluded.seen_at`)
+	uuid = excluded.uuid, name = excluded.name, year = excluded.year,
+	description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE titles.description END,
+	genres      = CASE WHEN excluded.genres <> '' THEN excluded.genres ELSE titles.genres END,
+	rating      = CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE titles.rating END,
+	poster      = CASE WHEN excluded.poster <> '' THEN excluded.poster ELSE titles.poster END,
+	enriched_at = CASE WHEN excluded.tmdb_id <> titles.tmdb_id THEN 0 ELSE titles.enriched_at END,
+	tmdb_id = excluded.tmdb_id, seen_at = excluded.seen_at`)
 	if err != nil {
 		return err
 	}
@@ -120,7 +129,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, tmdb_id`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -131,7 +140,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 	out := []Title{}
 	for rows.Next() {
 		var t Title
-		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating, &t.Poster, &t.TMDBID); err != nil {
+		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating, &t.Poster, &t.Backdrop, &t.TMDBID); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -157,7 +166,7 @@ func (s *Store) ByGenre(ctx context.Context, kind, genre string, limit int) ([]T
 }
 
 func (s *Store) Featured(ctx context.Context) (*Title, error) {
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE poster <> '' AND description <> '' AND rating >= 7 ORDER BY random() LIMIT 1`)
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE (backdrop <> '' OR poster <> '') AND description <> '' AND rating >= 7 ORDER BY (backdrop <> '') DESC, random() LIMIT 1`)
 	if err != nil || len(ts) == 0 {
 		return nil, err
 	}
@@ -227,4 +236,84 @@ func (s *Store) Counts(ctx context.Context) (map[string]int, error) {
 		out[k] = c
 	}
 	return out, rows.Err()
+}
+
+func migrate(db *sql.DB) error {
+	have := map[string]bool{}
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('titles')`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return err
+		}
+		have[n] = true
+	}
+	rows.Close()
+	for col, def := range map[string]string{
+		"backdrop":    "TEXT NOT NULL DEFAULT ''",
+		"enriched_at": "INTEGER NOT NULL DEFAULT 0",
+	} {
+		if !have[col] {
+			if _, err := db.Exec(`ALTER TABLE titles ADD COLUMN ` + col + ` ` + def); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`)
+	return err
+}
+
+type EnrichTarget struct {
+	ID     int64
+	Kind   string
+	TMDBID string
+}
+
+// PendingEnrich liste les titres avec un id TMDb jamais enrichis.
+func (s *Store) PendingEnrich(ctx context.Context, limit int) ([]EnrichTarget, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> '' AND enriched_at = 0 ORDER BY kind, id LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EnrichTarget
+	for rows.Next() {
+		var t EnrichTarget
+		if err := rows.Scan(&t.ID, &t.Kind, &t.TMDBID); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+type Enrichment struct {
+	Description string
+	Genres      string
+	Rating      float64
+	Poster      string
+	Backdrop    string
+}
+
+// SetEnriched applique les métadonnées TMDb ; un champ vide garde la valeur existante.
+func (s *Store) SetEnriched(ctx context.Context, id int64, e *Enrichment) error {
+	if e == nil {
+		_, err := s.db.ExecContext(ctx, `UPDATE titles SET enriched_at = ? WHERE id = ?`, time.Now().Unix(), id)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `
+UPDATE titles SET
+	description = CASE WHEN ? <> '' THEN ? ELSE description END,
+	genres      = CASE WHEN ? <> '' THEN ? ELSE genres END,
+	rating      = CASE WHEN rating = 0 THEN ? ELSE rating END,
+	poster      = CASE WHEN poster = '' THEN ? ELSE poster END,
+	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
+	enriched_at = ?
+WHERE id = ?`,
+		e.Description, e.Description, e.Genres, e.Genres, e.Rating, e.Poster, e.Backdrop, e.Backdrop, time.Now().Unix(), id)
+	return err
 }
