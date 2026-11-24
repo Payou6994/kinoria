@@ -1,0 +1,57 @@
+/* Identité Bingarr « Ciné-club » : noir chaud prune, ambre, titres en Plus Jakarta Sans, formes arrondies. */
+
+:root {
+  --bg: #140d12;
+  --panel: #21161e;
+  --fg: #f7efe6;
+  --muted: #b9a8a6;
+  --accent: #ffb547;
+  --accent-2: #ff7a45;
+  --score: #ffcf7a;
+  --display: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --warm-grad: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+
+.brand {
+  font-family: var(--display); font-weight: 800; letter-spacing: -0.01em; text-transform: lowercase; font-size: 1.75rem;
+  background: var(--warm-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.topbar.solid { background-color: rgba(20, 13, 18, 0.96); box-shadow: 0 1px 0 rgba(255, 181, 71, 0.08); }
+.nav a.active { color: var(--accent); }
+.hero-title:not(img), .page-title, .subheader h1, .gate h1 { font-family: var(--display); font-weight: 700; letter-spacing: -0.02em; }
+.row-head h2 { font-family: var(--display); font-weight: 700; font-size: clamp(1.1rem, 1.6vw, 1.6rem); color: var(--fg); }
+.hero-vignette {
+  background:
+    radial-gradient(ellipse at 20% 70%, rgba(20, 13, 18, 0.85) 0%, transparent 60%),
+    linear-gradient(77deg, rgba(20, 13, 18, 0.8) 0%, transparent 65%),
+    linear-gradient(180deg, transparent 55%, var(--bg) 100%);
+}
+.hero-skeleton { background: linear-gradient(90deg, #1b1218, #261a22, #1b1218); }
+
+.btn { border-radius: 12px; }
+.btn-play, .btn-play:hover { background: var(--warm-grad); color: #1a0f0a; }
+.btn-play:hover { filter: brightness(1.1); }
+.btn-more { background: rgba(255, 237, 220, 0.14); backdrop-filter: blur(8px); }
+.btn-more:hover { background: rgba(255, 237, 220, 0.22); }
+.round.white { background: var(--accent); border-color: var(--accent); }
+
+.row-item { padding: 0 0.45vw; }
+.card, .top-poster, .preview { border-radius: 12px; }
+.card { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); transition: box-shadow 0.25s, transform 0.25s; }
+.card:hover { box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.6), 0 10px 30px rgba(255, 122, 69, 0.25); }
+.card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent), 0 10px 30px rgba(255, 122, 69, 0.35); }
+.row-dots li.on { background: var(--accent); }
+.row-arrow { background: rgba(20, 13, 18, 0.55); }
+.row-arrow:hover { background: rgba(20, 13, 18, 0.85); color: var(--accent); }
+
+.hero-rating { border-left-color: var(--accent); background: rgba(33, 22, 30, 0.7); border-radius: 10px 0 0 10px; }
+.top-rank { -webkit-text-stroke-color: rgba(255, 181, 71, 0.55); font-family: var(--display); font-weight: 800; }
+.card-new, .new-badge { background: var(--warm-grad); }
+.skeleton, .skeleton-title { background-image: linear-gradient(90deg, #1d1319 0%, #2a1d25 50%, #1d1319 100%); }
+
+.gate-profile .avatar { border-radius: 50%; }
+.gate-delete { border-radius: 50%; }
+.searchbox.open { border-radius: 10px; border-color: rgba(255, 181, 71, 0.6); background: rgba(20, 13, 18, 0.85); }
+.genre-btn { border-radius: 10px; background: rgba(20, 13, 18, 0.7); border-color: rgba(255, 237, 220, 0.5); }
+.genre-list, .profile-dropdown { border-radius: 12px; background: rgba(28, 19, 25, 0.97); }
+.btn-outline { border-radius: 12px; }

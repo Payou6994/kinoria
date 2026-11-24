@@ -76,11 +76,6 @@ export function Row({ row }: { row: RowData }) {
       <div className="row-head">
         <h2>{row.title}</h2>
         {pages > 1 && (
-          <span className="row-count" aria-hidden="true">
-            {String(page + 1).padStart(2, "0")} / {String(pages).padStart(2, "0")}
-          </span>
-        )}
-        {pages > 1 && (
           <ol className="row-dots" aria-hidden="true">
             {Array.from({ length: pages }, (_, i) => (
               <li key={i} className={i === page ? "on" : ""} />

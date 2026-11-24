@@ -5,7 +5,6 @@ import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
 import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
-import { ThemeSwitch } from "./components/ThemeSwitch";
 import { installKeyboardNav } from "./nav";
 import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
@@ -33,12 +32,7 @@ export default function App() {
     [],
   );
 
-  return (
-    <>
-      {profile ? <Shell /> : <ProfileGate />}
-      <ThemeSwitch />
-    </>
-  );
+  return profile ? <Shell /> : <ProfileGate />;
 }
 
 function Shell() {
