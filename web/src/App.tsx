@@ -1,13 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Title } from "./api";
+import { api, type Title } from "./api";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
 import { Preview, type PreviewState } from "./components/Preview";
-import { Browse, MyListPage, SearchPage } from "./pages";
+import { ProfileGate } from "./components/Profiles";
+import { installKeyboardNav } from "./nav";
+import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
+import { setProfile, useProfile } from "./profile";
 import { useLocation } from "./router";
 
 export default function App() {
+  const profile = useProfile();
+
+  // Un profil supprimé ailleurs ne doit pas rester sélectionné.
+  useEffect(() => {
+    if (!profile) return;
+    api
+      .profiles()
+      .then((ps) => {
+        if (!ps.some((p) => p.id === profile.id)) setProfile(null);
+      })
+      .catch(() => {});
+  }, [profile]);
+
+  useEffect(
+    () =>
+      installKeyboardNav(() => {
+        if (location.pathname !== "/") history.back();
+      }),
+    [],
+  );
+
+  if (!profile) return <ProfileGate />;
+  return <Shell />;
+}
+
+function Shell() {
   const { path, params } = useLocation();
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const shownAt = useRef(0);
@@ -19,7 +48,6 @@ export default function App() {
         shownAt.current = Date.now();
         setPreview({ title, rect: el.getBoundingClientRect() });
       },
-      cancel: () => {},
     }),
     [],
   );
@@ -33,7 +61,11 @@ export default function App() {
     if (!preview) return;
     const close = () => Date.now() - shownAt.current > 100 && setPreview(null);
     window.addEventListener("scroll", close, { passive: true });
-    return () => window.removeEventListener("scroll", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("scroll", close);
+      window.removeEventListener("keydown", close);
+    };
   }, [preview]);
 
   let page;
@@ -53,6 +85,11 @@ export default function App() {
     case "/recherche":
       page = <SearchPage q={params.get("q") ?? ""} />;
       break;
+    case "/personne": {
+      const name = params.get("nom") ?? "";
+      page = name ? <PersonPage name={name} /> : <Browse query={{}} />;
+      break;
+    }
     default: {
       const m = path.match(/^\/titre\/(\d+)$/);
       page = m ? <TitlePage id={Number(m[1])} /> : <Browse query={{}} />;

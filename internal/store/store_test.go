@@ -44,3 +44,50 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 		t.Fatalf("ByGenre = %v, %v", rows, err)
 	}
 }
+
+
+func TestProfilesListAndPerson(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Upsert(ctx, []Title{{Kind: "movie", SourceID: 1, Name: "Heat", Poster: "p", TMDBID: "949"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetEnriched(ctx, 1, &Enrichment{Cast: []string{"Al Pacino", "Robert De Niro"}, Directors: []string{"Michael Mann"}, Popularity: 50}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Michael Mann", "Robert De Niro"} {
+		if got, err := st.Person(ctx, name, 10); err != nil || len(got) != 1 {
+			t.Fatalf("Person(%s) = %v, %v", name, got, err)
+		}
+	}
+	if got, _ := st.Person(ctx, "Pacino", 10); len(got) != 0 {
+		t.Fatalf("nom partiel ne doit pas correspondre : %v", got)
+	}
+	if got, _ := st.List(ctx, Filter{Kind: "movie"}, "popular", 10); len(got) != 1 || got[0].Directors[0] != "Michael Mann" {
+		t.Fatalf("popular = %+v", got)
+	}
+
+	p, err := st.CreateProfile(ctx, " Jérémy ")
+	if err != nil || p.Name != "Jérémy" {
+		t.Fatalf("CreateProfile = %+v, %v", p, err)
+	}
+	if _, err := st.CreateProfile(ctx, "Jérémy"); err != ErrConflict {
+		t.Fatalf("doublon : %v", err)
+	}
+	if err := st.SetInList(ctx, p.ID, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.MyList(ctx, p.ID); len(l) != 1 || l[0].Name != "Heat" {
+		t.Fatalf("MyList = %v", l)
+	}
+	if err := st.DeleteProfile(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := st.MyListIDs(ctx, p.ID); len(ids) != 0 {
+		t.Fatalf("liste non supprimée avec le profil : %v", ids)
+	}
+}

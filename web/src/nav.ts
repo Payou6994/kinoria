@@ -1,0 +1,107 @@
+// Navigation au clavier ou à la télécommande : flèches entre vignettes et rangées, Entrée pour ouvrir, Retour pour revenir.
+// Une rangée porte data-nav-row, ses éléments focusables data-nav-item.
+
+const ROW = "[data-nav-row]";
+const ITEM = "[data-nav-item]";
+
+function items(row: Element): HTMLElement[] {
+  return Array.from(row.querySelectorAll<HTMLElement>(ITEM)).filter(
+    (el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null,
+  );
+}
+
+function rows(): Element[] {
+  return Array.from(document.querySelectorAll(ROW)).filter((r) => items(r).length > 0);
+}
+
+function centerX(el: Element) {
+  const r = el.getBoundingClientRect();
+  return r.left + r.width / 2;
+}
+
+function focus(el: HTMLElement, row: Element) {
+  el.focus({ preventScroll: true });
+  if (row.closest("header")) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  if (r.top < 80 || r.bottom > window.innerHeight) {
+    window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.25, behavior: "smooth" });
+  }
+}
+
+function move(key: string) {
+  const all = rows();
+  if (all.length === 0) return;
+  const active = document.activeElement as HTMLElement | null;
+  const row = active?.closest(ROW);
+  const ri = row ? all.indexOf(row) : -1;
+
+  if (ri < 0 || !active?.matches(ITEM)) {
+    const first = all.find((r) => !r.closest("header")) ?? all[0];
+    const it = items(first)[0];
+    if (it) focus(it, first);
+    return;
+  }
+
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    const list = items(row!);
+    const i = list.indexOf(active) + (key === "ArrowRight" ? 1 : -1);
+    if (i >= 0 && i < list.length) focus(list[i], row!);
+    return;
+  }
+
+  const x = centerX(active);
+  const down = key === "ArrowDown";
+
+  // Grille sur plusieurs lignes : on change d'abord de ligne dans la même rangée.
+  const cur = active.getBoundingClientRect();
+  const sameRow = items(row!).filter((el) => {
+    const r = el.getBoundingClientRect();
+    return down ? r.top > cur.bottom - 4 : r.bottom < cur.top + 4;
+  });
+  if (sameRow.length) {
+    const lineTop = (el: HTMLElement) => el.getBoundingClientRect().top;
+    const nearest = sameRow.reduce((a, b) => (down ? (lineTop(b) < lineTop(a) ? b : a) : lineTop(b) > lineTop(a) ? b : a));
+    const line = sameRow.filter((el) => Math.abs(lineTop(el) - lineTop(nearest)) < 4);
+    focus(line.reduce((a, b) => (Math.abs(centerX(b) - x) < Math.abs(centerX(a) - x) ? b : a)), row!);
+    return;
+  }
+
+  const target = all[ri + (down ? 1 : -1)];
+  if (!target) return;
+  const candidates = items(target);
+  const onScreen = candidates.filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.left < window.innerWidth;
+  });
+  const pool = onScreen.length ? onScreen : candidates;
+  const best = pool.reduce((a, b) => (Math.abs(centerX(b) - x) < Math.abs(centerX(a) - x) ? b : a));
+  focus(best, target);
+}
+
+export function installKeyboardNav(onBack: () => void) {
+  const handler = (e: KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target as HTMLElement;
+    if (t.matches("input, textarea, select, [contenteditable]")) return;
+    switch (e.key) {
+      case "ArrowLeft":
+      case "ArrowRight":
+      case "ArrowUp":
+      case "ArrowDown":
+        e.preventDefault();
+        move(e.key);
+        break;
+      case "Backspace":
+      case "BrowserBack":
+      case "GoBack":
+        e.preventDefault();
+        onBack();
+        break;
+    }
+  };
+  window.addEventListener("keydown", handler);
+  return () => window.removeEventListener("keydown", handler);
+}

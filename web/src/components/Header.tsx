@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons";
+import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
+import { Avatar } from "./Profiles";
 
 const links = [
   ["/", "Accueil"],
@@ -12,6 +14,8 @@ const links = [
 
 export function Header() {
   const { path, params } = useLocation();
+  const profile = useProfile();
+  const [menu, setMenu] = useState(false);
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(path === "/recherche");
   const input = useRef<HTMLInputElement>(null);
@@ -43,12 +47,13 @@ export function Header() {
       <a className="brand" href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
         BINGARR
       </a>
-      <nav className="nav">
+      <nav className="nav" data-nav-row>
         {links.map(([to, label]) => (
           <a
             key={to}
             href={to}
             className={path === to ? "active" : ""}
+            data-nav-item
             onClick={(e) => (e.preventDefault(), navigate(to))}
           >
             {label}
@@ -76,9 +81,27 @@ export function Header() {
             onBlur={() => q === "" && setOpen(false)}
           />
         </div>
-        <span className="avatar" title="Profil">
-          <Icon name="user" size={18} />
-        </span>
+        {profile && (
+          <div className="profile-menu" onMouseLeave={() => setMenu(false)}>
+            <button className="profile-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Profil">
+              <Avatar profile={profile} />
+              <Icon name="down" size={14} />
+            </button>
+            {menu && (
+              <div className="profile-dropdown">
+                <p className="muted">{profile.name}</p>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setProfile(null);
+                  }}
+                >
+                  Changer de profil
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

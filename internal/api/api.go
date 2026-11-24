@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -22,6 +23,7 @@ type Server struct {
 
 	mu    sync.Mutex
 	cache map[string]cached
+	start int64
 }
 
 type cached struct {
@@ -44,6 +46,14 @@ func New(st *store.Store, sync *catalog.Syncer, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles/{id}", s.title)
 	mux.HandleFunc("GET /api/titles/{id}/similar", s.similar)
 	mux.HandleFunc("GET /api/search", s.search)
+	mux.HandleFunc("GET /api/person", s.person)
+	mux.HandleFunc("GET /api/profiles", s.profiles)
+	mux.HandleFunc("POST /api/profiles", s.createProfile)
+	mux.HandleFunc("DELETE /api/profiles/{pid}", s.deleteProfile)
+	mux.HandleFunc("GET /api/profiles/{pid}/list", s.myList)
+	mux.HandleFunc("GET /api/profiles/{pid}/list/ids", s.myListIDs)
+	mux.HandleFunc("PUT /api/profiles/{pid}/list/{id}", s.setInList(true))
+	mux.HandleFunc("DELETE /api/profiles/{pid}/list/{id}", s.setInList(false))
 	mux.HandleFunc("GET /api/sync", s.syncStatus)
 	mux.HandleFunc("POST /api/sync", s.syncStart)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
@@ -54,6 +64,7 @@ func New(st *store.Store, sync *catalog.Syncer, web fs.FS) http.Handler {
 type row struct {
 	ID    string        `json:"id"`
 	Title string        `json:"title"`
+	Type  string        `json:"type,omitempty"`
 	Items []store.Title `json:"items"`
 }
 
@@ -61,6 +72,10 @@ type rowDef struct {
 	id, title string
 	f         store.Filter
 	order     string
+}
+
+func top10(id, title, kind string) rowDef {
+	return rowDef{id: id, title: title, f: store.Filter{Kind: kind}, order: "popular"}
 }
 
 // home construit la page d'accueil (view vide), une page Films/Séries (kind) éventuellement filtrée par genre, ou les nouveautés (view=new).
@@ -81,13 +96,18 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, d := range defs {
-			items, err := s.st.List(ctx, d.f, d.order, rowSize)
+			limit, typ := rowSize, ""
+			if d.order == "popular" {
+				limit, typ = 10, "top10"
+			}
+			items, err := s.st.List(ctx, d.f, d.order, limit)
 			if err != nil {
 				fail(w, err)
 				return
 			}
 			if len(items) >= 4 {
-				rows = append(rows, row{ID: d.id, Title: d.title, Items: items})
+				s.markNew(ctx, items)
+				rows = append(rows, row{ID: d.id, Title: d.title, Type: typ, Items: items})
 			}
 		}
 		s.storeRows(key, rows)
@@ -96,6 +116,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if featured != nil {
+		s.markNew(ctx, []store.Title{*featured})
 	}
 	if rows == nil {
 		rows = []row{}
@@ -131,12 +154,13 @@ func (s *Server) rowDefs(ctx context.Context, view, kind, genre string) ([]rowDe
 		label := map[string]string{"movie": "Films", "series": "Séries"}[kind]
 		defs := []rowDef{
 			{"added", label + " ajoutés récemment", store.Filter{Kind: kind}, "added"},
+			top10("top10", "Top 10 des "+strings.ToLower(label), kind),
 			{"top", "Les mieux notés", store.Filter{Kind: kind}, "rating"},
 			{"recent", "Sortis récemment", store.Filter{Kind: kind, MinYear: year - 1}, "rating"},
 		}
 		if kind == "series" {
 			defs[0].title = "Séries ajoutées récemment"
-			defs[1].title = "Les mieux notées"
+			defs[2].title = "Les mieux notées"
 		}
 		gs, err := s.st.TopGenres(ctx, kind, 10)
 		if err != nil {
@@ -149,8 +173,10 @@ func (s *Server) rowDefs(ctx context.Context, view, kind, genre string) ([]rowDe
 	}
 	defs := []rowDef{
 		{"new-movies", "Nouveaux films", movie, "added"},
+		top10("top10-movies", "Top 10 des films", "movie"),
 		{"top-movies", "Films les mieux notés", movie, "rating"},
 		{"new-series", "Nouvelles séries", series, "added"},
+		top10("top10-series", "Top 10 des séries", "series"),
 		{"top-series", "Séries les mieux notées", series, "rating"},
 	}
 	mg, err := s.st.TopGenres(ctx, "movie", 5)
@@ -213,11 +239,7 @@ func (s *Server) titles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ts, err := s.st.GetMany(r.Context(), ids)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, ts)
+	s.titlesJSON(w, r, ts, err)
 }
 
 func (s *Server) getTitle(w http.ResponseWriter, r *http.Request) *store.Title {
@@ -239,7 +261,9 @@ func (s *Server) getTitle(w http.ResponseWriter, r *http.Request) *store.Title {
 
 func (s *Server) title(w http.ResponseWriter, r *http.Request) {
 	if t := s.getTitle(w, r); t != nil {
-		writeJSON(w, t)
+		one := []store.Title{*t}
+		s.markNew(r.Context(), one)
+		writeJSON(w, one[0])
 	}
 }
 
@@ -249,20 +273,12 @@ func (s *Server) similar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.st.Similar(r.Context(), t, 12)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, items)
+	s.titlesJSON(w, r, items, err)
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	items, err := s.st.Search(r.Context(), r.URL.Query().Get("q"), 60)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, items)
+	s.titlesJSON(w, r, items, err)
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -328,4 +344,140 @@ func writeJSON(w http.ResponseWriter, v any) {
 func fail(w http.ResponseWriter, err error) {
 	slog.Error("api", "err", err)
 	http.Error(w, "erreur interne", http.StatusInternalServerError)
+}
+
+const newFor = 7 * 24 * time.Hour
+
+// markNew signale les titres ajoutés depuis moins de 7 jours, hors premier import du catalogue.
+func (s *Server) markNew(ctx context.Context, items []store.Title) {
+	s.mu.Lock()
+	start := s.start
+	s.mu.Unlock()
+	if start == 0 {
+		v, err := s.st.CatalogStart(ctx)
+		if err != nil || v == 0 {
+			return
+		}
+		s.mu.Lock()
+		s.start = v
+		s.mu.Unlock()
+		start = v
+	}
+	limit := time.Now().Add(-newFor).Unix()
+	for i := range items {
+		a := items[i].AddedAt
+		items[i].New = a > start+86400 && a > limit
+	}
+}
+
+func (s *Server) titlesJSON(w http.ResponseWriter, r *http.Request, items []store.Title, err error) {
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.markNew(r.Context(), items)
+	writeJSON(w, items)
+}
+
+func (s *Server) person(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if name == "" {
+		http.Error(w, "name requis", http.StatusBadRequest)
+		return
+	}
+	items, err := s.st.Person(r.Context(), name, 100)
+	s.titlesJSON(w, r, items, err)
+}
+
+func pathID(r *http.Request, name string) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (s *Server) profiles(w http.ResponseWriter, r *http.Request) {
+	ps, err := s.st.Profiles(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, ps)
+}
+
+func (s *Server) createProfile(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+		http.Error(w, "JSON invalide", http.StatusBadRequest)
+		return
+	}
+	p, err := s.st.CreateProfile(r.Context(), in.Name)
+	switch {
+	case errors.Is(err, store.ErrInvalid):
+		http.Error(w, "nom invalide (1 à 30 caractères)", http.StatusBadRequest)
+	case errors.Is(err, store.ErrConflict):
+		http.Error(w, "ce profil existe déjà", http.StatusConflict)
+	case err != nil:
+		fail(w, err)
+	default:
+		w.WriteHeader(http.StatusCreated)
+		writeJSON(w, p)
+	}
+}
+
+func (s *Server) deleteProfile(w http.ResponseWriter, r *http.Request) {
+	pid, ok := pathID(r, "pid")
+	if !ok {
+		http.Error(w, "id invalide", http.StatusBadRequest)
+		return
+	}
+	if err := s.st.DeleteProfile(r.Context(), pid); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) myList(w http.ResponseWriter, r *http.Request) {
+	pid, ok := pathID(r, "pid")
+	if !ok {
+		http.Error(w, "id invalide", http.StatusBadRequest)
+		return
+	}
+	items, err := s.st.MyList(r.Context(), pid)
+	s.titlesJSON(w, r, items, err)
+}
+
+func (s *Server) myListIDs(w http.ResponseWriter, r *http.Request) {
+	pid, ok := pathID(r, "pid")
+	if !ok {
+		http.Error(w, "id invalide", http.StatusBadRequest)
+		return
+	}
+	ids, err := s.st.MyListIDs(r.Context(), pid)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, ids)
+}
+
+func (s *Server) setInList(in bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		pid, ok1 := pathID(r, "pid")
+		id, ok2 := pathID(r, "id")
+		if !ok1 || !ok2 {
+			http.Error(w, "id invalide", http.StatusBadRequest)
+			return
+		}
+		if err := s.st.SetInList(r.Context(), pid, id, in); err != nil {
+			if strings.Contains(err.Error(), "FOREIGN KEY") {
+				http.NotFound(w, r)
+				return
+			}
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

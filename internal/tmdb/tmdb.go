@@ -36,11 +36,105 @@ func New(key, lang string) *Client {
 type details struct {
 	Overview     string  `json:"overview"`
 	VoteAverage  float64 `json:"vote_average"`
+	Popularity   float64 `json:"popularity"`
 	PosterPath   string  `json:"poster_path"`
 	BackdropPath string  `json:"backdrop_path"`
 	Genres       []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
+	CreatedBy []struct {
+		Name string `json:"name"`
+	} `json:"created_by"`
+	Images struct {
+		Logos []struct {
+			FilePath string  `json:"file_path"`
+			Lang     *string `json:"iso_639_1"`
+		} `json:"logos"`
+	} `json:"images"`
+	Credits struct {
+		Cast []struct {
+			Name string `json:"name"`
+		} `json:"cast"`
+		Crew []struct {
+			Name string `json:"name"`
+			Job  string `json:"job"`
+		} `json:"crew"`
+	} `json:"credits"`
+	Videos struct {
+		Results []struct {
+			Key      string `json:"key"`
+			Site     string `json:"site"`
+			Type     string `json:"type"`
+			Lang     string `json:"iso_639_1"`
+			Official bool   `json:"official"`
+		} `json:"results"`
+	} `json:"videos"`
+}
+
+// pickLogo préfère un logo français, puis anglais, puis sans texte.
+func (d *details) pickLogo() string {
+	best, bestRank := "", 99
+	for _, l := range d.Images.Logos {
+		rank := 2
+		if l.Lang != nil {
+			rank = langRank(*l.Lang, 0, 1, 4)
+		}
+		if rank < bestRank {
+			best, bestRank = l.FilePath, rank
+		}
+	}
+	return best
+}
+
+// pickTrailer préfère une bande-annonce YouTube officielle en français, puis en anglais.
+func (d *details) pickTrailer() string {
+	best, bestRank := "", 99
+	for _, v := range d.Videos.Results {
+		if v.Site != "YouTube" || (v.Type != "Trailer" && v.Type != "Teaser") {
+			continue
+		}
+		rank := langRank(v.Lang, 0, 2, 4)
+		if v.Type == "Teaser" {
+			rank++
+		}
+		if !v.Official {
+			rank += 5
+		}
+		if rank < bestRank {
+			best, bestRank = v.Key, rank
+		}
+	}
+	return best
+}
+
+func langRank(lang string, fr, en, other int) int {
+	switch lang {
+	case "fr":
+		return fr
+	case "en":
+		return en
+	}
+	return other
+}
+func (d *details) people() (cast, directors []string) {
+	for i, c := range d.Credits.Cast {
+		if i == 10 {
+			break
+		}
+		cast = append(cast, c.Name)
+	}
+	for _, c := range d.Credits.Crew {
+		if c.Job == "Director" {
+			directors = append(directors, c.Name)
+		}
+	}
+	for _, c := range d.CreatedBy {
+		directors = append(directors, c.Name)
+	}
+	if len(directors) > 3 {
+		directors = directors[:3]
+	}
+	return cast, directors
 }
 
 func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, error) {
@@ -48,7 +142,13 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 	if kind == "series" {
 		path = "/tv/"
 	}
-	q := url.Values{"language": {c.lang}}
+	lang := strings.SplitN(c.lang, "-", 2)[0]
+	q := url.Values{
+		"language":               {c.lang},
+		"append_to_response":     {"images,credits,videos"},
+		"include_image_language": {lang + ",en,null"},
+		"include_video_language": {lang + ",en"},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path+url.PathEscape(id)+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
@@ -93,7 +193,14 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		for _, g := range d.Genres {
 			names = append(names, strings.ReplaceAll(g.Name, ",", " "))
 		}
-		e := &store.Enrichment{Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage}
+		cast, dirs := d.people()
+		e := &store.Enrichment{
+			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
+			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity,
+		}
+		if l := d.pickLogo(); l != "" {
+			e.Logo = imgBase + "w500" + l
+		}
 		if d.PosterPath != "" {
 			e.Poster = imgBase + "w500" + d.PosterPath
 		}

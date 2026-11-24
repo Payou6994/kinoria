@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { genresOf, img, type Title } from "../api";
+import { useLayoutEffect, useState } from "react";
+import { genresOf, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { navigate } from "../router";
-import { titlePath } from "./Details";
+import { CardArt } from "./Card";
+import { titlePath } from "../paths";
+import { Trailer } from "./Trailer";
 
 export interface PreviewState {
   title: Title;
@@ -16,7 +18,6 @@ const SCALE = 1.5;
 export function Preview({ state, onClose }: { state: PreviewState; onClose: () => void }) {
   const { title, rect } = state;
   const list = useMyList();
-  const ref = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
 
   const width = rect.width * SCALE;
@@ -41,18 +42,16 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
     onClose();
     navigate(titlePath(title.id));
   };
-  const src = img(title.backdrop, "w780") ?? img(title.poster, "w500");
 
   return (
     <div
-      ref={ref}
       className={`preview${shown ? " shown" : ""}`}
       style={{ left, top, width, transformOrigin: `${origin} top` }}
       onMouseLeave={onClose}
     >
       <button className="preview-media" onClick={open} aria-label={title.name}>
-        {src && <img src={src} alt="" className={title.backdrop ? "" : "is-poster"} />}
-        <span className="card-title">{title.name}</span>
+        <CardArt title={title} />
+        {title.trailer && <Trailer id={title.trailer} delay={1000} maxMs={60_000} />}
       </button>
       <div className="preview-body">
         <div className="preview-actions">
@@ -72,6 +71,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
           </button>
         </div>
         <p className="preview-meta">
+          {title.new && <span className="new-badge">Nouveau</span>}
           {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
           {title.year ? <span>{title.year}</span> : null}
           <span className="badge">{title.kind === "series" ? "Série" : "Film"}</span>

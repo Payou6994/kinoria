@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Genre, type Home, type HomeQuery, type Kind, type Title } from "./api";
 import { Card } from "./components/Card";
 import { Hero } from "./components/Hero";
-import { Row } from "./components/Row";
+import { Row, RowSkeleton } from "./components/Row";
 import { Icon } from "./icons";
 import { useMyList } from "./mylist";
+import { useProfile } from "./profile";
 import { navigate } from "./router";
 
 // Pages déjà chargées : affichage immédiat au retour, rafraîchies après 10 min.
@@ -40,7 +41,15 @@ export function Browse({ query, heading }: { query: HomeQuery; heading?: { label
     <>
       {heading && <SubHeader {...heading} genre={genre} />}
       {error && <p className="error pad">{error}</p>}
-      {!home && !error && <div className="hero hero-skeleton" />}
+      {!home && !error && (
+        <>
+          <div className="hero hero-skeleton" />
+          <div className="rows over-hero">
+            <RowSkeleton />
+            <RowSkeleton />
+          </div>
+        </>
+      )}
       {home?.featured && <Hero title={home.featured} />}
       <div className={`rows${home?.featured ? " over-hero" : ""}`}>
         {home?.rows.map((r) => <Row key={r.id} row={r} />)}
@@ -110,7 +119,7 @@ function SubHeader({ label, kind, base, genre }: { label: string; kind: Kind; ba
 
 function Grid({ items }: { items: Title[] }) {
   return (
-    <div className="grid">
+    <div className="grid" data-nav-row>
       {items.map((t) => (
         <Card key={t.id} title={t} variant="grid" />
       ))}
@@ -148,25 +157,46 @@ export function SearchPage({ q }: { q: string }) {
 
 export function MyListPage() {
   const { ids } = useMyList();
-  const [items, setItems] = useState<Title[]>([]);
+  const profile = useProfile();
+  const [items, setItems] = useState<Title[] | null>(null);
   const key = ids.join(",");
 
   useEffect(() => {
+    if (!profile) return;
     const ac = new AbortController();
-    const wanted = key ? key.split(",").map(Number) : [];
-    if (wanted.length === 0) setItems([]);
-    else api.titles(wanted, ac.signal).then(setItems).catch(() => {});
+    api.myList(profile.id, ac.signal).then(setItems).catch(() => {});
     return () => ac.abort();
-  }, [key]);
+  }, [profile, key]);
 
   return (
     <section className="page">
       <h1 className="page-title">Ma liste</h1>
-      {ids.length === 0 ? (
+      {items && items.length === 0 ? (
         <p className="muted">Ajoutez des films et des séries avec le bouton + pour les retrouver ici.</p>
       ) : (
-        <Grid items={items} />
+        <Grid items={items ?? []} />
       )}
+    </section>
+  );
+}
+
+export function PersonPage({ name }: { name: string }) {
+  const [items, setItems] = useState<Title[] | null>(null);
+
+  useEffect(() => {
+    const ac = new AbortController();
+    setItems(null);
+    api.person(name, ac.signal).then(setItems).catch(() => setItems([]));
+    return () => ac.abort();
+  }, [name]);
+
+  return (
+    <section className="page">
+      <h1 className="page-title">
+        <span className="muted">Avec </span>
+        {name}
+      </h1>
+      {items && items.length === 0 ? <p className="muted">Aucun titre du catalogue.</p> : <Grid items={items ?? []} />}
     </section>
   );
 }

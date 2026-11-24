@@ -1,32 +1,78 @@
-import { img, type Title } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
-import { titlePath } from "./Details";
+import { titlePath } from "../paths";
+import { Trailer } from "./Trailer";
+
+export function TitleArt({ title, className }: { title: Title; className: string }) {
+  const [broken, setBroken] = useState(false);
+  if (title.logo && !broken) {
+    return <img className={`${className} title-logo`} src={img(title.logo, "w500")} alt={title.name} onError={() => setBroken(true)} />;
+  }
+  return <h1 className={className}>{title.name}</h1>;
+}
+
+/** Bande-annonce de fond : coupée quand la bannière sort de l'écran, avec bouton son. */
+export function useHeroTrailer(title: Title) {
+  const ref = useRef<HTMLElement>(null);
+  const [inView, setInView] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const onEnd = useCallback(() => setEnded(true), []);
+
+  useEffect(() => {
+    setEnded(false);
+  }, [title.id]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setInView(e.intersectionRatio > 0.4), { threshold: [0, 0.4, 1] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const playing = !!title.trailer && inView && !ended;
+  const trailer = playing ? <Trailer id={title.trailer!} delay={3500} muted={muted} onEnd={onEnd} /> : null;
+  const soundButton = playing ? (
+    <button className="round sound" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>
+      <Icon name={muted ? "mute" : "sound"} size={18} />
+    </button>
+  ) : null;
+  return { ref, trailer, soundButton };
+}
 
 export function Hero({ title }: { title: Title }) {
-  const genres = (title.genres ?? "").split(",").filter(Boolean).slice(0, 3);
+  const { ref, trailer, soundButton } = useHeroTrailer(title);
+  const genres = genresOf(title).slice(0, 3);
   return (
-    <section className="hero">
-      <img className="hero-img" src={img(title.backdrop || title.poster, "original")} alt="" />
+    <section className="hero" ref={ref} data-nav-row>
+      <img className="hero-img fade" src={img(title.backdrop || title.poster, "original")} alt="" onLoad={(e) => e.currentTarget.classList.add("loaded")} />
+      {trailer}
       <div className="hero-vignette" />
       <div className="hero-info">
-        <h1 className="hero-title">{title.name}</h1>
+        <TitleArt title={title} className="hero-title" />
         <p className="hero-meta">
+          {title.new && <span className="new-badge">Nouveau</span>}
           {title.kind === "series" ? "Série" : "Film"}
           {title.year ? ` · ${title.year}` : ""}
           {genres.length > 0 && ` · ${genres.join(" · ")}`}
         </p>
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">
-          <button className="btn btn-play" disabled title="Lecture : prochaine étape">
+          <button className="btn btn-play" disabled title="Lecture : prochaine étape" data-nav-item>
             <Icon name="play" size={24} /> Lecture
           </button>
-          <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))}>
+          <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))} data-nav-item>
             <Icon name="info" size={24} /> Plus d'infos
           </button>
         </div>
       </div>
-      {title.rating ? <span className="hero-rating">★ {title.rating.toFixed(1)}</span> : null}
+      <div className="hero-side">
+        {soundButton}
+        {title.rating ? <span className="hero-rating">★ {title.rating.toFixed(1)}</span> : null}
+      </div>
     </section>
   );
 }

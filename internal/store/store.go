@@ -13,18 +13,24 @@ import (
 )
 
 type Title struct {
-	ID          int64   `json:"id"`
-	Kind        string  `json:"kind"`
-	SourceID    int64   `json:"-"`
-	UUID        string  `json:"uuid"`
-	Name        string  `json:"name"`
-	Year        int     `json:"year,omitempty"`
-	Description string  `json:"description,omitempty"`
-	Genres      string  `json:"genres,omitempty"`
-	Rating      float64 `json:"rating,omitempty"`
-	Poster      string  `json:"poster,omitempty"`
-	Backdrop    string  `json:"backdrop,omitempty"`
-	TMDBID      string  `json:"tmdbId,omitempty"`
+	ID          int64    `json:"id"`
+	Kind        string   `json:"kind"`
+	SourceID    int64    `json:"-"`
+	UUID        string   `json:"uuid"`
+	Name        string   `json:"name"`
+	Year        int      `json:"year,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Genres      string   `json:"genres,omitempty"`
+	Rating      float64  `json:"rating,omitempty"`
+	Poster      string   `json:"poster,omitempty"`
+	Backdrop    string   `json:"backdrop,omitempty"`
+	Logo        string   `json:"logo,omitempty"`
+	Cast        []string `json:"cast,omitempty"`
+	Directors   []string `json:"directors,omitempty"`
+	Trailer     string   `json:"trailer,omitempty"`
+	TMDBID      string   `json:"tmdbId,omitempty"`
+	AddedAt     int64    `json:"-"`
+	New         bool     `json:"new,omitempty"`
 }
 
 type Store struct{ db *sql.DB }
@@ -63,6 +69,13 @@ CREATE TABLE IF NOT EXISTS progress (
 	updated_at  INTEGER NOT NULL,
 	PRIMARY KEY (profile_id, title_id, episode_key)
 );
+
+CREATE TABLE IF NOT EXISTS mylist (
+	profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+	title_id   INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+	added_at   INTEGER NOT NULL,
+	PRIMARY KEY (profile_id, title_id)
+);
 `
 
 func Open(path string) (*Store, error) {
@@ -88,6 +101,55 @@ func Open(path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
+func migrate(db *sql.DB) error {
+	have := map[string]bool{}
+	rows, err := db.Query(`SELECT name FROM pragma_table_info('titles')`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return err
+		}
+		have[n] = true
+	}
+	rows.Close()
+	cols := []struct{ name, def string }{
+		{"backdrop", "TEXT NOT NULL DEFAULT ''"},
+		{"enriched_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"logo", "TEXT NOT NULL DEFAULT ''"},
+		{"cast_names", "TEXT NOT NULL DEFAULT ''"},
+		{"directors", "TEXT NOT NULL DEFAULT ''"},
+		{"trailer", "TEXT NOT NULL DEFAULT ''"},
+		{"popularity", "REAL NOT NULL DEFAULT 0"},
+	}
+	for _, c := range cols {
+		if have[c.name] {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE titles ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
+			return err
+		}
+		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
+		if c.name == "logo" && have["enriched_at"] {
+			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
+				return err
+			}
+		}
+	}
+	for _, q := range []string{
+		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
+		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // Upsert enregistre un lot de titres et marque leur présence (seen_at) pour la purge de fin de sync.
 func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) error {
@@ -129,7 +191,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, tmdb_id`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -140,9 +202,12 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 	out := []Title{}
 	for rows.Next() {
 		var t Title
-		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating, &t.Poster, &t.Backdrop, &t.TMDBID); err != nil {
+		var cast, dirs string
+		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt); err != nil {
 			return nil, err
 		}
+		t.Cast, t.Directors = splitNames(cast), splitNames(dirs)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -186,7 +251,7 @@ func (f Filter) where() (string, []any) {
 	return strings.Join(w, " AND "), args
 }
 
-// List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
+// List renvoie des titres filtrés ; order vaut "added", "rating", "popular" ou "year".
 func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
 	w, args := f.where()
 	ob := "added_at DESC, id DESC"
@@ -194,6 +259,9 @@ func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]
 	case "rating":
 		w += " AND rating >= 6.5"
 		ob = "(backdrop <> '') DESC, rating DESC, year DESC"
+	case "popular":
+		w += " AND popularity > 0"
+		ob = "popularity DESC"
 	case "year":
 		ob = "year DESC, rating DESC"
 	}
@@ -202,7 +270,8 @@ func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]
 
 func (s *Store) Featured(ctx context.Context, f Filter) (*Title, error) {
 	w, args := f.where()
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND rating >= 7 ORDER BY random() LIMIT 1`, args...)
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND rating >= 7
+ORDER BY (logo <> '') DESC, random() LIMIT 1`, args...)
 	if err != nil || len(ts) == 0 {
 		return nil, err
 	}
@@ -266,14 +335,11 @@ func (s *Store) Similar(ctx context.Context, t *Title, limit int) ([]Title, erro
 	return out, nil
 }
 
-func splitGenres(s string) []string {
-	var out []string
-	for _, g := range strings.Split(s, ",") {
-		if g = strings.TrimSpace(g); g != "" {
-			out = append(out, g)
-		}
-	}
-	return out
+// Person renvoie les titres où une personne joue ou qu'elle réalise.
+func (s *Store) Person(ctx context.Context, name string, limit int) ([]Title, error) {
+	p := "%|" + name + "|%"
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE ('|' || cast_names || '|') LIKE ? OR ('|' || directors || '|') LIKE ?
+ORDER BY year DESC, rating DESC LIMIT ?`, p, p, limit)
 }
 
 func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error) {
@@ -284,6 +350,13 @@ func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
 	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE name LIKE ? ESCAPE '\' ORDER BY (name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
 		"%"+esc+"%", esc+"%", limit)
+}
+
+// CatalogStart renvoie la date du premier import : les titres de ce lot ne sont pas « nouveaux ».
+func (s *Store) CatalogStart(ctx context.Context) (int64, error) {
+	var v sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MIN(added_at) FROM titles`).Scan(&v)
+	return v.Int64, err
 }
 
 type GenreCount struct {
@@ -303,10 +376,8 @@ func (s *Store) TopGenres(ctx context.Context, kind string, n int) ([]GenreCount
 		if err := rows.Scan(&g); err != nil {
 			return nil, err
 		}
-		for _, x := range strings.Split(g, ",") {
-			if x = strings.TrimSpace(x); x != "" {
-				counts[x]++
-			}
+		for _, x := range splitGenres(g) {
+			counts[x]++
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -341,82 +412,30 @@ func (s *Store) Counts(ctx context.Context) (map[string]int, error) {
 	return out, rows.Err()
 }
 
-func migrate(db *sql.DB) error {
-	have := map[string]bool{}
-	rows, err := db.Query(`SELECT name FROM pragma_table_info('titles')`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return err
-		}
-		have[n] = true
-	}
-	rows.Close()
-	for col, def := range map[string]string{
-		"backdrop":    "TEXT NOT NULL DEFAULT ''",
-		"enriched_at": "INTEGER NOT NULL DEFAULT 0",
-	} {
-		if !have[col] {
-			if _, err := db.Exec(`ALTER TABLE titles ADD COLUMN ` + col + ` ` + def); err != nil {
-				return err
-			}
+func splitGenres(s string) []string {
+	var out []string
+	for _, g := range strings.Split(s, ",") {
+		if g = strings.TrimSpace(g); g != "" {
+			out = append(out, g)
 		}
 	}
-	_, err = db.Exec(`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`)
-	return err
+	return out
 }
 
-type EnrichTarget struct {
-	ID     int64
-	Kind   string
-	TMDBID string
-}
-
-// PendingEnrich liste les titres avec un id TMDb jamais enrichis.
-func (s *Store) PendingEnrich(ctx context.Context, limit int) ([]EnrichTarget, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> '' AND enriched_at = 0 ORDER BY kind, id LIMIT ?`, limit)
-	if err != nil {
-		return nil, err
+func splitNames(s string) []string {
+	if s == "" {
+		return nil
 	}
-	defer rows.Close()
-	var out []EnrichTarget
-	for rows.Next() {
-		var t EnrichTarget
-		if err := rows.Scan(&t.ID, &t.Kind, &t.TMDBID); err != nil {
-			return nil, err
+	return strings.Split(s, "|")
+}
+
+// JoinNames sérialise une liste de noms pour le stockage (séparateur « | »).
+func JoinNames(names []string) string {
+	out := names[:0:0]
+	for _, n := range names {
+		if n = strings.TrimSpace(strings.ReplaceAll(n, "|", "/")); n != "" {
+			out = append(out, n)
 		}
-		out = append(out, t)
 	}
-	return out, rows.Err()
-}
-
-type Enrichment struct {
-	Description string
-	Genres      string
-	Rating      float64
-	Poster      string
-	Backdrop    string
-}
-
-// SetEnriched applique les métadonnées TMDb ; un champ vide garde la valeur existante.
-func (s *Store) SetEnriched(ctx context.Context, id int64, e *Enrichment) error {
-	if e == nil {
-		_, err := s.db.ExecContext(ctx, `UPDATE titles SET enriched_at = ? WHERE id = ?`, time.Now().Unix(), id)
-		return err
-	}
-	_, err := s.db.ExecContext(ctx, `
-UPDATE titles SET
-	description = CASE WHEN ? <> '' THEN ? ELSE description END,
-	genres      = CASE WHEN ? <> '' THEN ? ELSE genres END,
-	rating      = CASE WHEN rating = 0 THEN ? ELSE rating END,
-	poster      = CASE WHEN poster = '' THEN ? ELSE poster END,
-	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
-	enriched_at = ?
-WHERE id = ?`,
-		e.Description, e.Description, e.Genres, e.Genres, e.Rating, e.Poster, e.Backdrop, e.Backdrop, time.Now().Unix(), id)
-	return err
+	return strings.Join(out, "|")
 }

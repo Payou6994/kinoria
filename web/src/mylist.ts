@@ -1,41 +1,50 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { api } from "./api";
+import { useProfile } from "./profile";
 
-// Liste locale au navigateur, en attendant les profils côté serveur.
-const KEY = "bingarr.mylist";
+// Ma liste du profil courant, gardée en mémoire et synchronisée avec le serveur.
 const listeners = new Set<() => void>();
+let ids: number[] = [];
+let loadedFor = 0;
 
-function read(): number[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "number") : [];
-  } catch {
-    return [];
-  }
-}
-
-let current = read();
-
-function write(ids: number[]) {
-  current = ids;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(ids));
-  } catch {
-    /* stockage indisponible : la liste reste en mémoire */
-  }
+function set(next: number[]) {
+  ids = next;
   listeners.forEach((l) => l());
 }
 
+async function load(pid: number) {
+  loadedFor = pid;
+  set([]);
+  try {
+    const server = await api.myListIds(pid);
+    if (loadedFor === pid) set(server);
+  } catch {
+    /* liste indisponible : vide jusqu'au prochain chargement */
+  }
+}
+
 export function useMyList() {
-  const ids = useSyncExternalStore(
+  const profile = useProfile();
+  const pid = profile?.id ?? 0;
+  useEffect(() => {
+    if (pid && pid !== loadedFor) void load(pid);
+  }, [pid]);
+  const list = useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => current,
+    () => ids,
   );
   return {
-    ids,
-    has: (id: number) => ids.includes(id),
-    toggle: (id: number) => write(ids.includes(id) ? ids.filter((x) => x !== id) : [id, ...ids]),
+    ids: list,
+    has: (id: number) => list.includes(id),
+    toggle: (id: number) => {
+      if (!pid) return;
+      const adding = !ids.includes(id);
+      const before = ids;
+      set(adding ? [id, ...ids] : ids.filter((x) => x !== id));
+      api.setInList(pid, id, adding).catch(() => set(before));
+    },
   };
 }
