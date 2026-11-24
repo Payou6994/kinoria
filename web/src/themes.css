@@ -1,0 +1,165 @@
+/* Trois directions visuelles à comparer ; le thème actif est porté par <html data-theme="…">. */
+
+.row-count { display: none; }
+
+/* =====================================================================
+   1. Ciné-club : noir chaud prune, ambre, titres à empattements, rondeurs
+   ===================================================================== */
+[data-theme="cine"] {
+  --bg: #140d12;
+  --panel: #21161e;
+  --fg: #f7efe6;
+  --muted: #b9a8a6;
+  --accent: #ffb547;
+  --accent-2: #ff7a45;
+  --score: #ffcf7a;
+}
+[data-theme="cine"] body { font-family: "Inter Variable", system-ui, sans-serif; }
+[data-theme="cine"] .brand {
+  font-family: "Fraunces Variable", Georgia, serif; font-style: italic; font-weight: 700; letter-spacing: 0;
+  text-transform: lowercase; font-size: 1.75rem;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-theme="cine"] .topbar.solid { background-color: rgba(20, 13, 18, 0.96); box-shadow: 0 1px 0 rgba(255, 181, 71, 0.08); }
+[data-theme="cine"] .nav a.active { color: var(--accent); }
+[data-theme="cine"] .hero-title:not(img), [data-theme="cine"] .page-title, [data-theme="cine"] .subheader h1, [data-theme="cine"] .gate h1 {
+  font-family: "Fraunces Variable", Georgia, serif; font-weight: 600; letter-spacing: -0.01em;
+}
+[data-theme="cine"] .row-head h2 { font-family: "Fraunces Variable", Georgia, serif; font-weight: 600; font-size: clamp(1.1rem, 1.6vw, 1.6rem); color: var(--fg); }
+[data-theme="cine"] .hero-vignette {
+  background:
+    radial-gradient(ellipse at 20% 70%, rgba(20, 13, 18, 0.85) 0%, transparent 60%),
+    linear-gradient(77deg, rgba(20, 13, 18, 0.8) 0%, transparent 65%),
+    linear-gradient(180deg, transparent 55%, var(--bg) 100%);
+}
+[data-theme="cine"] .btn { border-radius: 12px; }
+[data-theme="cine"] .btn-play { background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: #1a0f0a; }
+[data-theme="cine"] .btn-play:hover { filter: brightness(1.1); background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+[data-theme="cine"] .btn-more { background: rgba(255, 237, 220, 0.14); backdrop-filter: blur(8px); }
+[data-theme="cine"] .row-item { padding: 0 0.45vw; }
+[data-theme="cine"] .card, [data-theme="cine"] .top-poster, [data-theme="cine"] .preview { border-radius: 12px; }
+[data-theme="cine"] .card { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); transition: box-shadow 0.25s, transform 0.25s; }
+[data-theme="cine"] .card:hover { box-shadow: 0 0 0 2px rgba(255, 181, 71, 0.6), 0 10px 30px rgba(255, 122, 69, 0.25); }
+[data-theme="cine"] .card:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent), 0 10px 30px rgba(255, 122, 69, 0.35); }
+[data-theme="cine"] .round.white { background: var(--accent); border-color: var(--accent); }
+[data-theme="cine"] .hero-rating { border-left-color: var(--accent); background: rgba(33, 22, 30, 0.7); border-radius: 10px 0 0 10px; }
+[data-theme="cine"] .top-rank { -webkit-text-stroke-color: rgba(255, 181, 71, 0.55); font-family: "Fraunces Variable", Georgia, serif; font-style: italic; }
+[data-theme="cine"] .card-new, [data-theme="cine"] .new-badge { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+[data-theme="cine"] .row-dots li.on { background: var(--accent); }
+[data-theme="cine"] .gate-profile .avatar { border-radius: 50%; }
+
+/* =====================================================================
+   2. Néon nocturne : bleu nuit, dégradé violet → cyan, verre dépoli
+   ===================================================================== */
+[data-theme="neon"] {
+  --bg: #0a0e1f;
+  --panel: #121833;
+  --fg: #eef1ff;
+  --muted: #94a0c8;
+  --accent: #8b5cf6;
+  --accent-2: #22d3ee;
+  --score: #22d3ee;
+  --grad: linear-gradient(90deg, #8b5cf6, #22d3ee);
+}
+[data-theme="neon"] body { font-family: "Space Grotesk Variable", system-ui, sans-serif; }
+[data-theme="neon"] .topbar { background: linear-gradient(180deg, rgba(10, 14, 31, 0.75), transparent); }
+[data-theme="neon"] .topbar.solid {
+  background: rgba(14, 19, 42, 0.55); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid rgba(139, 92, 246, 0.25);
+}
+[data-theme="neon"] .brand {
+  letter-spacing: 0.18em; font-weight: 700;
+  background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-theme="neon"] .nav a { padding: 0.3rem 0.8rem; border-radius: 999px; }
+[data-theme="neon"] .nav a.active { background: rgba(139, 92, 246, 0.22); box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.5); font-weight: 600; }
+[data-theme="neon"] .hero-title:not(img) { text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; }
+[data-theme="neon"] .hero-vignette {
+  background:
+    linear-gradient(77deg, rgba(10, 14, 31, 0.9) 0%, rgba(10, 14, 31, 0.4) 40%, transparent 70%),
+    linear-gradient(180deg, transparent 55%, var(--bg) 100%),
+    linear-gradient(0deg, rgba(139, 92, 246, 0.12), rgba(34, 211, 238, 0.06));
+}
+[data-theme="neon"] .btn { border-radius: 999px; padding-left: 1.5rem; padding-right: 1.9rem; }
+[data-theme="neon"] .btn-play { background: var(--grad); color: #fff; box-shadow: 0 0 24px rgba(139, 92, 246, 0.45); }
+[data-theme="neon"] .btn-play:hover { background: var(--grad); filter: brightness(1.15); }
+[data-theme="neon"] .btn-more { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(10px); }
+[data-theme="neon"] .row-head h2 { font-weight: 600; letter-spacing: 0.01em; color: var(--fg); }
+[data-theme="neon"] .row-head h2::after { content: ""; display: block; width: 36px; height: 3px; margin-top: 6px; border-radius: 2px; background: var(--grad); }
+[data-theme="neon"] .row-item { padding: 0 0.35vw; }
+[data-theme="neon"] .card, [data-theme="neon"] .top-poster, [data-theme="neon"] .preview { border-radius: 10px; }
+[data-theme="neon"] .card { transition: box-shadow 0.25s; }
+[data-theme="neon"] .card:hover, [data-theme="neon"] .card:focus-visible {
+  outline: none; box-shadow: 0 0 0 2px #22d3ee, 0 0 22px rgba(139, 92, 246, 0.7), 0 0 44px rgba(34, 211, 238, 0.25);
+}
+[data-theme="neon"] .preview { box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.5), 0 0 40px rgba(139, 92, 246, 0.35); }
+[data-theme="neon"] .round.white { background: var(--grad); border: 0; color: #fff; }
+[data-theme="neon"] .hero-rating { border-left: 0; border-radius: 999px 0 0 999px; background: rgba(139, 92, 246, 0.25); backdrop-filter: blur(8px); }
+[data-theme="neon"] .top-rank { -webkit-text-stroke: 0; color: transparent; background: linear-gradient(180deg, #8b5cf6, #22d3ee); -webkit-background-clip: text; background-clip: text; opacity: 0.85; }
+[data-theme="neon"] .card-new, [data-theme="neon"] .new-badge { background: var(--grad); color: #fff; }
+[data-theme="neon"] .row-dots li { border-radius: 2px; }
+[data-theme="neon"] .row-dots li.on { background: #22d3ee; }
+[data-theme="neon"] .gate-profile .avatar { border-radius: 18px; }
+
+/* =====================================================================
+   3. Affiche : anthracite, blanc cassé, vermillon, capitales condensées
+   ===================================================================== */
+[data-theme="affiche"] {
+  --bg: #1b1b1d;
+  --panel: #232326;
+  --fg: #f2ede4;
+  --muted: #9d978d;
+  --accent: #ff4d2e;
+  --score: #f2ede4;
+}
+[data-theme="affiche"] .topbar { height: 64px; }
+[data-theme="affiche"] .topbar.solid { background-color: var(--bg); border-bottom: 1px solid rgba(242, 237, 228, 0.15); }
+[data-theme="affiche"] .brand {
+  font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: 2.1rem; letter-spacing: 0.06em; color: var(--fg);
+  border-left: 6px solid var(--accent); padding-left: 0.5rem; line-height: 1;
+}
+[data-theme="affiche"] .nav { font-size: 0.78rem; letter-spacing: 0.16em; text-transform: uppercase; }
+[data-theme="affiche"] .nav a.active { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); padding-bottom: 4px; }
+[data-theme="affiche"] .hero-title:not(img), [data-theme="affiche"] .page-title, [data-theme="affiche"] .subheader h1, [data-theme="affiche"] .gate h1 {
+  font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase;
+}
+[data-theme="affiche"] .hero-title:not(img) { font-size: clamp(3rem, 7vw, 8rem); line-height: 0.88; }
+[data-theme="affiche"] .hero-meta { text-transform: uppercase; letter-spacing: 0.18em; font-size: 0.8rem; }
+[data-theme="affiche"] .hero-vignette {
+  background:
+    linear-gradient(90deg, rgba(27, 27, 29, 0.95) 0%, rgba(27, 27, 29, 0.55) 40%, transparent 70%),
+    linear-gradient(180deg, transparent 60%, var(--bg) 100%);
+}
+[data-theme="affiche"] .hero-img { filter: grayscale(0.25) contrast(1.05); }
+[data-theme="affiche"] .btn { border-radius: 0; text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.9rem; padding: 0.85rem 1.6rem; }
+[data-theme="affiche"] .btn-play { background: var(--accent); color: #fff; }
+[data-theme="affiche"] .btn-play:hover { background: #ff6a4f; }
+[data-theme="affiche"] .btn-more { background: transparent; border: 1px solid rgba(242, 237, 228, 0.6); }
+[data-theme="affiche"] .btn-more:hover { background: rgba(242, 237, 228, 0.1); }
+[data-theme="affiche"] .row-head { align-items: center; gap: 1rem; }
+[data-theme="affiche"] .row-head h2 {
+  font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; font-size: clamp(1.4rem, 2vw, 2rem); letter-spacing: 0.06em; color: var(--fg);
+  display: flex; align-items: center; gap: 1rem; flex: 1;
+}
+[data-theme="affiche"] .row-head h2::after { content: ""; flex: 1; height: 1px; background: rgba(242, 237, 228, 0.2); }
+[data-theme="affiche"] .row-dots { display: none; }
+[data-theme="affiche"] .row-count { display: block; font-size: 0.75rem; letter-spacing: 0.2em; color: var(--muted); font-variant-numeric: tabular-nums; }
+[data-theme="affiche"] .row-item { padding: 0 1px; }
+[data-theme="affiche"] .card, [data-theme="affiche"] .top-poster, [data-theme="affiche"] .preview { border-radius: 0; }
+[data-theme="affiche"] .card-title { text-transform: uppercase; letter-spacing: 0.06em; font-size: clamp(0.65rem, 0.8vw, 0.85rem); }
+[data-theme="affiche"] .card:hover, [data-theme="affiche"] .card:focus-visible { outline: none; box-shadow: inset 0 -4px 0 var(--accent); }
+[data-theme="affiche"] .round { border-radius: 0; }
+[data-theme="affiche"] .round.white { background: var(--accent); border-color: var(--accent); color: #fff; }
+[data-theme="affiche"] .hero-rating { border-left-color: var(--accent); background: rgba(27, 27, 29, 0.8); letter-spacing: 0.1em; }
+[data-theme="affiche"] .top-rank { font-family: "Bebas Neue", Impact, sans-serif; font-weight: 400; -webkit-text-stroke: 0; color: var(--accent); letter-spacing: 0; line-height: 0.8; }
+[data-theme="affiche"] .card-new, [data-theme="affiche"] .new-badge { background: var(--accent); color: #fff; border-radius: 0; letter-spacing: 0.14em; }
+[data-theme="affiche"] .badge { border-radius: 0; text-transform: uppercase; letter-spacing: 0.1em; }
+[data-theme="affiche"] .gate-profile .avatar { border-radius: 0; }
+
+/* ---------- Sélecteur de thème (comparaison) ---------- */
+.theme-switch {
+  position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; gap: 4px; padding: 6px;
+  background: rgba(0, 0, 0, 0.8); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; font-size: 0.85rem;
+}
+.theme-switch button { padding: 0.4rem 0.8rem; border-radius: 6px; color: #ccc; }
+.theme-switch button.on { background: #fff; color: #000; font-weight: 700; }
