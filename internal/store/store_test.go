@@ -45,7 +45,6 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 	}
 }
 
-
 func TestProfilesListAndPerson(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
