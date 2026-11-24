@@ -2,7 +2,16 @@ import { useEffect, useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
-window.addEventListener("popstate", notify);
+const here = () => location.pathname + location.search;
+
+// Position de défilement par page, restaurée au retour arrière.
+const scrolls = new Map<string, number>();
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", () => {
+  notify();
+  const y = scrolls.get(here()) ?? 0;
+  requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
+});
 
 function subscribe(l: () => void) {
   listeners.add(l);
@@ -16,7 +25,8 @@ export function useLocation() {
 }
 
 export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boolean } = {}) {
-  if (to === location.pathname + location.search) return;
+  if (to === here()) return;
+  scrolls.set(here(), window.scrollY);
   if (opts.replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
   if (!opts.keepScroll) window.scrollTo({ top: 0 });

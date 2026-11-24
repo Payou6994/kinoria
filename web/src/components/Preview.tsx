@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
-import { setParams } from "../router";
+import { navigate } from "../router";
+import { titlePath } from "./Details";
 
 export interface PreviewState {
   title: Title;
@@ -38,7 +39,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
 
   const open = () => {
     onClose();
-    setParams({ t: String(title.id) });
+    navigate(titlePath(title.id));
   };
   const src = img(title.backdrop, "w780") ?? img(title.poster, "w500");
 

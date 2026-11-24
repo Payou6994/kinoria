@@ -15,6 +15,9 @@ func TestCleanName(t *testing.T) {
 		{"Dune (2021)", 1984, "Dune (2021)"},
 		{"MASH", 0, "MASH"},
 		{"CSI: Miami", 2002, "CSI: Miami"},
+		{"|| FR || the practice", 1997, "the practice"},
+		{"|| FR || Power Book IV Force", 0, "Power Book IV Force"},
+		{"FR || Vienna Blood", 0, "Vienna Blood"},
 		{"Alien: Romulus", 2024, "Alien: Romulus"},
 	}
 	for _, c := range cases {

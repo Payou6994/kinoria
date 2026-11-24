@@ -171,7 +171,7 @@ func toTitle(kind string, m map[string]any) store.Title {
 }
 
 var (
-	providerPrefix = regexp.MustCompile(`^\s*(?:\|[A-Z0-9]{2,6}\|\s*|[A-Z][A-Z0-9]{1,5}\s*\|\s*|[A-Z]{2,3}\s+-\s+)`)
+	providerPrefix = regexp.MustCompile(`^\s*(?:\|{1,2}\s*[A-Z0-9]{2,6}\s*\|{1,2}\s*|[A-Z][A-Z0-9]{1,5}\s*\|{1,2}\s*|[A-Z]{2,3}\s+-\s+)`)
 	trailingYear   = regexp.MustCompile(`\s*[(\[](\d{4})[)\]]\s*$`)
 )
 

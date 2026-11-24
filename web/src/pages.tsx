@@ -7,21 +7,34 @@ import { Icon } from "./icons";
 import { useMyList } from "./mylist";
 import { navigate } from "./router";
 
+// Pages déjà chargées : affichage immédiat au retour, rafraîchies après 10 min.
+const homeCache = new Map<string, { home: Home; at: number }>();
+const HOME_TTL = 10 * 60 * 1000;
+
 export function Browse({ query, heading }: { query: HomeQuery; heading?: { label: string; kind: Kind; base: string } }) {
-  const [home, setHome] = useState<Home | null>(null);
-  const [error, setError] = useState<string>();
   const { kind, genre, view } = query;
+  const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
+  const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
+    const hit = homeCache.get(key);
+    if (hit && Date.now() - hit.at < HOME_TTL) {
+      setHome(hit.home);
+      return;
+    }
     const ac = new AbortController();
     setHome(null);
     setError(undefined);
     api
       .home({ kind, genre, view }, ac.signal)
-      .then(setHome)
+      .then((h) => {
+        homeCache.set(key, { home: h, at: Date.now() });
+        setHome(h);
+      })
       .catch((e) => !ac.signal.aborted && setError(String(e)));
     return () => ac.abort();
-  }, [kind, genre, view]);
+  }, [key, kind, genre, view]);
 
   return (
     <>

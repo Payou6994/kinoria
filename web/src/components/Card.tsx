@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState } from "react";
 import { img, type Title } from "../api";
-import { setParams } from "../router";
+import { navigate } from "../router";
+import { titlePath } from "./Details";
 
 export interface PreviewApi {
   show: (t: Title, el: HTMLElement) => void;
@@ -23,7 +24,7 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
     <button
       ref={ref}
       className={`card card-${variant}`}
-      onClick={() => setParams({ t: String(title.id) })}
+      onClick={() => navigate(titlePath(title.id))}
       onMouseEnter={() => {
         if (!matchMedia("(hover: hover)").matches) return;
         timer.current = window.setTimeout(() => ref.current && preview.show(title, ref.current), HOVER_DELAY);

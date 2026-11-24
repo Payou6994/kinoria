@@ -1,6 +1,7 @@
 import { img, type Title } from "../api";
 import { Icon } from "../icons";
-import { setParams } from "../router";
+import { navigate } from "../router";
+import { titlePath } from "./Details";
 
 export function Hero({ title }: { title: Title }) {
   const genres = (title.genres ?? "").split(",").filter(Boolean).slice(0, 3);
@@ -20,7 +21,7 @@ export function Hero({ title }: { title: Title }) {
           <button className="btn btn-play" disabled title="Lecture : prochaine étape">
             <Icon name="play" size={24} /> Lecture
           </button>
-          <button className="btn btn-more" onClick={() => setParams({ t: String(title.id) })}>
+          <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))}>
             <Icon name="info" size={24} /> Plus d'infos
           </button>
         </div>

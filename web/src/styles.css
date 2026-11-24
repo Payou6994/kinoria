@@ -17,7 +17,6 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
-body.modal-open { overflow: hidden; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
 a { color: inherit; text-decoration: none; }
 img { display: block; }
@@ -115,7 +114,7 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
   position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
   border-radius: 4px; background: #222228;
 }
-.card img, .preview-media img, .similar-img img { width: 100%; height: 100%; object-fit: cover; }
+.card img, .preview-media img { width: 100%; height: 100%; object-fit: cover; }
 img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .card-title {
   position: absolute; inset: auto 0 0; padding: 1.6em 0.6em 0.45em; text-align: left;
@@ -145,48 +144,18 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .round.white:disabled { opacity: 0.6; cursor: not-allowed; }
 .round.push { margin-left: auto; }
 .round.big { width: 44px; height: 44px; }
-.preview-meta, .modal-meta { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 0.5rem; font-size: 0.9rem; flex-wrap: wrap; }
+.preview-meta { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 0.5rem; font-size: 0.9rem; flex-wrap: wrap; }
 .score { color: var(--score); font-weight: 700; }
 .badge { border: 1px solid rgba(255, 255, 255, 0.4); padding: 0 0.4em; font-size: 0.75rem; border-radius: 3px; }
 .preview-genres { margin: 0; font-size: 0.85rem; color: #ddd; }
 
-/* ---------- Fiche détaillée ---------- */
-.modal-scroll {
-  position: fixed; inset: 0; z-index: 50; overflow-y: auto; background: rgba(0, 0, 0, 0.7);
-  display: flex; justify-content: center; padding: 2rem 0.5rem 4rem;
-}
-.modal {
-  position: relative; width: min(880px, 100%); align-self: flex-start; overflow: hidden;
-  background: var(--panel); border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
-  animation: pop 0.25s ease-out;
-}
-@keyframes pop { from { transform: scale(0.94); opacity: 0; } }
-.modal-close {
-  position: absolute; top: 14px; right: 14px; z-index: 3; width: 36px; height: 36px; border-radius: 50%;
-  display: grid; place-items: center; background: #181818;
-}
-.modal-hero { position: relative; aspect-ratio: 16 / 9; }
-.modal-hero img { width: 100%; height: 100%; object-fit: cover; }
-.modal-hero-fade { position: absolute; inset: 0; background: linear-gradient(0deg, var(--panel) 0%, transparent 55%); }
-.modal-hero-info { position: absolute; left: 3rem; right: 3rem; bottom: 2.4rem; }
-.modal-hero-info h2 { font-size: clamp(1.6rem, 3.2vw, 2.6rem); margin: 0 0 1.1rem; text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.5); }
-.modal-actions { display: flex; gap: 0.6rem; align-items: center; }
-.modal-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 2rem; padding: 0 3rem 1.5rem; }
-.modal-synopsis { line-height: 1.5; margin: 0.6rem 0 0; font-size: 1.02rem; }
-.modal-side { font-size: 0.9rem; line-height: 1.5; }
-.modal-side p { margin: 0 0 0.6rem; }
-.modal-section { padding: 0 3rem 3rem; }
-.modal-section h3 { font-size: 1.5rem; margin: 1.2rem 0 1rem; }
-.similar-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.similar { text-align: left; background: #2f2f36; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; }
-.similar:hover { background: #393941; }
-.similar-img { position: relative; aspect-ratio: 16 / 9; }
-.similar-body { padding: 0.8rem 0.9rem 1rem; }
-.similar-text {
-  margin: 0; font-size: 0.85rem; line-height: 1.4; color: #d2d2d2;
-  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
-}
-
+/* ---------- Page titre ---------- */
+.title-hero { height: 52vw; max-height: 92vh; min-height: 480px; }
+.title-hero .hero-info { bottom: 18%; width: min(46%, 720px); }
+.title-meta { display: flex; align-items: center; gap: 0.7rem; margin: 0 0 0.8rem; font-size: 1.05rem; flex-wrap: wrap; }
+.title-synopsis { font-size: clamp(0.95rem, 1.2vw, 1.2rem); line-height: 1.5; margin: 0 0 1.4rem; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6); }
+.title-genres { margin: 1.2rem 0 0; font-size: 0.95rem; }
+.title-page .rows.over-hero { margin-top: -4vw; }
 /* ---------- Pages Films / Séries ---------- */
 .subheader {
   position: absolute; top: 68px; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 2rem;
@@ -229,11 +198,8 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
   .row-track { overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 var(--gutter); transform: none !important; scrollbar-width: none; }
   .row-item { scroll-snap-align: start; flex-basis: 42%; }
   .row-arrow, .row-dots { display: none; }
-  .modal-scroll { padding: 0; }
-  .modal { border-radius: 0; min-height: 100vh; }
-  .modal-hero-info, .modal-body, .modal-section { padding-left: 1rem; padding-right: 1rem; left: 1rem; right: 1rem; }
-  .modal-body { grid-template-columns: 1fr; gap: 0.5rem; }
-  .similar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .title-hero { height: auto; min-height: 92vh; }
+  .title-hero .hero-info { width: auto; right: var(--gutter); bottom: 8%; }
   .subheader { top: 56px; gap: 1rem; }
   .genre-list { columns: 2; }
 }

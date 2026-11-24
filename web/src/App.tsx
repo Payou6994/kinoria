@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Title } from "./api";
 import { PreviewContext, type PreviewApi } from "./components/Card";
-import { Details } from "./components/Details";
+import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
 import { Preview, type PreviewState } from "./components/Preview";
 import { Browse, MyListPage, SearchPage } from "./pages";
@@ -11,7 +11,6 @@ export default function App() {
   const { path, params } = useLocation();
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const shownAt = useRef(0);
-  const detailsId = Number(params.get("t")) || 0;
   const genre = params.get("genre") ?? undefined;
 
   const previewApi = useMemo<PreviewApi>(
@@ -28,7 +27,7 @@ export default function App() {
 
   useEffect(() => {
     setPreview(null);
-  }, [path, detailsId]);
+  }, [path]);
 
   useEffect(() => {
     if (!preview) return;
@@ -54,8 +53,10 @@ export default function App() {
     case "/recherche":
       page = <SearchPage q={params.get("q") ?? ""} />;
       break;
-    default:
-      page = <Browse query={{}} />;
+    default: {
+      const m = path.match(/^\/titre\/(\d+)$/);
+      page = m ? <TitlePage id={Number(m[1])} /> : <Browse query={{}} />;
+    }
   }
 
   return (
@@ -63,7 +64,6 @@ export default function App() {
       <Header />
       <main>{page}</main>
       {preview && <Preview key={preview.title.id} state={preview} onClose={closePreview} />}
-      {detailsId > 0 && <Details id={detailsId} />}
     </PreviewContext.Provider>
   );
 }
