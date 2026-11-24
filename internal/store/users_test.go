@@ -65,6 +65,19 @@ func TestUsersAndSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if ps, _ := st.Profiles(ctx, bob.ID); len(ps) != 1 || ps[0].Name != "bob" {
+		t.Fatalf("profil par défaut du nouveau compte : %v", ps)
+	}
+	if _, err := st.CreateProfile(ctx, admin.ID, "carla"); err != nil {
+		t.Fatal(err)
+	}
+	carla, err := st.CreateUser(ctx, "carla", "motdepasse4", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := st.Profiles(ctx, carla.ID); len(ps) != 1 || ps[0].Name != "carla 2" {
+		t.Fatalf("nom de profil déjà pris : %v", ps)
+	}
 	if _, err := st.CreateUser(ctx, "BOB", "motdepasse3", false); err != ErrConflict {
 		t.Fatalf("doublon : %v", err)
 	}
@@ -78,7 +91,10 @@ func TestUsersAndSessions(t *testing.T) {
 	if err := st.DeleteUser(ctx, bob.ID); err != nil {
 		t.Fatal(err)
 	}
-	if us, _ := st.Users(ctx); len(us) != 1 || us[0].Profiles != 1 {
+	if err := st.DeleteUser(ctx, carla.ID); err != nil {
+		t.Fatal(err)
+	}
+	if us, _ := st.Users(ctx); len(us) != 1 || us[0].Profiles != 2 {
 		t.Fatalf("Users = %+v", us)
 	}
 
@@ -90,5 +106,21 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	if s, _ := st.Settings(ctx); s["a"] != "3" || s["b"] != "2" {
 		t.Fatalf("settings = %v", s)
+	}
+}
+
+func TestSetupCreatesProfile(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	admin, err := st.Setup(ctx, "Jérémy", "motdepasse1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := st.Profiles(ctx, admin.ID); len(ps) != 1 || ps[0].Name != "Jérémy" {
+		t.Fatalf("profil du compte principal : %v", ps)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,6 +104,9 @@ func (s *Store) Setup(ctx context.Context, username, password string) (*User, er
 	if _, err := tx.ExecContext(ctx, `UPDATE profiles SET user_id = ? WHERE user_id IS NULL`, id); err != nil {
 		return nil, err
 	}
+	if err := defaultProfile(ctx, tx, id, username, now); err != nil {
+		return nil, err
+	}
 	return &User{ID: id, Username: username, IsAdmin: true, CreatedAt: now}, tx.Commit()
 }
 
@@ -116,7 +120,12 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 		return nil, err
 	}
 	now := time.Now().Unix()
-	r, err := s.db.ExecContext(ctx, `INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	r, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING`,
 		username, hash, admin, now)
 	if err != nil {
 		return nil, err
@@ -125,7 +134,36 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 		return nil, ErrConflict
 	}
 	id, _ := r.LastInsertId()
-	return &User{ID: id, Username: username, IsAdmin: admin, CreatedAt: now}, nil
+	if err := defaultProfile(ctx, tx, id, username, now); err != nil {
+		return nil, err
+	}
+	return &User{ID: id, Username: username, IsAdmin: admin, CreatedAt: now}, tx.Commit()
+}
+
+// defaultProfile donne au compte un premier profil à son nom s'il n'en a aucun (« Nom 2 », « Nom 3 »… si le nom est pris).
+func defaultProfile(ctx context.Context, tx *sql.Tx, userID int64, username string, now int64) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM profiles WHERE user_id = ?`, userID).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	base := []rune(username)
+	if len(base) > 27 {
+		base = base[:27]
+	}
+	for i := 1; i <= 9; i++ {
+		name := string(base)
+		if i > 1 {
+			name = fmt.Sprintf("%s %d", name, i)
+		}
+		r, err := tx.ExecContext(ctx, `INSERT INTO profiles (user_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, now)
+		if err != nil {
+			return err
+		}
+		if k, _ := r.RowsAffected(); k == 1 {
+			return nil
+		}
+	}
+	return nil
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
