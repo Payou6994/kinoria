@@ -47,6 +47,7 @@ func run() error {
 		if cfg.TMDBKey != "" {
 			tm := tmdb.New(cfg.TMDBKey, cfg.TMDBLanguage)
 			syncer.OnSynced(func(ctx context.Context) { tm.Enrich(ctx, st) })
+			go tm.TrendingLoop(ctx, st)
 		} else {
 			slog.Info("TMDB_API_KEY absente : pas d'enrichissement TMDb")
 		}

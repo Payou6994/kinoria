@@ -66,8 +66,14 @@ func TestProfilesListAndPerson(t *testing.T) {
 	if got, _ := st.Person(ctx, "Pacino", 10); len(got) != 0 {
 		t.Fatalf("nom partiel ne doit pas correspondre : %v", got)
 	}
-	if got, _ := st.List(ctx, Filter{Kind: "movie"}, "popular", 10); len(got) != 1 || got[0].Directors[0] != "Michael Mann" {
-		t.Fatalf("popular = %+v", got)
+	if err := st.Upsert(ctx, []Title{{Kind: "movie", SourceID: 2, Name: "Heat (VOST)", Poster: "p", TMDBID: "949"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTrending(ctx, "movie", []string{"603", "949"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.Trending(ctx, Filter{Kind: "movie"}, 10); len(got) != 1 || got[0].Name != "Heat" || got[0].Directors[0] != "Michael Mann" {
+		t.Fatalf("trending = %+v", got)
 	}
 
 	p, err := st.CreateProfile(ctx, " Jérémy ")

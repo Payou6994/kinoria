@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -149,18 +150,11 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		"include_image_language": {lang + ",en,null"},
 		"include_video_language": {lang + ",en"},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path+url.PathEscape(id)+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path+url.PathEscape(id), nil)
 	if err != nil {
 		return nil, err
 	}
-	// Clé v3 (32 caractères) en paramètre, jeton v4 (JWT) en Bearer.
-	if strings.Count(c.key, ".") == 2 {
-		req.Header.Set("Authorization", "Bearer "+c.key)
-	} else {
-		q.Set("api_key", c.key)
-		req.URL.RawQuery = q.Encode()
-	}
-	req.Header.Set("Accept", "application/json")
+	c.authorize(req, q)
 
 	for attempt := 0; ; attempt++ {
 		resp, err := c.http.Do(req)
@@ -260,4 +254,80 @@ func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 		}
 	}
 	slog.Info("tmdb: enrichissement terminé", "faits", done, "échecs", failed, "durée", time.Since(start).Round(time.Second))
+}
+
+const trendingPages = 5
+
+// trending renvoie les ids TMDb de la tendance de la semaine (environ 100 titres), dans l'ordre.
+func (c *Client) trending(ctx context.Context, kind string) ([]string, error) {
+	media := "movie"
+	if kind == "series" {
+		media = "tv"
+	}
+	var ids []string
+	for page := 1; page <= trendingPages; page++ {
+		q := url.Values{"language": {c.lang}, "page": {strconv.Itoa(page)}}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/trending/"+media+"/week", nil)
+		if err != nil {
+			return nil, err
+		}
+		c.authorize(req, q)
+		resp, err := c.http.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			Results []struct {
+				ID int64 `json:"id"`
+			} `json:"results"`
+		}
+		if resp.StatusCode >= 300 {
+			resp.Body.Close()
+			return nil, fmt.Errorf("tmdb trending %s: HTTP %d", media, resp.StatusCode)
+		}
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range body.Results {
+			ids = append(ids, strconv.FormatInt(r.ID, 10))
+		}
+	}
+	return ids, nil
+}
+
+// TrendingLoop met à jour la tendance chaque jour (nouvel essai une heure plus tard en cas d'échec).
+func (c *Client) TrendingLoop(ctx context.Context, st *store.Store) {
+	for {
+		wait := 24 * time.Hour
+		for _, kind := range []string{"movie", "series"} {
+			ids, err := c.trending(ctx, kind)
+			if err == nil {
+				err = st.SetTrending(ctx, kind, ids)
+			}
+			if err != nil {
+				slog.Warn("tmdb: tendance", "type", kind, "err", err)
+				wait = time.Hour
+				continue
+			}
+			slog.Info("tmdb: tendance mise à jour", "type", kind, "titres", len(ids))
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// authorize ajoute la clé : v3 (32 caractères) en paramètre, jeton v4 (JWT) en Bearer.
+func (c *Client) authorize(req *http.Request, q url.Values) {
+	if strings.Count(c.key, ".") == 2 {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	} else {
+		q.Set("api_key", c.key)
+	}
+	req.URL.RawQuery = q.Encode()
+	req.Header.Set("Accept", "application/json")
 }

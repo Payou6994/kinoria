@@ -70,6 +70,13 @@ CREATE TABLE IF NOT EXISTS progress (
 	PRIMARY KEY (profile_id, title_id, episode_key)
 );
 
+CREATE TABLE IF NOT EXISTS trending (
+	tr_kind TEXT    NOT NULL,
+	tr_tmdb TEXT    NOT NULL,
+	tr_rank INTEGER NOT NULL,
+	PRIMARY KEY (tr_kind, tr_tmdb)
+);
+
 CREATE TABLE IF NOT EXISTS mylist (
 	profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
 	title_id   INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
@@ -251,7 +258,7 @@ func (f Filter) where() (string, []any) {
 	return strings.Join(w, " AND "), args
 }
 
-// List renvoie des titres filtrés ; order vaut "added", "rating", "popular" ou "year".
+// List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
 func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
 	w, args := f.where()
 	ob := "added_at DESC, id DESC"
@@ -259,9 +266,6 @@ func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]
 	case "rating":
 		w += " AND rating >= 6.5"
 		ob = "(backdrop <> '') DESC, rating DESC, year DESC"
-	case "popular":
-		w += " AND popularity > 0"
-		ob = "popularity DESC"
 	case "year":
 		ob = "year DESC, rating DESC"
 	}

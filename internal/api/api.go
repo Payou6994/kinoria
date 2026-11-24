@@ -75,7 +75,7 @@ type rowDef struct {
 }
 
 func top10(id, title, kind string) rowDef {
-	return rowDef{id: id, title: title, f: store.Filter{Kind: kind}, order: "popular"}
+	return rowDef{id: id, title: title, f: store.Filter{Kind: kind}, order: "trending"}
 }
 
 // home construit la page d'accueil (view vide), une page Films/Séries (kind) éventuellement filtrée par genre, ou les nouveautés (view=new).
@@ -96,11 +96,15 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, d := range defs {
-			limit, typ := rowSize, ""
-			if d.order == "popular" {
-				limit, typ = 10, "top10"
+			var items []store.Title
+			var err error
+			typ := ""
+			if d.order == "trending" {
+				typ = "top10"
+				items, err = s.st.Trending(ctx, d.f, 10)
+			} else {
+				items, err = s.st.List(ctx, d.f, d.order, rowSize)
 			}
-			items, err := s.st.List(ctx, d.f, d.order, limit)
 			if err != nil {
 				fail(w, err)
 				return

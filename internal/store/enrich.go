@@ -63,3 +63,30 @@ WHERE id = ?`,
 		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, now, id)
 	return err
 }
+
+// SetTrending remplace le classement « tendance » d'un type (ids TMDb dans l'ordre).
+func (s *Store) SetTrending(ctx context.Context, kind string, tmdbIDs []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM trending WHERE tr_kind = ?`, kind); err != nil {
+		return err
+	}
+	for i, id := range tmdbIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO trending (tr_kind, tr_tmdb, tr_rank) VALUES (?, ?, ?)`, kind, id, i+1); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Trending renvoie les titres du catalogue présents dans la tendance TMDb, dans l'ordre, sans doublon de version.
+func (s *Store) Trending(ctx context.Context, f Filter, limit int) ([]Title, error) {
+	w, args := f.where()
+	q := `SELECT ` + cols + ` FROM titles JOIN trending ON tr_kind = kind AND tr_tmdb = tmdb_id
+WHERE ` + w + ` AND id IN (SELECT MIN(id) FROM titles WHERE tmdb_id <> '' GROUP BY kind, tmdb_id)
+ORDER BY tr_rank LIMIT ?`
+	return s.query(ctx, q, append(args, limit)...)
+}
