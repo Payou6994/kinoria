@@ -35,6 +35,7 @@ const (
 	kTMDBLanguage    = "tmdb_language"
 	kSyncInterval    = "sync_interval"
 	kExcludeGenres   = "exclude_genres"
+	kLastSync        = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
 )
 
 func (s Settings) DispatcharrReady() bool {
@@ -258,18 +259,32 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 }
 
 // Run synchronise à intervalle régulier (relance anticipée après un échec) et rafraîchit la tendance chaque jour.
+// Au démarrage, la sync n'est pas relancée si la dernière réussie date de moins d'un intervalle :
+// un simple redémarrage du conteneur ne relit plus tout le catalogue de Dispatcharr.
 func (a *App) Run(ctx context.Context) {
 	go a.trendingLoop(ctx)
 	retry := time.Minute
+	startup := true
 	for {
 		wait := a.Settings().SyncInterval
-		if a.Settings().DispatcharrReady() {
+		skip := false
+		if startup {
+			startup = false
+			if last := a.lastSync(ctx); !last.IsZero() && time.Since(last) < wait {
+				skip, wait = true, wait-time.Since(last)
+				slog.Info("sync au démarrage inutile", "dernière", last.Format(time.DateTime), "prochaine dans", wait.Round(time.Minute))
+			}
+		}
+		if !skip && a.Settings().DispatcharrReady() {
 			a.Syncer.Run(ctx)
 			if a.Syncer.Status().Error != "" {
 				wait = min(retry, wait)
 				retry *= 2
 			} else {
 				retry = time.Minute
+				if err := a.st.SaveSettings(ctx, map[string]string{kLastSync: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+					slog.Warn("sync : date non enregistrée", "err", err)
+				}
 			}
 		}
 		select {
@@ -279,6 +294,16 @@ func (a *App) Run(ctx context.Context) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// lastSync renvoie la date de la dernière sync réussie (zéro si inconnue).
+func (a *App) lastSync(ctx context.Context) time.Time {
+	m, err := a.st.Settings(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+	t, _ := time.Parse(time.RFC3339, m[kLastSync])
+	return t
 }
 
 func (a *App) trendingLoop(ctx context.Context) {
