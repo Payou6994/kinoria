@@ -44,9 +44,12 @@ Côté serveur, recréer le conteneur avec pull de l'image.
 ## Feuille de route
 
 1. Fait : catalogue, navigation façon Netflix, profils et comptes, administration, fiche technique, lecture des films
-   (direct + remux via le relais local `internal/play/relay.go`, avance rapide par requêtes Range ; validé sur le NAS pour le MKV).
-2. Code prêt, mise en service plus tard : transcodage HEVC → H.264 par VAAPI (`internal/play/hw.go`, mode `transcode`,
-   déclenché par `?hevc=0` quand le navigateur ne lit pas le HEVC). Reste : monter `/dev/dri` + `group_add` dans le compose,
-   vérifier les performances du J3455 et le tone mapping HDR, tester avec un navigateur sans HEVC (`/lecture/{id}?transcode=1`).
-3. Ensuite : épisodes des séries (`/api/vod/series/{id}/provider-info/`), reprise de lecture par profil, recommandations,
-   client Android TV. Non testé : lecture directe d'un MP4, saut pendant que la TV tourne.
+   et des séries (direct + remux via le relais local `internal/play/relay.go`, sauts par requêtes Range), versions (4K / HD),
+   langue audio, source Xtream générique (par défaut) avec Dispatcharr en option, limite de connexions.
+2. À valider : source Xtream directement chez le fournisseur (testée via l'API Xtream de Dispatcharr seulement).
+3. Code prêt, mise en service plus tard : transcodage HEVC → H.264 par VAAPI (`internal/play/hw.go`, mode `transcode`,
+   déclenché par `?hevc=0`). Reste : monter `/dev/dri` + `group_add`, performances du J3455, tone mapping HDR.
+4. Ensuite : TV en direct dans Bingarr (chaînes `get_live_streams`, guide `xmltv.php` / `get_short_epg`, lecture d'un flux
+   continu dans le navigateur, une seule connexion fournisseur partagée par les spectateurs d'une même chaîne, comptage commun
+   avec films et séries) pour se passer de Dispatcharr ; puis reprise de lecture par profil, sous-titres texte,
+   recommandations, client Android TV.
