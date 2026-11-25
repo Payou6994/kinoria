@@ -48,8 +48,8 @@ La référence est l'onglet « Feuille de route » de l'étude dans Claude Docs 
 https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (le lire avant de choisir quoi faire).
 On suit les phases dans l'ordre, une à la fois ; une idée hors de la phase en cours va dans « Idées en attente ».
 
-1. Base serveur (en cours) : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage, nettoyage.
-2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres, profils enfants.
+1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage, nettoyage.
+2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
 3. TV en direct : chaînes, lecture, guide des programmes, partage d'une connexion, arbitrage commun.
 4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
 5. Clients : PWA, transcodage matériel, Android TV, API documentée.

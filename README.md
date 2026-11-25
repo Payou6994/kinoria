@@ -98,7 +98,7 @@ Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && n
 ## Feuille de route
 
 1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage.
-2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres, profils enfants.
+2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
 3. TV en direct : chaînes, guide des programmes.
 4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
 5. Clients : application installable (PWA), transcodage matériel étendu, Android TV.
