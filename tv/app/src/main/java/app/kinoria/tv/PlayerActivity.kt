@@ -42,6 +42,7 @@ class PlayerActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
     private var done = false
+    private var retried = false
 
     private val tick = object : Runnable {
         override fun run() {
@@ -95,6 +96,21 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // Réponse passagère du fournisseur (flux non reconnu, coupure réseau) : une seconde tentative avant
+                // d'afficher l'erreur. Pas pour un refus explicite de Kinoria (connexion occupée…).
+                val refused = error.cause is HttpDataSource.InvalidResponseCodeException
+                val player = this@PlayerActivity.player
+                if (!retried && !refused && player != null) {
+                    retried = true
+                    val at = player.currentPosition
+                    handler.postDelayed({
+                        this@PlayerActivity.player?.let {
+                            it.seekTo(at)
+                            it.prepare()
+                        }
+                    }, 1500)
+                    return
+                }
                 finishWith(JSONObject().put("error", describe(error)))
             }
         })
