@@ -38,8 +38,8 @@ func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, i
 		items = make([]source.Item, 0, len(list))
 		for _, s := range list {
 			items = append(items, source.Item{
-				Key: s.SeriesID, Name: s.Name, Year: s.Year, Description: s.Plot, Genres: s.Genre, Rating: s.Rating,
-				Poster: s.Cover, TMDBID: s.TMDBID, IMDBID: s.IMDBID, Category: names[s.CategoryID], Modified: s.LastModified,
+				Key: s.SeriesID, Name: s.Name, Year: s.Year, Description: s.Plot, Genres: s.Genre, Rating: rating(s.Rating),
+				Poster: s.Cover, TMDBID: s.TMDBID, IMDBID: s.IMDBID, Category: categoryName(names, s.CategoryID), Modified: s.LastModified,
 			})
 		}
 	} else {
@@ -55,8 +55,8 @@ func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, i
 		items = make([]source.Item, 0, len(list))
 		for _, m := range list {
 			items = append(items, source.Item{
-				Key: m.StreamID, Name: m.Name, Year: m.Year, Description: m.Plot, Genres: m.Genre, Rating: m.Rating,
-				Poster: m.Icon, TMDBID: m.TMDBID, IMDBID: m.IMDBID, Category: names[m.CategoryID], Container: m.Container,
+				Key: m.StreamID, Name: m.Name, Year: m.Year, Description: m.Plot, Genres: m.Genre, Rating: rating(m.Rating),
+				Poster: m.Icon, TMDBID: m.TMDBID, IMDBID: m.IMDBID, Category: categoryName(names, m.CategoryID), Container: m.Container,
 				Added: m.Added,
 			})
 		}
@@ -70,6 +70,25 @@ func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, i
 		}
 	}
 	return nil
+}
+
+// NoCategory nomme les publications que le fournisseur ne range dans aucune catégorie connue : elles restent ainsi
+// visibles et excluables dans l'administration.
+const NoCategory = "Sans catégorie"
+
+func categoryName(names map[string]string, id string) string {
+	if n := names[id]; n != "" {
+		return n
+	}
+	return NoCategory
+}
+
+// rating ramène une note du fournisseur sur 10 (certains l'envoient sur 100).
+func rating(v float64) float64 {
+	for v > 10 {
+		v /= 10
+	}
+	return v
 }
 
 func categoryNames(cats []Category) map[string]string {

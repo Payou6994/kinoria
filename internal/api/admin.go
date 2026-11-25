@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -188,9 +189,13 @@ func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
 	}
 	withCounts := func(kind string, names []string) []category {
 		counts, _ := s.st.CategoryCounts(r.Context(), kind)
-		out := make([]category, 0, len(names))
+		out := make([]category, 0, len(names)+1)
 		for _, n := range names {
 			out = append(out, category{Name: n, Count: counts[n]})
+		}
+		// Publications hors de toute catégorie connue (voir xtream.NoCategory) : proposées comme une catégorie de plus.
+		if n, ok := counts[xtream.NoCategory]; ok || slices.Contains(s.app.Settings().ExcludeCategories, xtream.NoCategory) {
+			out = append(out, category{Name: xtream.NoCategory, Count: n})
 		}
 		return out
 	}
