@@ -163,7 +163,7 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 		nextView = &n
 	}
 	writeJSON(w, map[string]any{
-		"mode": episodeMode(ep), "container": ep.Container, "duration": ep.Duration,
+		"mode": episodeMode(ep), "container": ep.Container, "duration": max(ep.Duration, s.play.Duration(episodeTarget(ep))),
 		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf(episodeTarget(ep)),
 	})
 }
@@ -173,6 +173,9 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 	_, _, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return
+	}
+	if d := s.play.Duration(episodeTarget(ep)); d > 0 {
+		w.Header().Set("X-Duration", strconv.Itoa(d))
 	}
 	writeJSON(w, s.tracksOf(episodeTarget(ep)))
 }

@@ -210,8 +210,9 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 // remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
 func (p *Player) remember(t source.Ref) func(string) {
 	return func(head string) {
-		if tr := parseTracks(head); len(tr) > 0 {
-			p.tracks.set(trackKey(t), tr)
+		tr, d := parseTracks(head), parseDuration(head)
+		if len(tr) > 0 || d > 0 {
+			p.tracks.set(trackKey(t), tr, d)
 		}
 	}
 }

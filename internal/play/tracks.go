@@ -126,33 +126,57 @@ type trackCache struct {
 }
 
 type cachedTracks struct {
-	tracks []Track
-	at     time.Time
+	tracks   []Track
+	duration int // secondes, annoncée par ffmpeg (0 : inconnue)
+	at       time.Time
 }
 
-func (c *trackCache) get(key string) []Track {
+func (c *trackCache) get(key string) cachedTracks {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if e, ok := c.m[key]; ok && time.Since(e.at) < 24*time.Hour {
-		return e.tracks
+		return e
 	}
-	return nil
+	return cachedTracks{}
 }
 
-func (c *trackCache) set(key string, t []Track) {
+func (c *trackCache) set(key string, t []Track, duration int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
 		c.m = map[string]cachedTracks{}
 	}
-	c.m[key] = cachedTracks{t, time.Now()}
+	c.m[key] = cachedTracks{t, duration, time.Now()}
+}
+
+var durationLine = regexp.MustCompile(`Duration: (\d+):(\d{2}):(\d{2})`)
+
+// parseDuration lit la durée du fichier dans la description d'entrée de ffmpeg (0 : inconnue, ex. « N/A »).
+func parseDuration(stderr string) int {
+	if i := strings.Index(stderr, "Output #"); i >= 0 {
+		stderr = stderr[:i]
+	}
+	m := durationLine.FindStringSubmatch(stderr)
+	if m == nil {
+		return 0
+	}
+	h, _ := strconv.Atoi(m[1])
+	mi, _ := strconv.Atoi(m[2])
+	sec, _ := strconv.Atoi(m[3])
+	return h*3600 + mi*60 + sec
 }
 
 func trackKey(t source.Ref) string { return t.Kind + ":" + t.ID + ":" + t.Version }
 
 // Tracks renvoie les pistes connues d'un film ou d'un épisode (vides tant qu'il n'a pas été converti une première fois).
 func (p *Player) Tracks(t source.Ref) []Track {
-	return p.tracks.get(trackKey(t))
+	return p.tracks.get(trackKey(t)).tracks
+}
+
+// Duration renvoie la durée du fichier annoncée par ffmpeg lors d'une conversion (0 : pas encore connue).
+// Utile quand la source ne la déclare pas (API Xtream de Dispatcharr, certains fournisseurs).
+func (p *Player) Duration(t source.Ref) int {
+	return p.tracks.get(trackKey(t)).duration
 }
 
 // AudioCount renvoie le nombre de pistes audio connues (0 si inconnu).

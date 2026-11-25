@@ -125,9 +125,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     [duration, remux, tech?.duration],
   );
 
-  // Première conversion de ce fichier : ffmpeg décrit ses pistes au démarrage, on les récupère quelques secondes après.
+  // Première conversion de ce fichier : ffmpeg décrit ses pistes et sa durée au démarrage, on les récupère quelques
+  // secondes après (la durée sert quand la source ne la déclare pas).
   const audioTracks = tracks.filter((t) => t.kind === "audio");
-  const known = tracks.length > 0;
+  const known = tracks.length > 0 && duration > 0;
   useEffect(() => {
     if (!remux || known || playing === false) return;
     const ac = new AbortController();
@@ -135,8 +136,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     const timer = window.setInterval(() => {
       if (++tries > 5) return window.clearInterval(timer);
       fetch(`${base}/tracks${source ? `?source=${source}` : ""}`, { signal: ac.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<Track[]>) : []))
-        .then((t) => {
+        .then(async (r) => {
+          if (!r.ok) return;
+          const d = Number(r.headers.get("X-Duration") ?? 0);
+          if (d > 0) setDuration((cur) => cur || d);
+          const t = (await r.json()) as Track[];
           if (!t.length) return;
           window.clearInterval(timer);
           setTracks(t);

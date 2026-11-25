@@ -49,3 +49,12 @@ func TestStderrCaptureCallsOnHeadOnce(t *testing.T) {
 		t.Fatalf("appels %d, fin %q", calls, c.String())
 	}
 }
+
+func TestParseDuration(t *testing.T) {
+	if d := parseDuration(ffmpegHead); d != 1*3600+52*60+10 {
+		t.Fatalf("durée = %d", d)
+	}
+	if parseDuration("Input #0, mpegts\n  Duration: N/A, start: 0") != 0 {
+		t.Fatal("durée inconnue")
+	}
+}

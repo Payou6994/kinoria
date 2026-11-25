@@ -197,6 +197,7 @@ function ServerSettingsPage() {
   const [xTest, setXTest] = useState<TestResult | "pending">();
   const [tTest, setTTest] = useState<TestResult | "pending">();
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
 
   const fill = (s: ServerSettings) => {
     setSaved(s);
@@ -231,9 +232,13 @@ function ServerSettingsPage() {
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg(undefined);
-    if (rebuild && wasConfigured && !window.confirm("Changer de source reconstruit tout le catalogue. Ma liste sera rattachée aux nouveaux titres quand ils seront retrouvés. Continuer ?")) {
+    // Confirmation dans la page (les boîtes de dialogue du navigateur peuvent être bloquées).
+    if (rebuild && wasConfigured && !confirmRebuild) {
+      setConfirmRebuild(true);
+      setMsg({ ok: false, text: "Changer de source reconstruit tout le catalogue : cliquez sur « Confirmer et enregistrer » pour continuer." });
       return;
     }
+    setConfirmRebuild(false);
     try {
       const s = await admin.saveSettings({
         sourceKind: kind,
@@ -440,8 +445,13 @@ function ServerSettingsPage() {
 
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
       <button className="btn btn-play" type="submit">
-        Enregistrer
+        {confirmRebuild ? "Confirmer et enregistrer" : "Enregistrer"}
       </button>
+      {confirmRebuild && (
+        <button type="button" className="btn btn-more" onClick={() => (setConfirmRebuild(false), setMsg(undefined))}>
+          Annuler
+        </button>
+      )}
     </form>
   );
 }

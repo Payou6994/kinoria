@@ -118,8 +118,11 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	duration := t.Duration
 	if duration == 0 {
-		// Durée absente du catalogue : on prend celle de la fiche technique.
+		// Durée absente du catalogue : celle de la fiche technique, sinon celle annoncée par ffmpeg.
 		duration = tc.Duration
+	}
+	if duration == 0 {
+		duration = s.play.Duration(target)
 	}
 	// Qualité affichée : celle déduite pour la version lue (la fiche du fournisseur est parfois fausse).
 	res, hdr := resolution(tc.Width, tc.Height), tc.HDR
@@ -257,5 +260,9 @@ func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ver, known := s.pickSource(r, t, src)
-	writeJSON(w, s.tracksOf(movieTarget(src, t, ver, known)))
+	target := movieTarget(src, t, ver, known)
+	if d := s.play.Duration(target); d > 0 {
+		w.Header().Set("X-Duration", strconv.Itoa(d))
+	}
+	writeJSON(w, s.tracksOf(target))
 }
