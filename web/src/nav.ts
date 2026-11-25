@@ -39,6 +39,8 @@ function move(key: string) {
   const ri = row ? all.indexOf(row) : -1;
 
   if (ri < 0 || !active?.matches(ITEM)) {
+    // Lecteur : sans bouton sélectionné, ←/→ servent à avancer ou reculer (gérés par le lecteur).
+    if ((key === "ArrowLeft" || key === "ArrowRight") && document.querySelector("[data-nav-seek]")) return;
     const first = all.find((r) => !r.closest("header")) ?? all[0];
     const it = items(first)[0];
     if (it) focus(it, first);
@@ -85,7 +87,8 @@ export function installKeyboardNav(onBack: () => void) {
   const handler = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement;
-    if (t.matches("input, textarea, select, [contenteditable]")) return;
+    // Les listes déroulantes restent dans la navigation (OK les ouvre) ; les champs de saisie gardent leurs flèches.
+    if (t.matches("input, textarea, [contenteditable]")) return;
     switch (e.key) {
       case "ArrowLeft":
       case "ArrowRight":
@@ -103,5 +106,8 @@ export function installKeyboardNav(onBack: () => void) {
     }
   };
   window.addEventListener("keydown", handler);
+  // Touche Retour de l'application Kinoria TV : la page peut la garder pour elle (fermer un menu) en annulant
+  // l'évènement « kinoria-back » ; sinon l'application revient à la page précédente.
+  (window as unknown as { kinoriaBack?: () => boolean }).kinoriaBack = () => !window.dispatchEvent(new Event("kinoria-back", { cancelable: true }));
   return () => window.removeEventListener("keydown", handler);
 }

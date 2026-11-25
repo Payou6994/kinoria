@@ -136,8 +136,8 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
       ) : (
         <h1>{label}</h1>
       )}
-      <div className="filters" role="group" aria-label="Filtres">
-        <select className="filter" value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || undefined })} aria-label="Genre">
+      <div className="filters" role="group" aria-label="Filtres" data-nav-row>
+        <select className="filter" data-nav-item value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || undefined })} aria-label="Genre">
           <option value="">Tous les genres</option>
           {genres.map((g) => (
             <option key={g.name} value={g.name}>
@@ -146,7 +146,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
           ))}
           {filters.genre && !genres.some((g) => g.name === filters.genre) && <option value={filters.genre}>{filters.genre}</option>}
         </select>
-        <select className="filter" value={filters.lang ?? ""} onChange={(e) => set({ lang: e.target.value || undefined })} aria-label="Langue d'origine">
+        <select className="filter" data-nav-item value={filters.lang ?? ""} onChange={(e) => set({ lang: e.target.value || undefined })} aria-label="Langue d'origine">
           <option value="">Toutes les langues</option>
           {langs.map((l) => (
             <option key={l.value} value={l.value}>
@@ -154,7 +154,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
             </option>
           ))}
         </select>
-        <select className="filter" value={filters.decade ?? ""} onChange={(e) => set({ decade: e.target.value || undefined })} aria-label="Période">
+        <select className="filter" data-nav-item value={filters.decade ?? ""} onChange={(e) => set({ decade: e.target.value || undefined })} aria-label="Période">
           <option value="">Toutes les années</option>
           {facets.decades.map((d) => (
             <option key={d.value} value={d.value}>
@@ -162,7 +162,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
             </option>
           ))}
         </select>
-        <select className="filter" value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label="Tri">
+        <select className="filter" data-nav-item value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label="Tri">
           {/* « Suggestions » (rangées) n'a de sens que sans langue ni période. */}
           {SORTS.filter(([v]) => v || !(filters.lang || filters.decade)).map(([v, l]) => (
             <option key={v} value={v}>
@@ -171,7 +171,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
           ))}
         </select>
         {any && (
-          <button className="filter-reset" onClick={() => navigate(base, { replace: true })}>
+          <button className="filter-reset" data-nav-item onClick={() => navigate(base, { replace: true })}>
             Effacer
           </button>
         )}

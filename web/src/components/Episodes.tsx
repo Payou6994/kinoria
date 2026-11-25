@@ -111,6 +111,7 @@ export function Episodes({
               </button>
               {onWatched && (
                 <button
+                  data-nav-item
                   className={`episode-mark${done(e) ? " on" : ""}`}
                   onClick={() => onWatched(!done(e), { episode: e.id })}
                   aria-pressed={done(e)}

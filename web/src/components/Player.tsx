@@ -80,6 +80,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Sous-titres : piste choisie (-1 : aucune) et session d'extraction du flux en cours (vide : pas d'extraction).
   const [sub, setSub] = useState(-1);
   const [sid, setSid] = useState("");
+  // Application TV en arrière-plan : flux coupé (connexion du fournisseur rendue), repris au retour.
+  const [suspended, setSuspended] = useState(false);
+  const [reload, setReload] = useState(0);
   const [menu, setMenu] = useState(false);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
@@ -302,22 +305,48 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     setUi(true);
     clearTimeout(hideTimer.current);
     // Les commandes restent affichées tant que le menu audio est ouvert.
-    hideTimer.current = window.setTimeout(() => !video.current?.paused && !menuOpen.current && setUi(false), 3000);
+    // Un bouton sélectionné à la télécommande laisse plus de temps avant de masquer les commandes.
+    const onControl = !!(document.activeElement as HTMLElement | null)?.closest(".player-controls");
+    hideTimer.current = window.setTimeout(
+      () => {
+        if (video.current?.paused || menuOpen.current) return;
+        setUi(false);
+        // Commandes masquées : plus de bouton sélectionné, les flèches reviennent à l'avance et au recul.
+        if ((document.activeElement as HTMLElement | null)?.closest(".player-controls")) (document.activeElement as HTMLElement).blur();
+      },
+      onControl ? 6000 : 3000,
+    );
   }, []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
+      // Un bouton des commandes est sélectionné (télécommande) : flèches et OK lui reviennent (voir nav.ts).
+      const onControl = !!(document.activeElement as HTMLElement | null)?.closest(".player-controls, .player-menu");
       switch (e.key) {
         case " ":
+        case "Enter":
+          if (onControl) break;
+          e.preventDefault();
+          toggle();
+          break;
         case "k":
           e.preventDefault();
           toggle();
           break;
         case "ArrowRight":
-          seek(current + 10);
+          if (!onControl) seek(current + 10);
           break;
         case "ArrowLeft":
+          if (!onControl) seek(current - 10);
+          break;
+        case "ArrowUp":
+        case "ArrowDown":
+          break;
+        case "l":
+          seek(current + 10);
+          break;
+        case "j":
           seek(current - 10);
           break;
         case "f":
@@ -327,7 +356,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           setMuted((m) => !m);
           break;
         case "Escape":
-          if (!document.fullscreenElement) onExit();
+          if (menuOpen.current) setMenu(false);
+          else if (!document.fullscreenElement) onExit();
           break;
         default:
           return;
@@ -343,6 +373,22 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   }, [muted]);
 
   useEffect(() => () => clearTimeout(hideTimer.current), []);
+
+  useEffect(() => {
+    if (!menu) return;
+    const el = document.querySelector<HTMLElement>(".player-menu .player-menu-item.active") ?? document.querySelector<HTMLElement>(".player-menu .player-menu-item");
+    el?.focus();
+  }, [menu]);
+
+  useEffect(() => {
+    const back = (e: Event) => {
+      if (!menuOpen.current) return;
+      e.preventDefault();
+      setMenu(false);
+    };
+    window.addEventListener("kinoria-back", back);
+    return () => window.removeEventListener("kinoria-back", back);
+  }, []);
 
   // À la fermeture du lecteur (retour, épisode suivant), coupe le flux tout de suite : retiré de la page,
   // l'élément vidéo garderait sa connexion ouverte plusieurs secondes et occuperait une connexion du fournisseur.
@@ -373,6 +419,45 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     if (!pid || !info || !started.current) return;
     saveProgress(pid, id, { episode, position: current, duration: total }, keepalive);
   };
+  // Kinoria TV en arrière-plan (touche Accueil) : on enregistre la position et on coupe le flux ; au retour, la lecture
+  // repart du même endroit (nouvelle conversion, ou repositionnement d'un fichier lu tel quel).
+  const suspendedAt = useRef(0);
+  const resumeRef = useRef<() => void>(() => {});
+  resumeRef.current = () => {
+    if (!suspended) return;
+    setSuspended(false);
+    const at = suspendedAt.current;
+    if (remux) {
+      setTime(0);
+      setOffset(at);
+      if (hasSubs) setSid(newSubtitleSession());
+    } else {
+      pendingSeek.current = at;
+    }
+    setReload((n) => n + 1);
+  };
+  const positionRef = useRef(0);
+  positionRef.current = current;
+  useEffect(() => {
+    const hide = () => {
+      const v = video.current;
+      if (!v || !src) return;
+      suspendedAt.current = positionRef.current;
+      saveRef.current(true);
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+      setSuspended(true);
+    };
+    const show = () => resumeRef.current();
+    window.addEventListener("kinoria-hide", hide);
+    window.addEventListener("kinoria-show", show);
+    return () => {
+      window.removeEventListener("kinoria-hide", hide);
+      window.removeEventListener("kinoria-show", show);
+    };
+  }, [src]);
+
   useEffect(() => {
     if (!playing) return;
     const timer = window.setInterval(() => saveRef.current(), 15000);
@@ -389,11 +474,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   }, []);
 
   return (
-    <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke}>
+    <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
       {t?.backdrop && waiting && !error && <img className="player-backdrop" src={img(t.backdrop, "w1280")} alt="" />}
       {src && !error && (
         <video
-          key={src}
+          key={`${src}#${reload}`}
           ref={video}
           src={src}
           autoPlay
@@ -493,17 +578,17 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             <div className="player-progress-fill" style={{ width: `${pct}%` }} />
             <div className="player-progress-knob" style={{ left: `${pct}%` }} />
           </div>
-          <div className="player-controls">
-            <button className="player-btn" onClick={toggle} aria-label={playing ? "Pause" : "Lecture"}>
+          <div className="player-controls" data-nav-row>
+            <button className="player-btn" data-nav-item onClick={toggle} aria-label={playing ? "Pause" : "Lecture"}>
               <Icon name={playing ? "pause" : "play"} size={32} />
             </button>
-            <button className="player-btn" onClick={() => seek(current - 10)} aria-label="Reculer de 10 secondes">
+            <button className="player-btn" data-nav-item onClick={() => seek(current - 10)} aria-label="Reculer de 10 secondes">
               <Icon name="back10" size={30} />
             </button>
-            <button className="player-btn" onClick={() => seek(current + 10)} aria-label="Avancer de 10 secondes">
+            <button className="player-btn" data-nav-item onClick={() => seek(current + 10)} aria-label="Avancer de 10 secondes">
               <Icon name="fwd10" size={30} />
             </button>
-            <button className="player-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>
+            <button className="player-btn" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>
               <Icon name={muted ? "mute" : "sound"} size={28} />
             </button>
             <span className="player-time">
@@ -513,7 +598,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             {(audioTracks.length > 1 || hasSubs) && (
               <div className="player-menu-wrap push">
                 <button
-                  className="player-btn"
+                  className="player-btn" data-nav-item
                   onClick={() => setMenu((m) => !m)}
                   aria-label="Audio et sous-titres"
                   aria-expanded={menu}
@@ -522,7 +607,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                   <Icon name="audio" size={28} />
                 </button>
                 {menu && (
-                  <div className="player-menu" role="menu" aria-label="Audio et sous-titres">
+                  <div className="player-menu" role="menu" aria-label="Audio et sous-titres" data-nav-row>
                     {audioTracks.length > 1 && (
                       <>
                         <p className="player-menu-title">Audio</p>
@@ -531,7 +616,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                             key={tr.index}
                             role="menuitemradio"
                             aria-checked={tr.index === audio}
-                            className={`player-menu-item${tr.index === audio ? " active" : ""}`}
+                            data-nav-item className={`player-menu-item${tr.index === audio ? " active" : ""}`}
                             onClick={() => changeAudio(tr.index)}
                           >
                             <Icon name="check" size={18} />
@@ -548,7 +633,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                             key={i}
                             role="menuitemradio"
                             aria-checked={i === sub}
-                            className={`player-menu-item${i === sub ? " active" : ""}`}
+                            data-nav-item className={`player-menu-item${i === sub ? " active" : ""}`}
                             onClick={() => changeSub(i)}
                           >
                             <Icon name="check" size={18} />
@@ -563,7 +648,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             )}
             {next && (
               <button
-                className={`player-btn${audioTracks.length > 1 || hasSubs ? "" : " push"}`}
+                data-nav-item className={`player-btn${audioTracks.length > 1 || hasSubs ? "" : " push"}`}
                 onClick={playNext}
                 aria-label="Épisode suivant"
                 title={`Épisode suivant : ${episodeCode(next)}`}
@@ -571,7 +656,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                 <Icon name="next" size={28} />
               </button>
             )}
-            <button className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
+            <button data-nav-item className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
               <Icon name="fullscreen" size={28} />
             </button>
           </div>
