@@ -1,0 +1,23 @@
+name: Amélioration
+description: Une fonction nouvelle ou une étape de la feuille de route.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Besoin
+      description: Ce qu'on veut pouvoir faire, et pourquoi.
+    validations:
+      required: true
+  - type: textarea
+    id: pistes
+    attributes:
+      label: Pistes
+      description: Idées de mise en œuvre, contraintes (une seule connexion au fournisseur, aucun secret envoyé aux clients…).
+  - type: textarea
+    id: fini
+    attributes:
+      label: Fini quand
+      description: Critère vérifiable, de préférence sur le NAS ou la TV.
+    validations:
+      required: true

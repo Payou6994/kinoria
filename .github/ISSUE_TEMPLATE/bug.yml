@@ -1,0 +1,37 @@
+name: Bug
+description: Quelque chose ne marche pas comme prévu.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: constat
+    attributes:
+      label: Ce qui se passe
+      description: Ce que tu vois, et sur quoi (navigateur, application TV, administration…).
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Pour reproduire
+      placeholder: |
+        1. Ouvrir…
+        2. Appuyer sur…
+        3. Constater…
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui devrait se passer
+  - type: dropdown
+    id: ou
+    attributes:
+      label: Où
+      options:
+        - Application TV
+        - Navigateur (ordinateur)
+        - Navigateur (téléphone, tablette)
+        - Serveur / administration
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Commit ou date de l'image déployée, si connue.
