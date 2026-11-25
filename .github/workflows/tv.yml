@@ -1,0 +1,68 @@
+name: tv
+
+# Application Kinoria TV (Fire TV, Android TV) : construite à chaque changement de tv/, puis publiée dans la version
+# GitHub « tv » (adresse stable pour l'installer depuis la TV avec l'application Downloader).
+on:
+  push:
+    branches: [main]
+    paths: ["tv/**", ".github/workflows/tv.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tv
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      # Clé de signature fixe (secrets du dépôt) : sans elle, une mise à jour ne s'installerait pas par-dessus.
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.KINORIA_TV_KEYSTORE }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::secret KINORIA_TV_KEYSTORE absent : l'APK ne peut pas être signé avec la clé de Kinoria TV"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kinoria-tv.p12"
+
+      - name: Construction
+        env:
+          KINORIA_TV_KEYSTORE: ${{ runner.temp }}/kinoria-tv.p12
+          KINORIA_TV_PASSWORD: ${{ secrets.KINORIA_TV_PASSWORD }}
+          KINORIA_TV_BUILD: ${{ github.run_number }}
+        run: |
+          gradle -p tv --no-daemon assembleRelease
+          cp tv/app/build/outputs/apk/release/app-release.apk kinoria-tv.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kinoria-tv
+          path: kinoria-tv.apk
+
+      - name: Publication (version « tv »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Kinoria TV, construction ${{ github.run_number }} ($(git rev-parse --short HEAD)). À installer sur la TV avec l'application Downloader."
+          if gh release view tv >/dev/null 2>&1; then
+            gh release upload tv kinoria-tv.apk --clobber
+            gh release edit tv --notes "$notes"
+          else
+            gh release create tv kinoria-tv.apk --title "Kinoria TV" --notes "$notes" --prerelease
+          fi
