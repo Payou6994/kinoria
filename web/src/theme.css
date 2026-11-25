@@ -211,3 +211,13 @@
 
 /* Choix de la version d'un film */
 .source-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0; }
+
+/* Administration : source et catégories */
+.source-kind { margin: 0.5rem 0 1rem; }
+.cat-filter { width: min(100%, 360px); margin: 0.5rem 0; }
+.cat-group { margin: 0.5rem 0; }
+.cat-group summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
+.cat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.25rem 1rem; max-height: 320px; overflow: auto; padding: 0.5rem 0; }
+.cat-item { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.field small { display: block; margin-top: 0.3rem; }
+.field textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }

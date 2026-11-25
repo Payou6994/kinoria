@@ -15,8 +15,14 @@ import (
 	"bingarr/internal/store"
 )
 
-// Source fournit la source IPTV courante (nil si elle n'est pas configurée) et les genres exclus.
-type Source func() (source.Source, []string)
+// Options règle ce que la synchro importe.
+type Options struct {
+	ExcludeGenres     []string // en minuscules
+	ExcludeCategories []string // noms de catégorie du fournisseur (sources regroupées par Bingarr)
+}
+
+// Source fournit la source IPTV courante (nil si elle n'est pas configurée) et les options de synchro.
+type Source func() (source.Source, Options)
 
 type Syncer struct {
 	source Source
@@ -90,10 +96,11 @@ func (s *Syncer) Run(ctx context.Context) bool {
 var ErrNotConfigured = errors.New("aucune source IPTV n'est configurée")
 
 func (s *Syncer) run(ctx context.Context, res *Status) error {
-	src, exclude := s.source()
+	src, opts := s.source()
 	if src == nil {
 		return ErrNotConfigured
 	}
+	exclude := opts.ExcludeGenres
 	s.setPhase(src.Kind())
 	for _, kind := range []string{"movie", "series"} {
 		start := time.Now()
@@ -102,7 +109,7 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		if src.Grouped() {
 			n, err = s.syncTitles(ctx, src, kind, exclude, start, res)
 		} else {
-			n, err = s.syncGroups(ctx, src, kind, exclude, start, res)
+			n, err = s.syncGroups(ctx, src, kind, opts, start, res)
 		}
 		if err != nil {
 			return err
@@ -120,11 +127,36 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			res.Series = n
 		}
 	}
+	if n, err := s.st.RelinkMyList(ctx); err != nil {
+		slog.Warn("sync : rattachement de Ma liste", "err", err)
+	} else if n > 0 {
+		slog.Info("Ma liste rattachée au nouveau catalogue", "titres", n)
+	}
 	if s.enrich != nil {
 		s.setPhase("tmdb")
 		s.enrich(ctx)
 	}
 	return nil
+}
+
+// withoutCategories retire les publications des catégories exclues par l'administrateur.
+func withoutCategories(items []source.Item, exclude []string, excluded *int) []source.Item {
+	if len(exclude) == 0 {
+		return items
+	}
+	skip := make(map[string]bool, len(exclude))
+	for _, c := range exclude {
+		skip[strings.TrimSpace(c)] = true
+	}
+	out := items[:0:0]
+	for _, it := range items {
+		if skip[strings.TrimSpace(it.Category)] {
+			*excluded++
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
 }
 
 func kindLabel(kind string) string {
@@ -190,7 +222,7 @@ func (s *Syncer) syncTitles(ctx context.Context, src source.Source, kind string,
 
 // syncGroups : chaque entrée est une publication (Xtream) ; Bingarr regroupe celles d'un même titre.
 // Renvoie le nombre de titres.
-func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, exclude []string, start time.Time, res *Status) (int, error) {
+func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, opts Options, start time.Time, res *Status) (int, error) {
 	var items []source.Item
 	if err := src.Each(ctx, kind, func(batch []source.Item, total int) error {
 		if len(items) == 0 {
@@ -201,7 +233,8 @@ func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string,
 	}); err != nil {
 		return 0, err
 	}
-	groups, skipped := Group(kind, items, exclude)
+	items = withoutCategories(items, opts.ExcludeCategories, &res.Excluded)
+	groups, skipped := Group(kind, items, opts.ExcludeGenres)
 	res.Excluded += skipped
 	slog.Info("sync : regroupement", "type", kind, "publications", len(items), "titres", len(groups))
 	for i := 0; i < len(groups); i += 500 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -123,7 +124,7 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	// Qualité affichée : celle déduite pour la version lue (la fiche du fournisseur est parfois fausse).
 	res, hdr := resolution(tc.Width, tc.Height), tc.HDR
 	if ver, ok := s.pickSource(r, t, src); ok {
-		v := describe(ver)
+		v := describe(ver, s.versionRules())
 		res, hdr = v.Resolution, v.HDR
 	}
 	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t,
@@ -140,6 +141,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		playError(w, err)
 		return
 	}
+	release, ok := s.lease(w, r, fmt.Sprintf("movie:%d", t.ID))
+	if !ok {
+		return
+	}
+	defer release()
 	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 	start = max(start, 0)
 	switch info.Mode {

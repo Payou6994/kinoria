@@ -113,7 +113,7 @@ func TestGroupedSyncAndSafeguards(t *testing.T) {
 	}
 	// Doublon 4K du film 1, publié avec une clé plus grande.
 	src.movies = append(src.movies, source.Item{Key: 1001, Name: "Film 1 4K", Year: 2000, Category: "4K", Container: "mkv"})
-	sy := NewSyncer(st, func() (source.Source, []string) { return src, nil })
+	sy := NewSyncer(st, func() (source.Source, Options) { return src, Options{} })
 	if !sy.Run(ctx) || sy.Status().Error != "" || sy.Status().Movies != 150 {
 		t.Fatalf("première synchro : %+v", sy.Status())
 	}
@@ -176,4 +176,19 @@ func findTitle(t *testing.T, st *store.Store, name string) store.Title {
 	}
 	t.Fatalf("titre %q introuvable", name)
 	return store.Title{}
+}
+
+func TestRules(t *testing.T) {
+	rules, err := ParseRules("# commentaire\nVOSTFR|VOST=VOSTFR\n\n4K.*DOLBY=Dolby Vision\nMULTI = MULTI")
+	if err != nil || len(rules) != 3 {
+		t.Fatalf("règles = %v, %v", rules, err)
+	}
+	if got := Labels(rules, "|FR| 4K DOLBY VISION vost multi"); !reflect.DeepEqual(got, []string{"VOSTFR", "Dolby Vision", "MULTI"}) {
+		t.Errorf("Labels = %v", got)
+	}
+	for _, bad := range []string{"sans signe égal", "(=X", "=X"} {
+		if _, err := ParseRules(bad); err == nil {
+			t.Errorf("règle %q acceptée", bad)
+		}
+	}
 }

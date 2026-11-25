@@ -88,6 +88,25 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 	if code, body := c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`); code != 201 {
 		t.Fatalf("setup : %d %s", code, body)
 	}
+	// Administration : état du compte, catégories, test d'un compte, réglages sans secret.
+	if code, body := c.do("GET", "/api/admin/status", ""); code != 200 || !strings.Contains(body, "0 connexion(s) active(s) sur 2") ||
+		!strings.Contains(body, `"streams":{"active":0,"max":2}`) {
+		t.Fatalf("état : %d %s", code, body)
+	}
+	if code, body := c.do("GET", "/api/admin/categories", ""); code != 200 || !strings.Contains(body, "FR | 4K UHD") || !strings.Contains(body, "FR | SÉRIES") {
+		t.Fatalf("catégories : %d %s", code, body)
+	}
+	if code, body := c.do("POST", "/api/admin/test/xtream", fmt.Sprintf(`{"url":%q,"user":"u","password":"p"}`, prov.URL)); code != 200 || !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("test du compte : %d %s", code, body)
+	}
+	if code, body := c.do("POST", "/api/admin/test/xtream", fmt.Sprintf(`{"url":%q,"user":"u","password":"faux"}`, prov.URL)); code != 200 || !strings.Contains(body, `"ok":false`) {
+		t.Fatalf("mauvais mot de passe : %d %s", code, body)
+	}
+	if code, body := c.do("GET", "/api/admin/settings", ""); code != 200 || !strings.Contains(body, `"sourceKind":"xtream"`) ||
+		!strings.Contains(body, `"xtreamPasswordSet":true`) || strings.Contains(body, `"xtreamPassword":`) {
+		t.Fatalf("réglages : %d %s", code, body)
+	}
+
 	movie := titleID(t, st, "Film Test")
 	series := titleID(t, st, "Série Test")
 

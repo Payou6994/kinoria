@@ -138,7 +138,17 @@ export interface User {
   profiles?: number;
 }
 
+export type SourceKind = "dispatcharr" | "xtream";
+
 export interface ServerSettings {
+  sourceKind: SourceKind;
+  xtreamUrl: string;
+  xtreamUser: string;
+  xtreamPasswordSet: boolean;
+  xtreamUserAgent: string;
+  maxStreams: number;
+  excludeCategories: string[];
+  versionRules: string;
   dispatcharrUrl: string;
   dispatcharrUser: string;
   dispatcharrPasswordSet: boolean;
@@ -149,6 +159,14 @@ export interface ServerSettings {
 }
 
 export interface SettingsInput {
+  sourceKind: SourceKind;
+  xtreamUrl: string;
+  xtreamUser: string;
+  xtreamPassword?: string | null;
+  xtreamUserAgent: string;
+  maxStreams: number;
+  excludeCategories: string[];
+  versionRules?: string;
   dispatcharrUrl: string;
   dispatcharrUser: string;
   dispatcharrPassword?: string | null;
@@ -162,18 +180,22 @@ export interface AdminStatus {
   titles: { movie: number; series: number };
   sync: {
     running: boolean;
-    phase?: "dispatcharr" | "tmdb";
+    phase?: string;
     started?: string;
     finished?: string;
     movies: number;
     series: number;
     excluded: number;
     error?: string;
+    warnings?: string[];
   };
   trending: { at?: string; error?: string };
   dispatcharrReady: boolean;
   tmdbReady: boolean;
   syncIntervalMin: number;
+  sourceKind: SourceKind;
+  account: { summary?: string; active?: number; max?: number; error?: string } | null;
+  streams: { active: number; max: number };
 }
 
 export interface TestResult {
@@ -200,6 +222,9 @@ export const admin = {
   testDispatcharr: (url: string, user: string, password: string) =>
     json<TestResult>(send("POST", "/api/admin/test/dispatcharr", { url, user, password })),
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
+  testXtream: (url: string, user: string, password: string, userAgent: string) =>
+    json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),
+  categories: () => get<{ movies: string[]; series: string[] }>("/api/admin/categories"),
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),

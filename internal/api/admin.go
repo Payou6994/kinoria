@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"bingarr/internal/app"
 	"bingarr/internal/store"
+	"bingarr/internal/xtream"
 )
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -20,8 +22,16 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// settingsView n'expose jamais le mot de passe Dispatcharr ni la clé TMDb.
+// settingsView n'expose jamais les mots de passe (Dispatcharr, Xtream) ni la clé TMDb.
 type settingsView struct {
+	SourceKind             string   `json:"sourceKind"`
+	XtreamURL              string   `json:"xtreamUrl"`
+	XtreamUser             string   `json:"xtreamUser"`
+	XtreamPasswordSet      bool     `json:"xtreamPasswordSet"`
+	XtreamUserAgent        string   `json:"xtreamUserAgent"`
+	MaxStreams             int      `json:"maxStreams"`
+	ExcludeCategories      []string `json:"excludeCategories"`
+	VersionRules           string   `json:"versionRules"`
 	DispatcharrURL         string   `json:"dispatcharrUrl"`
 	DispatcharrUser        string   `json:"dispatcharrUser"`
 	DispatcharrPasswordSet bool     `json:"dispatcharrPasswordSet"`
@@ -33,6 +43,14 @@ type settingsView struct {
 
 // settingsInput : un secret absent (nil) reste inchangé, une chaîne vide l'efface.
 type settingsInput struct {
+	SourceKind          string   `json:"sourceKind"`
+	XtreamURL           string   `json:"xtreamUrl"`
+	XtreamUser          string   `json:"xtreamUser"`
+	XtreamPassword      *string  `json:"xtreamPassword"`
+	XtreamUserAgent     string   `json:"xtreamUserAgent"`
+	MaxStreams          int      `json:"maxStreams"`
+	ExcludeCategories   []string `json:"excludeCategories"`
+	VersionRules        *string  `json:"versionRules"`
 	DispatcharrURL      string   `json:"dispatcharrUrl"`
 	DispatcharrUser     string   `json:"dispatcharrUser"`
 	DispatcharrPassword *string  `json:"dispatcharrPassword"`
@@ -47,7 +65,13 @@ func view(s app.Settings) settingsView {
 	if ex == nil {
 		ex = []string{}
 	}
+	cats := s.ExcludeCategories
+	if cats == nil {
+		cats = []string{}
+	}
 	return settingsView{
+		SourceKind: s.SourceKind, XtreamURL: s.XtreamURL, XtreamUser: s.XtreamUser, XtreamPasswordSet: s.XtreamPassword != "",
+		XtreamUserAgent: s.XtreamUserAgent, MaxStreams: s.MaxStreams, ExcludeCategories: cats, VersionRules: s.VersionRules,
 		DispatcharrURL: s.DispatcharrURL, DispatcharrUser: s.DispatcharrUser, DispatcharrPasswordSet: s.DispatcharrPassword != "",
 		TMDBKeySet: s.TMDBKey != "", TMDBLanguage: s.TMDBLanguage, SyncIntervalMinutes: int(s.SyncInterval.Minutes()), ExcludeGenres: ex,
 	}
@@ -64,9 +88,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	cur := s.app.Settings()
 	next := app.Settings{
-		SourceKind: cur.SourceKind, XtreamURL: cur.XtreamURL, XtreamUser: cur.XtreamUser, XtreamPassword: cur.XtreamPassword,
-		XtreamUserAgent: cur.XtreamUserAgent,
-		DispatcharrURL:  in.DispatcharrURL, DispatcharrUser: in.DispatcharrUser, DispatcharrPassword: cur.DispatcharrPassword,
+		SourceKind: in.SourceKind, XtreamURL: in.XtreamURL, XtreamUser: in.XtreamUser, XtreamPassword: cur.XtreamPassword,
+		XtreamUserAgent: in.XtreamUserAgent, MaxStreams: in.MaxStreams, VersionRules: cur.VersionRules,
+		DispatcharrURL: in.DispatcharrURL, DispatcharrUser: in.DispatcharrUser, DispatcharrPassword: cur.DispatcharrPassword,
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
 	}
 	for _, g := range in.ExcludeGenres {
@@ -76,6 +100,20 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.DispatcharrPassword != nil {
 		next.DispatcharrPassword = *in.DispatcharrPassword
+	}
+	if in.XtreamPassword != nil {
+		next.XtreamPassword = *in.XtreamPassword
+	}
+	if in.VersionRules != nil {
+		next.VersionRules = *in.VersionRules
+	}
+	if in.SourceKind == "" {
+		next.SourceKind = cur.SourceKind
+	}
+	for _, c := range in.ExcludeCategories {
+		if c = strings.TrimSpace(c); c != "" {
+			next.ExcludeCategories = append(next.ExcludeCategories, c)
+		}
 	}
 	if in.TMDBKey != nil {
 		next.TMDBKey = *in.TMDBKey
@@ -93,6 +131,64 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 type testResult struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message"`
+}
+
+func (s *Server) testXtream(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URL       string `json:"url"`
+		User      string `json:"user"`
+		Password  string `json:"password"`
+		UserAgent string `json:"userAgent"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	acc, err := s.app.TestXtream(r.Context(), in.URL, in.User, in.Password, in.UserAgent)
+	if err != nil {
+		writeJSON(w, testResult{Message: err.Error()})
+		return
+	}
+	writeJSON(w, testResult{OK: true, Message: accountSummary(acc)})
+}
+
+// accountSummary : « compte actif · expire le 29/09/2027 · 1 connexion sur 2 ».
+func accountSummary(a xtream.Account) string {
+	parts := []string{"compte " + strings.ToLower(firstNonEmpty(a.Status, "actif"))}
+	if a.Trial {
+		parts = append(parts, "essai")
+	}
+	if !a.Expires.IsZero() {
+		parts = append(parts, "expire le "+a.Expires.Local().Format("02/01/2006"))
+	}
+	if a.MaxConnections > 0 {
+		parts = append(parts, fmt.Sprintf("%d connexion(s) active(s) sur %d", a.ActiveCons, a.MaxConnections))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// categories : GET /api/admin/categories — catégories de la source Xtream, pour choisir celles à importer.
+func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
+	movies, series, err := s.app.Categories(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if movies == nil {
+		movies = []string{}
+	}
+	if series == nil {
+		series = []string{}
+	}
+	writeJSON(w, map[string]any{"movies": movies, "series": series})
 }
 
 func (s *Server) testDispatcharr(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +249,9 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"tmdbReady":        set.TMDBKey != "",
 		"syncIntervalMin":  int(set.SyncInterval.Minutes()),
 		"transcode":        s.hardware(),
+		"sourceKind":       set.SourceKind,
+		"account":          s.accountStatus(r),
+		"streams":          map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
 	})
 }
 
@@ -247,4 +346,16 @@ func userError(w http.ResponseWriter, err error) bool {
 		fail(w, err)
 	}
 	return true
+}
+
+// accountStatus : état du compte Xtream pour le tableau de bord (nil avec Dispatcharr).
+func (s *Server) accountStatus(r *http.Request) any {
+	acc, err := s.app.Account(r.Context())
+	switch {
+	case err != nil:
+		return map[string]any{"error": err.Error()}
+	case acc == nil:
+		return nil
+	}
+	return map[string]any{"summary": accountSummary(*acc), "active": acc.ActiveCons, "max": acc.MaxConnections, "expires": acc.Expires}
 }

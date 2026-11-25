@@ -175,6 +175,7 @@ func migrate(db *sql.DB) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS titles_ident ON titles (kind, ident) WHERE ident <> ''`,
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
+		pendingSchema,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			return err

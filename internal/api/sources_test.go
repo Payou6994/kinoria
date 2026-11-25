@@ -3,6 +3,8 @@ package api
 import (
 	"testing"
 
+	"bingarr/internal/app"
+	"bingarr/internal/catalog"
 	"bingarr/internal/source"
 )
 
@@ -15,7 +17,11 @@ func TestSourceViews(t *testing.T) {
 		{Version: source.Version{ID: 4, Category: "|FR| DRAME", Container: "mkv"},
 			Tech: source.Tech{VideoCodec: "h264", Width: 1920, Height: 800, Bitrate: 3108}, HasTech: true},
 	}
-	v := sourceViews(srcs)
+	rules, err := catalog.ParseRules(app.DefaultVersionRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := sourceViews(srcs, rules)
 	if len(v) != 2 {
 		t.Fatalf("2 versions attendues (sources sans indication masquées) : %+v", v)
 	}
@@ -27,12 +33,12 @@ func TestSourceViews(t *testing.T) {
 	}
 
 	// Seulement des sources sans indication : une seule version proposée, regroupée.
-	only := sourceViews(srcs[1:3])
+	only := sourceViews(srcs[1:3], rules)
 	if len(only) != 1 || only[0].Label != "Version standard" || !only[0].Default {
 		t.Errorf("sources inconnues : %+v", only)
 	}
 
-	vost := describe(movieSource{Version: source.Version{ID: 9, Category: "VOSTFR 1080P"}})
+	vost := describe(movieSource{Version: source.Version{ID: 9, Category: "VOSTFR 1080P"}}, rules)
 	if vost.Label != "HD 1080p · VOSTFR" {
 		t.Errorf("VOSTFR : %+v", vost)
 	}

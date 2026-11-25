@@ -179,10 +179,16 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 
 // episodeStream : GET /api/titles/{id}/episodes/{eid}/stream
 func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
-	_, src, ep, _, ok := s.episodeOf(w, r)
+	t, src, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return
 	}
+	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
+	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID))
+	if !ok {
+		return
+	}
+	defer release()
 	var err error
 	if episodeMode(ep) == play.Direct {
 		err = play.ServeDirect(w, r, src, episodeTarget(ep))

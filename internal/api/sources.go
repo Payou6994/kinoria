@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"bingarr/internal/catalog"
 	"bingarr/internal/source"
 	"bingarr/internal/store"
 )
@@ -104,7 +105,7 @@ func hasAny(s string, words []string) bool {
 }
 
 // describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
-func describe(ver movieSource) sourceView {
+func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate}
 	tc := ver.Tech.Clean()
 	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
@@ -126,11 +127,7 @@ func describe(ver movieSource) sourceView {
 	case v.HDR == "" && strings.Contains(text, "HDR"):
 		v.HDR = "HDR"
 	}
-	for _, f := range []string{"VOSTFR", "MULTI"} {
-		if strings.Contains(text, f) {
-			v.Flags = append(v.Flags, f)
-		}
-	}
+	v.Flags = catalog.Labels(rules, ver.Category+" "+ver.Name)
 	switch v.Resolution {
 	case "4K":
 		v.rank = 40
@@ -164,11 +161,11 @@ func describe(ver movieSource) sourceView {
 
 // sourceViews regroupe les sources de même qualité (souvent le même fichier publié dans plusieurs catégories),
 // les classe de la meilleure à la moins bonne et marque la version lue par défaut.
-func sourceViews(srcs []movieSource) []sourceView {
+func sourceViews(srcs []movieSource, rules []catalog.Rule) []sourceView {
 	byLabel := map[string]int{}
 	var out []sourceView
 	for _, ver := range srcs {
-		v := describe(ver)
+		v := describe(ver, rules)
 		if i, ok := byLabel[v.Label]; ok {
 			// Même étiquette : on garde la source la mieux décrite (débit connu).
 			if out[i].Bitrate == 0 && v.Bitrate > 0 {
@@ -230,7 +227,7 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 	}
 	want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64)
 	if want == 0 {
-		for _, v := range sourceViews(srcs) {
+		for _, v := range sourceViews(srcs, s.versionRules()) {
 			if v.Default {
 				want = v.ID
 			}
@@ -268,7 +265,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	views := sourceViews(srcs)
+	views := sourceViews(srcs, s.versionRules())
 	if views == nil {
 		views = []sourceView{}
 	}
@@ -302,4 +299,10 @@ func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.S
 		out = append(out, ver)
 	}
 	return out, nil
+}
+
+// versionRules renvoie les règles d'étiquettes de version réglées en administration.
+func (s *Server) versionRules() []catalog.Rule {
+	rules, _ := catalog.ParseRules(s.app.Settings().VersionRules) // déjà validées à l'enregistrement
+	return rules
 }

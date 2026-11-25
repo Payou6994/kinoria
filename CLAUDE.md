@@ -20,9 +20,10 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 
 ## Règles
 
-- Aucun appel direct au fournisseur IPTV : tout passe par Dispatcharr. Les endpoints Dispatcharr qui déclenchent un appel fournisseur
-  (`provider-info`, lecture) ne sont appelés qu'à la demande d'un utilisateur, et leur résultat est mis en cache.
-- Ne jamais renvoyer de secret (mot de passe Dispatcharr, clé TMDb) à l'interface.
+- Tout passe par la source configurée (Xtream ou Dispatcharr, `internal/source`). Les appels qui touchent le fournisseur
+  (fiches `get_vod_info` / `provider-info`, épisodes, lecture) ne partent qu'à la demande d'un utilisateur et sont mis en cache.
+  Les adresses de flux et identifiants de la source ne vont jamais au navigateur ni dans les journaux.
+- Ne jamais renvoyer de secret (mots de passe Dispatcharr / Xtream, clé TMDb) à l'interface.
 - Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
 
 ## Développement local

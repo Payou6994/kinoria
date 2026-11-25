@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +33,13 @@ type Settings struct {
 	TMDBLanguage        string
 	SyncInterval        time.Duration
 	ExcludeGenres       []string
+	ExcludeCategories   []string // catégories du fournisseur à ne pas importer (sources Xtream), par nom
+	MaxStreams          int      // lectures simultanées maximum ; 0 : limite du compte Xtream (aucune avec Dispatcharr)
+	VersionRules        string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
 }
+
+// DefaultVersionRules sont les étiquettes ajoutées aux versions quand l'administrateur n'en a pas défini.
+const DefaultVersionRules = "VOSTFR|VOST=VOSTFR\nMULTI=MULTI\nVFQ|QU[EÉ]BEC=VFQ"
 
 const (
 	kSourceKind      = "source_kind"
@@ -47,6 +54,9 @@ const (
 	kTMDBLanguage    = "tmdb_language"
 	kSyncInterval    = "sync_interval"
 	kExcludeGenres   = "exclude_genres"
+	kExcludeCats     = "exclude_categories"
+	kMaxStreams      = "max_streams"
+	kVersionRules    = "version_rules"
 	kLastSync        = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
 )
 
@@ -80,6 +90,14 @@ func fromMap(m map[string]string) Settings {
 		TMDBLanguage:        m[kTMDBLanguage],
 		SyncInterval:        6 * time.Hour,
 		ExcludeGenres:       splitList(m[kExcludeGenres]),
+		ExcludeCategories:   splitLines(m[kExcludeCats]),
+		VersionRules:        m[kVersionRules],
+	}
+	if n, err := strconv.Atoi(m[kMaxStreams]); err == nil && n > 0 {
+		s.MaxStreams = n
+	}
+	if _, ok := m[kVersionRules]; !ok {
+		s.VersionRules = DefaultVersionRules
 	}
 	if s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
@@ -107,7 +125,21 @@ func (s Settings) toMap() map[string]string {
 		kTMDBLanguage:    s.TMDBLanguage,
 		kSyncInterval:    s.SyncInterval.String(),
 		kExcludeGenres:   strings.Join(s.ExcludeGenres, ","),
+		kExcludeCats:     strings.Join(s.ExcludeCategories, "\n"),
+		kMaxStreams:      strconv.Itoa(s.MaxStreams),
+		kVersionRules:    s.VersionRules,
 	}
+}
+
+// splitLines découpe une liste enregistrée ligne par ligne (les noms de catégorie peuvent contenir des virgules).
+func splitLines(v string) []string {
+	var out []string
+	for _, l := range strings.Split(v, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func splitList(v string) []string {
@@ -150,6 +182,12 @@ func (s *Settings) Validate() error {
 	if s.TMDBLanguage = strings.TrimSpace(s.TMDBLanguage); s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
 	}
+	if s.MaxStreams < 0 || s.MaxStreams > 20 {
+		return errors.New("lectures simultanées : entre 0 (automatique) et 20")
+	}
+	if _, err := catalog.ParseRules(s.VersionRules); err != nil {
+		return err
+	}
 	if s.SyncInterval < 15*time.Minute || s.SyncInterval > 7*24*time.Hour {
 		return errors.New("fréquence de synchronisation entre 15 min et 7 jours")
 	}
@@ -166,6 +204,7 @@ type App struct {
 	src      source.Source
 	tm       *tmdb.Client
 	trend    TaskStatus
+	acc      accountCache
 
 	wakeSync  chan struct{}
 	wakeTrend chan struct{}
@@ -196,14 +235,14 @@ func New(ctx context.Context, st *store.Store, envDefaults Settings) (*App, erro
 	}
 	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1)}
 	a.apply(fromMap(m))
-	a.Syncer = catalog.NewSyncer(st, func() (source.Source, []string) {
+	a.Syncer = catalog.NewSyncer(st, func() (source.Source, catalog.Options) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
 		ex := make([]string, len(a.settings.ExcludeGenres))
 		for i, g := range a.settings.ExcludeGenres {
 			ex[i] = strings.ToLower(g)
 		}
-		return a.src, ex
+		return a.src, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories}
 	})
 	a.Syncer.OnSynced(func(ctx context.Context) {
 		if tm := a.TMDB(); tm != nil {
@@ -263,16 +302,34 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 		return err
 	}
 	old := a.Settings()
+	if old.SourceReady() && sourceIdentity(old) != sourceIdentity(s) {
+		// Autre source : ses identifiants n'ont rien en commun avec les titres actuels. Catalogue reconstruit,
+		// Ma liste mise de côté puis rattachée après la synchro (voir store.ResetCatalog).
+		slog.Info("changement de source : reconstruction du catalogue", "avant", old.SourceKind, "après", s.SourceKind)
+		if err := a.st.ResetCatalog(ctx); err != nil {
+			return err
+		}
+		_ = a.st.SaveSettings(ctx, map[string]string{kLastSync: ""})
+	}
 	a.apply(s)
 	if old.SourceKind != s.SourceKind || old.DispatcharrURL != s.DispatcharrURL || old.DispatcharrUser != s.DispatcharrUser ||
 		old.DispatcharrPassword != s.DispatcharrPassword || old.XtreamURL != s.XtreamURL || old.XtreamUser != s.XtreamUser ||
-		old.XtreamPassword != s.XtreamPassword || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage {
+		old.XtreamPassword != s.XtreamPassword || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage ||
+		strings.Join(old.ExcludeCategories, "\n") != strings.Join(s.ExcludeCategories, "\n") {
 		a.WakeSync()
 	}
 	if old.TMDBKey != s.TMDBKey {
 		notify(a.wakeTrend)
 	}
 	return nil
+}
+
+// sourceIdentity identifie le catalogue d'une source : changer de type, de serveur ou de compte le reconstruit.
+func sourceIdentity(s Settings) string {
+	if s.SourceKind == "xtream" {
+		return "xtream|" + s.XtreamURL + "|" + s.XtreamUser
+	}
+	return "dispatcharr|" + s.DispatcharrURL + "|" + s.DispatcharrUser
 }
 
 func notify(ch chan struct{}) {

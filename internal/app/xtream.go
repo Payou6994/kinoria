@@ -1,0 +1,108 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"bingarr/internal/xtream"
+)
+
+// accountCache garde l'état du compte Xtream une minute : il sert à l'administration et à la limite de lectures.
+type accountCache struct {
+	mu  sync.Mutex
+	at  time.Time
+	key string
+	acc xtream.Account
+	err error
+}
+
+// Account renvoie l'état du compte quand la source est Xtream (nil sinon).
+func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
+	xc, ok := a.Source().(*xtream.Client)
+	if !ok || xc == nil {
+		return nil, nil
+	}
+	key := sourceIdentity(a.Settings())
+	a.acc.mu.Lock()
+	defer a.acc.mu.Unlock()
+	if a.acc.key == key && time.Since(a.acc.at) < time.Minute {
+		if a.acc.err != nil {
+			return nil, a.acc.err
+		}
+		acc := a.acc.acc
+		return &acc, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	acc, err := xc.Account(ctx)
+	a.acc.at, a.acc.key, a.acc.acc, a.acc.err = time.Now(), key, acc, err
+	if err != nil {
+		return nil, err
+	}
+	return &acc, nil
+}
+
+// StreamLimit renvoie le nombre maximal de lectures simultanées (0 : pas de limite imposée par Bingarr).
+// Réglage explicite, sinon limite du compte Xtream. Avec Dispatcharr, c'est lui qui compte (TV comprise).
+func (a *App) StreamLimit(ctx context.Context) int {
+	if n := a.Settings().MaxStreams; n > 0 {
+		return n
+	}
+	if acc, err := a.Account(ctx); err == nil && acc != nil {
+		return acc.MaxConnections
+	}
+	return 0
+}
+
+// TestXtream essaie un compte Xtream (mot de passe vide : celui enregistré).
+func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent string) (xtream.Account, error) {
+	if password == "" {
+		password = a.Settings().XtreamPassword
+	}
+	s := Settings{XtreamURL: baseURL, SourceKind: "xtream", SyncInterval: time.Hour, VersionRules: "x=x"}
+	if err := s.Validate(); err != nil {
+		return xtream.Account{}, err
+	}
+	if s.XtreamURL == "" || strings.TrimSpace(user) == "" || password == "" {
+		return xtream.Account{}, errors.New("adresse, utilisateur et mot de passe requis")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return xtream.New(xtream.Config{URL: s.XtreamURL, Username: strings.TrimSpace(user), Password: password, UserAgent: userAgent}).Account(ctx)
+}
+
+// Categories liste les catégories de films et de séries de la source Xtream, triées par nom.
+func (a *App) Categories(ctx context.Context) (movies, series []string, err error) {
+	xc, ok := a.Source().(*xtream.Client)
+	if !ok || xc == nil {
+		return nil, nil, errors.New("les catégories se choisissent avec une source Xtream")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	vc, err := xc.VODCategories(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	sc, err := xc.SeriesCategories(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return names(vc), names(sc), nil
+}
+
+func names(cats []xtream.Category) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range cats {
+		if c.Name != "" && !seen[c.Name] {
+			seen[c.Name] = true
+			out = append(out, c.Name)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
+	return out
+}
