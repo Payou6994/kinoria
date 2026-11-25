@@ -140,6 +140,12 @@ export interface User {
 
 export type SourceKind = "dispatcharr" | "xtream";
 
+/** Catégorie du fournisseur et nombre de titres importés à la dernière synchronisation. */
+export interface Category {
+  name: string;
+  count: number;
+}
+
 export interface ServerSettings {
   sourceKind: SourceKind;
   xtreamUrl: string;
@@ -224,7 +230,7 @@ export const admin = {
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
   testXtream: (url: string, user: string, password: string, userAgent: string) =>
     json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),
-  categories: () => get<{ movies: string[]; series: string[] }>("/api/admin/categories"),
+  categories: () => get<{ movies: Category[]; series: Category[] }>("/api/admin/categories"),
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),

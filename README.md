@@ -11,30 +11,15 @@ journaux. Kinoria respecte le nombre de connexions simultanées du compte.
 ## Démarrage
 
 ```sh
-cp .env.example .env        # PUID/PGID, et éventuellement le compte Xtream
 docker compose -f compose.example.yaml up -d
 ```
 
-Interface : http://localhost:8085. Au premier lancement, créez le compte administrateur, puis renseignez la source
-(compte Xtream) et la clé TMDb dans Administration › Serveur.
+Interface : http://localhost:8085. Au premier lancement, créez le compte administrateur, puis tout se règle dans
+Administration › Serveur : compte Xtream (avec un bouton de test), clé TMDb, catégories importées, fréquence de
+synchronisation, lectures simultanées. Aucune variable d'environnement n'est nécessaire.
 
-## Configuration
-
-Tout se règle dans l'administration. Les variables d'environnement ne servent qu'à démarrer avec une base vide.
-
-| Variable | Défaut | Rôle |
-|---|---|---|
-| `KINORIA_ADDR` | `:8080` | Adresse d'écoute |
-| `KINORIA_DB` | `/data/kinoria.db` | Base SQLite |
-| `XTREAM_URL` | | Adresse du serveur Xtream (http://hôte:port) |
-| `XTREAM_USER` / `XTREAM_PASSWORD` | | Compte Xtream |
-| `KINORIA_SYNC_INTERVAL` | `6h` | Fréquence de synchronisation |
-| `KINORIA_EXCLUDE_GENRES` | | Genres ignorés, séparés par des virgules |
-| `TMDB_API_KEY` | | Clé API v3 ou jeton v4 TMDb : résumés, logos, distribution, bandes-annonces, Top 10 |
-| `TMDB_LANGUAGE` | `fr-FR` | Langue des métadonnées TMDb |
-| `KINORIA_VAAPI_DEVICE` | `/dev/dri/renderD128` | GPU Intel pour le transcodage HEVC → H.264 (facultatif) |
-
-Dispatcharr reste utilisable comme source (variables `DISPATCHARR_URL`, `DISPATCHARR_USER`, `DISPATCHARR_PASSWORD`).
+Deux réglages techniques restent possibles, rarement utiles : `KINORIA_ADDR` (adresse d'écoute, `:8080` par défaut) et
+`KINORIA_DB` (base SQLite, `/data/kinoria.db` par défaut).
 
 ## Développement
 

@@ -93,7 +93,7 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 		!strings.Contains(body, `"streams":{"active":0,"max":2}`) {
 		t.Fatalf("état : %d %s", code, body)
 	}
-	if code, body := c.do("GET", "/api/admin/categories", ""); code != 200 || !strings.Contains(body, "FR | 4K UHD") || !strings.Contains(body, "FR | SÉRIES") {
+	if code, body := c.do("GET", "/api/admin/categories", ""); code != 200 || !strings.Contains(body, `{"name":"FR | 4K UHD","count":1}`) || !strings.Contains(body, `{"name":"FR | SÉRIES","count":1}`) {
 		t.Fatalf("catégories : %d %s", code, body)
 	}
 	if code, body := c.do("POST", "/api/admin/test/xtream", fmt.Sprintf(`{"url":%q,"user":"u","password":"p"}`, prov.URL)); code != 200 || !strings.Contains(body, `"ok":true`) {

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -413,10 +412,7 @@ func pathID(r *http.Request, name string) (int64, bool) {
 
 // detectHardware vérifie une fois au démarrage si le GPU permet le transcodage (résultat journalisé et affiché en administration).
 func (s *Server) detectHardware() {
-	device := strings.TrimSpace(os.Getenv("KINORIA_VAAPI_DEVICE"))
-	if device == "" {
-		device = play.DefaultDevice
-	}
+	device := play.DefaultDevice
 	hw := play.DetectHW(context.Background(), device)
 	if hw.Available {
 		slog.Info("transcodage matériel disponible", "device", hw.Device)

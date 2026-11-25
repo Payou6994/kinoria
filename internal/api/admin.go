@@ -182,13 +182,19 @@ func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
-	if movies == nil {
-		movies = []string{}
+	type category struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"` // titres importés (0 pour une catégorie exclue)
 	}
-	if series == nil {
-		series = []string{}
+	withCounts := func(kind string, names []string) []category {
+		counts, _ := s.st.CategoryCounts(r.Context(), kind)
+		out := make([]category, 0, len(names))
+		for _, n := range names {
+			out = append(out, category{Name: n, Count: counts[n]})
+		}
+		return out
 	}
-	writeJSON(w, map[string]any{"movies": movies, "series": series})
+	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series)})
 }
 
 func (s *Server) testDispatcharr(w http.ResponseWriter, r *http.Request) {

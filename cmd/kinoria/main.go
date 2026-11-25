@@ -36,11 +36,8 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	a, err := app.New(ctx, st, app.Settings{
-		XtreamURL: cfg.XtreamURL, XtreamUser: cfg.XtreamUser, XtreamPassword: cfg.XtreamPass,
-		DispatcharrURL: cfg.DispatcharrURL, DispatcharrUser: cfg.DispatcharrUser, DispatcharrPassword: cfg.DispatcharrPass,
-		TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage, SyncInterval: cfg.SyncInterval, ExcludeGenres: cfg.ExcludeGenres,
-	})
+	// Base vide : réglages par défaut, le reste se fait dans l'administration (assistant de premier démarrage).
+	a, err := app.New(ctx, st, app.Settings{TMDBLanguage: "fr-FR", SyncInterval: 6 * time.Hour})
 	if err != nil {
 		return err
 	}

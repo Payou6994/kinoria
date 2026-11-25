@@ -1,52 +1,19 @@
+// Package config lit les deux réglages techniques du conteneur. Tout le reste (source, TMDb, catégories, synchronisation)
+// se règle dans l'administration et vit dans la base : aucune variable d'environnement n'est nécessaire.
 package config
 
-import (
-	"os"
-	"strings"
-	"time"
-)
+import "os"
 
-// Config regroupe les réglages de démarrage. La source (Xtream ou Dispatcharr), TMDb et la synchronisation se configurent
-// dans l'administration ; leurs variables d'environnement ne servent qu'à amorcer une base vide.
 type Config struct {
-	Addr   string
-	DBPath string
-
-	XtreamURL       string
-	XtreamUser      string
-	XtreamPass      string
-	DispatcharrURL  string
-	DispatcharrUser string
-	DispatcharrPass string
-	TMDBKey         string
-	TMDBLanguage    string
-	SyncInterval    time.Duration
-	ExcludeGenres   []string
+	Addr   string // adresse d'écoute (défaut :8080)
+	DBPath string // base SQLite (défaut /data/kinoria.db)
 }
 
 func Load() Config {
-	c := Config{
-		Addr:            env("KINORIA_ADDR", ":8080"),
-		DBPath:          env("KINORIA_DB", "/data/kinoria.db"),
-		XtreamURL:       os.Getenv("XTREAM_URL"),
-		XtreamUser:      os.Getenv("XTREAM_USER"),
-		XtreamPass:      os.Getenv("XTREAM_PASSWORD"),
-		DispatcharrURL:  os.Getenv("DISPATCHARR_URL"),
-		DispatcharrUser: os.Getenv("DISPATCHARR_USER"),
-		DispatcharrPass: os.Getenv("DISPATCHARR_PASSWORD"),
-		TMDBKey:         os.Getenv("TMDB_API_KEY"),
-		TMDBLanguage:    env("TMDB_LANGUAGE", "fr-FR"),
-		SyncInterval:    6 * time.Hour,
+	return Config{
+		Addr:   env("KINORIA_ADDR", ":8080"),
+		DBPath: env("KINORIA_DB", "/data/kinoria.db"),
 	}
-	if d, err := time.ParseDuration(os.Getenv("KINORIA_SYNC_INTERVAL")); err == nil {
-		c.SyncInterval = d
-	}
-	for _, g := range strings.Split(os.Getenv("KINORIA_EXCLUDE_GENRES"), ",") {
-		if g = strings.TrimSpace(g); g != "" {
-			c.ExcludeGenres = append(c.ExcludeGenres, g)
-		}
-	}
-	return c
 }
 
 func env(k, def string) string {

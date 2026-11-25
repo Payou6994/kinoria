@@ -223,23 +223,20 @@ type TaskStatus struct {
 	Error string    `json:"error,omitempty"`
 }
 
-// New charge la configuration ; au premier démarrage, elle reprend les valeurs des variables d'environnement.
-func New(ctx context.Context, st *store.Store, envDefaults Settings) (*App, error) {
+// New charge la configuration ; sur une base vide, elle enregistre les réglages par défaut donnés.
+func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) {
 	m, err := st.Settings(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if len(m) == 0 {
-		if err := envDefaults.Validate(); err != nil {
-			envDefaults.SyncInterval = 6 * time.Hour
+		if err := defaults.Validate(); err != nil {
+			defaults.SyncInterval = 6 * time.Hour
 		}
-		if err := st.SaveSettings(ctx, envDefaults.toMap()); err != nil {
+		if err := st.SaveSettings(ctx, defaults.toMap()); err != nil {
 			return nil, err
 		}
-		m = envDefaults.toMap()
-		if envDefaults.SourceReady() || envDefaults.TMDBKey != "" {
-			slog.Info("configuration initiale reprise des variables d'environnement")
-		}
+		m = defaults.toMap()
 	}
 	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1)}
 	a.apply(fromMap(m))

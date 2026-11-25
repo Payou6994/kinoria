@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type ServerSettings, type SourceKind, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Category, type ServerSettings, type SourceKind, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -456,61 +456,138 @@ function ServerSettingsPage() {
   );
 }
 
-/** Choix des catégories du fournisseur à importer (toutes cochées par défaut). */
+/** Préfixe de langue ou de pays d'une catégorie (« |FR| Drame », « FR | Drame » → « FR ») ; « Autres » sinon. */
+function categoryGroup(name: string): string {
+  const m = name.match(/^\s*[|│┃｜]?\s*([A-Z]{2,4}(?:-[A-Z]{2,4})?)\s*[|│┃｜]/);
+  return m ? m[1] : "Autres";
+}
+
+type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; movies: Category[]; series: Category[] };
+
+/** Choix des catégories du fournisseur à importer, groupées par langue ou pays ; toutes importées par défaut. */
 function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExcluded: (v: string[]) => void }) {
-  const [cats, setCats] = useState<{ movies: string[]; series: string[] } | "loading" | { error: string }>();
+  const [state, setState] = useState<CatState>({ kind: "idle" });
+  const [tab, setTab] = useState<"movies" | "series">("movies");
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState<string[]>([]);
+
   const load = () => {
-    setCats("loading");
+    setState({ kind: "loading" });
     admin
       .categories()
-      .then(setCats)
-      .catch((e) => setCats({ error: e instanceof Error ? e.message : String(e) }));
+      .then((c) => setState({ kind: "ready", movies: c.movies, series: c.series }))
+      .catch((e) => setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
   };
-  const toggle = (name: string, keep: boolean) => setExcluded(keep ? excluded.filter((c) => c !== name) : [...excluded, name]);
+  useEffect(load, []);
+
+  const isOut = (n: string) => excluded.includes(n);
+  const setOut = (names: string[], out: boolean) =>
+    setExcluded(out ? [...new Set([...excluded, ...names])] : excluded.filter((n) => !names.includes(n)));
+
+  if (state.kind !== "ready") {
+    return (
+      <div className="panel">
+        <h3>Catégories importées</h3>
+        {state.kind === "error" ? (
+          <>
+            <p className="error">{state.message}</p>
+            <button type="button" className="btn btn-more" onClick={load}>
+              Réessayer
+            </button>
+          </>
+        ) : (
+          <p className="muted">Chargement des catégories du fournisseur…</p>
+        )}
+      </div>
+    );
+  }
+
+  const cats = tab === "movies" ? state.movies : state.series;
   const f = filter.trim().toLowerCase();
-  const list = (names: string[]) => names.filter((n) => !f || n.toLowerCase().includes(f));
+  const groups = new Map<string, Category[]>();
+  for (const c of cats) {
+    if (f && !c.name.toLowerCase().includes(f)) continue;
+    const g = categoryGroup(c.name);
+    groups.set(g, [...(groups.get(g) ?? []), c]);
+  }
+  // Les groupes les plus fournis d'abord (titres importés), puis par nom.
+  const ordered = [...groups.entries()].sort(
+    ([a, ca], [b, cb]) => cb.reduce((s, c) => s + c.count, 0) - ca.reduce((s, c) => s + c.count, 0) || a.localeCompare(b),
+  );
+  const outCount = cats.filter((c) => isOut(c.name)).length;
+
   return (
     <div className="panel">
-      <div className="panel-head">
-        <h3>Catégories importées</h3>
-        {!cats || "error" in (cats as object) ? (
-          <button type="button" className="btn btn-more" onClick={load}>
-            {cats ? "Réessayer" : "Afficher les catégories"}
-          </button>
-        ) : null}
-      </div>
+      <h3>Catégories importées</h3>
       <p className="muted">
-        Décochez les catégories à ne pas importer (langues, contenus adultes…). {excluded.length > 0 && `${excluded.length} exclue(s).`} Pris en compte à
-        l'enregistrement, lors de la synchronisation suivante.
+        Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le nombre de
+        titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
       </p>
-      {cats === "loading" && <p className="muted">Chargement…</p>}
-      {cats && typeof cats === "object" && "error" in cats && <p className="error">{cats.error}</p>}
-      {cats && typeof cats === "object" && "movies" in cats && (
-        <>
-          <input className="cat-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrer les catégories" />
+      <div className="cat-toolbar">
+        <div className="season-tabs" role="tablist" aria-label="Type">
           {(
             [
-              ["Films", cats.movies],
-              ["Séries", cats.series],
+              ["movies", `Films (${state.movies.length})`],
+              ["series", `Séries (${state.series.length})`],
             ] as const
-          ).map(([label, names]) => (
-            <details key={label} className="cat-group" open={!!f}>
-              <summary>
-                {label} ({names.length - names.filter((n) => excluded.includes(n)).length} / {names.length} importées)
-              </summary>
-              <div className="cat-list">
-                {list(names).map((n) => (
-                  <label key={n} className="cat-item">
-                    <input type="checkbox" checked={!excluded.includes(n)} onChange={(e) => toggle(n, e.target.checked)} />
-                    <span>{n}</span>
-                  </label>
-                ))}
-              </div>
-            </details>
+          ).map(([v, l]) => (
+            <button key={v} type="button" role="tab" aria-selected={tab === v} className={`season-tab${tab === v ? " active" : ""}`} onClick={() => setTab(v)}>
+              {l}
+            </button>
           ))}
-        </>
-      )}
+        </div>
+        <input className="cat-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Rechercher une catégorie" />
+      </div>
+      <p className="cat-summary">
+        {outCount} catégorie(s) exclue(s) sur {cats.length}
+        {outCount > 0 && <span className="muted"> · « Garder seulement » ne touche que l'onglet affiché</span>}
+      </p>
+      <div className="cat-groups">
+        {ordered.map(([g, list]) => {
+          const names = list.map((c) => c.name);
+          const kept = list.filter((c) => !isOut(c.name)).length;
+          const titles = list.reduce((s, c) => s + c.count, 0);
+          const expanded = open.includes(g) || !!f;
+          return (
+            <div key={g} className="cat-group">
+              <div className="cat-group-head">
+                <input
+                  type="checkbox"
+                  aria-label={`Importer le groupe ${g}`}
+                  checked={kept === list.length}
+                  ref={(el) => el && (el.indeterminate = kept > 0 && kept < list.length)}
+                  onChange={(e) => setOut(names, !e.target.checked)}
+                />
+                <button type="button" className="cat-group-name" onClick={() => setOpen(expanded ? open.filter((x) => x !== g) : [...open, g])} aria-expanded={expanded}>
+                  <strong>{g}</strong>
+                  <span className="muted">
+                    {kept} / {list.length} catégories · {num.format(titles)} titres
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="cat-only"
+                  title={`Exclure tous les autres groupes que ${g}`}
+                  onClick={() => setExcluded([...new Set([...excluded.filter((n) => !names.includes(n)), ...cats.map((c) => c.name).filter((n) => !names.includes(n))])])}
+                >
+                  Garder seulement
+                </button>
+              </div>
+              {expanded && (
+                <div className="cat-list">
+                  {list.map((c) => (
+                    <label key={c.name} className={`cat-item${isOut(c.name) ? " out" : ""}`}>
+                      <input type="checkbox" checked={!isOut(c.name)} onChange={(e) => setOut([c.name], !e.target.checked)} />
+                      <span>{c.name}</span>
+                      <span className="muted">{isOut(c.name) ? "exclue" : num.format(c.count)}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -20,10 +20,3 @@ services:
       - ${KINORIA_DATA:-./data}:/data
     environment:
       TZ: Europe/Paris
-      XTREAM_URL: ${XTREAM_URL:-}
-      XTREAM_USER: ${XTREAM_USER:-}
-      XTREAM_PASSWORD: ${XTREAM_PASSWORD:-}
-      KINORIA_SYNC_INTERVAL: ${KINORIA_SYNC_INTERVAL:-6h}
-      KINORIA_EXCLUDE_GENRES: ${KINORIA_EXCLUDE_GENRES:-}
-      TMDB_API_KEY: ${TMDB_API_KEY:-}
-      TMDB_LANGUAGE: ${TMDB_LANGUAGE:-fr-FR}

@@ -157,3 +157,22 @@ func (s *Store) SetStreamTech(ctx context.Context, kind string, key int64, tech 
 	_, err := s.db.ExecContext(ctx, `UPDATE streams SET tech = ? WHERE kind = ? AND stream_key = ?`, tech, kind, key)
 	return err
 }
+
+// CategoryCounts compte, par catégorie du fournisseur, les titres importés d'un type (une catégorie exclue vaut 0).
+func (s *Store) CategoryCounts(ctx context.Context, kind string) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT category, count(DISTINCT title_id) FROM streams WHERE kind = ? GROUP BY category`, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var c string
+		var n int
+		if err := rows.Scan(&c, &n); err != nil {
+			return nil, err
+		}
+		out[c] = n
+	}
+	return out, rows.Err()
+}
