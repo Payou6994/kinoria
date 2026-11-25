@@ -52,6 +52,9 @@ Côté serveur, recréer le conteneur avec pull de l'image.
 La référence est l'onglet « Feuille de route » de l'étude dans Claude Docs :
 https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (le lire avant de choisir quoi faire).
 On suit les phases dans l'ordre, une à la fois ; une idée hors de la phase en cours va dans « Idées en attente ».
+Le détail se suit dans les tickets GitHub (Payou6994/kinoria) : un jalon par phase, un ticket par étape, étiquette
+`idée` pour les idées en attente, étiquettes de zone (`serveur`, `interface`, `lecture`, `catalogue`, `admin`, `tv`).
+Tout ce qui est reporté devient un ticket ; les commits qui en traitent un le citent (`Fixes #n`).
 
 1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage, nettoyage.
 2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
