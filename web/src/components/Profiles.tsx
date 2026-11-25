@@ -78,11 +78,13 @@ export function ProfileGate() {
   return (
     <div className="gate">
       <h1>{manage ? "Gérer les profils" : "Qui regarde ?"}</h1>
-      <ul className="gate-list">
-        {profiles?.map((p) => (
+      <ul className="gate-list" data-nav-row>
+        {profiles?.map((p, i) => (
           <li key={p.id}>
             <button
               className="gate-profile"
+              data-nav-item
+              autoFocus={i === 0}
               onClick={() => (manage ? setConfirm(p) : setProfile(p))}
               aria-label={manage ? `Supprimer ${p.name}` : p.name}
             >
@@ -98,7 +100,7 @@ export function ProfileGate() {
         ))}
         {!manage && (
           <li>
-            <button className="gate-profile" onClick={() => setAdding(true)}>
+            <button className="gate-profile" data-nav-item onClick={() => setAdding(true)}>
               <span className="avatar avatar-add" style={{ width: 140, height: 140 }}>
                 <Icon name="plus" size={64} />
               </span>

@@ -374,10 +374,16 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
 
   useEffect(() => () => clearTimeout(hideTimer.current), []);
 
+  // Menu ouvert : sélection sur l'élément actif ; refermé alors qu'on y était (télécommande) : retour sur son bouton.
+  const menuWasOpen = useRef(false);
   useEffect(() => {
-    if (!menu) return;
-    const el = document.querySelector<HTMLElement>(".player-menu .player-menu-item.active") ?? document.querySelector<HTMLElement>(".player-menu .player-menu-item");
-    el?.focus();
+    if (menu) {
+      const el = document.querySelector<HTMLElement>(".player-menu .player-menu-item.active") ?? document.querySelector<HTMLElement>(".player-menu .player-menu-item");
+      el?.focus();
+    } else if (menuWasOpen.current && (!document.activeElement || document.activeElement === document.body)) {
+      document.querySelector<HTMLElement>(".player-menu-wrap > .player-btn")?.focus();
+    }
+    menuWasOpen.current = menu;
   }, [menu]);
 
   useEffect(() => {

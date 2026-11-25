@@ -26,14 +26,73 @@ function focus(el: HTMLElement, row: Element) {
     return;
   }
   const r = el.getBoundingClientRect();
-  if (r.top < 80 || r.bottom > window.innerHeight) {
+  // Marge en bas : la vignette sélectionnée (agrandie) ne doit pas toucher le bord de l'écran.
+  if (r.top < 80 || r.bottom > window.innerHeight - 40) {
     window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.25, behavior: "smooth" });
+  }
+}
+
+const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Repli pour les pages sans rangées marquées (connexion, profils, administration, fenêtres) : on va vers l'élément
+ * focusable le plus proche dans la direction de la flèche.
+ */
+function spatial(key: string) {
+  const els = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null && el.getAttribute("aria-hidden") !== "true",
+  );
+  if (els.length === 0) return;
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || active === document.body || !els.includes(active)) {
+    els[0].focus();
+    els[0].scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const a = active.getBoundingClientRect();
+  const ax = a.left + a.width / 2;
+  const ay = a.top + a.height / 2;
+  let best: HTMLElement | null = null;
+  let bestScore = Infinity;
+  for (const el of els) {
+    if (el === active) continue;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const dx = x - ax;
+    const dy = y - ay;
+    // Dans la bonne direction seulement ; l'écart latéral compte double.
+    let main: number, side: number;
+    switch (key) {
+      case "ArrowRight":
+        main = dx; side = dy; break;
+      case "ArrowLeft":
+        main = -dx; side = dy; break;
+      case "ArrowDown":
+        main = dy; side = dx; break;
+      default:
+        main = -dy; side = dx;
+    }
+    if (main <= 1) continue;
+    const score = main + 2 * Math.abs(side);
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  if (best) {
+    best.focus();
+    best.scrollIntoView({ block: "nearest" });
   }
 }
 
 function move(key: string) {
   const all = rows();
-  if (all.length === 0) return;
+  if (all.length === 0) {
+    // Lecteur : sans rangée (commandes masquées), ←/→ restent au lecteur.
+    if (!document.querySelector("[data-nav-seek]")) spatial(key);
+    return;
+  }
   const active = document.activeElement as HTMLElement | null;
   const row = active?.closest(ROW);
   const ri = row ? all.indexOf(row) : -1;
@@ -41,6 +100,11 @@ function move(key: string) {
   if (ri < 0 || !active?.matches(ITEM)) {
     // Lecteur : sans bouton sélectionné, ←/→ servent à avancer ou reculer (gérés par le lecteur).
     if ((key === "ArrowLeft" || key === "ArrowRight") && document.querySelector("[data-nav-seek]")) return;
+    // Élément sélectionné hors des rangées (bouton isolé, fenêtre de confirmation) : recherche par la géométrie.
+    if (active && active !== document.body && active.matches(FOCUSABLE)) {
+      spatial(key);
+      return;
+    }
     const first = all.find((r) => !r.closest("header")) ?? all[0];
     const it = items(first)[0];
     if (it) focus(it, first);
@@ -72,7 +136,10 @@ function move(key: string) {
   }
 
   const target = all[ri + (down ? 1 : -1)];
-  if (!target) return;
+  if (!target) {
+    spatial(key); // plus de rangée dans cette direction : bouton isolé en dessous ou au-dessus
+    return;
+  }
   const candidates = items(target);
   const onScreen = candidates.filter((el) => {
     const r = el.getBoundingClientRect();
@@ -87,8 +154,10 @@ export function installKeyboardNav(onBack: () => void) {
   const handler = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement;
-    // Les listes déroulantes restent dans la navigation (OK les ouvre) ; les champs de saisie gardent leurs flèches.
-    if (t.matches("input, textarea, [contenteditable]")) return;
+    // Les listes déroulantes restent dans la navigation (OK les ouvre). Dans un champ d'une ligne, ←/→ déplacent le
+    // curseur et ↑/↓ passent au champ voisin ; les zones de texte gardent toutes leurs flèches.
+    if (t.matches("textarea, [contenteditable]")) return;
+    if (t.matches("input") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     switch (e.key) {
       case "ArrowLeft":
       case "ArrowRight":

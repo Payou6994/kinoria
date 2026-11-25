@@ -65,6 +65,23 @@ l'activer, donnez au conteneur l'accès au GPU :
       - "video"   # ou le GID propriétaire de /dev/dri/renderD128 sur l'hôte
 ```
 
+### 5. Sur la TV : application Kinoria TV (Fire TV, Android TV)
+
+Une application Android affiche Kinoria en plein écran et se pilote à la télécommande : flèches pour se déplacer,
+OK pour ouvrir, Retour pour revenir ; dans le lecteur, ←/→ reculent ou avancent de 10 s, ↓ donne accès aux boutons
+(audio, sous-titres, épisode suivant). Lecture/pause et avance/retour rapides de la télécommande fonctionnent aussi.
+Appuyer sur Accueil pendant un film enregistre la position et libère la connexion du fournisseur.
+
+Installation sur Fire TV avec l'application **Downloader** (Appstore Amazon) :
+
+1. Paramètres › Ma Fire TV › Options pour les développeurs › Applications de sources inconnues : autoriser Downloader.
+2. Dans Downloader : `https://github.com/Payou6994/kinoria/releases/download/tv/kinoria-tv.apk`, puis Installer.
+3. Au premier lancement, saisir l'adresse du serveur (par exemple `http://192.168.1.10:8085`) ; la touche Menu ≡
+   permet de la changer plus tard.
+
+Les mises à jour s'installent par-dessus de la même façon. Le code est dans `tv/`, construit par
+`.github/workflows/tv.yml`.
+
 ### Mise à jour
 
 ```sh
