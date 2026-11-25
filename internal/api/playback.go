@@ -54,7 +54,15 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 		playError(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": t.Duration, "title": t})
+	duration := t.Duration
+	if duration == 0 {
+		// Durée absente du catalogue : on prend celle de la fiche technique si elle est déjà en cache.
+		var tc dispatcharr.Tech
+		if raw, err := s.st.Tech(r.Context(), t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
+			duration = tc.Duration
+		}
+	}
+	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t})
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {

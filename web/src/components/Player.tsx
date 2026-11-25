@@ -78,7 +78,7 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
     (t: number) => {
       const v = video.current;
       if (!v) return;
-      const total = duration || v.duration || 0;
+      const total = duration || tech?.duration || (remux ? 0 : v.duration) || 0;
       t = Math.max(0, total ? Math.min(t, total - 1) : t);
       if (remux) {
         setTime(0);
@@ -87,7 +87,7 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
         v.currentTime = t;
       }
     },
-    [duration, remux],
+    [duration, remux, tech?.duration],
   );
 
   const toggle = useCallback(() => {
@@ -152,7 +152,8 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
     setError(await explain(src, video.current?.error ?? null));
   };
 
-  const total = duration || (video.current?.duration ?? 0);
+  // En conversion, video.duration ne reflète que ce qui est déjà reçu : on préfère la durée du catalogue, puis celle de la fiche technique.
+  const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
   const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const t = info?.title;
 
