@@ -79,7 +79,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		err = play.ServeDirect(w, r, dc, t.UUID)
 	} else {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		err = play.ServeRemux(w, r, dc, t.UUID, max(start, 0))
+		err = s.play.ServeRemux(w, r, dc, t.UUID, max(start, 0))
 	}
 	if err != nil {
 		playError(w, err)

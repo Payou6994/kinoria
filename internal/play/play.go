@@ -42,6 +42,7 @@ var directContainers = map[string]bool{"mp4": true, "m4v": true}
 type Player struct {
 	mu    sync.Mutex
 	cache map[string]cachedInfo
+	relay relay
 }
 
 type cachedInfo struct {
@@ -105,14 +106,12 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client,
 }
 
 // RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son AAC stéréo, MP4 fragmenté sur la sortie standard.
-func RemuxArgs(input, token string, start float64) []string {
+// L'entrée est l'adresse du relais local (relay.go), qui accepte toujours les requêtes partielles (Range).
+func RemuxArgs(input string, start float64) []string {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin",
-		"-headers", "Authorization: Bearer " + token + "\r\n",
-		"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"}
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
 	if start > 0 {
-		// Dispatcharr n'annonce pas toujours Accept-Ranges / Content-Range : sans -seekable, ffmpeg croit le flux
-		// non positionnable et lit tout le début du fichier pour atteindre la position demandée.
-		args = append(args, "-seekable", "1", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	return append(args,
 		"-i", input,
@@ -125,16 +124,17 @@ func RemuxArgs(input, token string, start float64) []string {
 }
 
 // ServeRemux convertit le flux à la volée. ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string, start float64) error {
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string, start float64) error {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return ErrNoFFmpeg
 	}
-	tok, err := dc.Token(r.Context())
+	input, done, err := p.relay.register(dc, uuid)
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(r.Context(), bin, RemuxArgs(dc.StreamURL("movie", uuid), tok, start)...)
+	defer done()
+	cmd := exec.CommandContext(r.Context(), bin, RemuxArgs(input, start)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: 4096}
 	out, err := cmd.StdoutPipe()

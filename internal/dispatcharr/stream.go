@@ -51,12 +51,26 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 // Open ouvre le flux d'un film ou d'un épisode via le proxy de Dispatcharr, en relayant l'en-tête Range.
 // La redirection vers la session Dispatcharr est suivie ; l'appelant ferme le corps de la réponse.
 func (c *Client) Open(ctx context.Context, kind, uuid, rangeHeader string) (*http.Response, error) {
+	return c.OpenURL(ctx, c.StreamURL(kind, uuid), rangeHeader)
+}
+
+// Owns indique si une adresse pointe vers ce serveur Dispatcharr (et peut donc recevoir le jeton).
+func (c *Client) Owns(target string) bool {
+	return strings.HasPrefix(target, strings.TrimRight(c.base, "/")+"/")
+}
+
+// OpenURL ouvre une adresse de Dispatcharr déjà connue, par exemple l'adresse de session obtenue après redirection :
+// les requêtes suivantes rejoignent la même session au lieu d'en ouvrir une nouvelle chez le fournisseur.
+func (c *Client) OpenURL(ctx context.Context, target, rangeHeader string) (*http.Response, error) {
+	if !c.Owns(target) {
+		return nil, fmt.Errorf("adresse hors de Dispatcharr refusée")
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		tok, err := c.token(ctx, attempt > 0)
 		if err != nil {
 			return nil, err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.StreamURL(kind, uuid), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -84,21 +84,27 @@ func TestBusyAndRemuxDecision(t *testing.T) {
 }
 
 func TestRemuxArgs(t *testing.T) {
-	args := RemuxArgs("http://d/proxy/vod/movie/x", "tok", 754.5)
+	args := RemuxArgs("http://127.0.0.1:1/k", 754.5)
 	joined := strings.Join(args, " ")
 	i := slices.Index(args, "-ss")
 	if i < 0 || args[i+1] != "754.500" || i > slices.Index(args, "-i") {
 		t.Fatalf("-ss doit précéder -i : %s", joined)
 	}
 	if j := slices.Index(args, "-seekable"); j < 0 || args[j+1] != "1" || j > slices.Index(args, "-i") {
-		t.Fatalf("-seekable 1 doit précéder -i lors d'un saut : %s", joined)
+		t.Fatalf("-seekable 1 doit précéder -i : %s", joined)
 	}
-	for _, want := range []string{"Authorization: Bearer tok\r\n", "-c:v copy", "-c:a aac", "frag_keyframe+empty_moov", "pipe:1"} {
+	for _, want := range []string{"-c:v copy", "-c:a aac", "frag_keyframe+empty_moov", "pipe:1"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("argument manquant %q : %s", want, joined)
 		}
 	}
-	if a := RemuxArgs("u", "t", 0); slices.Contains(a, "-ss") || slices.Contains(a, "-seekable") {
+	if a := RemuxArgs("u", 0); slices.Contains(a, "-ss") {
 		t.Fatal("pas de -ss au début du film")
+	}
+}
+
+func TestRemuxArgsHasNoToken(t *testing.T) {
+	if strings.Contains(strings.Join(RemuxArgs("http://127.0.0.1:1/k", 0), " "), "Authorization") {
+		t.Fatal("le jeton Dispatcharr ne doit plus être passé à ffmpeg")
 	}
 }
