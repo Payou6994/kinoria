@@ -74,3 +74,48 @@ export function pickAudio(tracks: Track[]): number {
   const same = (a?: string, b?: string) => !!a && !!b && (iso2[a] ?? a) === (iso2[b] ?? b);
   return audio.find((t) => same(t.lang, pref))?.index ?? 0;
 }
+
+// Sous-titres texte : les seuls que le serveur sait extraire pendant la conversion (pas les sous-titres en image).
+const TEXT_SUBS = new Set(["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]);
+
+export function isTextSubtitle(t: Track): boolean {
+  return t.kind === "subtitle" && TEXT_SUBS.has((t.codec ?? "").toLowerCase());
+}
+
+/** « Français · Forcés » */
+export function subtitleLabel(t: Track): string {
+  const lang = languageName(t.lang);
+  const title = t.title && t.title.toLowerCase() !== lang.toLowerCase() ? t.title : "";
+  return [lang, title, t.forced ? "forcés" : ""].filter(Boolean).join(" · ");
+}
+
+const SUB_PREF = "kinoria.subtitleLang"; // code de langue, ou « off »
+
+export function setPreferredSubtitle(lang: string) {
+  try {
+    localStorage.setItem(SUB_PREF, lang);
+  } catch {
+    /* stockage indisponible */
+  }
+}
+
+/** Piste de sous-titres à activer d'office (-1 : aucune) : la langue choisie la dernière fois, sans les pistes « forcées ». */
+export function pickSubtitle(tracks: Track[]): number {
+  let pref: string | null = null;
+  try {
+    pref = localStorage.getItem(SUB_PREF);
+  } catch {
+    pref = null;
+  }
+  if (!pref || pref === "off") return -1;
+  const same = (a?: string) => !!a && (iso2[a] ?? a) === (iso2[pref] ?? pref);
+  const subs = tracks.filter(isTextSubtitle);
+  return (subs.find((t) => same(t.lang) && !t.forced) ?? subs.find((t) => same(t.lang)))?.index ?? -1;
+}
+
+/** Identifiant de session de sous-titres (une par flux converti). */
+export function newSubtitleSession(): string {
+  const b = new Uint8Array(12);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}

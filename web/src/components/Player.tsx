@@ -6,7 +6,17 @@ import { playPath } from "../paths";
 import { useProfile } from "../profile";
 import { resumeAt } from "../progress";
 import { navigate } from "../router";
-import { pickAudio, setPreferredAudioLang, trackLabel, type Track } from "../tracks";
+import {
+  isTextSubtitle,
+  newSubtitleSession,
+  pickAudio,
+  pickSubtitle,
+  setPreferredAudioLang,
+  setPreferredSubtitle,
+  subtitleLabel,
+  trackLabel,
+  type Track,
+} from "../tracks";
 import { useTech } from "./TechInfo";
 
 interface PlayInfo {
@@ -67,6 +77,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const hideTimer = useRef<number>();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [audio, setAudio] = useState(0);
+  // Sous-titres : piste choisie (-1 : aucune) et session d'extraction du flux en cours (vide : pas d'extraction).
+  const [sub, setSub] = useState(-1);
+  const [sid, setSid] = useState("");
   const [menu, setMenu] = useState(false);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
@@ -118,8 +131,14 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // y est placé dès que ses métadonnées sont chargées.
   useEffect(() => {
     if (!info || resume === undefined || ready) return;
-    if (info.mode === "remux" || info.mode === "transcode") setOffset(resume);
-    else pendingSeek.current = resume;
+    if (info.mode === "remux" || info.mode === "transcode") {
+      setOffset(resume);
+      // Pistes déjà connues : les sous-titres texte sont extraits dès le départ, pour pouvoir les afficher sans relance.
+      if ((info.tracks ?? []).some(isTextSubtitle)) {
+        setSid(newSubtitleSession());
+        setSub(pickSubtitle(info.tracks ?? []));
+      }
+    } else pendingSeek.current = resume;
     setReady(true);
   }, [info, resume, ready]);
 
@@ -128,7 +147,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
 
   // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
   const remux = info?.mode === "remux" || info?.mode === "transcode";
-  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : ""]
+  const textSubs = tracks.filter(isTextSubtitle);
+  const hasSubs = remux && textSubs.length > 0;
+  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
     .filter(Boolean)
     .join("&");
   const src = info && ready ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
@@ -148,12 +169,28 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         v.load();
         setTime(0);
         setOffset(t);
+        // Nouveau flux : nouvelle session de sous-titres (temps des répliques comptés depuis le saut).
+        if (hasSubs) setSid(newSubtitleSession());
       } else {
         v.currentTime = t;
       }
     },
-    [duration, remux, tech?.duration],
+    [duration, remux, tech?.duration, hasSubs],
   );
+
+  // Pistes découvertes pendant la première conversion : langue audio préférée différente de la première piste, ou
+  // sous-titres dans la langue habituelle, on relance à la position actuelle avec les bons réglages.
+  const discoverRef = useRef<(t: Track[]) => void>(() => {});
+  discoverRef.current = (t: Track[]) => {
+    const wantAudio = pickAudio(t);
+    const wantSub = pickSubtitle(t);
+    if (wantAudio === audio && wantSub < 0) return;
+    setAudio(wantAudio);
+    setSub(wantSub);
+    if (wantSub >= 0) setSid(newSubtitleSession());
+    setTime(0);
+    setOffset(current);
+  };
 
   // Première conversion de ce fichier : ffmpeg décrit ses pistes et sa durée au démarrage, on les récupère quelques
   // secondes après (la durée sert quand la source ne la déclare pas).
@@ -174,9 +211,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           if (!t.length) return;
           window.clearInterval(timer);
           setTracks(t);
-          // Langue préférée différente de la première piste : on bascule à la position actuelle.
-          const want = pickAudio(t);
-          if (want !== audio) changeAudioRef.current(want, false);
+          discoverRef.current(t);
         })
         .catch(() => {});
     }, 2500);
@@ -195,11 +230,61 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       setAudio(index);
       setTime(0);
       setOffset(current);
+      if (hasSubs) setSid(newSubtitleSession());
     },
-    [tracks, audio, current],
+    [tracks, audio, current, hasSubs],
   );
-  const changeAudioRef = useRef(changeAudio);
-  changeAudioRef.current = changeAudio;
+
+  // Choisir des sous-titres : si le flux en cours n'en extrait pas (pistes découvertes pendant la lecture), il est
+  // relancé à la position actuelle avec une session d'extraction.
+  const changeSub = (index: number) => {
+    setMenu(false);
+    setPreferredSubtitle(index < 0 ? "off" : (tracks.find((t) => t.kind === "subtitle" && t.index === index)?.lang ?? "off"));
+    setSub(index);
+    if (index >= 0 && !sid && remux) {
+      setSid(newSubtitleSession());
+      setTime(0);
+      setOffset(current);
+    }
+  };
+
+  // Répliques extraites par le serveur, ajoutées au fil de la conversion à une piste de texte de la vidéo.
+  // Leurs temps partent du début du flux converti, comme currentTime.
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !sid || sub < 0 || !src) return;
+    const tt = v.addTextTrack("subtitles", "Sous-titres");
+    tt.mode = "showing";
+    let from = 0;
+    let done = false;
+    const ac = new AbortController();
+    const tick = async () => {
+      if (done) return;
+      try {
+        const r = await fetch(`${base}/subtitles?sid=${sid}&track=${sub}&from=${from}`, { signal: ac.signal });
+        if (!r.ok) return;
+        const d = (await r.json()) as { cues: { start: number; end: number; text: string }[]; next: number; done: boolean };
+        for (const c of d.cues) {
+          const cue = new VTTCue(c.start, c.end, c.text);
+          // Au-dessus des commandes du lecteur (et de leur dégradé), en pourcentage de la hauteur de l'image.
+          cue.snapToLines = false;
+          cue.line = 80;
+          tt.addCue(cue);
+        }
+        from = d.next;
+        done = d.done;
+      } catch {
+        /* prochain essai au tour suivant */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(tick, 3000);
+    return () => {
+      ac.abort();
+      window.clearInterval(timer);
+      tt.mode = "disabled";
+    };
+  }, [src, sid, sub, base]);
 
   const toggle = useCallback(() => {
     const v = video.current;
@@ -425,39 +510,60 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               {fmt(current)} / {total ? fmt(total) : "--:--"}
             </span>
             <span className="player-name">{info?.episode ? `${t?.name} · ${episodeCode(info.episode)}` : t?.name}</span>
-            {audioTracks.length > 1 && (
+            {(audioTracks.length > 1 || hasSubs) && (
               <div className="player-menu-wrap push">
                 <button
                   className="player-btn"
                   onClick={() => setMenu((m) => !m)}
-                  aria-label="Langue audio"
+                  aria-label="Audio et sous-titres"
                   aria-expanded={menu}
-                  title="Langue audio"
+                  title="Audio et sous-titres"
                 >
                   <Icon name="audio" size={28} />
                 </button>
                 {menu && (
-                  <div className="player-menu" role="menu" aria-label="Langue audio">
-                    <p className="player-menu-title">Audio</p>
-                    {audioTracks.map((tr) => (
-                      <button
-                        key={tr.index}
-                        role="menuitemradio"
-                        aria-checked={tr.index === audio}
-                        className={`player-menu-item${tr.index === audio ? " active" : ""}`}
-                        onClick={() => changeAudio(tr.index)}
-                      >
-                        <Icon name="check" size={18} />
-                        <span>{trackLabel(tr)}</span>
-                      </button>
-                    ))}
+                  <div className="player-menu" role="menu" aria-label="Audio et sous-titres">
+                    {audioTracks.length > 1 && (
+                      <>
+                        <p className="player-menu-title">Audio</p>
+                        {audioTracks.map((tr) => (
+                          <button
+                            key={tr.index}
+                            role="menuitemradio"
+                            aria-checked={tr.index === audio}
+                            className={`player-menu-item${tr.index === audio ? " active" : ""}`}
+                            onClick={() => changeAudio(tr.index)}
+                          >
+                            <Icon name="check" size={18} />
+                            <span>{trackLabel(tr)}</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+                    {hasSubs && (
+                      <>
+                        <p className="player-menu-title">Sous-titres</p>
+                        {[-1, ...textSubs.map((t) => t.index)].map((i) => (
+                          <button
+                            key={i}
+                            role="menuitemradio"
+                            aria-checked={i === sub}
+                            className={`player-menu-item${i === sub ? " active" : ""}`}
+                            onClick={() => changeSub(i)}
+                          >
+                            <Icon name="check" size={18} />
+                            <span>{i < 0 ? "Désactivés" : subtitleLabel(textSubs.find((t) => t.index === i)!)}</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
             )}
             {next && (
               <button
-                className={`player-btn${audioTracks.length > 1 ? "" : " push"}`}
+                className={`player-btn${audioTracks.length > 1 || hasSubs ? "" : " push"}`}
                 onClick={playNext}
                 aria-label="Épisode suivant"
                 title={`Épisode suivant : ${episodeCode(next)}`}
@@ -465,7 +571,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                 <Icon name="next" size={28} />
               </button>
             )}
-            <button className={`player-btn${next || audioTracks.length > 1 ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
+            <button className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
               <Icon name="fullscreen" size={28} />
             </button>
           </div>

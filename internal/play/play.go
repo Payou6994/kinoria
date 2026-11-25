@@ -44,6 +44,7 @@ type Player struct {
 	cache  map[string]cachedInfo
 	relay  relay
 	tracks trackCache
+	subs   subStore
 }
 
 type cachedInfo struct {
@@ -196,14 +197,20 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 		"-f", "mp4", "pipe:1")
 }
 
+// Subs demande l'extraction des sous-titres texte pendant une conversion : SID identifie la session (choisie par le
+// lecteur), Owner le compte et le titre, seuls autorisés à en lire les répliques. SID vide : pas d'extraction.
+type Subs struct{ SID, Owner string }
+
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion chez le fournisseur.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int) error {
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, subs Subs) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
 		return err
 	}
 	defer done()
-	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start, audio), p.remember(t))
+	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
+	defer end()
+	_, err = runFFmpeg(w, r, "remux", start, append(RemuxArgs(input, start, audio), extra...), p.remember(t))
 	return err
 }
 
@@ -219,18 +226,20 @@ func (p *Player) remember(t source.Ref) func(string) {
 
 // ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
 // on recommence sans (couleurs moins justes, mais lecture possible).
-func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts) error {
+func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts, subs Subs) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
 		return err
 	}
 	defer done()
+	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
+	defer end()
 	o.Tonemap = o.HDR
-	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
+	wrote, err := runFFmpeg(w, r, "transcodage", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
 		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
 		o.Tonemap = false
-		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
+		_, err = runFFmpeg(w, r, "transcodage", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
 	}
 	return err
 }

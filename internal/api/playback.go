@@ -152,9 +152,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		err = play.ServeDirect(w, r, src, target)
 	case play.Transcode:
 		err = s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, target)})
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, target)}, subsParam(r, t.ID, 0))
 	default:
-		err = s.play.ServeRemux(w, r, src, target, start, s.audioParam(r, target))
+		err = s.play.ServeRemux(w, r, src, target, start, s.audioParam(r, target), subsParam(r, t.ID, 0))
 	}
 	if err != nil {
 		playError(w, err)

@@ -196,7 +196,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		err = play.ServeDirect(w, r, src, episodeTarget(ep))
 	} else {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		err = s.play.ServeRemux(w, r, src, episodeTarget(ep), max(start, 0), s.audioParam(r, episodeTarget(ep)))
+		err = s.play.ServeRemux(w, r, src, episodeTarget(ep), max(start, 0), s.audioParam(r, episodeTarget(ep)), subsParam(r, t.ID, ep.ID))
 	}
 	if err != nil {
 		playError(w, err)
