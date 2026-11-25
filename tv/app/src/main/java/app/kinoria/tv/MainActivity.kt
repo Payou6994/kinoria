@@ -30,7 +30,7 @@ import android.widget.TextView
  * - Au premier lancement (ou touche Menu ≡), on saisit l'adresse du serveur, gardée ensuite.
  * - Les flèches vont à la page (navigation entre vignettes de l'interface) ; OK vaut Entrée ; Retour revient à la page
  *   précédente, puis quitte depuis l'accueil.
- * - Lecture/pause, avance et retour rapides de la télécommande sont traduits pour le lecteur (Espace, flèches).
+ * - Lecture/pause, avance et retour rapides de la télécommande sont traduits pour le lecteur (k, l, j).
  */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -184,21 +184,27 @@ class MainActivity : Activity() {
             }
             KeyEvent.KEYCODE_BACK -> {
                 if (event.action == KeyEvent.ACTION_UP) {
-                    when {
-                        customView != null -> w.webChromeClient?.onHideCustomView()
-                        w.canGoBack() -> w.goBack()
-                        else -> finish()
+                    if (customView != null) {
+                        w.webChromeClient?.onHideCustomView()
+                    } else {
+                        // La page peut garder la touche pour elle (fermer un menu) ; sinon page précédente, puis sortie.
+                        w.evaluateJavascript("window.kinoriaBack ? window.kinoriaBack() : false") { handled ->
+                            if (handled != "true") {
+                                if (w.canGoBack()) w.goBack() else finish()
+                            }
+                        }
                     }
                 }
                 return true
             }
         }
-        // Touches de la télécommande traduites en touches de clavier pour l'interface.
+        // Touches de la télécommande traduites en touches de clavier pour l'interface : OK = Entrée ; lecture/pause = k,
+        // avance rapide = l, retour rapide = j (raccourcis du lecteur, sans effet sur le bouton sélectionné).
         val mapped = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER -> KeyEvent.KEYCODE_ENTER
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_SPACE
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_DPAD_RIGHT
-            KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_DPAD_LEFT
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_K
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_L
+            KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_J
             else -> null
         }
         if (mapped != null) {

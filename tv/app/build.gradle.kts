@@ -6,7 +6,7 @@ plugins {
 // Signature : clé fournie par la construction (variables KINORIA_TV_KEYSTORE et KINORIA_TV_PASSWORD), toujours la même
 // pour que les mises à jour s'installent par-dessus. Sans elle (construction locale), clé de débogage.
 val keystore = System.getenv("KINORIA_TV_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
-val keyPassword = System.getenv("KINORIA_TV_PASSWORD") ?: ""
+val tvPassword = System.getenv("KINORIA_TV_PASSWORD") ?: ""
 
 android {
     namespace = "app.kinoria.tv"
@@ -25,9 +25,9 @@ android {
             create("kinoria") {
                 storeFile = file(keystore)
                 storeType = "pkcs12"
-                storePassword = keyPassword
+                storePassword = tvPassword
                 keyAlias = "kinoria-tv"
-                this.keyPassword = keyPassword
+                keyPassword = tvPassword
             }
         }
     }
