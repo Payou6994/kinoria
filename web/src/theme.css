@@ -314,3 +314,8 @@
   .subheader + .rows { padding-top: 165px; }
   .catalog-grid { padding-top: 200px; }
 }
+
+/* ---------- Sélection à la télécommande (en-tête) ---------- */
+.icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
+.profile-dropdown button:focus-visible { outline: none; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.searchbox input:focus-visible { outline: none; }

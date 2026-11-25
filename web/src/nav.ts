@@ -6,7 +6,7 @@ const ITEM = "[data-nav-item]";
 
 function items(row: Element): HTMLElement[] {
   return Array.from(row.querySelectorAll<HTMLElement>(ITEM)).filter(
-    (el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null,
+    (el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null && el.getBoundingClientRect().width > 0,
   );
 }
 

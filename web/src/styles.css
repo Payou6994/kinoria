@@ -11,7 +11,9 @@
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; background: var(--bg); color: var(--fg); }
+/* overflow-x: clip sur toute la page : les rangées défilantes ne doivent pas élargir la mise en page (le navigateur de
+   la TV élargit sinon la zone d'affichage, ce qui pousse la loupe et le compte hors de l'écran). */
+html, body { margin: 0; background: var(--bg); color: var(--fg); overflow-x: clip; }
 body {
   font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;

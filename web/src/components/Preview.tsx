@@ -5,6 +5,7 @@ import { useMyList } from "../mylist";
 import { navigate } from "../router";
 import { CardArt } from "./Card";
 import { playPath, titlePath } from "../paths";
+import { tvApp } from "../device";
 import { Trailer } from "./Trailer";
 
 export interface PreviewState {
@@ -51,7 +52,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
     >
       <button className="preview-media" onClick={open} aria-label={title.name}>
         <CardArt title={title} />
-        {title.trailer && <Trailer id={title.trailer} delay={1000} maxMs={60_000} />}
+        {title.trailer && !tvApp && <Trailer id={title.trailer} delay={1000} maxMs={60_000} />}
       </button>
       <div className="preview-body">
         <div className="preview-actions">

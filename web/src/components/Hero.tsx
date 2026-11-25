@@ -3,6 +3,7 @@ import { genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
 import { titlePath, playPath } from "../paths";
+import { tvApp } from "../device";
 import { Trailer } from "./Trailer";
 
 export function TitleArt({ title, className }: { title: Title; className: string }) {
@@ -33,7 +34,7 @@ export function useHeroTrailer(title: Title) {
     return () => io.disconnect();
   }, []);
 
-  const playing = !!title.trailer && inView && !ended;
+  const playing = !tvApp && !!title.trailer && inView && !ended;
   const trailer = playing ? <Trailer id={title.trailer!} delay={3500} muted={muted} onEnd={onEnd} /> : null;
   const soundButton = playing ? (
     <button className="round sound" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>

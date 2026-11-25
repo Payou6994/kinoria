@@ -43,11 +43,12 @@ export function Header({ user }: { user: User }) {
   };
 
   return (
-    <header className={`topbar${solid ? " solid" : ""}`}>
+    // Toute la barre forme une rangée de la navigation à la télécommande : liens, loupe, champ de recherche, compte.
+    <header className={`topbar${solid ? " solid" : ""}`} data-nav-row>
       <a className="brand" href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
         KINORIA
       </a>
-      <nav className="nav" data-nav-row>
+      <nav className="nav">
         {links.map(([to, label]) => (
           <a
             key={to}
@@ -64,6 +65,7 @@ export function Header({ user }: { user: User }) {
         <div className={`searchbox${open ? " open" : ""}`}>
           <button
             className="icon-btn"
+            data-nav-item
             aria-label="Rechercher"
             onClick={() => {
               setOpen(true);
@@ -74,6 +76,7 @@ export function Header({ user }: { user: User }) {
           </button>
           <input
             ref={input}
+            data-nav-item
             type="search"
             placeholder="Titres, genres…"
             value={q}
@@ -117,7 +120,7 @@ function AccountMenu({ user }: { user: User }) {
 
   return (
     <div className="profile-menu" ref={ref}>
-      <button className="profile-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu du compte">
+      <button className="profile-btn" data-nav-item onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu du compte">
         {profile ? (
           <Avatar profile={profile} />
         ) : (
@@ -137,6 +140,7 @@ function AccountMenu({ user }: { user: User }) {
             <button
               key={label}
               role="menuitem"
+              data-nav-item
               onClick={() => {
                 setOpen(false);
                 act();
