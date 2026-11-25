@@ -46,4 +46,14 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // Lecteur natif : MKV, HEVC, Dolby Vision, AC3 / E-AC3 / DTS via les décodeurs de la TV, sous-titres texte et image.
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
 }

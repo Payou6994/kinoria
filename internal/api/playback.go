@@ -63,6 +63,10 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 	target := movieTarget(src, t, ver, known)
 	var info play.Info
 	var tc source.Tech
+	if r.URL.Query().Get("direct") == "1" {
+		// Lecteur natif (Kinoria TV) : il lit le fichier d'origine lui-même, sans conversion.
+		return play.Info{Mode: play.Direct, Container: ver.Container}, ver.Tech.Clean(), target, nil
+	}
 	if known {
 		info = play.Info{Mode: play.Remux, Container: ver.Container}
 		if play.DirectContainer(ver.Container) {

@@ -24,4 +24,9 @@ func TestStreamLeases(t *testing.T) {
 	if !l.acquire("3:x", 0) {
 		t.Fatal("max 0 : pas de limite")
 	}
+	// Dernière requête fermée : la lecture reste reconnue un instant (saut du lecteur natif), sans occuper de place.
+	l.release("3:x")
+	if !l.holds("3:x") || l.holds("4:y") {
+		t.Fatal("délai de grâce après la dernière requête")
+	}
 }

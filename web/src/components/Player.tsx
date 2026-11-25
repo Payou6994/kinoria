@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
+import { nativePlayer, type NativeResult } from "../device";
 import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
@@ -10,6 +11,8 @@ import {
   isTextSubtitle,
   newSubtitleSession,
   pickAudio,
+  preferredAudioLang,
+  preferredSubtitleLang,
   pickSubtitle,
   setPreferredAudioLang,
   setPreferredSubtitle,
@@ -155,7 +158,51 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
     .filter(Boolean)
     .join("&");
-  const src = info && ready ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
+  // Application TV : la lecture est confiée au lecteur natif (fichier d'origine), la page ne lit rien elle-même.
+  const native = nativePlayer();
+  const src = info && ready && !native ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
+
+  const nativeStarted = useRef(false);
+  useEffect(() => {
+    if (!native || !info || resume === undefined || nativeStarted.current) return;
+    nativeStarted.current = true;
+    const q = [source ? `source=${source}` : "", "direct=1"].filter(Boolean).join("&");
+    native.play(
+      JSON.stringify({
+        url: `${location.origin}${base}/stream?${q}`,
+        title: info.title.name,
+        subtitle: info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
+        startMs: Math.round(resume * 1000),
+        durationMs: Math.round((info.duration || 0) * 1000),
+        progressUrl: pid ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",
+        episode: episode ?? 0,
+        audioLang: preferredAudioLang() ?? "",
+        subtitleLang: preferredSubtitleLang() ?? "",
+      }),
+    );
+  }, [native, info, resume, base, source, pid, id, episode]);
+
+  // Retour du lecteur natif : épisode suivant en fin d'épisode, message en cas d'erreur, sinon retour à la page.
+  const nativeDone = useRef<(r: NativeResult) => void>(() => {});
+  nativeDone.current = (r: NativeResult) => {
+    if (r.error) setError(r.error);
+    else if (r.ended && next) playNext();
+    else onExit();
+  };
+  useEffect(() => {
+    if (!native) return;
+    const w = window as unknown as { kinoriaPlayerDone?: (json: string) => void };
+    w.kinoriaPlayerDone = (json: string) => {
+      try {
+        nativeDone.current(JSON.parse(json) as NativeResult);
+      } catch {
+        nativeDone.current({});
+      }
+    };
+    return () => {
+      delete w.kinoriaPlayerDone;
+    };
+  }, [native]);
   const current = remux ? offset + time : time;
 
   const seek = useCallback(
@@ -566,7 +613,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         </div>
       )}
 
-      {info && !error && (
+      {info && !error && !native && (
         <div className="player-bottom">
           <div
             className="player-progress"

@@ -2,6 +2,7 @@ package app.kinoria.tv
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -23,6 +25,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONObject
 
 /**
  * Kinoria TV : l'interface du serveur Kinoria en plein écran, pilotée à la télécommande.
@@ -66,6 +69,8 @@ class MainActivity : Activity() {
                 userAgentString = "$userAgentString KinoriaTV"
             }
             CookieManager.getInstance().setAcceptCookie(true)
+            // Lecteur natif : la page lui confie la lecture (voir PlayerActivity et web/src/device.ts).
+            w.addJavascriptInterface(Bridge(), "KinoriaTV")
             w.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // Liens externes (bandes-annonces, TMDb…) : on reste dans Kinoria.
@@ -174,6 +179,25 @@ class MainActivity : Activity() {
         return if (uri.host.isNullOrBlank()) null else s
     }
 
+    /** Appelé par la page (fil JavaScript) : ouvre le lecteur natif. */
+    inner class Bridge {
+        @JavascriptInterface
+        fun play(json: String) {
+            runOnUiThread {
+                CookieManager.getInstance().flush()
+                startActivityForResult(Intent(this@MainActivity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_JSON, json), PLAY)
+            }
+        }
+    }
+
+    @Deprecated("API Activity simple, sans AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PLAY) return
+        val result = data?.getStringExtra(PlayerActivity.EXTRA_RESULT) ?: "{}"
+        web?.evaluateJavascript("window.kinoriaPlayerDone && window.kinoriaPlayerDone(${JSONObject.quote(result)})", null)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val w = web
         if (setup != null || w == null || w.visibility != View.VISIBLE) return super.dispatchKeyEvent(event)
@@ -238,5 +262,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         web?.destroy()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val PLAY = 1
     }
 }

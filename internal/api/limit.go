@@ -4,14 +4,21 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 )
+
+// leaseGrace : une lecture qui vient de fermer sa dernière requête reste « en cours » ce temps-là pour elle-même.
+// Un saut du lecteur natif de la TV ferme sa requête avant d'en ouvrir une autre ; le fournisseur compte encore
+// l'ancienne connexion quelques secondes, il ne faut donc pas revérifier le compte entre les deux.
+const leaseGrace = 15 * time.Second
 
 // streamLeases compte les lectures en cours pour respecter le nombre de connexions de l'abonnement.
 // Une lecture est identifiée par l'utilisateur et le titre (ou l'épisode) : un saut relance une requête pour la même
 // lecture, qui ne compte donc pas comme une connexion de plus, même si l'ancienne requête n'est pas encore fermée.
 type streamLeases struct {
-	mu sync.Mutex
-	m  map[string]int // clé de lecture → requêtes ouvertes
+	mu     sync.Mutex
+	m      map[string]int       // clé de lecture → requêtes ouvertes
+	recent map[string]time.Time // clé de lecture → fermeture de sa dernière requête
 }
 
 func (l *streamLeases) active() int {
@@ -34,11 +41,11 @@ func (l *streamLeases) acquire(key string, max int) bool {
 	return true
 }
 
-// holds indique si une lecture est déjà en cours sous cette clé (saut, épisode suivant).
+// holds indique si une lecture est déjà en cours sous cette clé (saut, épisode suivant), ou vient juste de l'être.
 func (l *streamLeases) holds(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.m[key] > 0
+	return l.m[key] > 0 || time.Since(l.recent[key]) < leaseGrace
 }
 
 func (l *streamLeases) release(key string) {
@@ -46,6 +53,15 @@ func (l *streamLeases) release(key string) {
 	defer l.mu.Unlock()
 	if l.m[key] <= 1 {
 		delete(l.m, key)
+		if l.recent == nil {
+			l.recent = map[string]time.Time{}
+		}
+		for k, at := range l.recent {
+			if time.Since(at) > leaseGrace {
+				delete(l.recent, k)
+			}
+		}
+		l.recent[key] = time.Now()
 	} else {
 		l.m[key]--
 	}

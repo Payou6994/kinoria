@@ -4,3 +4,20 @@
  * la télécommande.
  */
 export const tvApp = /KinoriaTV/.test(navigator.userAgent);
+
+/** Pont vers le lecteur natif de Kinoria TV (Media3) : lit le fichier d'origine sans conversion. */
+interface NativeBridge {
+  play(json: string): void;
+}
+
+export function nativePlayer(): NativeBridge | undefined {
+  const b = (window as unknown as { KinoriaTV?: Partial<NativeBridge> }).KinoriaTV;
+  return tvApp && typeof b?.play === "function" ? (b as NativeBridge) : undefined;
+}
+
+/** Ce que le lecteur natif renvoie à la fermeture. */
+export interface NativeResult {
+  ended?: boolean;
+  error?: string;
+  position?: number;
+}

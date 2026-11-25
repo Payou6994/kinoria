@@ -101,6 +101,15 @@ export function subtitleLabel(t: Track): string {
 
 const SUB_PREF = "kinoria.subtitleLang"; // code de langue, ou « off »
 
+/** Langue de sous-titres choisie la dernière fois (code ISO 639-2), « off », ou rien. */
+export function preferredSubtitleLang(): string | undefined {
+  try {
+    return localStorage.getItem(SUB_PREF) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function setPreferredSubtitle(lang: string) {
   try {
     localStorage.setItem(SUB_PREF, lang);

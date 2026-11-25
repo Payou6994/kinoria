@@ -192,7 +192,8 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	var err error
-	if episodeMode(ep) == play.Direct {
+	// direct=1 : lecteur natif (Kinoria TV), fichier d'origine sans conversion.
+	if episodeMode(ep) == play.Direct || r.URL.Query().Get("direct") == "1" {
 		err = play.ServeDirect(w, r, src, episodeTarget(ep))
 	} else {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
