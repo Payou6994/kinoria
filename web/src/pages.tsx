@@ -6,6 +6,7 @@ import { Row, RowSkeleton } from "./components/Row";
 import { Icon } from "./icons";
 import { useMyList } from "./mylist";
 import { useProfile } from "./profile";
+import { useWatched } from "./watched";
 import { navigate } from "./router";
 
 // Pages déjà chargées : affichage immédiat au retour, rafraîchies après 10 min.
@@ -17,6 +18,7 @@ export function Browse({ query, heading }: { query: HomeQuery; heading?: { label
   const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
   const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
   const [error, setError] = useState<string>();
+  useWatched(true); // marqueurs « Vu » à jour au retour du lecteur
 
   useEffect(() => {
     const hit = homeCache.get(key);

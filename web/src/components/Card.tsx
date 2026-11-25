@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { navigate } from "../router";
 import { playPath, titlePath } from "../paths";
 import { watched } from "../progress";
+import { useWatched } from "../watched";
 
 export interface PreviewApi {
   show: (t: Title, el: HTMLElement) => void;
@@ -44,6 +45,7 @@ export function CardArt({ title }: { title: Title }) {
 
 export function Card({ title, variant = "landscape" }: { title: Title; variant?: "landscape" | "grid" }) {
   const preview = useContext(PreviewContext);
+  const seen = useWatched().has(title.id);
   const timer = useRef<number>();
   const ref = useRef<HTMLButtonElement>(null);
 
@@ -58,9 +60,14 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
         timer.current = window.setTimeout(() => ref.current && preview.show(title, ref.current), HOVER_DELAY);
       }}
       onMouseLeave={() => clearTimeout(timer.current)}
-      aria-label={title.name}
+      aria-label={seen ? `${title.name} (vu)` : title.name}
     >
       <CardArt title={title} />
+      {seen && (
+        <span className="card-seen" title="Vu">
+          <Icon name="check" size={14} /> Vu
+        </span>
+      )}
     </button>
   );
 }

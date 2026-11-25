@@ -24,7 +24,17 @@ export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "e
 const minutes = (s?: number) => (s ? `${Math.max(1, Math.round(s / 60))} min` : "");
 
 /** Saisons (onglets) et liste des épisodes ; un clic lance la lecture. */
-export function Episodes({ title, episodes, progress = [] }: { title: Title; episodes: Episode[] | null | "error"; progress?: Progress[] }) {
+export function Episodes({
+  title,
+  episodes,
+  progress = [],
+  onWatched,
+}: {
+  title: Title;
+  episodes: Episode[] | null | "error";
+  progress?: Progress[];
+  onWatched?: (on: boolean, part: { episode?: number; season?: number }) => void;
+}) {
   const seasons = useMemo(
     () => (Array.isArray(episodes) ? [...new Set(episodes.map((e) => e.season))].sort((a, b) => a - b) : []),
     [episodes],
@@ -37,6 +47,8 @@ export function Episodes({ title, episodes, progress = [] }: { title: Title; epi
   if (!episodes.length) return <p className="episodes-note muted">Aucun épisode disponible pour cette série.</p>;
 
   const list = episodes.filter((e) => e.season === current);
+  const done = (e: Episode) => !!progress.find((p) => p.episode === String(e.id))?.finished;
+  const seasonSeen = list.length > 0 && list.every(done);
   return (
     <section className="episodes" data-nav-row>
       <div className="episodes-head">
@@ -57,12 +69,23 @@ export function Episodes({ title, episodes, progress = [] }: { title: Title; epi
             ))}
           </div>
         )}
+        {onWatched && (
+          <button
+            className="episodes-season-mark"
+            onClick={() => onWatched(!seasonSeen, { season: current })}
+            title={seasonSeen ? "Marquer la saison comme pas vue" : "Marquer la saison comme vue"}
+            data-nav-item
+          >
+            <Icon name={seasonSeen ? "check" : "eye"} size={18} />
+            {seasonSeen ? "Saison vue" : "Marquer la saison comme vue"}
+          </button>
+        )}
       </div>
       <ol className="episode-list">
         {list.map((e) => {
           const seen = watched(progress.find((p) => p.episode === String(e.id)));
           return (
-            <li key={e.id}>
+            <li key={e.id} className={done(e) ? "seen" : undefined}>
               <button className="episode" onClick={() => navigate(playPath(title.id, e.id))} data-nav-item>
                 <span className="episode-num">{e.number}</span>
                 <span className="episode-thumb">
@@ -86,6 +109,17 @@ export function Episodes({ title, episodes, progress = [] }: { title: Title; epi
                   {e.plot && <span className="episode-plot muted">{e.plot}</span>}
                 </span>
               </button>
+              {onWatched && (
+                <button
+                  className={`episode-mark${done(e) ? " on" : ""}`}
+                  onClick={() => onWatched(!done(e), { episode: e.id })}
+                  aria-pressed={done(e)}
+                  aria-label={`${done(e) ? "Marquer comme pas vu" : "Marquer comme vu"} : épisode ${e.number}`}
+                  title={done(e) ? "Vu · marquer comme pas vu" : "Marquer comme vu"}
+                >
+                  <Icon name="check" size={18} />
+                </button>
+              )}
             </li>
           );
         })}

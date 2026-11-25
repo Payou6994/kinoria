@@ -3,7 +3,9 @@ import { api, episodeCode, genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { personPath, playPath, startAt } from "../paths";
+import { useProfile } from "../profile";
 import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
+import { reloadWatched, useWatched } from "../watched";
 import { navigate } from "../router";
 import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
@@ -65,7 +67,21 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const series = title.kind === "series";
   const tech = useTech(title.id, !series);
   const episodes = useEpisodes(title.id, series);
-  const progress = useProgress(title.id) ?? [];
+  const [progressRows, reloadProgress] = useProgress(title.id);
+  const progress = progressRows ?? [];
+  const pid = useProfile()?.id ?? 0;
+  const seen = useWatched(true).has(title.id);
+  // Vu / pas vu : le film, ou toute la série (ou une saison, un épisode depuis la liste des épisodes).
+  const markWatched = (on: boolean, part: { episode?: number; season?: number } = {}) => {
+    if (!pid) return;
+    api
+      .setWatched(pid, title.id, on, part)
+      .then(() => {
+        reloadProgress();
+        void reloadWatched(pid);
+      })
+      .catch(() => {});
+  };
   // Bouton principal : reprise du film, ou de la série à l'épisode en cours (sinon le suivant, sinon le premier).
   const target = series && Array.isArray(episodes) ? seriesTarget(episodes, progress) : undefined;
   const playEp = target?.episode;
@@ -125,6 +141,17 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
               {list.has(title.id) ? "Dans ma liste" : "Ma liste"}
             </button>
+            <button
+              className={`btn btn-more${seen ? " is-on" : ""}`}
+              onClick={() => markWatched(!seen)}
+              disabled={series && !Array.isArray(episodes)}
+              title={seen ? "Marquer comme pas vu" : series ? "Marquer toute la série comme vue" : "Marquer comme vu"}
+              aria-pressed={seen}
+              data-nav-item
+            >
+              <Icon name={seen ? "check" : "eye"} size={24} />
+              {seen ? "Vu" : "Marquer comme vu"}
+            </button>
             {!series && <TechButton tech={tech} />}
           </div>
           {resuming && row && (
@@ -150,7 +177,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-side">{soundButton}</div>
       </section>
       <div className="rows over-hero">
-        {series && <Episodes title={title} episodes={episodes} progress={progress} />}
+        {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} />}
         {similar.length > 0 && <Row row={{ id: "similar", title: "Titres similaires", items: similar }} />}
       </div>
     </article>

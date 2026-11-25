@@ -249,6 +249,12 @@ export const api = {
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
   progress: (pid: number, id: number, signal?: AbortSignal) => get<Progress[]>(`/api/profiles/${pid}/progress/${id}`, {}, signal),
   forgetProgress: (pid: number, id: number) => send("DELETE", `/api/profiles/${pid}/progress/${id}`),
+  watchedIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/watched`),
+  /** Marque vu (ou pas vu) un film, ou pour une série un épisode, une saison ou la série entière. */
+  setWatched: (pid: number, id: number, watched: boolean, part: { episode?: number; season?: number } = {}) => {
+    const q = part.episode ? `?episode=${part.episode}` : part.season !== undefined ? `?season=${part.season}` : "";
+    return send(watched ? "PUT" : "DELETE", `/api/profiles/${pid}/watched/${id}${q}`);
+  },
 };
 
 /** Position de lecture d'un profil dans un film, ou dans un épisode (episode = id de l'épisode). */

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"strconv"
@@ -189,4 +190,82 @@ func episodeIndex(eps []source.Episode, key string) int {
 		}
 	}
 	return -1
+}
+
+// watchedIDs : GET /api/profiles/{pid}/watched — titres vus par le profil (marqueurs des vignettes).
+func (s *Server) watchedIDs(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.ownedProfile(w, r)
+	if !ok {
+		return
+	}
+	ids, err := s.st.WatchedTitles(r.Context(), pid)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, ids)
+}
+
+// setWatched : PUT (vu) ou DELETE (pas vu) /api/profiles/{pid}/watched/{id}[?episode=…|?season=…].
+// Film : le film. Série : un épisode, une saison, ou toute la série (épisodes en cache, aucun appel au fournisseur).
+func (s *Server) setWatched(watched bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		pid, ok := s.ownedProfile(w, r)
+		if !ok {
+			return
+		}
+		t, ok := s.titleOf(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		whole := q.Get("episode") == "" && q.Get("season") == ""
+		keys, durations := []string{""}, []int{t.Duration}
+		if t.Kind == "series" && (watched || !whole) {
+			var err error
+			if keys, durations, err = s.episodeKeys(r, t); err != nil {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
+		}
+		var err error
+		if watched {
+			err = s.st.MarkWatched(r.Context(), pid, t.ID, keys, durations)
+		} else {
+			if t.Kind == "movie" || whole {
+				keys = nil // tout le titre
+			}
+			err = s.st.Unwatch(r.Context(), pid, t.ID, keys)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// episodeKeys choisit les épisodes visés (?episode=id, ?season=n, sinon tous), dans l'ordre de la série.
+func (s *Server) episodeKeys(r *http.Request, t *store.Title) ([]string, []int, error) {
+	eps := s.cachedEpisodes(r, t)
+	if len(eps) == 0 {
+		return nil, nil, errors.New("épisodes inconnus : ouvrez la série pour les charger")
+	}
+	q := r.URL.Query()
+	ep, _ := strconv.ParseInt(q.Get("episode"), 10, 64)
+	season, err := strconv.Atoi(q.Get("season"))
+	bySeason := err == nil
+	var keys []string
+	var durations []int
+	for _, e := range eps {
+		if (ep > 0 && e.ID != ep) || (ep == 0 && bySeason && e.Season != season) {
+			continue
+		}
+		keys = append(keys, strconv.FormatInt(e.ID, 10))
+		durations = append(durations, e.Duration)
+	}
+	if len(keys) == 0 {
+		return nil, nil, errors.New("épisode inconnu")
+	}
+	return keys, durations, nil
 }

@@ -79,3 +79,82 @@ func TestContinueWatching(t *testing.T) {
 		t.Fatalf("sans session : %d", code)
 	}
 }
+
+// Vu / pas vu : film, épisode, saison et série entière ; marqueurs et effet sur « Reprendre ».
+func TestWatched(t *testing.T) {
+	ctx := context.Background()
+	prov := fakeXtream(t)
+	defer prov.Close()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Syncer.Run(ctx) {
+		t.Fatalf("synchro : %+v", a.Syncer.Status())
+	}
+	srv := httptest.NewServer(New(st, a, fstest.MapFS{"index.html": {Data: []byte("x")}}))
+	defer srv.Close()
+	c := newClient(t, srv)
+	c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`)
+	if code, body := c.do("POST", "/api/profiles", `{"name":"Moi"}`); code != 201 {
+		t.Fatalf("profil : %d %s", code, body)
+	}
+	movie, series := titleID(t, st, "Film Test"), titleID(t, st, "Série Test")
+	do := func(method, path string, want int) string {
+		t.Helper()
+		code, body := c.do(method, path, "")
+		if code != want {
+			t.Fatalf("%s %s : %d %s", method, path, code, body)
+		}
+		return body
+	}
+	watched := func() string { return do("GET", "/api/profiles/1/watched", 200) }
+
+	// Série dont les épisodes ne sont pas encore en cache : refus explicite.
+	do("PUT", fmt.Sprintf("/api/profiles/1/watched/%d", series), 409)
+	do("GET", fmt.Sprintf("/api/titles/%d/episodes", series), 200)
+
+	// Film commencé puis marqué vu : il sort de « Reprendre » et porte le marqueur.
+	do("PUT", fmt.Sprintf("/api/profiles/1/progress/%d", movie), 400) // corps manquant
+	c.do("PUT", fmt.Sprintf("/api/profiles/1/progress/%d", movie), `{"position":600,"duration":5400}`)
+	do("PUT", fmt.Sprintf("/api/profiles/1/watched/%d", movie), 204)
+	if w := watched(); w != fmt.Sprintf("[%d]\n", movie) {
+		t.Fatalf("film vu : %q", w)
+	}
+	if body := do("GET", "/api/profiles/1/continue", 200); strings.Contains(body, "Film Test") {
+		t.Fatalf("film vu encore dans Reprendre : %s", body)
+	}
+
+	// Un épisode sur deux : la série n'est pas vue, « Reprendre » propose l'épisode suivant.
+	do("PUT", fmt.Sprintf("/api/profiles/1/watched/%d?episode=9001", series), 204)
+	if w := watched(); strings.Contains(w, fmt.Sprint(series)) {
+		t.Fatalf("série à moitié vue marquée : %q", w)
+	}
+	if body := do("GET", "/api/profiles/1/continue", 200); !strings.Contains(body, `"id":9002`) {
+		t.Fatalf("épisode suivant attendu : %s", body)
+	}
+	// Toute la saison 1 : la série est vue et sort de « Reprendre ».
+	do("PUT", fmt.Sprintf("/api/profiles/1/watched/%d?season=1", series), 204)
+	if w := watched(); !strings.Contains(w, fmt.Sprint(series)) {
+		t.Fatalf("série vue attendue : %q", w)
+	}
+	if body := do("GET", "/api/profiles/1/continue", 200); body != "[]\n" {
+		t.Fatalf("rangée vide attendue : %s", body)
+	}
+	// Pas vu : un épisode, puis la série entière, puis le film.
+	do("DELETE", fmt.Sprintf("/api/profiles/1/watched/%d?episode=9002", series), 204)
+	if w := watched(); strings.Contains(w, fmt.Sprint(series)) {
+		t.Fatalf("série plus entièrement vue : %q", w)
+	}
+	do("DELETE", fmt.Sprintf("/api/profiles/1/watched/%d", series), 204)
+	do("DELETE", fmt.Sprintf("/api/profiles/1/watched/%d", movie), 204)
+	if w := watched(); w != "[]\n" {
+		t.Fatalf("plus rien de vu : %q", w)
+	}
+	do("PUT", fmt.Sprintf("/api/profiles/1/watched/%d?episode=1", series), 409)
+}

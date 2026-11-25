@@ -93,3 +93,100 @@ func (s *Store) progress(ctx context.Context, q string, args ...any) ([]Progress
 	}
 	return out, rows.Err()
 }
+
+// MarkWatched marque comme vus un film (clé "") ou des épisodes (clés = id des épisodes), dans l'ordre donné.
+// durations donne la durée connue de chaque clé (0 si inconnue : une durée déjà enregistrée est alors gardée).
+// Chaque marque est datée une milliseconde après la précédente : le dernier épisode de la liste devient le plus
+// récent, ce que « Reprendre » utilise pour proposer la suite.
+func (s *Store) MarkWatched(ctx context.Context, profile, title int64, keys []string, durations []int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().UnixMilli()
+	for i, k := range keys {
+		d := 0
+		if i < len(durations) {
+			d = durations[i]
+		}
+		d = max(d, 1)
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO progress (profile_id, title_id, episode_key, position_s, duration_s, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (profile_id, title_id, episode_key) DO UPDATE SET
+				duration_s = CASE WHEN excluded.duration_s > 1 THEN excluded.duration_s ELSE max(progress.duration_s, 1) END,
+				position_s = CASE WHEN excluded.duration_s > 1 THEN excluded.duration_s ELSE max(progress.duration_s, 1) END,
+				updated_at = excluded.updated_at`,
+			profile, title, k, d, d, now+int64(i)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Unwatch efface la progression d'un profil sur des clés d'un titre (toutes si keys est vide) : le film ou les
+// épisodes redeviennent « pas vus ».
+func (s *Store) Unwatch(ctx context.Context, profile, title int64, keys []string) error {
+	if len(keys) == 0 {
+		return s.DeleteProgress(ctx, profile, title)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, k := range keys {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM progress WHERE profile_id = ? AND title_id = ? AND episode_key = ?`, profile, title, k); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// WatchedTitles renvoie les titres vus par un profil : films finis, séries dont tous les épisodes connus (en cache)
+// sont finis.
+func (s *Store) WatchedTitles(ctx context.Context, profile int64) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT p.title_id, t.kind, p.position_s, p.duration_s,
+			CASE WHEN json_valid(t.episodes) THEN json_array_length(t.episodes) ELSE 0 END
+		FROM progress p JOIN titles t ON t.id = p.title_id WHERE p.profile_id = ?`, profile)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	type acc struct{ finished, total int }
+	series := map[int64]*acc{}
+	out := []int64{}
+	for rows.Next() {
+		var id int64
+		var kind string
+		var pos, dur, total int
+		if err := rows.Scan(&id, &kind, &pos, &dur, &total); err != nil {
+			return nil, err
+		}
+		done := Finished(pos, dur)
+		if kind == "movie" {
+			if done {
+				out = append(out, id)
+			}
+			continue
+		}
+		a := series[id]
+		if a == nil {
+			a = &acc{total: total}
+			series[id] = a
+		}
+		if done {
+			a.finished++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for id, a := range series {
+		if a.total > 0 && a.finished >= a.total {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}

@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type Episode, type Progress } from "./api";
 import { useProfile } from "./profile";
 
 /** En dessous de cette position (secondes), la lecture n'a pas vraiment commencé : on repart du début. */
 export const MIN_RESUME = 30;
 
-/** Positions du profil courant dans un titre (film ou épisodes d'une série), rechargées à chaque ouverture. */
-export function useProgress(id: number): Progress[] | null {
+/** Positions du profil courant dans un titre (film ou épisodes d'une série), rechargées à chaque ouverture ; reload
+ * les relit après un changement (marqué vu / pas vu). */
+export function useProgress(id: number): [Progress[] | null, () => void] {
   const pid = useProfile()?.id ?? 0;
   const [rows, setRows] = useState<Progress[] | null>(null);
+  const [n, setN] = useState(0);
   useEffect(() => {
     if (!pid) return;
     const ac = new AbortController();
-    setRows(null);
     api
       .progress(pid, id, ac.signal)
       .then(setRows)
       .catch(() => !ac.signal.aborted && setRows([]));
     return () => ac.abort();
-  }, [pid, id]);
-  return rows;
+  }, [pid, id, n]);
+  useEffect(() => setRows(null), [pid, id]);
+  return [rows, useCallback(() => setN((x) => x + 1), [])];
 }
 
 /** Position de reprise d'une ligne de progression (0 : depuis le début). Quelques secondes de recul pour se resituer. */
