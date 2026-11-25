@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { img, type Title } from "../api";
+import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { useTech } from "./TechInfo";
 
 interface PlayInfo {
-  mode: "direct" | "remux";
+  mode: "direct" | "remux" | "transcode";
   container: string;
   duration: number;
   title: Title;
@@ -53,7 +54,8 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
 
   useEffect(() => {
     const ac = new AbortController();
-    fetch(`/api/titles/${id}/play`, { signal: ac.signal })
+    const q = hevcParam();
+    fetch(`/api/titles/${id}/play${q ? `?${q}` : ""}`, { signal: ac.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
         return r.json() as Promise<PlayInfo>;
@@ -70,8 +72,10 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
     };
   }, [id]);
 
-  const remux = info?.mode === "remux";
-  const src = info ? `/api/titles/${id}/stream${remux && offset > 0 ? `?start=${offset.toFixed(1)}` : ""}` : undefined;
+  // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
+  const remux = info?.mode === "remux" || info?.mode === "transcode";
+  const query = [hevcParam(), remux && offset > 0 ? `start=${offset.toFixed(1)}` : ""].filter(Boolean).join("&");
+  const src = info ? `/api/titles/${id}/stream${query ? `?${query}` : ""}` : undefined;
   const current = remux ? offset + time : time;
 
   const seek = useCallback(
@@ -194,10 +198,19 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
         </button>
         {t && <span className="player-title">{t.name}</span>}
         {info && (
-          <span className="player-format" title={remux ? "Converti à la volée par le serveur" : "Lu tel quel par le navigateur"}>
+          <span
+            className="player-format"
+            title={
+              info.mode === "transcode"
+                ? "Transcodé en H.264 par le GPU du serveur"
+                : remux
+                  ? "Converti à la volée par le serveur"
+                  : "Lu tel quel par le navigateur"
+            }
+          >
             {info.container.toUpperCase()}
             {tech?.resolution ? ` · ${tech.resolution}` : ""}
-            {tech?.hdr ? ` ${tech.hdr}` : ""} · {remux ? "conversion" : "lecture directe"}
+            {tech?.hdr ? ` ${tech.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "conversion" : "lecture directe"}
           </span>
         )}
       </div>

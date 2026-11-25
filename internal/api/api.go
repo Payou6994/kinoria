@@ -7,9 +7,11 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bingarr/internal/app"
@@ -23,6 +25,7 @@ type Server struct {
 	web   fs.FS
 	limit limiter
 	play  *play.Player
+	hw    atomic.Pointer[play.HW]
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -41,6 +44,7 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
+	go s.detectHardware()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/setup", s.setupStatus)
@@ -394,4 +398,27 @@ func (s *Server) person(w http.ResponseWriter, r *http.Request) {
 func pathID(r *http.Request, name string) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
 	return id, err == nil && id > 0
+}
+
+// detectHardware vérifie une fois au démarrage si le GPU permet le transcodage (résultat journalisé et affiché en administration).
+func (s *Server) detectHardware() {
+	device := strings.TrimSpace(os.Getenv("BINGARR_VAAPI_DEVICE"))
+	if device == "" {
+		device = play.DefaultDevice
+	}
+	hw := play.DetectHW(context.Background(), device)
+	if hw.Available {
+		slog.Info("transcodage matériel disponible", "device", hw.Device)
+	} else {
+		slog.Warn("transcodage matériel indisponible", "raison", hw.Message)
+	}
+	s.hw.Store(&hw)
+}
+
+// hardware renvoie le résultat de la détection (indisponible tant qu'elle n'est pas terminée).
+func (s *Server) hardware() play.HW {
+	if hw := s.hw.Load(); hw != nil {
+		return *hw
+	}
+	return play.HW{Device: play.DefaultDevice, Message: "détection en cours"}
 }

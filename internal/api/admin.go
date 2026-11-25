@@ -150,6 +150,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"dispatcharrReady": set.DispatcharrReady(),
 		"tmdbReady":        set.TMDBKey != "",
 		"syncIntervalMin":  int(set.SyncInterval.Minutes()),
+		"transcode":        s.hardware(),
 	})
 }
 

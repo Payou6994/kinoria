@@ -108,3 +108,34 @@ func TestRemuxArgsHasNoToken(t *testing.T) {
 		t.Fatal("le jeton Dispatcharr ne doit plus être passé à ffmpeg")
 	}
 }
+
+func TestTranscodeArgs(t *testing.T) {
+	args := TranscodeArgs("http://127.0.0.1:1/k", "/dev/dri/renderD128", 60, TranscodeOpts{Width: 3840, Height: 1632, HDR: true, Tonemap: true})
+	joined := strings.Join(args, " ")
+	for _, want := range []string{
+		"-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi",
+		"-vf tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709,scale_vaapi=w=1920:h=816:format=nv12",
+		"-c:v h264_vaapi", "-color_trc bt709", "-c:a aac", "frag_keyframe+empty_moov",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("argument manquant %q : %s", want, joined)
+		}
+	}
+	if slices.Index(args, "-ss") > slices.Index(args, "-i") || slices.Index(args, "-hwaccel") > slices.Index(args, "-i") {
+		t.Fatalf("-ss et -hwaccel doivent précéder -i : %s", joined)
+	}
+	sdr := strings.Join(TranscodeArgs("u", "d", 0, TranscodeOpts{Width: 1920, Height: 1080}), " ")
+	if strings.Contains(sdr, "tonemap") || !strings.Contains(sdr, "-vf scale_vaapi=format=nv12 ") || strings.Contains(sdr, "-ss") {
+		t.Fatalf("1080p SDR : %s", sdr)
+	}
+}
+
+func TestTranscodeTarget(t *testing.T) {
+	for _, c := range []struct{ w, h, ww, wh int }{
+		{3840, 2160, 1920, 1080}, {3840, 1600, 1920, 800}, {1440, 1080, 1440, 1080}, {1280, 720, 1280, 720}, {0, 0, 0, 0}, {1998, 1080, 1920, 1036},
+	} {
+		if w, h := (TranscodeOpts{Width: c.w, Height: c.h}).target(); w != c.ww || h != c.wh {
+			t.Errorf("%dx%d → %dx%d, attendu %dx%d", c.w, c.h, w, h, c.ww, c.wh)
+		}
+	}
+}

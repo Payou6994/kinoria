@@ -39,7 +39,10 @@ Côté serveur, recréer le conteneur avec pull de l'image.
 
 ## Feuille de route
 
-1. Fait : catalogue, navigation façon Netflix, profils et comptes, administration, lecture des films (direct + remux), fiche technique.
-2. À valider sur un vrai serveur : lecture MP4 / MKV, avance rapide, libération de la connexion (le fournisseur limite le nombre de flux simultanés).
-3. Ensuite : transcodage HEVC → H.264 (Quick Sync / VAAPI) pour les navigateurs qui ne lisent pas le HEVC, épisodes des séries
-   (`/api/vod/series/{id}/provider-info/`), reprise de lecture par profil, recommandations, client Android TV.
+1. Fait : catalogue, navigation façon Netflix, profils et comptes, administration, fiche technique, lecture des films
+   (direct + remux via le relais local `internal/play/relay.go`, avance rapide par requêtes Range ; validé sur le NAS pour le MKV).
+2. Code prêt, mise en service plus tard : transcodage HEVC → H.264 par VAAPI (`internal/play/hw.go`, mode `transcode`,
+   déclenché par `?hevc=0` quand le navigateur ne lit pas le HEVC). Reste : monter `/dev/dri` + `group_add` dans le compose,
+   vérifier les performances du J3455 et le tone mapping HDR, tester avec un navigateur sans HEVC (`/lecture/{id}?transcode=1`).
+3. Ensuite : épisodes des séries (`/api/vod/series/{id}/provider-info/`), reprise de lecture par profil, recommandations,
+   client Android TV. Non testé : lecture directe d'un MP4, saut pendant que la TV tourne.

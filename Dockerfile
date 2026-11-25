@@ -13,9 +13,10 @@ COPY . .
 COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/bingarr ./cmd/bingarr
 
-# ffmpeg sert à remuxer à la volée les fichiers que le navigateur ne lit pas (MKV, TS, son AC3…).
+# ffmpeg sert à remuxer à la volée les fichiers que le navigateur ne lit pas (MKV, TS, son AC3…)
+# et à transcoder le HEVC en H.264 avec le GPU Intel (VAAPI : pilotes iHD et i965).
 FROM alpine:3.20
-RUN apk add --no-cache ffmpeg ca-certificates tzdata && adduser -D -H -u 65532 bingarr
+RUN apk add --no-cache ffmpeg intel-media-driver libva-intel-driver ca-certificates tzdata && adduser -D -H -u 65532 bingarr
 COPY --from=build /out/bingarr /bingarr
 USER 65532
 VOLUME /data

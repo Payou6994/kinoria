@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -37,6 +38,8 @@ func playError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, dispatcharr.ErrBusy):
 		http.Error(w, "Les connexions de l'abonnement sont toutes utilisées (lecture ou TV en cours). Réessayez quand l'une d'elles se libère.", http.StatusConflict)
+	case errors.As(err, new(errNoTranscode)):
+		http.Error(w, err.Error(), http.StatusNotImplemented)
 	case errors.Is(err, play.ErrNoFFmpeg):
 		http.Error(w, err.Error(), http.StatusNotImplemented)
 	default:
@@ -44,23 +47,55 @@ func playError(w http.ResponseWriter, err error) {
 	}
 }
 
+// errNoTranscode : le navigateur ne lit pas le HEVC et le serveur ne peut pas le transcoder.
+type errNoTranscode struct{ reason string }
+
+func (e errNoTranscode) Error() string {
+	msg := "Ce navigateur ne lit pas la vidéo HEVC de ce film et le transcodage matériel n'est pas disponible sur le serveur."
+	if e.reason != "" {
+		msg += " (" + e.reason + ")"
+	}
+	return msg + " Essayez Safari, Edge ou Chrome sous Windows."
+}
+
+// plan choisit le mode de lecture : direct ou remux selon le conteneur, transcodage si le navigateur a signalé
+// (?hevc=0) qu'il ne lit pas le HEVC et que la vidéo du film en est.
+func (s *Server) plan(r *http.Request, t *store.Title, dc *dispatcharr.Client) (play.Info, dispatcharr.Tech, error) {
+	info, err := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
+	if err != nil {
+		return info, dispatcharr.Tech{}, err
+	}
+	tc, _ := s.loadTech(r.Context(), t, dc, false)
+	if r.URL.Query().Get("hevc") == "0" {
+		if tc.VideoCodec == "" {
+			// Fiche pas encore en cache : on la demande (lecture lancée par l'utilisateur).
+			tc, _ = s.loadTech(r.Context(), t, dc, true)
+		}
+		if tc.VideoCodec == "hevc" {
+			hw := s.hardware()
+			if !hw.Available {
+				return info, tc, errNoTranscode{hw.Message}
+			}
+			info.Mode = play.Transcode
+		}
+	}
+	return info, tc, nil
+}
+
 func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	t, dc, ok := s.playable(w, r)
 	if !ok {
 		return
 	}
-	info, err := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
+	info, tc, err := s.plan(r, t, dc)
 	if err != nil {
 		playError(w, err)
 		return
 	}
 	duration := t.Duration
 	if duration == 0 {
-		// Durée absente du catalogue : on prend celle de la fiche technique si elle est déjà en cache.
-		var tc dispatcharr.Tech
-		if raw, err := s.st.Tech(r.Context(), t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
-			duration = tc.Duration
-		}
+		// Durée absente du catalogue : on prend celle de la fiche technique.
+		duration = tc.Duration
 	}
 	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t})
 }
@@ -70,20 +105,45 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, err := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
+	info, tc, err := s.plan(r, t, dc)
 	if err != nil {
 		playError(w, err)
 		return
 	}
-	if info.Mode == play.Direct {
+	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
+	start = max(start, 0)
+	switch info.Mode {
+	case play.Direct:
 		err = play.ServeDirect(w, r, dc, t.UUID)
-	} else {
-		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		err = s.play.ServeRemux(w, r, dc, t.UUID, max(start, 0))
+	case play.Transcode:
+		err = s.play.ServeTranscode(w, r, dc, t.UUID, s.hardware().Device, start,
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != ""})
+	default:
+		err = s.play.ServeRemux(w, r, dc, t.UUID, start)
 	}
 	if err != nil {
 		playError(w, err)
 	}
+}
+
+// loadTech lit la fiche technique en cache ; avec fetch, la demande à Dispatcharr si besoin et l'enregistre.
+// Sans fetch, aucun appel n'est fait (la fiche déclenche un appel au fournisseur).
+func (s *Server) loadTech(ctx context.Context, t *store.Title, dc *dispatcharr.Client, fetch bool) (dispatcharr.Tech, bool) {
+	var tc dispatcharr.Tech
+	if raw, err := s.st.Tech(ctx, t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
+		return tc, true
+	}
+	if !fetch {
+		return tc, false
+	}
+	tc, err := dc.MovieTech(ctx, t.SourceID)
+	if err != nil || tc.Container == "" {
+		return dispatcharr.Tech{}, false
+	}
+	if b, err := json.Marshal(tc); err == nil {
+		_ = s.st.SetTech(ctx, t.ID, string(b))
+	}
+	return tc, true
 }
 
 type techView struct {
@@ -113,27 +173,17 @@ func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var tc dispatcharr.Tech
-	if raw, err := s.st.Tech(r.Context(), t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
+	if tc, ok := s.loadTech(r.Context(), t, dc, true); ok {
 		writeJSON(w, s.techView(tc))
 		return
 	}
-	tc, err := dc.MovieTech(r.Context(), t.SourceID)
-	if err != nil || tc.Container == "" {
-		// Fiche indisponible : on se contente du format connu de Dispatcharr, sans l'enregistrer.
-		info, perr := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
-		if perr != nil {
-			playError(w, perr)
-			return
-		}
-		tc.Container = info.Container
-		writeJSON(w, s.techView(tc))
+	// Fiche indisponible : on se contente du format connu de Dispatcharr, sans l'enregistrer.
+	info, err := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
+	if err != nil {
+		playError(w, err)
 		return
 	}
-	if b, err := json.Marshal(tc); err == nil {
-		_ = s.st.SetTech(r.Context(), t.ID, string(b))
-	}
-	writeJSON(w, s.techView(tc))
+	writeJSON(w, s.techView(dispatcharr.Tech{Container: info.Container}))
 }
 
 func (s *Server) techView(tc dispatcharr.Tech) techView {

@@ -31,7 +31,7 @@ export interface Tech {
   bitrate?: number;
   duration?: number;
   resolution?: string;
-  mode: "direct" | "remux";
+  mode: "direct" | "remux" | "transcode";
 }
 
 export interface Profile {

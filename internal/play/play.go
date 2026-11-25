@@ -22,8 +22,9 @@ import (
 type Mode string
 
 const (
-	Direct Mode = "direct"
-	Remux  Mode = "remux"
+	Direct    Mode = "direct"
+	Remux     Mode = "remux"
+	Transcode Mode = "transcode" // HEVC → H.264 par le GPU, pour les navigateurs qui ne lisent pas le HEVC
 )
 
 // Info décrit comment lire un titre.
@@ -123,49 +124,138 @@ func RemuxArgs(input string, start float64) []string {
 		"-f", "mp4", "pipe:1")
 }
 
-// ServeRemux convertit le flux à la volée. ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string, start float64) error {
-	bin, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		return ErrNoFFmpeg
+// TranscodeOpts décrit la vidéo source pour le transcodage (fiche technique du film).
+type TranscodeOpts struct {
+	Width, Height int
+	HDR           bool // source HDR (HDR10, HLG…) : conversion en SDR
+	Tonemap       bool // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
+}
+
+// target réduit la définition à 1080p au plus, en gardant les proportions et des dimensions paires.
+func (o TranscodeOpts) target() (int, int) {
+	w, h := o.Width, o.Height
+	if w <= 0 || h <= 0 {
+		return 0, 0
 	}
+	if w > 1920 || h > 1080 {
+		if w*1080 > h*1920 {
+			w, h = 1920, h*1920/w
+		} else {
+			w, h = w*1080/h, 1080
+		}
+	}
+	return w &^ 1, h &^ 1
+}
+
+// TranscodeArgs construit la commande ffmpeg de transcodage matériel (VAAPI) : décodage HEVC par le GPU,
+// passage en SDR 8 bits, réduction à 1080p au plus, encodage H.264, son AAC stéréo, MP4 fragmenté.
+func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
+	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin",
+		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
+	if start > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+	}
+	var filters []string
+	if o.HDR && o.Tonemap {
+		filters = append(filters, "tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709")
+	}
+	scale := "scale_vaapi=format=nv12"
+	w, h := o.target()
+	if w > 0 && (w != o.Width || h != o.Height) {
+		scale = fmt.Sprintf("scale_vaapi=w=%d:h=%d:format=nv12", w, h)
+	}
+	filters = append(filters, scale)
+	rate := "8M"
+	switch {
+	case h > 0 && h <= 576:
+		rate = "2500k"
+	case h > 0 && h <= 720:
+		rate = "4M"
+	}
+	args = append(args,
+		"-i", input,
+		"-map", "0:v:0", "-map", "0:a:0?",
+		"-vf", strings.Join(filters, ","),
+		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", rate, "-g", "48")
+	if o.HDR {
+		args = append(args, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")
+	}
+	return append(args,
+		"-c:a", "aac", "-ac", "2", "-b:a", "192k",
+		"-sn", "-dn",
+		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
+		"-f", "mp4", "pipe:1")
+}
+
+// ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string, start float64) error {
 	input, done, err := p.relay.register(dc, uuid)
 	if err != nil {
 		return err
 	}
 	defer done()
-	cmd := exec.CommandContext(r.Context(), bin, RemuxArgs(input, start)...)
+	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start))
+	return err
+}
+
+// ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
+// on recommence sans (couleurs moins justes, mais lecture possible).
+func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid, device string, start float64, o TranscodeOpts) error {
+	input, done, err := p.relay.register(dc, uuid)
+	if err != nil {
+		return err
+	}
+	defer done()
+	o.Tonemap = o.HDR
+	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o))
+	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, dispatcharr.ErrBusy) {
+		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
+		o.Tonemap = false
+		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o))
+	}
+	return err
+}
+
+// runFFmpeg lance ffmpeg et envoie sa sortie au navigateur. wrote indique si des octets ont déjà été envoyés
+// (après quoi un nouvel essai n'est plus possible).
+func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string) (wrote bool, err error) {
+	bin, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return false, ErrNoFFmpeg
+	}
+	cmd := exec.CommandContext(r.Context(), bin, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: 4096}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return false, err
 	}
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
 	began := time.Now()
 	fw := &flushWriter{w: w, rc: http.NewResponseController(w)}
 	fw.first = func() {
-		slog.Info("remux démarré", "start", start, "attente", time.Since(began).Round(100*time.Millisecond))
+		slog.Info(label+" démarré", "start", start, "attente", time.Since(began).Round(100*time.Millisecond))
 	}
 	n, copyErr := io.Copy(fw, out)
 	waitErr := cmd.Wait()
-	slog.Info("remux terminé", "start", start, "durée", time.Since(began).Round(time.Second), "octets", n)
+	slog.Info(label+" terminé", "start", start, "durée", time.Since(began).Round(time.Second), "octets", n)
 	if r.Context().Err() != nil {
-		return nil
+		return n > 0, nil
 	}
 	if waitErr != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if strings.Contains(msg, "429") || strings.Contains(msg, "503") {
-			return dispatcharr.ErrBusy
+			return n > 0, dispatcharr.ErrBusy
 		}
-		slog.Warn("ffmpeg", "err", waitErr, "stderr", msg)
-		return fmt.Errorf("conversion interrompue : %w", waitErr)
+		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg)
+		return n > 0, fmt.Errorf("conversion interrompue : %w", waitErr)
 	}
-	return copyErr
+	return n > 0, copyErr
 }
 
 type flushWriter struct {
