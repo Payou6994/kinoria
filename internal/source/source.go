@@ -1,5 +1,5 @@
 // Package source définit ce que Kinoria attend d'une source de films et de séries (catalogue, fiches, épisodes, flux), quel que soit
-// le serveur derrière : Dispatcharr aujourd'hui, Xtream Codes ensuite (voir docs/conception-sources.md).
+// le serveur derrière (Xtream Codes aujourd'hui, voir docs/conception-sources.md).
 package source
 
 import (
@@ -16,11 +16,8 @@ var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
 // Les méthodes marquées « fournisseur » peuvent interroger le fournisseur : elles ne sont appelées qu'à la demande
 // d'un utilisateur et leur résultat est mis en cache par Kinoria.
 type Source interface {
-	// Kind nomme le type de source (« dispatcharr », « xtream »).
+	// Kind nomme le type de source (« xtream »).
 	Kind() string
-	// Grouped indique que la source livre déjà un titre par film (Dispatcharr regroupe les publications) ;
-	// sinon chaque entrée est une publication et Kinoria regroupe lui-même (Xtream).
-	Grouped() bool
 	// Each parcourt le catalogue d'un type (« movie » ou « series ») par lots ; total est le nombre annoncé.
 	Each(ctx context.Context, kind string, fn func(items []Item, total int) error) error
 	// Versions liste les versions d'un film (mêmes film, publié plusieurs fois par le fournisseur).
@@ -63,7 +60,7 @@ type Item struct {
 // Ref désigne ce qu'on lit : un film ou un épisode, et éventuellement une version précise.
 type Ref struct {
 	Kind      string // « movie » ou « episode »
-	ID        string // identifiant du flux chez la source (uuid Dispatcharr)
+	ID        string // identifiant du flux chez la source
 	Version   string // version imposée (stream_id) ; vide : la source choisit
 	Container string // extension du fichier (sources Xtream : fait partie de l'adresse)
 }

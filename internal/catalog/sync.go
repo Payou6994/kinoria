@@ -100,17 +100,10 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 	if src == nil {
 		return ErrNotConfigured
 	}
-	exclude := opts.ExcludeGenres
 	s.setPhase(src.Kind())
 	for _, kind := range []string{"movie", "series"} {
 		start := time.Now()
-		var n int
-		var err error
-		if src.Grouped() {
-			n, err = s.syncTitles(ctx, src, kind, exclude, start, res)
-		} else {
-			n, err = s.syncGroups(ctx, src, kind, opts, start, res)
-		}
+		n, err := s.syncGroups(ctx, src, kind, opts, start, res)
 		if err != nil {
 			return err
 		}
@@ -193,33 +186,7 @@ func (s *Syncer) purge(ctx context.Context, kind string, start time.Time, res *S
 	return nil
 }
 
-// syncTitles : la source livre un titre par entrée (Dispatcharr).
-func (s *Syncer) syncTitles(ctx context.Context, src source.Source, kind string, exclude []string, start time.Time, res *Status) (int, error) {
-	n, page := 0, 0
-	err := src.Each(ctx, kind, func(items []source.Item, total int) error {
-		page++
-		if page%25 == 1 {
-			slog.Info("sync en cours", "type", kind, "page", page, "lus", n, "total", total)
-		}
-		batch := make([]store.Title, 0, len(items))
-		for _, it := range items {
-			t := toTitle(kind, it)
-			if t.SourceID == 0 || t.Name == "" {
-				continue
-			}
-			if excluded(exclude, t.Genres) {
-				res.Excluded++
-				continue
-			}
-			batch = append(batch, t)
-		}
-		n += len(batch)
-		return s.st.Upsert(ctx, batch, start)
-	})
-	return n, err
-}
-
-// syncGroups : chaque entrée est une publication (Xtream) ; Kinoria regroupe celles d'un même titre.
+// syncGroups : chaque entrée est une publication ; Kinoria regroupe celles d'un même titre.
 // Renvoie le nombre de titres.
 func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, opts Options, start time.Time, res *Status) (int, error) {
 	var items []source.Item
@@ -372,22 +339,6 @@ func excluded(exclude []string, genres string) bool {
 		}
 	}
 	return false
-}
-
-func toTitle(kind string, it source.Item) store.Title {
-	return store.Title{
-		Kind:        kind,
-		SourceID:    it.Key,
-		UUID:        it.UUID,
-		Name:        CleanName(it.Name, it.Year),
-		Year:        it.Year,
-		Description: strings.TrimSpace(it.Description),
-		Genres:      normGenres(it.Genres),
-		Rating:      it.Rating,
-		Poster:      it.Poster,
-		TMDBID:      it.TMDBID,
-		Duration:    it.Duration,
-	}
 }
 
 var (

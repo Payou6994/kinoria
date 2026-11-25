@@ -243,7 +243,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration); err != nil {
 			return nil, err
 		}
-		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle de Dispatcharr en secours.
+		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours.
 		if tmdbPoster != "" {
 			t.Poster = tmdbPoster
 		}

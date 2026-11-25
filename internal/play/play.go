@@ -1,4 +1,4 @@
-// Package play relaie la lecture d'un film depuis Dispatcharr : tel quel quand le navigateur sait lire le fichier,
+// Package play relaie la lecture d'un film depuis la source : tel quel quand le navigateur sait lire le fichier,
 // sinon remuxé en MP4 fragmenté par ffmpeg (vidéo recopiée, son converti en AAC).
 package play
 
@@ -56,7 +56,7 @@ func DirectContainer(ext string) bool { return directContainers[ext] }
 
 func New() *Player { return &Player{cache: map[string]cachedInfo{}} }
 
-// Probe détermine le mode de lecture d'un film à partir de l'extension connue de Dispatcharr (aucun appel au fournisseur).
+// Probe détermine le mode de lecture d'un film à partir de l'extension connue de la source (aucun appel au fournisseur).
 func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movieID int64) (Info, error) {
 	p.mu.Lock()
 	c, ok := p.cache[uuid]
@@ -196,7 +196,7 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 		"-f", "mp4", "pipe:1")
 }
 
-// ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
+// ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion chez le fournisseur.
 func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {

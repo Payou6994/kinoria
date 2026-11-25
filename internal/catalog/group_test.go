@@ -91,8 +91,7 @@ type fakeSource struct {
 	movies []source.Item
 }
 
-func (f *fakeSource) Kind() string  { return "fake" }
-func (f *fakeSource) Grouped() bool { return false }
+func (f *fakeSource) Kind() string { return "fake" }
 func (f *fakeSource) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
 	if kind != "movie" {
 		return fn(nil, 0)

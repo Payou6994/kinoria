@@ -15,13 +15,12 @@ import (
 // Kinoria regroupe lui-même les publications d'un même titre (Grouped renvoie faux).
 var _ source.Source = (*Client)(nil)
 
-func (c *Client) Kind() string  { return "xtream" }
-func (c *Client) Grouped() bool { return false }
+func (c *Client) Kind() string { return "xtream" }
 
 // batchSize : taille des lots transmis à la synchro (la liste complète arrive en une seule réponse).
 const batchSize = 1000
 
-// Each lit tout le catalogue d'un type en un appel (comme Dispatcharr et Jellyfin.Xtream), plus la liste des
+// Each lit tout le catalogue d'un type en un appel (comme Jellyfin.Xtream), plus la liste des
 // catégories pour en connaître les noms.
 func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
 	var items []source.Item

@@ -18,16 +18,15 @@ import (
 
 func TestTechIsFetchedOnceThenCached(t *testing.T) {
 	var calls atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/accounts/token/", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"access":"jeton","refresh":"r"}`)
-	})
-	mux.HandleFunc("GET /api/vod/movies/77/provider-info/", func(w http.ResponseWriter, r *http.Request) {
+	prov := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("action") != "get_vod_info" || r.URL.Query().Get("vod_id") != "77" {
+			http.NotFound(w, r)
+			return
+		}
 		calls.Add(1)
-		io.WriteString(w, `{"container_extension":"mkv","video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084"},"audio":{"codec_name":"eac3","channels":6}}`)
-	})
-	dispatcharr := httptest.NewServer(mux)
-	defer dispatcharr.Close()
+		io.WriteString(w, `{"info":{"video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084"},"audio":{"codec_name":"eac3","channels":6}},"movie_data":{"stream_id":77,"container_extension":"mkv"}}`)
+	}))
+	defer prov.Close()
 
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
@@ -38,7 +37,7 @@ func TestTechIsFetchedOnceThenCached(t *testing.T) {
 	if err := st.Upsert(ctx, []store.Title{{Kind: "movie", SourceID: 77, UUID: "abc", Name: "Dune", Poster: "p"}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	a, err := app.New(ctx, st, app.Settings{DispatcharrURL: dispatcharr.URL, DispatcharrUser: "u", DispatcharrPassword: "p"})
+	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +55,6 @@ func TestTechIsFetchedOnceThenCached(t *testing.T) {
 		}
 	}
 	if n := calls.Load(); n != 1 {
-		t.Fatalf("la fiche doit être demandée une seule fois à Dispatcharr, %d appels", n)
+		t.Fatalf("la fiche doit être demandée une seule fois au fournisseur, %d appels", n)
 	}
 }

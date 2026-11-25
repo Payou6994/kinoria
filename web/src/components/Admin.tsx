@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Category, type ServerSettings, type SourceKind, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Category, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -65,15 +65,14 @@ function Dashboard() {
   };
 
   if (!s) return <p className="muted">Chargement…</p>;
-  const sourceName = s.sourceKind === "xtream" ? "Xtream" : "Dispatcharr";
-  const phase = `Lecture du catalogue ${sourceName}`;
+  const phase = "Lecture du catalogue du fournisseur";
   const enriched = s.enrich.total - s.enrich.pending;
   return (
     <>
       <h2 className="admin-title">Tableau de bord</h2>
-      {(!s.dispatcharrReady || !s.tmdbReady) && (
+      {(!s.sourceReady || !s.tmdbReady) && (
         <div className="notice">
-          {!s.dispatcharrReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
+          {!s.sourceReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
           {!s.tmdbReady ? "Sans clé TMDb, pas de résumés, logos, bandes-annonces ni Top 10. " : ""}
           <a href="/admin/serveur" onClick={(e) => (e.preventDefault(), navigate("/admin/serveur"))}>
             Configurer le serveur
@@ -112,23 +111,19 @@ function Dashboard() {
         </div>
       </div>
       <div className="panel">
-        <h3>Source : {sourceName}</h3>
-        {s.sourceKind === "xtream" ? (
-          s.account?.error ? (
-            <p className="error">{s.account.error}</p>
-          ) : s.account?.summary ? (
-            <p>{s.account.summary.charAt(0).toUpperCase() + s.account.summary.slice(1)}</p>
-          ) : (
-            <p className="muted">État du compte indisponible.</p>
-          )
+        <h3>Compte du fournisseur</h3>
+        {s.account?.error ? (
+          <p className="error">{s.account.error}</p>
+        ) : s.account?.summary ? (
+          <p>{s.account.summary.charAt(0).toUpperCase() + s.account.summary.slice(1)}</p>
         ) : (
-          <p className="muted">Dispatcharr compte lui-même les connexions de l'abonnement, TV en direct comprise.</p>
+          <p className="muted">État du compte indisponible.</p>
         )}
       </div>
       <div className="panel">
         <div className="panel-head">
           <h3>Synchronisation</h3>
-          <button className="btn btn-play" onClick={sync} disabled={s.sync.running || !s.dispatcharrReady}>
+          <button className="btn btn-play" onClick={sync} disabled={s.sync.running || !s.sourceReady}>
             Synchroniser maintenant
           </button>
         </div>
@@ -189,10 +184,6 @@ function TestLine({ result }: { result?: TestResult | "pending" }) {
 
 function ServerSettingsPage() {
   const [saved, setSaved] = useState<ServerSettings | null>(null);
-  const [kind, setKind] = useState<SourceKind>("dispatcharr");
-  const [url, setUrl] = useState("");
-  const [user, setUser] = useState("");
-  const [password, setPassword] = useState("");
   const [xUrl, setXUrl] = useState("");
   const [xUser, setXUser] = useState("");
   const [xPassword, setXPassword] = useState("");
@@ -204,7 +195,6 @@ function ServerSettingsPage() {
   const [language, setLanguage] = useState("fr-FR");
   const [interval, setInterval_] = useState(360);
   const [genres, setGenres] = useState("");
-  const [dTest, setDTest] = useState<TestResult | "pending">();
   const [xTest, setXTest] = useState<TestResult | "pending">();
   const [tTest, setTTest] = useState<TestResult | "pending">();
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -212,9 +202,6 @@ function ServerSettingsPage() {
 
   const fill = (s: ServerSettings) => {
     setSaved(s);
-    setKind(s.sourceKind);
-    setUrl(s.dispatcharrUrl);
-    setUser(s.dispatcharrUser);
     setXUrl(s.xtreamUrl);
     setXUser(s.xtreamUser);
     setXAgent(s.xtreamUserAgent);
@@ -224,7 +211,6 @@ function ServerSettingsPage() {
     setLanguage(s.tmdbLanguage);
     setInterval_(s.syncIntervalMinutes);
     setGenres(s.excludeGenres.join(", "));
-    setPassword("");
     setXPassword("");
     setTmdbKey("");
   };
@@ -233,12 +219,9 @@ function ServerSettingsPage() {
     admin.settings().then(fill).catch((e) => setMsg({ ok: false, text: String(e) }));
   }, []);
 
-  // Changer de type de source, de serveur ou de compte reconstruit le catalogue (identifiants sans rapport).
-  const rebuild =
-    saved &&
-    (kind !== saved.sourceKind ||
-      (kind === "xtream" ? xUrl.replace(/\/+$/, "") !== saved.xtreamUrl || xUser.trim() !== saved.xtreamUser : url.replace(/\/+$/, "") !== saved.dispatcharrUrl || user.trim() !== saved.dispatcharrUser));
-  const wasConfigured = saved && (saved.sourceKind === "xtream" ? saved.xtreamPasswordSet : saved.dispatcharrPasswordSet);
+  // Changer de serveur ou de compte reconstruit le catalogue (identifiants sans rapport).
+  const rebuild = saved && (xUrl.replace(/\/+$/, "") !== saved.xtreamUrl || xUser.trim() !== saved.xtreamUser);
+  const wasConfigured = saved?.xtreamPasswordSet;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,13 +229,12 @@ function ServerSettingsPage() {
     // Confirmation dans la page (les boîtes de dialogue du navigateur peuvent être bloquées).
     if (rebuild && wasConfigured && !confirmRebuild) {
       setConfirmRebuild(true);
-      setMsg({ ok: false, text: "Changer de source reconstruit tout le catalogue : cliquez sur « Confirmer et enregistrer » pour continuer." });
+      setMsg({ ok: false, text: "Changer de serveur ou de compte reconstruit tout le catalogue : cliquez sur « Confirmer et enregistrer » pour continuer." });
       return;
     }
     setConfirmRebuild(false);
     try {
       const s = await admin.saveSettings({
-        sourceKind: kind,
         xtreamUrl: xUrl,
         xtreamUser: xUser,
         xtreamPassword: xPassword ? xPassword : undefined,
@@ -260,9 +242,6 @@ function ServerSettingsPage() {
         maxStreams,
         excludeCategories: excluded,
         versionRules: rules,
-        dispatcharrUrl: url,
-        dispatcharrUser: user,
-        dispatcharrPassword: password ? password : undefined,
         tmdbKey: tmdbKey ? tmdbKey : undefined,
         tmdbLanguage: language,
         syncIntervalMinutes: interval,
@@ -275,10 +254,6 @@ function ServerSettingsPage() {
     }
   };
 
-  const testD = async () => {
-    setDTest("pending");
-    setDTest(await admin.testDispatcharr(url, user, password).catch((e) => ({ ok: false, message: String(e) })));
-  };
   const testX = async () => {
     setXTest("pending");
     setXTest(await admin.testXtream(xUrl, xUser, xPassword, xAgent).catch((e) => ({ ok: false, message: String(e) })));
@@ -294,99 +269,53 @@ function ServerSettingsPage() {
       <h2 className="admin-title">Serveur</h2>
 
       <div className="panel">
-        <h3>Source</h3>
+        <h3>Fournisseur</h3>
         <p className="muted">D'où viennent les films et les séries. L'adresse doit être joignable depuis le serveur Kinoria.</p>
-        <div className="season-tabs source-kind" role="radiogroup" aria-label="Type de source">
-          {(
-            [
-              ["xtream", "Xtream Codes"],
-              ["dispatcharr", "Dispatcharr"],
-            ] as const
-          ).map(([v, l]) => (
-            <button key={v} type="button" role="radio" aria-checked={kind === v} className={`season-tab${kind === v ? " active" : ""}`} onClick={() => setKind(v)}>
-              {l}
-            </button>
-          ))}
+        <p className="muted">
+          Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Kinoria et ne sont jamais
+          envoyés aux navigateurs.
+        </p>
+        <div className="form-grid">
+          <label className="field">
+            <span>Adresse du serveur</span>
+            <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder="http://fournisseur.example:8080" />
+          </label>
+          <label className="field">
+            <span>Utilisateur</span>
+            <input value={xUser} onChange={(e) => setXUser(e.target.value)} autoComplete="off" />
+          </label>
+          <label className="field">
+            <span>Mot de passe</span>
+            <input
+              type="password"
+              value={xPassword}
+              onChange={(e) => setXPassword(e.target.value)}
+              placeholder={saved.xtreamPasswordSet ? "•••••••• (inchangé)" : ""}
+              autoComplete="new-password"
+            />
+          </label>
+          <label className="field">
+            <span>User-Agent (facultatif)</span>
+            <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder="Kinoria" />
+          </label>
         </div>
-        {kind === "xtream" ? (
-          <>
-            <p className="muted">
-              Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Kinoria et ne sont jamais
-              envoyés aux navigateurs.
-            </p>
-            <div className="form-grid">
-              <label className="field">
-                <span>Adresse du serveur</span>
-                <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder="http://fournisseur.example:8080" />
-              </label>
-              <label className="field">
-                <span>Utilisateur</span>
-                <input value={xUser} onChange={(e) => setXUser(e.target.value)} autoComplete="off" />
-              </label>
-              <label className="field">
-                <span>Mot de passe</span>
-                <input
-                  type="password"
-                  value={xPassword}
-                  onChange={(e) => setXPassword(e.target.value)}
-                  placeholder={saved.xtreamPasswordSet ? "•••••••• (inchangé)" : ""}
-                  autoComplete="new-password"
-                />
-              </label>
-              <label className="field">
-                <span>User-Agent (facultatif)</span>
-                <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder="Kinoria" />
-              </label>
-            </div>
-            <button type="button" className="btn btn-more" onClick={testX}>
-              Tester le compte
-            </button>
-            <TestLine result={xTest} />
-          </>
-        ) : (
-          <>
-            <p className="muted">À privilégier si la TV en direct passe aussi par Dispatcharr : il compte les connexions des deux usages.</p>
-            <div className="form-grid">
-              <label className="field">
-                <span>Adresse</span>
-                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.10:9191" />
-              </label>
-              <label className="field">
-                <span>Utilisateur</span>
-                <input value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" />
-              </label>
-              <label className="field">
-                <span>Mot de passe</span>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={saved.dispatcharrPasswordSet ? "•••••••• (inchangé)" : ""}
-                  autoComplete="new-password"
-                />
-              </label>
-            </div>
-            <button type="button" className="btn btn-more" onClick={testD}>
-              Tester la connexion
-            </button>
-            <TestLine result={dTest} />
-          </>
-        )}
+        <button type="button" className="btn btn-more" onClick={testX}>
+          Tester le compte
+        </button>
+        <TestLine result={xTest} />
         {rebuild && wasConfigured && (
-          <p className="notice">Enregistrer cette source reconstruira le catalogue. Ma liste sera rattachée aux nouveaux titres retrouvés.</p>
+          <p className="notice">Enregistrer ce compte reconstruira le catalogue. Ma liste sera rattachée aux nouveaux titres retrouvés.</p>
         )}
         <div className="form-grid">
           <label className="field">
             <span>Lectures simultanées maximum</span>
             <input type="number" min={0} max={20} value={maxStreams} onChange={(e) => setMaxStreams(Math.max(0, Number(e.target.value) || 0))} />
-            <small className="muted">
-              {kind === "xtream" ? "0 : la limite du compte Xtream." : "0 : aucune limite côté Kinoria (Dispatcharr gère)."}
-            </small>
+            <small className="muted">0 : la limite du compte Xtream.</small>
           </label>
         </div>
       </div>
 
-      {kind === "xtream" && saved.sourceKind === "xtream" && saved.xtreamPasswordSet && <CategoriesPanel excluded={excluded} setExcluded={setExcluded} />}
+      {saved.xtreamPasswordSet && <CategoriesPanel excluded={excluded} setExcluded={setExcluded} />}
 
       <div className="panel">
         <h3>TMDb</h3>

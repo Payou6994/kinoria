@@ -244,7 +244,7 @@ func TestAdapterEach(t *testing.T) {
 	if got[1].Category != "FR | DRAME" || got[1].Year != 2016 {
 		t.Errorf("publication 2 = %+v", got[1])
 	}
-	if c.Grouped() || c.Kind() != "xtream" {
+	if c.Kind() != "xtream" {
 		t.Error("une source Xtream n'est pas regroupée")
 	}
 }

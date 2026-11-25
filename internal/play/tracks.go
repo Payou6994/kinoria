@@ -174,7 +174,7 @@ func (p *Player) Tracks(t source.Ref) []Track {
 }
 
 // Duration renvoie la durée du fichier annoncée par ffmpeg lors d'une conversion (0 : pas encore connue).
-// Utile quand la source ne la déclare pas (API Xtream de Dispatcharr, certains fournisseurs).
+// Utile quand la source ne la déclare pas (certains fournisseurs).
 func (p *Player) Duration(t source.Ref) int {
 	return p.tracks.get(trackKey(t)).duration
 }

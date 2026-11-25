@@ -22,7 +22,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	a, err := app.New(context.Background(), st, app.Settings{DispatcharrURL: "http://dispatcharr:9191", DispatcharrUser: "u", DispatcharrPassword: "secret-dispatcharr", TMDBKey: "secret-tmdb"})
+	a, err := app.New(context.Background(), st, app.Settings{XtreamURL: "http://fournisseur:8080", XtreamUser: "u", XtreamPassword: "secret-xtream", TMDBKey: "secret-tmdb"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,14 +85,14 @@ func TestAuthFlow(t *testing.T) {
 	expect(t, "me", code, 200, body)
 	code, body = admin.do("GET", "/api/admin/settings", "")
 	expect(t, "réglages", code, 200, body)
-	if strings.Contains(body, "secret") || !strings.Contains(body, `"dispatcharrPasswordSet":true`) {
+	if strings.Contains(body, "secret") || !strings.Contains(body, `"xtreamPasswordSet":true`) {
 		t.Fatalf("les secrets ne doivent pas sortir : %s", body)
 	}
-	code, body = admin.do("PUT", "/api/admin/settings", `{"dispatcharrUrl":"pas une url","dispatcharrUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
+	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"pas une url","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
 	expect(t, "URL invalide", code, 400, body)
-	code, body = admin.do("PUT", "/api/admin/settings", `{"dispatcharrUrl":"http://autre:9191/","dispatcharrUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360,"excludeGenres":["Talk"]}`)
+	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360,"excludeGenres":["Talk"]}`)
 	expect(t, "réglages valides", code, 200, body)
-	if !strings.Contains(body, `"dispatcharrUrl":"http://autre:9191"`) || !strings.Contains(body, `"tmdbKeySet":true`) {
+	if !strings.Contains(body, `"xtreamUrl":"http://autre:8080"`) || !strings.Contains(body, `"tmdbKeySet":true`) {
 		t.Fatalf("secret effacé ou URL non normalisée : %s", body)
 	}
 

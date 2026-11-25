@@ -23,28 +23,23 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// settingsView n'expose jamais les mots de passe (Dispatcharr, Xtream) ni la clé TMDb.
+// settingsView n'expose jamais le mot de passe Xtream ni la clé TMDb.
 type settingsView struct {
-	SourceKind             string   `json:"sourceKind"`
-	XtreamURL              string   `json:"xtreamUrl"`
-	XtreamUser             string   `json:"xtreamUser"`
-	XtreamPasswordSet      bool     `json:"xtreamPasswordSet"`
-	XtreamUserAgent        string   `json:"xtreamUserAgent"`
-	MaxStreams             int      `json:"maxStreams"`
-	ExcludeCategories      []string `json:"excludeCategories"`
-	VersionRules           string   `json:"versionRules"`
-	DispatcharrURL         string   `json:"dispatcharrUrl"`
-	DispatcharrUser        string   `json:"dispatcharrUser"`
-	DispatcharrPasswordSet bool     `json:"dispatcharrPasswordSet"`
-	TMDBKeySet             bool     `json:"tmdbKeySet"`
-	TMDBLanguage           string   `json:"tmdbLanguage"`
-	SyncIntervalMinutes    int      `json:"syncIntervalMinutes"`
-	ExcludeGenres          []string `json:"excludeGenres"`
+	XtreamURL           string   `json:"xtreamUrl"`
+	XtreamUser          string   `json:"xtreamUser"`
+	XtreamPasswordSet   bool     `json:"xtreamPasswordSet"`
+	XtreamUserAgent     string   `json:"xtreamUserAgent"`
+	MaxStreams          int      `json:"maxStreams"`
+	ExcludeCategories   []string `json:"excludeCategories"`
+	VersionRules        string   `json:"versionRules"`
+	TMDBKeySet          bool     `json:"tmdbKeySet"`
+	TMDBLanguage        string   `json:"tmdbLanguage"`
+	SyncIntervalMinutes int      `json:"syncIntervalMinutes"`
+	ExcludeGenres       []string `json:"excludeGenres"`
 }
 
 // settingsInput : un secret absent (nil) reste inchangé, une chaîne vide l'efface.
 type settingsInput struct {
-	SourceKind          string   `json:"sourceKind"`
 	XtreamURL           string   `json:"xtreamUrl"`
 	XtreamUser          string   `json:"xtreamUser"`
 	XtreamPassword      *string  `json:"xtreamPassword"`
@@ -52,9 +47,6 @@ type settingsInput struct {
 	MaxStreams          int      `json:"maxStreams"`
 	ExcludeCategories   []string `json:"excludeCategories"`
 	VersionRules        *string  `json:"versionRules"`
-	DispatcharrURL      string   `json:"dispatcharrUrl"`
-	DispatcharrUser     string   `json:"dispatcharrUser"`
-	DispatcharrPassword *string  `json:"dispatcharrPassword"`
 	TMDBKey             *string  `json:"tmdbKey"`
 	TMDBLanguage        string   `json:"tmdbLanguage"`
 	SyncIntervalMinutes int      `json:"syncIntervalMinutes"`
@@ -71,9 +63,8 @@ func view(s app.Settings) settingsView {
 		cats = []string{}
 	}
 	return settingsView{
-		SourceKind: s.SourceKind, XtreamURL: s.XtreamURL, XtreamUser: s.XtreamUser, XtreamPasswordSet: s.XtreamPassword != "",
+		XtreamURL: s.XtreamURL, XtreamUser: s.XtreamUser, XtreamPasswordSet: s.XtreamPassword != "",
 		XtreamUserAgent: s.XtreamUserAgent, MaxStreams: s.MaxStreams, ExcludeCategories: cats, VersionRules: s.VersionRules,
-		DispatcharrURL: s.DispatcharrURL, DispatcharrUser: s.DispatcharrUser, DispatcharrPasswordSet: s.DispatcharrPassword != "",
 		TMDBKeySet: s.TMDBKey != "", TMDBLanguage: s.TMDBLanguage, SyncIntervalMinutes: int(s.SyncInterval.Minutes()), ExcludeGenres: ex,
 	}
 }
@@ -89,9 +80,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	cur := s.app.Settings()
 	next := app.Settings{
-		SourceKind: in.SourceKind, XtreamURL: in.XtreamURL, XtreamUser: in.XtreamUser, XtreamPassword: cur.XtreamPassword,
+		XtreamURL: in.XtreamURL, XtreamUser: in.XtreamUser, XtreamPassword: cur.XtreamPassword,
 		XtreamUserAgent: in.XtreamUserAgent, MaxStreams: in.MaxStreams, VersionRules: cur.VersionRules,
-		DispatcharrURL: in.DispatcharrURL, DispatcharrUser: in.DispatcharrUser, DispatcharrPassword: cur.DispatcharrPassword,
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
 	}
 	for _, g := range in.ExcludeGenres {
@@ -99,17 +89,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			next.ExcludeGenres = append(next.ExcludeGenres, g)
 		}
 	}
-	if in.DispatcharrPassword != nil {
-		next.DispatcharrPassword = *in.DispatcharrPassword
-	}
 	if in.XtreamPassword != nil {
 		next.XtreamPassword = *in.XtreamPassword
 	}
 	if in.VersionRules != nil {
 		next.VersionRules = *in.VersionRules
-	}
-	if in.SourceKind == "" {
-		next.SourceKind = cur.SourceKind
 	}
 	for _, c := range in.ExcludeCategories {
 		if c = strings.TrimSpace(c); c != "" {
@@ -222,27 +206,6 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series)})
 }
 
-func (s *Server) testDispatcharr(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		URL      string `json:"url"`
-		User     string `json:"user"`
-		Password string `json:"password"`
-	}
-	if !readJSON(w, r, &in) {
-		return
-	}
-	movies, series, err := s.app.TestDispatcharr(r.Context(), in.URL, in.User, in.Password)
-	if err != nil {
-		msg := err.Error()
-		if strings.Contains(msg, "unauthorized") {
-			msg = "identifiants refusés par Dispatcharr"
-		}
-		writeJSON(w, testResult{Message: msg})
-		return
-	}
-	writeJSON(w, testResult{OK: true, Message: formatCount(movies, "film") + " et " + formatCount(series, "série") + " visibles"})
-}
-
 func formatCount(n int, word string) string {
 	s := strconv.Itoa(n) + " " + word
 	if n > 1 {
@@ -273,17 +236,16 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	set := s.app.Settings()
 	writeJSON(w, map[string]any{
-		"titles":           counts,
-		"sync":             s.app.Syncer.Status(),
-		"trending":         s.app.TrendingStatus(),
-		"enrich":           s.app.EnrichStatus(r.Context()),
-		"dispatcharrReady": set.SourceReady(),
-		"tmdbReady":        set.TMDBKey != "",
-		"syncIntervalMin":  int(set.SyncInterval.Minutes()),
-		"transcode":        s.hardware(),
-		"sourceKind":       set.SourceKind,
-		"account":          s.accountStatus(r),
-		"streams":          map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
+		"titles":          counts,
+		"sync":            s.app.Syncer.Status(),
+		"trending":        s.app.TrendingStatus(),
+		"enrich":          s.app.EnrichStatus(r.Context()),
+		"sourceReady":     set.SourceReady(),
+		"tmdbReady":       set.TMDBKey != "",
+		"syncIntervalMin": int(set.SyncInterval.Minutes()),
+		"transcode":       s.hardware(),
+		"account":         s.accountStatus(r),
+		"streams":         map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
 	})
 }
 
@@ -380,7 +342,7 @@ func userError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// accountStatus : état du compte Xtream pour le tableau de bord (nil avec Dispatcharr).
+// accountStatus : état du compte Xtream pour le tableau de bord (nil sans source).
 func (s *Server) accountStatus(r *http.Request) any {
 	acc, err := s.app.Account(r.Context())
 	switch {

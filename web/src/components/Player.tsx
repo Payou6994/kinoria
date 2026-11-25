@@ -44,7 +44,7 @@ async function explain(url: string, mediaError: MediaError | null): Promise<stri
   return "La lecture s'est interrompue.";
 }
 
-/** Lecteur plein écran d'un film, ou d'un épisode de série quand episode (id Dispatcharr) est donné. */
+/** Lecteur plein écran d'un film, ou d'un épisode de série quand episode (id chez la source) est donné. */
 export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
   // Les épisodes n'ont pas de fiche technique : pas de transcodage ni de badge pour eux pour l'instant.
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;

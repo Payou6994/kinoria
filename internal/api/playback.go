@@ -13,7 +13,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// playable vérifie que le titre existe, est un film et que Dispatcharr est configuré.
+// playable vérifie que le titre existe, est un film et qu'une source est configurée.
 func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -26,10 +26,6 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 	src := s.app.Source()
 	if src == nil {
 		http.Error(w, "aucune source n'est configurée", http.StatusServiceUnavailable)
-		return nil, nil, false
-	}
-	if src.Grouped() && t.UUID == "" {
-		http.Error(w, "ce titre n'a pas d'identifiant chez la source", http.StatusConflict)
 		return nil, nil, false
 	}
 	return t, src, true
@@ -165,7 +161,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// loadTech lit la fiche technique en cache ; avec fetch, la demande à Dispatcharr si besoin et l'enregistre.
+// loadTech lit la fiche technique en cache ; avec fetch, la demande à la source si besoin et l'enregistre.
 // Sans fetch, aucun appel n'est fait (la fiche déclenche un appel au fournisseur).
 func (s *Server) loadTech(ctx context.Context, t *store.Title, src source.Source, fetch bool) (source.Tech, bool) {
 	var tc source.Tech
@@ -206,7 +202,7 @@ func resolution(w, h int) string {
 	return "SD"
 }
 
-// tech renvoie la fiche technique d'un film : en cache, sinon demandée une fois à Dispatcharr puis enregistrée.
+// tech renvoie la fiche technique d'un film : en cache, sinon demandée une fois à la source puis enregistrée.
 func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 	t, src, ok := s.playable(w, r)
 	if !ok {
@@ -216,7 +212,7 @@ func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.techView(tc))
 		return
 	}
-	// Fiche indisponible : on se contente du format connu de Dispatcharr, sans l'enregistrer.
+	// Fiche indisponible : on se contente du format connu de la source, sans l'enregistrer.
 	info, err := s.play.Probe(r.Context(), src, t.UUID, t.SourceID)
 	if err != nil {
 		playError(w, err)

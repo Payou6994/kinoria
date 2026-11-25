@@ -40,7 +40,6 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
     try {
       const cur = await admin.settings();
       await admin.saveSettings({
-        sourceKind: "xtream",
         xtreamUrl: url,
         xtreamUser: user,
         xtreamPassword: password,
@@ -48,8 +47,6 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
         maxStreams: cur.maxStreams,
         excludeCategories: excluded,
         versionRules: cur.versionRules,
-        dispatcharrUrl: cur.dispatcharrUrl,
-        dispatcharrUser: cur.dispatcharrUser,
         tmdbKey: tmdbKey ? tmdbKey : undefined,
         tmdbLanguage: cur.tmdbLanguage,
         syncIntervalMinutes: cur.syncIntervalMinutes,

@@ -15,11 +15,10 @@ import (
 	"kinoria/internal/store"
 )
 
-// episodesTTL : durée pendant laquelle la liste d'épisodes en cache est servie sans redemander Dispatcharr.
-// Dispatcharr ne réinterroge lui-même le fournisseur qu'au-delà de 24 h.
+// episodesTTL : durée pendant laquelle la liste d'épisodes en cache est servie sans redemander le fournisseur.
 const episodesTTL = 12 * time.Hour
 
-// seriesTitle vérifie que le titre est une série et que Dispatcharr est configuré.
+// seriesTitle vérifie que le titre est une série et qu'une source est configurée.
 func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -37,7 +36,7 @@ func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Tit
 	return t, src, true
 }
 
-// loadEpisodes renvoie les épisodes d'une série : depuis le cache s'il est récent, sinon redemandés à Dispatcharr
+// loadEpisodes renvoie les épisodes d'une série : depuis le cache s'il est récent, sinon redemandés au fournisseur
 // (appel lancé par l'ouverture de la série). En cas d'échec, l'ancien cache est servi s'il existe.
 func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.Source) ([]source.Episode, error) {
 	var cached []source.Episode
@@ -81,7 +80,7 @@ func (s *Server) episodes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"episodes": out})
 }
 
-// episodeView remplace l'image servie par Dispatcharr (adresse du réseau local, souvent en http) par le relais de Kinoria.
+// episodeView remplace l'image servie par le fournisseur (adresse à ne pas exposer, souvent en http) par le relais de Kinoria.
 func episodeView(t *store.Title, e source.Episode) source.Episode {
 	if e.Image != "" {
 		e.Image = fmt.Sprintf("/api/titles/%d/episodes/%d/image", t.ID, e.ID)
@@ -115,7 +114,7 @@ func (s *Server) episodeImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 10<<20))
 }
 
-// episodeOf retrouve l'épisode demandé ({eid} : id Dispatcharr) et l'épisode suivant (nil pour le dernier).
+// episodeOf retrouve l'épisode demandé ({eid} : id chez la source) et l'épisode suivant (nil pour le dernier).
 func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, *source.Episode, *source.Episode, bool) {
 	t, src, ok := s.seriesTitle(w, r)
 	if !ok {

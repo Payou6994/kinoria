@@ -17,7 +17,7 @@ import (
 )
 
 // relay est un petit serveur HTTP sur la boucle locale : ffmpeg y lit le film au lieu d'appeler la source directement.
-// Kinoria garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond Dispatcharr,
+// Kinoria garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond le fournisseur,
 // en-têtes de position complétés quand ils manquent, et plus de jeton sur la ligne de commande de ffmpeg.
 type relay struct {
 	once sync.Once
@@ -118,8 +118,8 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	status := resp.StatusCode
 	switch {
 	case status == http.StatusOK && from > 0:
-		// Dispatcharr renvoie le fichier depuis le début : ffmpeg devrait tout relire pour atteindre la position.
-		slog.Warn("relais : Dispatcharr ignore la position demandée", "range", rng)
+		// Le fournisseur renvoie le fichier depuis le début : ffmpeg devrait tout relire pour atteindre la position.
+		slog.Warn("relais : le fournisseur ignore la position demandée", "range", rng)
 	case status == http.StatusPartialContent && h.Get("Content-Range") == "" && size > 0:
 		// Réponse partielle sans Content-Range : on le complète, sinon ffmpeg ne sait pas où il se trouve.
 		end := size - 1

@@ -1,5 +1,8 @@
 # Sources : Xtream générique et Dispatcharr
 
+> Mise à jour : l'adaptateur Dispatcharr a été retiré (phase 1.4 de la feuille de route). Kinoria lit un compte Xtream
+> directement ; ce document reste comme trace de la conception de l'interface `source.Source`.
+
 Objectif : Kinoria devient utilisable par d'autres que son auteur. La source principale est un compte **Xtream Codes**
 (fournisseur direct, ou n'importe quel serveur compatible). **Dispatcharr** reste un adaptateur optionnel, recommandé quand
 la TV en direct partage le même abonnement (il compte les connexions des deux usages).

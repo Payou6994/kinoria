@@ -3,12 +3,7 @@ package play
 import (
 	"io"
 	"net/http"
-	"net/http/httptest"
-	"sync/atomic"
 	"testing"
-
-	"kinoria/internal/dispatcharr"
-	"kinoria/internal/source"
 )
 
 func relayGet(t *testing.T, url, rng string) (*http.Response, string) {
@@ -26,10 +21,10 @@ func relayGet(t *testing.T, url, rng string) (*http.Response, string) {
 	return resp, string(b)
 }
 
-func TestRelayForwardsRangeWithoutToken(t *testing.T) {
-	srv := fakeDispatcharr(t, false, "mkv")
+func TestRelayForwardsRange(t *testing.T) {
+	src := newFakeProvider(t, false).source()
 	p := New()
-	url, done, err := p.relay.register(dispatcharr.New(srv.URL, "u", "p"), source.Ref{Kind: "movie", ID: movie})
+	url, done, err := p.relay.register(src, movie)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,38 +51,21 @@ func TestRangeHelpers(t *testing.T) {
 	}
 }
 
-func TestRelayReusesDispatcharrSession(t *testing.T) {
-	var opened, joined atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/accounts/token/", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"access":"jeton","refresh":"r"}`)
-	})
-	mux.HandleFunc("GET /proxy/vod/movie/"+movie, func(w http.ResponseWriter, r *http.Request) {
-		opened.Add(1)
-		http.Redirect(w, r, "/proxy/vod/movie/"+movie+"/vod_1_abc", http.StatusMovedPermanently)
-	})
-	mux.HandleFunc("GET /proxy/vod/movie/"+movie+"/vod_1_abc", func(w http.ResponseWriter, r *http.Request) {
-		joined.Add(1)
-		if r.Header.Get("Authorization") != "Bearer jeton" {
-			http.Error(w, "auth", http.StatusUnauthorized)
-			return
-		}
-		io.WriteString(w, "data")
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-
-	url, done, err := New().relay.register(dispatcharr.New(srv.URL, "u", "p"), source.Ref{Kind: "movie", ID: movie})
+// Un saut (nouvelle requête partielle) rejoint directement le serveur de diffusion obtenu à la première ouverture,
+// sans repasser par l'adresse du compte : le fournisseur ne voit qu'une connexion.
+func TestRelayReusesStreamingServer(t *testing.T) {
+	f := newFakeProvider(t, false)
+	url, done, err := New().relay.register(f.source(), movie)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer done()
 	for range 3 {
-		if resp, body := relayGet(t, url, "bytes=0-"); resp.StatusCode != http.StatusOK || body != "data" {
-			t.Fatalf("réponse = %d %q", resp.StatusCode, body)
+		if resp, _ := relayGet(t, url, "bytes=10-"); resp.StatusCode != http.StatusPartialContent {
+			t.Fatalf("réponse = %d", resp.StatusCode)
 		}
 	}
-	if opened.Load() != 1 || joined.Load() != 3 {
-		t.Fatalf("session non réutilisée : %d ouvertures, %d requêtes de session", opened.Load(), joined.Load())
+	if f.opened.Load() != 1 || f.served.Load() != 3 {
+		t.Fatalf("serveur de diffusion non réutilisé : %d ouvertures, %d requêtes de diffusion", f.opened.Load(), f.served.Load())
 	}
 }

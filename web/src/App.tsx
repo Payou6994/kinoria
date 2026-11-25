@@ -33,7 +33,7 @@ function SignedIn({ user }: { user: User }) {
     if (!user.isAdmin) return;
     admin
       .status()
-      .then((s) => setNeedsSetup(!s.dispatcharrReady))
+      .then((s) => setNeedsSetup(!s.sourceReady))
       .catch(() => {});
   }, [user.isAdmin]);
 

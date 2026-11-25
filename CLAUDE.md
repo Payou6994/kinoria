@@ -6,35 +6,36 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 ## Architecture
 
 - `cmd/kinoria` : point d'entrée (serveur HTTP + tâches de fond).
-- `internal/app` : configuration serveur stockée en base (Dispatcharr, TMDb, synchro), clients recréés à chaud, boucles de synchro et de tendance.
+- `internal/app` : configuration serveur stockée en base (compte Xtream, TMDb, catégories, synchro), clients recréés à chaud, boucles de synchro, d'enrichissement et de tendance.
 - `internal/store` : SQLite (modernc, sans CGO). Migrations par ajout de colonnes dans `migrate()`. Comptes, sessions, profils, Ma liste, réglages.
-- `internal/catalog` : synchronisation source → SQLite, nettoyage des titres, exclusion par genres.
+- `internal/catalog` : synchronisation source → SQLite, regroupement des publications d'un même titre, nettoyage des noms, exclusion par catégories et genres.
 - `internal/tmdb` : enrichissement (résumé, genres, logos, distribution, bandes-annonces, affiches) et tendance hebdomadaire (Top 10).
-- `internal/source` : interface commune des sources (catalogue, versions, fiches, épisodes, flux) et types partagés.
-  Conception : `docs/conception-sources.md` (Xtream générique à venir, Dispatcharr en adaptateur optionnel).
-- `internal/dispatcharr` : adaptateur Dispatcharr de `source.Source` : client REST (JWT), proxy de lecture
-  `/proxy/vod/{movie|episode}/{uuid}[?stream_id=]`, fiches `provider-info`, sessions réutilisées entre les sauts.
+- `internal/source` : interface commune des sources (catalogue, fiches, épisodes, flux) et types partagés.
+  Conception : `docs/conception-sources.md`.
+- `internal/xtream` : client `player_api.php` (JSON tolérant, identifiants masqués dans les erreurs) et adaptateur
+  `source.Source` ; les flux suivent la redirection vers le serveur de diffusion, réutilisée entre les sauts.
 - `internal/play` : lecture directe (MP4, Range relayé) ou remux ffmpeg à la volée (MKV/TS → MP4 fragmenté, son AAC).
 - `internal/api` : routes HTTP, authentification par cookie de session (bcrypt), administration (`/api/admin/*`).
 - `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Ciné-club » dans `src/theme.css` (fond prune, ambre, titres Plus Jakarta Sans, texte Inter).
 
 ## Règles
 
-- Tout passe par la source configurée (Xtream ou Dispatcharr, `internal/source`). Les appels qui touchent le fournisseur
-  (fiches `get_vod_info` / `provider-info`, épisodes, lecture) ne partent qu'à la demande d'un utilisateur et sont mis en cache.
+- Tout passe par la source configurée (`internal/source`). Les appels qui touchent le fournisseur
+  (fiches `get_vod_info`, épisodes, lecture) ne partent qu'à la demande d'un utilisateur et sont mis en cache.
   Les adresses de flux et identifiants de la source ne vont jamais au navigateur ni dans les journaux.
-- Ne jamais renvoyer de secret (mots de passe Dispatcharr / Xtream, clé TMDb) à l'interface.
+- Ne jamais renvoyer de secret (mot de passe Xtream, clé TMDb) à l'interface.
+- Aucune configuration par variable d'environnement (hors `KINORIA_ADDR` et `KINORIA_DB`) : tout se règle dans l'interface.
 - Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
 
 ## Développement local
 
 ```sh
 cd web && npm install && npm run build && cd ..
-KINORIA_DB=./dev.db KINORIA_ADDR=127.0.0.1:8080 go run ./cmd/kinoria   # premier lancement : page de création de l'admin
+KINORIA_DB=./dev.db KINORIA_ADDR=127.0.0.1:8080 go run ./cmd/kinoria   # premier lancement : admin puis assistant
 cd web && npx vite                                                       # front à chaud sur :5173, /api relayé vers :8080
 ```
 
-Sans Dispatcharr joignable, le catalogue est vide : la configuration se fait dans Administration › Serveur.
+Sans compte Xtream configuré, l'administrateur arrive sur l'assistant de premier démarrage (fournisseur, TMDb, catégories).
 
 ## Déploiement
 

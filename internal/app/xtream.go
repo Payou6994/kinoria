@@ -47,7 +47,7 @@ func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
 }
 
 // StreamLimit renvoie le nombre maximal de lectures simultanées (0 : pas de limite imposée par Kinoria).
-// Réglage explicite, sinon limite du compte Xtream. Avec Dispatcharr, c'est lui qui compte (TV comprise).
+// Réglage explicite, sinon limite du compte Xtream.
 func (a *App) StreamLimit(ctx context.Context) int {
 	if n := a.Settings().MaxStreams; n > 0 {
 		return n
@@ -63,7 +63,7 @@ func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent
 	if password == "" {
 		password = a.Settings().XtreamPassword
 	}
-	s := Settings{XtreamURL: baseURL, SourceKind: "xtream", SyncInterval: time.Hour, VersionRules: "x=x"}
+	s := Settings{XtreamURL: baseURL, SyncInterval: time.Hour, VersionRules: "x=x"}
 	if err := s.Validate(); err != nil {
 		return xtream.Account{}, err
 	}
@@ -90,7 +90,7 @@ func (a *App) CategoriesFor(ctx context.Context, baseURL, user, password, userAg
 	if password == "" {
 		password = a.Settings().XtreamPassword
 	}
-	s := Settings{XtreamURL: baseURL, SourceKind: "xtream", SyncInterval: time.Hour, VersionRules: "x=x"}
+	s := Settings{XtreamURL: baseURL, SyncInterval: time.Hour, VersionRules: "x=x"}
 	if err := s.Validate(); err != nil {
 		return nil, nil, err
 	}

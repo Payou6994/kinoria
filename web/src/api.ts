@@ -138,8 +138,6 @@ export interface User {
   profiles?: number;
 }
 
-export type SourceKind = "dispatcharr" | "xtream";
-
 /** Catégorie du fournisseur et nombre de titres importés à la dernière synchronisation. */
 export interface Category {
   name: string;
@@ -147,7 +145,6 @@ export interface Category {
 }
 
 export interface ServerSettings {
-  sourceKind: SourceKind;
   xtreamUrl: string;
   xtreamUser: string;
   xtreamPasswordSet: boolean;
@@ -155,9 +152,6 @@ export interface ServerSettings {
   maxStreams: number;
   excludeCategories: string[];
   versionRules: string;
-  dispatcharrUrl: string;
-  dispatcharrUser: string;
-  dispatcharrPasswordSet: boolean;
   tmdbKeySet: boolean;
   tmdbLanguage: string;
   syncIntervalMinutes: number;
@@ -165,7 +159,6 @@ export interface ServerSettings {
 }
 
 export interface SettingsInput {
-  sourceKind: SourceKind;
   xtreamUrl: string;
   xtreamUser: string;
   xtreamPassword?: string | null;
@@ -173,9 +166,6 @@ export interface SettingsInput {
   maxStreams: number;
   excludeCategories: string[];
   versionRules?: string;
-  dispatcharrUrl: string;
-  dispatcharrUser: string;
-  dispatcharrPassword?: string | null;
   tmdbKey?: string | null;
   tmdbLanguage: string;
   syncIntervalMinutes: number;
@@ -197,10 +187,9 @@ export interface AdminStatus {
   };
   trending: { at?: string; error?: string };
   enrich: { running: boolean; total: number; pending: number };
-  dispatcharrReady: boolean;
+  sourceReady: boolean;
   tmdbReady: boolean;
   syncIntervalMin: number;
-  sourceKind: SourceKind;
   account: { summary?: string; active?: number; max?: number; error?: string } | null;
   streams: { active: number; max: number };
 }
@@ -226,8 +215,6 @@ export const admin = {
   sync: () => send("POST", "/api/admin/sync"),
   settings: () => get<ServerSettings>("/api/admin/settings"),
   saveSettings: (s: SettingsInput) => json<ServerSettings>(send("PUT", "/api/admin/settings", s)),
-  testDispatcharr: (url: string, user: string, password: string) =>
-    json<TestResult>(send("POST", "/api/admin/test/dispatcharr", { url, user, password })),
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
   testXtream: (url: string, user: string, password: string, userAgent: string) =>
     json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),

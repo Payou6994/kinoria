@@ -72,7 +72,7 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	a, err := app.New(ctx, st, app.Settings{SourceKind: "xtream", XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 		!strings.Contains(body, `"name":"FR | 4K UHD"`) {
 		t.Fatalf("aperçu des catégories : %d %s", code, body)
 	}
-	if code, body := c.do("GET", "/api/admin/settings", ""); code != 200 || !strings.Contains(body, `"sourceKind":"xtream"`) ||
+	if code, body := c.do("GET", "/api/admin/settings", ""); code != 200 || !strings.Contains(body, `"xtreamUser":"u"`) ||
 		!strings.Contains(body, `"xtreamPasswordSet":true`) || strings.Contains(body, `"xtreamPassword":`) {
 		t.Fatalf("réglages : %d %s", code, body)
 	}
@@ -190,7 +190,7 @@ func TestXtreamRefusesWhenAccountIsFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	a, err := app.New(ctx, st, app.Settings{SourceKind: "xtream", XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,9 +15,9 @@ import (
 )
 
 // Un même film est souvent publié plusieurs fois par le fournisseur (catégorie « 4K DOLBY VISION », catégories de genre…).
-// Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; Dispatcharr lit celle demandée (?stream_id=).
+// Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; chaque version est un flux à part.
 
-// sourcesTTL : la liste vient de la base de Dispatcharr ; les fiches techniques (appel au fournisseur) restent valables.
+// sourcesTTL : durée de validité des versions en cache ; les fiches techniques (appel au fournisseur) restent valables.
 const sourcesTTL = 7 * 24 * time.Hour
 
 // maxSourceTech : nombre maximal de fiches techniques demandées par film (une par source).
@@ -29,7 +29,7 @@ type movieSource struct {
 	HasTech bool        `json:"hasTech"`
 }
 
-// sourceView est ce que voit l'interface : une version du film, identifiée par sa relation Dispatcharr.
+// sourceView est ce que voit l'interface : une version du film, identifiée par son stream_id chez la source.
 type sourceView struct {
 	ID         int64    `json:"id"`
 	Label      string   `json:"label"`
@@ -43,50 +43,10 @@ type sourceView struct {
 	rank       int
 }
 
-// loadSources renvoie les sources d'un film avec leur fiche technique, depuis le cache ou Dispatcharr.
+// loadSources renvoie les versions d'un film avec leur fiche technique.
 // Appelé à l'ouverture d'un film ou au lancement de la lecture (demande de l'utilisateur).
 func (s *Server) loadSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
-	if !src.Grouped() {
-		return s.streamSources(ctx, t, src)
-	}
-	var cached []movieSource
-	raw, at, err := s.st.Sources(ctx, t.ID)
-	if err == nil && raw != "" {
-		_ = json.Unmarshal([]byte(raw), &cached)
-	}
-	if !at.IsZero() && time.Since(at) < sourcesTTL && len(cached) > 0 {
-		return cached, nil
-	}
-	provs, err := src.Versions(ctx, t.SourceID)
-	if err != nil || len(provs) == 0 {
-		if len(cached) > 0 {
-			return cached, nil
-		}
-		return nil, err
-	}
-	known := map[int64]movieSource{}
-	for _, c := range cached {
-		known[c.ID] = c
-	}
-	out := make([]movieSource, 0, len(provs))
-	fetched := 0
-	for _, p := range provs {
-		ver := movieSource{Version: p}
-		if k, ok := known[p.ID]; ok && k.HasTech {
-			ver.Tech, ver.HasTech = k.Tech, true
-		} else if len(provs) > 1 && fetched < maxSourceTech {
-			// Une seule source : inutile de la décrire pour choisir. Sinon, une fiche par source (mise en cache).
-			fetched++
-			if tc, err := src.Tech(ctx, t.SourceID, p.ID); err == nil {
-				ver.Tech, ver.HasTech = tc, true
-			}
-		}
-		out = append(out, ver)
-	}
-	if b, err := json.Marshal(out); err == nil {
-		_ = s.st.SetSources(ctx, t.ID, string(b), time.Now())
-	}
-	return out, nil
+	return s.streamSources(ctx, t, src)
 }
 
 var (
@@ -219,7 +179,7 @@ func defaultSource(views []sourceView) int {
 }
 
 // pickSource renvoie la source demandée (?source=<id de relation>) ou celle par défaut.
-// ok est faux si les sources sont inconnues : Dispatcharr choisit alors lui-même.
+// ok est faux si les sources sont inconnues.
 func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
 	srcs, err := s.loadSources(r.Context(), t, src)
 	if err != nil || len(srcs) == 0 {
@@ -243,15 +203,8 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 
 // movieTarget désigne le film à lire, avec la source choisie quand elle est connue.
 func movieTarget(src source.Source, t *store.Title, ver movieSource, ok bool) source.Ref {
-	if !src.Grouped() {
-		// Xtream : chaque version est un flux à part entière (stream_id + extension).
-		return source.Ref{Kind: "movie", ID: ver.StreamID, Container: ver.Container}
-	}
-	target := source.Ref{Kind: "movie", ID: t.UUID}
-	if ok {
-		target.Version = ver.StreamID
-	}
-	return target
+	// Chaque version est un flux à part entière (stream_id + extension).
+	return source.Ref{Kind: "movie", ID: ver.StreamID, Container: ver.Container}
 }
 
 // sources : GET /api/titles/{id}/sources — versions disponibles d'un film.
@@ -272,7 +225,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sources": views})
 }
 
-// streamSources : versions d'un film d'une source regroupée par Kinoria (Xtream), lues dans la table streams.
+// streamSources : versions d'un film regroupées par Kinoria, lues dans la table streams.
 // Les fiches techniques (appel au fournisseur) ne sont demandées que s'il y a un choix à faire, puis gardées.
 func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
 	streams, err := s.st.Streams(ctx, t.ID)

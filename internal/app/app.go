@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"kinoria/internal/catalog"
-	"kinoria/internal/dispatcharr"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
 	"kinoria/internal/tmdb"
@@ -22,77 +21,54 @@ import (
 
 // Settings est la configuration serveur stockée en base.
 type Settings struct {
-	SourceKind          string // « dispatcharr » (défaut) ou « xtream »
-	DispatcharrURL      string
-	DispatcharrUser     string
-	DispatcharrPassword string
-	XtreamURL           string
-	XtreamUser          string
-	XtreamPassword      string
-	XtreamUserAgent     string
-	TMDBKey             string
-	TMDBLanguage        string
-	SyncInterval        time.Duration
-	ExcludeGenres       []string
-	ExcludeCategories   []string // catégories du fournisseur à ne pas importer (sources Xtream), par nom
-	MaxStreams          int      // lectures simultanées maximum ; 0 : limite du compte Xtream (aucune avec Dispatcharr)
-	VersionRules        string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
+	XtreamURL         string
+	XtreamUser        string
+	XtreamPassword    string
+	XtreamUserAgent   string
+	TMDBKey           string
+	TMDBLanguage      string
+	SyncInterval      time.Duration
+	ExcludeGenres     []string
+	ExcludeCategories []string // catégories du fournisseur à ne pas importer, par nom
+	MaxStreams        int      // lectures simultanées maximum ; 0 : limite du compte Xtream
+	VersionRules      string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
 }
 
 // DefaultVersionRules sont les étiquettes ajoutées aux versions quand l'administrateur n'en a pas défini.
 const DefaultVersionRules = "VOSTFR|VOST=VOSTFR\nMULTI=MULTI\nVFQ|QU[EÉ]BEC=VFQ"
 
 const (
-	kSourceKind      = "source_kind"
-	kXtreamURL       = "xtream_url"
-	kXtreamUser      = "xtream_user"
-	kXtreamPass      = "xtream_password"
-	kXtreamUA        = "xtream_user_agent"
-	kDispatcharrURL  = "dispatcharr_url"
-	kDispatcharrUser = "dispatcharr_user"
-	kDispatcharrPass = "dispatcharr_password"
-	kTMDBKey         = "tmdb_key"
-	kTMDBLanguage    = "tmdb_language"
-	kSyncInterval    = "sync_interval"
-	kExcludeGenres   = "exclude_genres"
-	kExcludeCats     = "exclude_categories"
-	kMaxStreams      = "max_streams"
-	kVersionRules    = "version_rules"
-	kLastSync        = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
+	kXtreamURL     = "xtream_url"
+	kXtreamUser    = "xtream_user"
+	kXtreamPass    = "xtream_password"
+	kXtreamUA      = "xtream_user_agent"
+	kTMDBKey       = "tmdb_key"
+	kTMDBLanguage  = "tmdb_language"
+	kSyncInterval  = "sync_interval"
+	kExcludeGenres = "exclude_genres"
+	kExcludeCats   = "exclude_categories"
+	kMaxStreams    = "max_streams"
+	kVersionRules  = "version_rules"
+	kLastSync      = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
 )
 
-func (s Settings) DispatcharrReady() bool {
-	return s.DispatcharrURL != "" && s.DispatcharrUser != "" && s.DispatcharrPassword != ""
-}
-
-func (s Settings) XtreamReady() bool {
-	return s.XtreamURL != "" && s.XtreamUser != "" && s.XtreamPassword != ""
-}
-
-// SourceReady indique si la source choisie est configurée.
+// SourceReady indique si le compte du fournisseur est configuré.
 func (s Settings) SourceReady() bool {
-	if s.SourceKind == "xtream" {
-		return s.XtreamReady()
-	}
-	return s.DispatcharrReady()
+	return s.XtreamURL != "" && s.XtreamUser != "" && s.XtreamPassword != ""
 }
 
 func fromMap(m map[string]string) Settings {
 	s := Settings{
-		SourceKind:          m[kSourceKind],
-		XtreamURL:           m[kXtreamURL],
-		XtreamUser:          m[kXtreamUser],
-		XtreamPassword:      m[kXtreamPass],
-		XtreamUserAgent:     m[kXtreamUA],
-		DispatcharrURL:      m[kDispatcharrURL],
-		DispatcharrUser:     m[kDispatcharrUser],
-		DispatcharrPassword: m[kDispatcharrPass],
-		TMDBKey:             m[kTMDBKey],
-		TMDBLanguage:        m[kTMDBLanguage],
-		SyncInterval:        6 * time.Hour,
-		ExcludeGenres:       splitList(m[kExcludeGenres]),
-		ExcludeCategories:   splitLines(m[kExcludeCats]),
-		VersionRules:        m[kVersionRules],
+		XtreamURL:         m[kXtreamURL],
+		XtreamUser:        m[kXtreamUser],
+		XtreamPassword:    m[kXtreamPass],
+		XtreamUserAgent:   m[kXtreamUA],
+		TMDBKey:           m[kTMDBKey],
+		TMDBLanguage:      m[kTMDBLanguage],
+		SyncInterval:      6 * time.Hour,
+		ExcludeGenres:     splitList(m[kExcludeGenres]),
+		ExcludeCategories: splitLines(m[kExcludeCats]),
+		VersionRules:      m[kVersionRules],
 	}
 	if n, err := strconv.Atoi(m[kMaxStreams]); err == nil && n > 0 {
 		s.MaxStreams = n
@@ -103,14 +79,6 @@ func fromMap(m map[string]string) Settings {
 	if s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
 	}
-	switch {
-	case s.SourceKind == "xtream" || s.SourceKind == "dispatcharr":
-	case s.DispatcharrURL != "":
-		// Installation antérieure aux sources Xtream : elle garde Dispatcharr tant qu'on ne change pas.
-		s.SourceKind = "dispatcharr"
-	default:
-		s.SourceKind = "xtream" // source par défaut
-	}
 	if d, err := time.ParseDuration(m[kSyncInterval]); err == nil && d >= 15*time.Minute {
 		s.SyncInterval = d
 	}
@@ -119,21 +87,17 @@ func fromMap(m map[string]string) Settings {
 
 func (s Settings) toMap() map[string]string {
 	return map[string]string{
-		kSourceKind:      s.SourceKind,
-		kXtreamURL:       s.XtreamURL,
-		kXtreamUser:      s.XtreamUser,
-		kXtreamPass:      s.XtreamPassword,
-		kXtreamUA:        s.XtreamUserAgent,
-		kDispatcharrURL:  s.DispatcharrURL,
-		kDispatcharrUser: s.DispatcharrUser,
-		kDispatcharrPass: s.DispatcharrPassword,
-		kTMDBKey:         s.TMDBKey,
-		kTMDBLanguage:    s.TMDBLanguage,
-		kSyncInterval:    s.SyncInterval.String(),
-		kExcludeGenres:   strings.Join(s.ExcludeGenres, ","),
-		kExcludeCats:     strings.Join(s.ExcludeCategories, "\n"),
-		kMaxStreams:      strconv.Itoa(s.MaxStreams),
-		kVersionRules:    s.VersionRules,
+		kXtreamURL:     s.XtreamURL,
+		kXtreamUser:    s.XtreamUser,
+		kXtreamPass:    s.XtreamPassword,
+		kXtreamUA:      s.XtreamUserAgent,
+		kTMDBKey:       s.TMDBKey,
+		kTMDBLanguage:  s.TMDBLanguage,
+		kSyncInterval:  s.SyncInterval.String(),
+		kExcludeGenres: strings.Join(s.ExcludeGenres, ","),
+		kExcludeCats:   strings.Join(s.ExcludeCategories, "\n"),
+		kMaxStreams:    strconv.Itoa(s.MaxStreams),
+		kVersionRules:  s.VersionRules,
 	}
 }
 
@@ -160,24 +124,6 @@ func splitList(v string) []string {
 
 // Validate normalise et contrôle la configuration avant enregistrement.
 func (s *Settings) Validate() error {
-	s.DispatcharrURL = strings.TrimRight(strings.TrimSpace(s.DispatcharrURL), "/")
-	if s.DispatcharrURL != "" {
-		u, err := url.Parse(s.DispatcharrURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return errors.New("URL Dispatcharr invalide (http://hôte:port attendu)")
-		}
-	}
-	s.DispatcharrUser = strings.TrimSpace(s.DispatcharrUser)
-	switch s.SourceKind {
-	case "":
-		s.SourceKind = "xtream" // par défaut ; Dispatcharr seulement s'il est le seul configuré
-		if s.DispatcharrURL != "" && s.XtreamURL == "" {
-			s.SourceKind = "dispatcharr"
-		}
-	case "dispatcharr", "xtream":
-	default:
-		return errors.New("type de source inconnu (dispatcharr ou xtream)")
-	}
 	s.XtreamURL = strings.TrimRight(strings.TrimSpace(s.XtreamURL), "/")
 	if s.XtreamURL != "" {
 		u, err := url.Parse(s.XtreamURL)
@@ -262,11 +208,8 @@ func (a *App) apply(s Settings) {
 	defer a.mu.Unlock()
 	a.settings = s
 	a.src, a.tm = nil, nil
-	switch {
-	case s.SourceKind == "xtream" && s.XtreamReady():
+	if s.SourceReady() {
 		a.src = xtream.New(xtream.Config{URL: s.XtreamURL, Username: s.XtreamUser, Password: s.XtreamPassword, UserAgent: s.XtreamUserAgent})
-	case s.SourceKind != "xtream" && s.DispatcharrReady():
-		a.src = dispatcharr.New(s.DispatcharrURL, s.DispatcharrUser, s.DispatcharrPassword)
 	}
 	if s.TMDBKey != "" {
 		a.tm = tmdb.New(s.TMDBKey, s.TMDBLanguage)
@@ -310,16 +253,15 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	if old.SourceReady() && sourceIdentity(old) != sourceIdentity(s) {
 		// Autre source : ses identifiants n'ont rien en commun avec les titres actuels. Catalogue reconstruit,
 		// Ma liste mise de côté puis rattachée après la synchro (voir store.ResetCatalog).
-		slog.Info("changement de source : reconstruction du catalogue", "avant", old.SourceKind, "après", s.SourceKind)
+		slog.Info("changement de compte fournisseur : reconstruction du catalogue")
 		if err := a.st.ResetCatalog(ctx); err != nil {
 			return err
 		}
 		_ = a.st.SaveSettings(ctx, map[string]string{kLastSync: ""})
 	}
 	a.apply(s)
-	if old.SourceKind != s.SourceKind || old.DispatcharrURL != s.DispatcharrURL || old.DispatcharrUser != s.DispatcharrUser ||
-		old.DispatcharrPassword != s.DispatcharrPassword || old.XtreamURL != s.XtreamURL || old.XtreamUser != s.XtreamUser ||
-		old.XtreamPassword != s.XtreamPassword || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage ||
+	if old.XtreamURL != s.XtreamURL || old.XtreamUser != s.XtreamUser || old.XtreamPassword != s.XtreamPassword ||
+		old.XtreamUserAgent != s.XtreamUserAgent || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage ||
 		strings.Join(old.ExcludeCategories, "\n") != strings.Join(s.ExcludeCategories, "\n") {
 		a.WakeSync()
 	}
@@ -330,7 +272,7 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	return nil
 }
 
-// FreshAccount interroge le compte Xtream sans cache (nil avec une autre source) : sert à vérifier, avant une nouvelle
+// FreshAccount interroge le compte Xtream sans cache (nil sans source) : sert à vérifier, avant une nouvelle
 // lecture, qu'une connexion de l'abonnement est libre (TV ou autres appareils compris).
 func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
 	xc, ok := a.Source().(*xtream.Client)
@@ -349,12 +291,9 @@ func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
 	return &acc, nil
 }
 
-// sourceIdentity identifie le catalogue d'une source : changer de type, de serveur ou de compte le reconstruit.
+// sourceIdentity identifie le catalogue d'une source : changer de serveur ou de compte le reconstruit.
 func sourceIdentity(s Settings) string {
-	if s.SourceKind == "xtream" {
-		return "xtream|" + s.XtreamURL + "|" + s.XtreamUser
-	}
-	return "dispatcharr|" + s.DispatcharrURL + "|" + s.DispatcharrUser
+	return "xtream|" + s.XtreamURL + "|" + s.XtreamUser
 }
 
 func notify(ch chan struct{}) {
@@ -366,23 +305,6 @@ func notify(ch chan struct{}) {
 
 // WakeSync demande une synchronisation immédiate.
 func (a *App) WakeSync() { notify(a.wakeSync) }
-
-// TestDispatcharr essaie une configuration (le mot de passe vide reprend celui enregistré).
-func (a *App) TestDispatcharr(ctx context.Context, baseURL, user, password string) (int, int, error) {
-	if password == "" {
-		password = a.Settings().DispatcharrPassword
-	}
-	s := Settings{DispatcharrURL: baseURL, SyncInterval: time.Hour}
-	if err := s.Validate(); err != nil {
-		return 0, 0, err
-	}
-	if s.DispatcharrURL == "" || user == "" || password == "" {
-		return 0, 0, errors.New("URL, utilisateur et mot de passe requis")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	return dispatcharr.New(s.DispatcharrURL, strings.TrimSpace(user), password).Test(ctx)
-}
 
 // TestTMDB essaie une clé (vide : celle enregistrée).
 func (a *App) TestTMDB(ctx context.Context, key string) error {
@@ -399,7 +321,7 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 
 // Run synchronise à intervalle régulier (relance anticipée après un échec) et rafraîchit la tendance chaque jour.
 // Au démarrage, la sync n'est pas relancée si la dernière réussie date de moins d'un intervalle :
-// un simple redémarrage du conteneur ne relit plus tout le catalogue de Dispatcharr.
+// un simple redémarrage du conteneur ne relit plus tout le catalogue du fournisseur.
 func (a *App) Run(ctx context.Context) {
 	go a.trendingLoop(ctx)
 	go a.enrichLoop(ctx)

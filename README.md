@@ -8,17 +8,81 @@ ne lit pas.
 Les identifiants du fournisseur restent sur le serveur : ils ne sont jamais envoyés aux navigateurs ni écrits dans les
 journaux. Kinoria respecte le nombre de connexions simultanées du compte.
 
-## Démarrage
+## Installation
+
+### Ce qu'il faut
+
+- Une machine qui fait tourner Docker (NAS, serveur, PC) en **amd64**.
+- Un compte **Xtream Codes** : adresse du serveur, utilisateur, mot de passe (fournis par votre abonnement).
+- Facultatif mais conseillé : une **clé TMDb** gratuite ([themoviedb.org](https://www.themoviedb.org/settings/api)) pour
+  les résumés, affiches, logos, bandes-annonces et le Top 10.
+
+### 1. Lancer le conteneur
+
+Copiez `compose.example.yaml` (et, si besoin, `.env.example` en `.env`), puis :
 
 ```sh
 docker compose -f compose.example.yaml up -d
 ```
 
-Interface : http://localhost:8085. Au premier lancement, créez le compte administrateur, puis tout se règle dans
-Administration › Serveur : compte Xtream (avec un bouton de test), clé TMDb, catégories importées, fréquence de
-synchronisation, lectures simultanées. Aucune variable d'environnement n'est nécessaire.
+- `PUID` / `PGID` : propriétaire des fichiers de données sur l'hôte (`id -u` / `id -g`).
+- `KINORIA_DATA` : dossier de l'hôte où vit la base (`kinoria.db`). C'est le seul à sauvegarder.
+- Le port publié est 8085 (le conteneur écoute sur 8080).
 
-Deux réglages techniques restent possibles, rarement utiles : `KINORIA_ADDR` (adresse d'écoute, `:8080` par défaut) et
+Aucune autre variable n'est nécessaire : tout se règle dans l'interface.
+
+### 2. Premier démarrage
+
+Ouvrez http://adresse-du-serveur:8085 :
+
+1. **Compte administrateur** : identifiant et mot de passe (8 caractères minimum).
+2. **Fournisseur** : adresse, utilisateur et mot de passe Xtream. Kinoria teste le compte avant de continuer.
+3. **TMDb** : collez la clé, ou « Passer » (à ajouter plus tard dans Administration › Serveur).
+4. **Catégories** : les catégories du fournisseur, groupées par langue ou pays. « Garder seulement » ne garde qu'un
+   groupe (par exemple FR) ; décochez aussi ce qui ne vous intéresse pas (sports, adultes…).
+5. **Synchronisation** : Kinoria lit le catalogue (une à deux minutes pour quelques dizaines de milliers de titres).
+   Les fiches TMDb se complètent ensuite en arrière-plan, en commençant par ce qui s'affiche à l'accueil.
+
+Tout reste modifiable dans **Administration › Serveur** : compte, catégories, étiquettes de versions, lectures
+simultanées, fréquence de synchronisation, langue TMDb. Les autres membres du foyer se créent dans
+**Administration › Utilisateurs**.
+
+### 3. Accès depuis l'extérieur (facultatif)
+
+Placez Kinoria derrière votre proxy inverse habituel (Traefik, Caddy, Nginx Proxy Manager, Pangolin…) avec HTTPS,
+vers le port 8085. Aucun réglage particulier : pas de WebSocket, les lectures passent par des requêtes HTTP classiques
+(prévoir des délais de lecture longs, une lecture de film pouvant durer plusieurs heures).
+
+### 4. Transcodage matériel (facultatif)
+
+Les navigateurs qui ne lisent pas le HEVC reçoivent une version H.264 transcodée par le GPU Intel (VAAPI). Pour
+l'activer, donnez au conteneur l'accès au GPU :
+
+```yaml
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "video"   # ou le GID propriétaire de /dev/dri/renderD128 sur l'hôte
+```
+
+### Mise à jour
+
+```sh
+docker compose -f compose.example.yaml pull kinoria
+docker compose -f compose.example.yaml up -d kinoria
+```
+
+Seul le conteneur Kinoria est recréé ; la base est migrée automatiquement au démarrage.
+
+### Sauvegarde
+
+Arrêtez le conteneur et copiez le dossier `KINORIA_DATA` (fichiers `kinoria.db*`). Il contient les comptes, profils,
+Ma liste, les réglages (dont les identifiants du fournisseur et la clé TMDb : à garder en lieu sûr) et le catalogue,
+qui se reconstruit de toute façon à la synchronisation suivante.
+
+### Réglages techniques
+
+Deux variables restent possibles, rarement utiles : `KINORIA_ADDR` (adresse d'écoute, `:8080` par défaut) et
 `KINORIA_DB` (base SQLite, `/data/kinoria.db` par défaut).
 
 ## Développement
@@ -33,5 +97,9 @@ Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && n
 
 ## Feuille de route
 
-TV en direct (chaînes, guide des programmes), reprise de lecture par profil, sous-titres, recommandations,
-client Android TV.
+1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage.
+2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres, profils enfants.
+3. TV en direct : chaînes, guide des programmes.
+4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
+5. Clients : application installable (PWA), transcodage matériel étendu, Android TV.
+6. Publication : image multi-architecture, interface en anglais.
