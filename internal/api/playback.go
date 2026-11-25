@@ -60,12 +60,35 @@ func (e errNoTranscode) Error() string {
 
 // plan choisit le mode de lecture : direct ou remux selon le conteneur, transcodage si le navigateur a signalé
 // (?hevc=0) qu'il ne lit pas le HEVC et que la vidéo du film en est.
-func (s *Server) plan(r *http.Request, t *store.Title, dc *dispatcharr.Client) (play.Info, dispatcharr.Tech, error) {
-	info, err := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
-	if err != nil {
-		return info, dispatcharr.Tech{}, err
+// La source (version) vient de ?source= ou du choix par défaut (sources.go).
+func (s *Server) plan(r *http.Request, t *store.Title, dc *dispatcharr.Client) (play.Info, dispatcharr.Tech, dispatcharr.Target, error) {
+	src, known := s.pickSource(r, t, dc)
+	target := movieTarget(t, src, known)
+	var info play.Info
+	var tc dispatcharr.Tech
+	if known {
+		info = play.Info{Mode: play.Remux, Container: src.Extension}
+		if play.DirectContainer(src.Extension) {
+			info.Mode = play.Direct
+		}
+		tc = src.Tech.Clean()
+	} else {
+		var err error
+		if info, err = s.play.Probe(r.Context(), dc, t.UUID, t.SourceID); err != nil {
+			return info, tc, target, err
+		}
 	}
-	tc, _ := s.loadTech(r.Context(), t, dc, false)
+	if tc.VideoCodec == "" {
+		// Fiche générale du film (source choisie par Dispatcharr) : durée et codec à défaut de mieux.
+		if gen, ok := s.loadTech(r.Context(), t, dc, false); ok {
+			if tc.Duration == 0 {
+				tc.Duration = gen.Duration
+			}
+			if !known {
+				tc = gen
+			}
+		}
+	}
 	if r.URL.Query().Get("hevc") == "0" {
 		if tc.VideoCodec == "" {
 			// Fiche pas encore en cache : on la demande (lecture lancée par l'utilisateur).
@@ -74,12 +97,12 @@ func (s *Server) plan(r *http.Request, t *store.Title, dc *dispatcharr.Client) (
 		if tc.VideoCodec == "hevc" {
 			hw := s.hardware()
 			if !hw.Available {
-				return info, tc, errNoTranscode{hw.Message}
+				return info, tc, target, errNoTranscode{hw.Message}
 			}
 			info.Mode = play.Transcode
 		}
 	}
-	return info, tc, nil
+	return info, tc, target, nil
 }
 
 func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +110,7 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, tc, err := s.plan(r, t, dc)
+	info, tc, target, err := s.plan(r, t, dc)
 	if err != nil {
 		playError(w, err)
 		return
@@ -97,8 +120,14 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 		// Durée absente du catalogue : on prend celle de la fiche technique.
 		duration = tc.Duration
 	}
+	// Qualité affichée : celle déduite pour la version lue (la fiche du fournisseur est parfois fausse).
+	res, hdr := resolution(tc.Width, tc.Height), tc.HDR
+	if src, ok := s.pickSource(r, t, dc); ok {
+		v := describe(src)
+		res, hdr = v.Resolution, v.HDR
+	}
 	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t,
-		"tracks": s.tracksOf("movie", t.UUID)})
+		"tracks": s.tracksOf(target), "resolution": res, "hdr": hdr})
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +135,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, tc, err := s.plan(r, t, dc)
+	info, tc, target, err := s.plan(r, t, dc)
 	if err != nil {
 		playError(w, err)
 		return
@@ -115,12 +144,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	start = max(start, 0)
 	switch info.Mode {
 	case play.Direct:
-		err = play.ServeDirect(w, r, dc, "movie", t.UUID)
+		err = play.ServeDirect(w, r, dc, target)
 	case play.Transcode:
-		err = s.play.ServeTranscode(w, r, dc, "movie", t.UUID, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, "movie", t.UUID)})
+		err = s.play.ServeTranscode(w, r, dc, target, s.hardware().Device, start,
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, target)})
 	default:
-		err = s.play.ServeRemux(w, r, dc, "movie", t.UUID, start, s.audioParam(r, "movie", t.UUID))
+		err = s.play.ServeRemux(w, r, dc, target, start, s.audioParam(r, target))
 	}
 	if err != nil {
 		playError(w, err)
@@ -132,7 +161,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadTech(ctx context.Context, t *store.Title, dc *dispatcharr.Client, fetch bool) (dispatcharr.Tech, bool) {
 	var tc dispatcharr.Tech
 	if raw, err := s.st.Tech(ctx, t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
-		return tc, true
+		return tc.Clean(), true
 	}
 	if !fetch {
 		return tc, false
@@ -196,20 +225,20 @@ func (s *Server) techView(tc dispatcharr.Tech) techView {
 }
 
 // tracksOf renvoie les pistes connues d'un fichier (jamais nil, pour un JSON stable).
-func (s *Server) tracksOf(kind, uuid string) []play.Track {
-	if t := s.play.Tracks(kind, uuid); t != nil {
+func (s *Server) tracksOf(target dispatcharr.Target) []play.Track {
+	if t := s.play.Tracks(target); t != nil {
 		return t
 	}
 	return []play.Track{}
 }
 
 // audioParam lit ?audio=N (index de piste audio). Un index inconnu ou hors des pistes connues revient à la première.
-func (s *Server) audioParam(r *http.Request, kind, uuid string) int {
+func (s *Server) audioParam(r *http.Request, target dispatcharr.Target) int {
 	n, err := strconv.Atoi(r.URL.Query().Get("audio"))
 	if err != nil || n < 0 {
 		return 0
 	}
-	if count := s.play.AudioCount(kind, uuid); count > 0 && n >= count {
+	if count := s.play.AudioCount(target); count > 0 && n >= count {
 		return 0
 	}
 	return n
@@ -217,9 +246,10 @@ func (s *Server) audioParam(r *http.Request, kind, uuid string) int {
 
 // movieTracks : GET /api/titles/{id}/tracks — pistes du film, connues après le démarrage d'une conversion.
 func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
-	t := s.getTitle(w, r)
-	if t == nil {
+	t, dc, ok := s.playable(w, r)
+	if !ok {
 		return
 	}
-	writeJSON(w, s.tracksOf("movie", t.UUID))
+	src, known := s.pickSource(r, t, dc)
+	writeJSON(w, s.tracksOf(movieTarget(t, src, known)))
 }

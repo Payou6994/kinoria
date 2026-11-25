@@ -77,6 +77,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/image", s.episodeImage)
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/tracks", s.episodeTracks)
 	mux.HandleFunc("GET /api/titles/{id}/tracks", s.movieTracks)
+	mux.HandleFunc("GET /api/titles/{id}/sources", s.sources)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/person", s.person)
 	mux.HandleFunc("GET /api/profiles", s.profiles)

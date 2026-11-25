@@ -36,6 +36,19 @@ export interface Episode {
 /** « S1 · É3 » */
 export const episodeCode = (e: Pick<Episode, "season" | "number">) => `S${e.season} · É${e.number}`;
 
+/** Une version d'un film (le fournisseur publie souvent le même film en plusieurs qualités). */
+export interface Source {
+  id: number;
+  label: string;
+  resolution?: string;
+  hdr?: string;
+  flags?: string[];
+  container: string;
+  category?: string;
+  bitrate?: number;
+  default?: boolean;
+}
+
 export interface Tech {
   container: string;
   videoCodec?: string;
@@ -202,6 +215,7 @@ export const api = {
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   tech: (id: number, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech`, {}, signal),
+  sources: (id: number, signal?: AbortSignal) => get<{ sources: Source[] }>(`/api/titles/${id}/sources`, {}, signal),
   episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
   profiles: () => get<Profile[]>("/api/profiles"),

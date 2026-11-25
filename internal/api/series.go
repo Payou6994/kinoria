@@ -181,7 +181,7 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{
 		"mode": episodeMode(ep), "container": ep.Container, "duration": ep.Duration,
-		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf("episode", ep.UUID),
+		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf(episodeTarget(ep)),
 	})
 }
 
@@ -191,7 +191,7 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, s.tracksOf("episode", ep.UUID))
+	writeJSON(w, s.tracksOf(episodeTarget(ep)))
 }
 
 // episodeStream : GET /api/titles/{id}/episodes/{eid}/stream
@@ -202,12 +202,16 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	if episodeMode(ep) == play.Direct {
-		err = play.ServeDirect(w, r, dc, "episode", ep.UUID)
+		err = play.ServeDirect(w, r, dc, episodeTarget(ep))
 	} else {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		err = s.play.ServeRemux(w, r, dc, "episode", ep.UUID, max(start, 0), s.audioParam(r, "episode", ep.UUID))
+		err = s.play.ServeRemux(w, r, dc, episodeTarget(ep), max(start, 0), s.audioParam(r, episodeTarget(ep)))
 	}
 	if err != nil {
 		playError(w, err)
 	}
+}
+
+func episodeTarget(ep *dispatcharr.Episode) dispatcharr.Target {
+	return dispatcharr.Target{Kind: "episode", UUID: ep.UUID}
 }

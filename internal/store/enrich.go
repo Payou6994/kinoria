@@ -114,6 +114,22 @@ func (s *Store) Episodes(ctx context.Context, id int64) (string, time.Time, erro
 	return v, time.Unix(at, 0), nil
 }
 
+// Sources renvoie les sources d'un film en cache (JSON) et leur date d'enregistrement.
+func (s *Store) Sources(ctx context.Context, id int64) (string, time.Time, error) {
+	var v string
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT sources, sources_at FROM titles WHERE id = ?`, id).Scan(&v, &at)
+	if err != nil || at == 0 {
+		return v, time.Time{}, err
+	}
+	return v, time.Unix(at, 0), nil
+}
+
+func (s *Store) SetSources(ctx context.Context, id int64, sources string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE titles SET sources = ?, sources_at = ? WHERE id = ?`, sources, at.Unix(), id)
+	return err
+}
+
 func (s *Store) SetEpisodes(ctx context.Context, id int64, episodes string, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE titles SET episodes = ?, episodes_at = ? WHERE id = ?`, episodes, at.Unix(), id)
 	return err

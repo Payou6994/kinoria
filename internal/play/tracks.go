@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bingarr/internal/dispatcharr"
 )
 
 // Track décrit une piste audio ou de sous-titres d'un fichier, telle que ffmpeg l'annonce au démarrage.
@@ -146,15 +148,17 @@ func (c *trackCache) set(key string, t []Track) {
 	c.m[key] = cachedTracks{t, time.Now()}
 }
 
+func trackKey(t dispatcharr.Target) string { return t.Kind + ":" + t.UUID + ":" + t.StreamID }
+
 // Tracks renvoie les pistes connues d'un film ou d'un épisode (vides tant qu'il n'a pas été converti une première fois).
-func (p *Player) Tracks(kind, uuid string) []Track {
-	return p.tracks.get(kind + ":" + uuid)
+func (p *Player) Tracks(t dispatcharr.Target) []Track {
+	return p.tracks.get(trackKey(t))
 }
 
 // AudioCount renvoie le nombre de pistes audio connues (0 si inconnu).
-func (p *Player) AudioCount(kind, uuid string) int {
+func (p *Player) AudioCount(target dispatcharr.Target) int {
 	n := 0
-	for _, t := range p.Tracks(kind, uuid) {
+	for _, t := range p.Tracks(target) {
 		if t.Kind == "audio" {
 			n++
 		}

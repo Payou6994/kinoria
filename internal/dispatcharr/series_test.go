@@ -26,3 +26,12 @@ func TestParseEpisodes(t *testing.T) {
 		t.Fatalf("champs : %+v", eps)
 	}
 }
+
+func TestStreamAgentDependsOnSource(t *testing.T) {
+	if a, b := streamAgent("http://d/proxy/vod/movie/x?stream_id=1"), streamAgent("http://d/proxy/vod/movie/x/vod_1?stream_id=2"); a == b {
+		t.Fatalf("même User-Agent pour deux sources : %q", a)
+	}
+	if streamAgent("http://d/proxy/vod/movie/x") != "Bingarr" {
+		t.Fatal("User-Agent par défaut")
+	}
+}

@@ -15,6 +15,8 @@ interface PlayInfo {
   episode?: Episode;
   next?: Episode | null;
   tracks?: Track[];
+  resolution?: string;
+  hdr?: string;
 }
 
 const fmt = (s: number) => {
@@ -46,7 +48,9 @@ async function explain(url: string, mediaError: MediaError | null): Promise<stri
 export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
   // Les épisodes n'ont pas de fiche technique : pas de transcodage ni de badge pour eux pour l'instant.
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
-  const hevc = episode ? "" : hevcParam();
+  // Version choisie sur la page du film (?source=), transmise à chaque appel ; sinon le serveur prend celle par défaut.
+  const source = episode ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
+  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : ""].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
@@ -130,7 +134,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     let tries = 0;
     const timer = window.setInterval(() => {
       if (++tries > 5) return window.clearInterval(timer);
-      fetch(`${base}/tracks`, { signal: ac.signal })
+      fetch(`${base}/tracks${source ? `?source=${source}` : ""}`, { signal: ac.signal })
         .then((r) => (r.ok ? (r.json() as Promise<Track[]>) : []))
         .then((t) => {
           if (!t.length) return;
@@ -146,7 +150,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       ac.abort();
       window.clearInterval(timer);
     };
-  }, [remux, known, playing, base, audio]);
+  }, [remux, known, playing, base, audio, source]);
 
   // Changer de piste relance la conversion à la position actuelle (le flux converti ne contient qu'une piste).
   const changeAudio = useCallback(
@@ -297,8 +301,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             }
           >
             {info.container.toUpperCase()}
-            {tech?.resolution ? ` · ${tech.resolution}` : ""}
-            {tech?.hdr ? ` ${tech.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "conversion" : "lecture directe"}
+            {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
+            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "conversion" : "lecture directe"}
           </span>
         )}
       </div>

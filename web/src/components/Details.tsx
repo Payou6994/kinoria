@@ -6,6 +6,7 @@ import { personPath, playPath } from "../paths";
 import { navigate } from "../router";
 import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
+import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
 import { TechBadges, TechButton, useTech } from "./TechInfo";
 
@@ -65,6 +66,9 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const episodes = useEpisodes(title.id, series);
   const first = Array.isArray(episodes) ? episodes[0] : undefined;
   const canPlay = !series || !!first;
+  const sources = useSources(title.id, !series);
+  const [sourceId, setSourceId] = useState<number>();
+  const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
 
   return (
     <article className="title-page">
@@ -79,7 +83,14 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
             {title.year ? <span>{title.year}</span> : null}
             <span className="badge">{series ? "Série" : "Film"}</span>
-            <TechBadges tech={tech} />
+            {choice ? (
+              <>
+                {choice.resolution && <span className={`badge badge-res${choice.resolution === "4K" ? " uhd" : ""}`}>{choice.resolution}</span>}
+                {choice.hdr && <span className="badge badge-res">{choice.hdr}</span>}
+              </>
+            ) : (
+              <TechBadges tech={tech} />
+            )}
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
           <div className="hero-actions">
@@ -87,7 +98,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               className="btn btn-play"
               disabled={!canPlay}
               title={series && first ? `Lecture : ${episodeCode(first)}` : "Lecture"}
-              onClick={() => navigate(playPath(title.id, series ? first?.id : undefined))}
+              onClick={() => navigate(playPath(title.id, series ? first?.id : undefined, choice?.id))}
               data-nav-item
             >
               <Icon name="play" size={24} /> Lecture{series && first ? ` ${episodeCode(first)}` : ""}
@@ -98,6 +109,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             </button>
             {!series && <TechButton tech={tech} />}
           </div>
+          {sources && <SourcePicker sources={sources} value={choice?.id} onChange={setSourceId} />}
           <div className="title-facts">
             <People label="Distribution" names={title.cast?.slice(0, 6)} />
             <People label={series ? "Création" : "Réalisation"} names={title.directors} />

@@ -208,3 +208,6 @@
 .player-menu-item.active { color: #fff; font-weight: 600; }
 .player-menu-item.active svg { visibility: visible; }
 .player-menu-item:hover, .player-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); }
+
+/* Choix de la version d'un film */
+.source-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0; }

@@ -83,9 +83,8 @@ func (p *Player) Probe(ctx context.Context, dc *dispatcharr.Client, uuid string,
 }
 
 // ServeDirect relaie le flux tel quel, avec l'en-tête Range pour l'avance rapide.
-// kind vaut « movie » ou « episode ».
-func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string) error {
-	resp, err := dc.Open(r.Context(), kind, uuid, r.Header.Get("Range"))
+func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target) error {
+	resp, err := dc.Open(r.Context(), t, r.Header.Get("Range"))
 	if err != nil {
 		return err
 	}
@@ -198,39 +197,39 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 }
 
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string, start float64, audio int) error {
-	input, done, err := p.relay.register(dc, kind, uuid)
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target, start float64, audio int) error {
+	input, done, err := p.relay.register(dc, t)
 	if err != nil {
 		return err
 	}
 	defer done()
-	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start, audio), p.remember(kind, uuid))
+	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start, audio), p.remember(t))
 	return err
 }
 
 // remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
-func (p *Player) remember(kind, uuid string) func(string) {
+func (p *Player) remember(t dispatcharr.Target) func(string) {
 	return func(head string) {
-		if t := parseTracks(head); len(t) > 0 {
-			p.tracks.set(kind+":"+uuid, t)
+		if tr := parseTracks(head); len(tr) > 0 {
+			p.tracks.set(trackKey(t), tr)
 		}
 	}
 }
 
 // ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
 // on recommence sans (couleurs moins justes, mais lecture possible).
-func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid, device string, start float64, o TranscodeOpts) error {
-	input, done, err := p.relay.register(dc, kind, uuid)
+func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target, device string, start float64, o TranscodeOpts) error {
+	input, done, err := p.relay.register(dc, t)
 	if err != nil {
 		return err
 	}
 	defer done()
 	o.Tonemap = o.HDR
-	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(kind, uuid))
+	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, dispatcharr.ErrBusy) {
 		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
 		o.Tonemap = false
-		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(kind, uuid))
+		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
 	}
 	return err
 }

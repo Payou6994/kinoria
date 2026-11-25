@@ -31,13 +31,33 @@ func (c *Client) MovieTech(ctx context.Context, movieID int64) (Tech, error) {
 	return parseTech(m), nil
 }
 
+// SourceTech lit la fiche technique d'une source précise d'un film (relation Dispatcharr). Même règle d'appel que MovieTech.
+func (c *Client) SourceTech(ctx context.Context, movieID, relationID int64) (Tech, error) {
+	var m map[string]any
+	if err := c.getJSON(ctx, fmt.Sprintf("/api/vod/movies/%d/provider-info/?relation_id=%d", movieID, relationID), &m); err != nil {
+		return Tech{}, err
+	}
+	return parseTech(m), nil
+}
+
+// coverCodecs : codecs d'image fixe. Certains fournisseurs relèvent la jaquette du fichier au lieu de la vidéo.
+var coverCodecs = map[string]bool{"png": true, "mjpeg": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
+
+// Clean retire d'une fiche enregistrée avant cette correction la « vidéo » qui n'était que la jaquette.
+func (t Tech) Clean() Tech {
+	if coverCodecs[t.VideoCodec] {
+		t.VideoCodec, t.Width, t.Height, t.HDR, t.FrameRate = "", 0, 0, "", ""
+	}
+	return t
+}
+
 func parseTech(m map[string]any) Tech {
 	t := Tech{
 		Container: strings.ToLower(strText(m["container_extension"])),
 		Bitrate:   int(numValue(m["bitrate"])),
 		Duration:  int(numValue(m["duration_secs"])),
 	}
-	if v, ok := m["video"].(map[string]any); ok {
+	if v, ok := m["video"].(map[string]any); ok && !coverCodecs[strings.ToLower(strText(v["codec_name"]))] {
 		t.VideoCodec = strings.ToLower(strText(v["codec_name"]))
 		t.Width, t.Height = int(numValue(v["width"])), int(numValue(v["height"]))
 		switch strText(v["color_transfer"]) {
