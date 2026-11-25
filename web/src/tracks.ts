@@ -46,7 +46,15 @@ function channels(c?: string) {
 /** « Français · VFF · Dolby Digital 5.1 » */
 export function trackLabel(t: Track): string {
   const tech = [t.codec ? (codecs[t.codec] ?? t.codec.toUpperCase()) : "", channels(t.channels)].filter(Boolean).join(" ");
-  return [languageName(t.lang), t.title, tech].filter(Boolean).join(" · ");
+  const lang = languageName(t.lang);
+  return [lang, trackTitle(t, lang), tech].filter(Boolean).join(" · ");
+}
+
+/** Titre de piste sans ce qui répète la langue (« anglais [VO] » → « VO », « français » → rien). */
+function trackTitle(t: Track, lang: string): string {
+  let title = (t.title ?? "").trim();
+  if (title.toLowerCase().startsWith(lang.toLowerCase())) title = title.slice(lang.length);
+  return title.replace(/^[\s[(·-]+|[\s\])]+$/g, "").trim();
 }
 
 const PREF = "kinoria.audioLang";
@@ -67,12 +75,13 @@ export function setPreferredAudioLang(lang?: string) {
   }
 }
 
-/** Index de la piste audio à prendre d'office : celle de la langue préférée, sinon la première (0). */
+/** Index de la piste audio à prendre d'office : celle de la langue préférée, sinon celle que le fichier désigne par
+ * défaut, sinon la première (0). */
 export function pickAudio(tracks: Track[]): number {
   const pref = preferredAudioLang();
   const audio = tracks.filter((t) => t.kind === "audio");
   const same = (a?: string, b?: string) => !!a && !!b && (iso2[a] ?? a) === (iso2[b] ?? b);
-  return audio.find((t) => same(t.lang, pref))?.index ?? 0;
+  return (audio.find((t) => same(t.lang, pref)) ?? audio.find((t) => t.default))?.index ?? 0;
 }
 
 // Sous-titres texte : les seuls que le serveur sait extraire pendant la conversion (pas les sous-titres en image).
@@ -85,8 +94,9 @@ export function isTextSubtitle(t: Track): boolean {
 /** « Français · Forcés » */
 export function subtitleLabel(t: Track): string {
   const lang = languageName(t.lang);
-  const title = t.title && t.title.toLowerCase() !== lang.toLowerCase() ? t.title : "";
-  return [lang, title, t.forced ? "forcés" : ""].filter(Boolean).join(" · ");
+  const title = trackTitle(t, lang);
+  const forced = t.forced && !/forc/i.test(title);
+  return [lang, title, forced ? "forcés" : ""].filter(Boolean).join(" · ");
 }
 
 const SUB_PREF = "kinoria.subtitleLang"; // code de langue, ou « off »
