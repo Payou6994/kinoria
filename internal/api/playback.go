@@ -22,13 +22,13 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 		http.Error(w, "la lecture des séries arrive avec les épisodes", http.StatusNotImplemented)
 		return nil, nil, false
 	}
-	if t.UUID == "" {
-		http.Error(w, "ce titre n'a pas d'identifiant Dispatcharr", http.StatusConflict)
-		return nil, nil, false
-	}
 	src := s.app.Source()
 	if src == nil {
 		http.Error(w, "aucune source IPTV n'est configurée", http.StatusServiceUnavailable)
+		return nil, nil, false
+	}
+	if src.Grouped() && t.UUID == "" {
+		http.Error(w, "ce titre n'a pas d'identifiant chez la source", http.StatusConflict)
 		return nil, nil, false
 	}
 	return t, src, true
@@ -63,7 +63,7 @@ func (e errNoTranscode) Error() string {
 // La source (version) vient de ?source= ou du choix par défaut (sources.go).
 func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.Info, source.Tech, source.Ref, error) {
 	ver, known := s.pickSource(r, t, src)
-	target := movieTarget(t, ver, known)
+	target := movieTarget(src, t, ver, known)
 	var info play.Info
 	var tc source.Tech
 	if known {
@@ -251,5 +251,5 @@ func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ver, known := s.pickSource(r, t, src)
-	writeJSON(w, s.tracksOf(movieTarget(t, ver, known)))
+	writeJSON(w, s.tracksOf(movieTarget(src, t, ver, known)))
 }

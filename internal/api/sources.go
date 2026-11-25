@@ -45,6 +45,9 @@ type sourceView struct {
 // loadSources renvoie les sources d'un film avec leur fiche technique, depuis le cache ou Dispatcharr.
 // Appelé à l'ouverture d'un film ou au lancement de la lecture (demande de l'utilisateur).
 func (s *Server) loadSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
+	if !src.Grouped() {
+		return s.streamSources(ctx, t, src)
+	}
 	var cached []movieSource
 	raw, at, err := s.st.Sources(ctx, t.ID)
 	if err == nil && raw != "" {
@@ -242,7 +245,11 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 }
 
 // movieTarget désigne le film à lire, avec la source choisie quand elle est connue.
-func movieTarget(t *store.Title, ver movieSource, ok bool) source.Ref {
+func movieTarget(src source.Source, t *store.Title, ver movieSource, ok bool) source.Ref {
+	if !src.Grouped() {
+		// Xtream : chaque version est un flux à part entière (stream_id + extension).
+		return source.Ref{Kind: "movie", ID: ver.StreamID, Container: ver.Container}
+	}
 	target := source.Ref{Kind: "movie", ID: t.UUID}
 	if ok {
 		target.Version = ver.StreamID
@@ -266,4 +273,33 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		views = []sourceView{}
 	}
 	writeJSON(w, map[string]any{"sources": views})
+}
+
+// streamSources : versions d'un film d'une source regroupée par Bingarr (Xtream), lues dans la table streams.
+// Les fiches techniques (appel au fournisseur) ne sont demandées que s'il y a un choix à faire, puis gardées.
+func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
+	streams, err := s.st.Streams(ctx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]movieSource, 0, len(streams))
+	fetched := 0
+	for _, st := range streams {
+		ver := movieSource{Version: source.Version{
+			ID: st.Key, StreamID: strconv.FormatInt(st.Key, 10), Container: st.Container, Category: st.Category, Name: st.Name,
+		}}
+		if st.Tech != "" && json.Unmarshal([]byte(st.Tech), &ver.Tech) == nil {
+			ver.HasTech = true
+		} else if len(streams) > 1 && fetched < maxSourceTech {
+			fetched++
+			if tc, err := src.Tech(ctx, st.Key, 0); err == nil {
+				ver.Tech, ver.HasTech = tc, true
+				if b, err := json.Marshal(tc); err == nil {
+					_ = s.st.SetStreamTech(ctx, st.Kind, st.Key, string(b))
+				}
+			}
+		}
+		out = append(out, ver)
+	}
+	return out, nil
 }

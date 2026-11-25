@@ -112,7 +112,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 // les pistes du fichier au démarrage (voir tracks.go), sans barre de progression (-nostats).
 func RemuxArgs(input string, start float64, audio int) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
-		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
@@ -160,7 +160,7 @@ func (o TranscodeOpts) target() (int, int) {
 func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
-		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
@@ -289,4 +289,13 @@ func (f *flushWriter) Write(p []byte) (int, error) {
 	n, err := f.w.Write(p)
 	_ = f.rc.Flush()
 	return n, err
+}
+
+// seekable : au début du film, lecture dans l'ordre (ffmpeg ne va pas chercher l'index en fin de fichier MKV, le
+// démarrage est plus rapide) ; pour une reprise en cours de film, sauts directs par requêtes partielles (Range).
+func seekable(start float64) string {
+	if start > 0 {
+		return "1"
+	}
+	return "0"
 }

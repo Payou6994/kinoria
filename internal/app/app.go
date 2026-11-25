@@ -15,13 +15,19 @@ import (
 	"bingarr/internal/source"
 	"bingarr/internal/store"
 	"bingarr/internal/tmdb"
+	"bingarr/internal/xtream"
 )
 
 // Settings est la configuration serveur stockée en base.
 type Settings struct {
+	SourceKind          string // « dispatcharr » (défaut) ou « xtream »
 	DispatcharrURL      string
 	DispatcharrUser     string
 	DispatcharrPassword string
+	XtreamURL           string
+	XtreamUser          string
+	XtreamPassword      string
+	XtreamUserAgent     string
 	TMDBKey             string
 	TMDBLanguage        string
 	SyncInterval        time.Duration
@@ -29,6 +35,11 @@ type Settings struct {
 }
 
 const (
+	kSourceKind      = "source_kind"
+	kXtreamURL       = "xtream_url"
+	kXtreamUser      = "xtream_user"
+	kXtreamPass      = "xtream_password"
+	kXtreamUA        = "xtream_user_agent"
 	kDispatcharrURL  = "dispatcharr_url"
 	kDispatcharrUser = "dispatcharr_user"
 	kDispatcharrPass = "dispatcharr_password"
@@ -43,8 +54,25 @@ func (s Settings) DispatcharrReady() bool {
 	return s.DispatcharrURL != "" && s.DispatcharrUser != "" && s.DispatcharrPassword != ""
 }
 
+func (s Settings) XtreamReady() bool {
+	return s.XtreamURL != "" && s.XtreamUser != "" && s.XtreamPassword != ""
+}
+
+// SourceReady indique si la source choisie est configurée.
+func (s Settings) SourceReady() bool {
+	if s.SourceKind == "xtream" {
+		return s.XtreamReady()
+	}
+	return s.DispatcharrReady()
+}
+
 func fromMap(m map[string]string) Settings {
 	s := Settings{
+		SourceKind:          m[kSourceKind],
+		XtreamURL:           m[kXtreamURL],
+		XtreamUser:          m[kXtreamUser],
+		XtreamPassword:      m[kXtreamPass],
+		XtreamUserAgent:     m[kXtreamUA],
 		DispatcharrURL:      m[kDispatcharrURL],
 		DispatcharrUser:     m[kDispatcharrUser],
 		DispatcharrPassword: m[kDispatcharrPass],
@@ -56,6 +84,9 @@ func fromMap(m map[string]string) Settings {
 	if s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
 	}
+	if s.SourceKind != "xtream" {
+		s.SourceKind = "dispatcharr"
+	}
 	if d, err := time.ParseDuration(m[kSyncInterval]); err == nil && d >= 15*time.Minute {
 		s.SyncInterval = d
 	}
@@ -64,6 +95,11 @@ func fromMap(m map[string]string) Settings {
 
 func (s Settings) toMap() map[string]string {
 	return map[string]string{
+		kSourceKind:      s.SourceKind,
+		kXtreamURL:       s.XtreamURL,
+		kXtreamUser:      s.XtreamUser,
+		kXtreamPass:      s.XtreamPassword,
+		kXtreamUA:        s.XtreamUserAgent,
 		kDispatcharrURL:  s.DispatcharrURL,
 		kDispatcharrUser: s.DispatcharrUser,
 		kDispatcharrPass: s.DispatcharrPassword,
@@ -94,6 +130,22 @@ func (s *Settings) Validate() error {
 		}
 	}
 	s.DispatcharrUser = strings.TrimSpace(s.DispatcharrUser)
+	switch s.SourceKind {
+	case "", "dispatcharr":
+		s.SourceKind = "dispatcharr"
+	case "xtream":
+	default:
+		return errors.New("type de source inconnu (dispatcharr ou xtream)")
+	}
+	s.XtreamURL = strings.TrimRight(strings.TrimSpace(s.XtreamURL), "/")
+	if s.XtreamURL != "" {
+		u, err := url.Parse(s.XtreamURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return errors.New("URL Xtream invalide (http://hôte:port attendu)")
+		}
+	}
+	s.XtreamUser = strings.TrimSpace(s.XtreamUser)
+	s.XtreamUserAgent = strings.TrimSpace(s.XtreamUserAgent)
 	s.TMDBKey = strings.TrimSpace(s.TMDBKey)
 	if s.TMDBLanguage = strings.TrimSpace(s.TMDBLanguage); s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
@@ -138,7 +190,7 @@ func New(ctx context.Context, st *store.Store, envDefaults Settings) (*App, erro
 			return nil, err
 		}
 		m = envDefaults.toMap()
-		if envDefaults.DispatcharrReady() || envDefaults.TMDBKey != "" {
+		if envDefaults.SourceReady() || envDefaults.TMDBKey != "" {
 			slog.Info("configuration initiale reprise des variables d'environnement")
 		}
 	}
@@ -166,7 +218,10 @@ func (a *App) apply(s Settings) {
 	defer a.mu.Unlock()
 	a.settings = s
 	a.src, a.tm = nil, nil
-	if s.DispatcharrReady() {
+	switch {
+	case s.SourceKind == "xtream" && s.XtreamReady():
+		a.src = xtream.New(xtream.Config{URL: s.XtreamURL, Username: s.XtreamUser, Password: s.XtreamPassword, UserAgent: s.XtreamUserAgent})
+	case s.SourceKind != "xtream" && s.DispatcharrReady():
 		a.src = dispatcharr.New(s.DispatcharrURL, s.DispatcharrUser, s.DispatcharrPassword)
 	}
 	if s.TMDBKey != "" {
@@ -209,8 +264,9 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	}
 	old := a.Settings()
 	a.apply(s)
-	if old.DispatcharrURL != s.DispatcharrURL || old.DispatcharrUser != s.DispatcharrUser ||
-		old.DispatcharrPassword != s.DispatcharrPassword || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage {
+	if old.SourceKind != s.SourceKind || old.DispatcharrURL != s.DispatcharrURL || old.DispatcharrUser != s.DispatcharrUser ||
+		old.DispatcharrPassword != s.DispatcharrPassword || old.XtreamURL != s.XtreamURL || old.XtreamUser != s.XtreamUser ||
+		old.XtreamPassword != s.XtreamPassword || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage {
 		a.WakeSync()
 	}
 	if old.TMDBKey != s.TMDBKey {
@@ -276,7 +332,7 @@ func (a *App) Run(ctx context.Context) {
 				slog.Info("sync au démarrage inutile", "dernière", last.Format(time.DateTime), "prochaine dans", wait.Round(time.Minute))
 			}
 		}
-		if !skip && a.Settings().DispatcharrReady() {
+		if !skip && a.Settings().SourceReady() {
 			a.Syncer.Run(ctx)
 			if a.Syncer.Status().Error != "" {
 				wait = min(retry, wait)

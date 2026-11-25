@@ -196,5 +196,5 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 }
 
 func episodeTarget(ep *source.Episode) source.Ref {
-	return source.Ref{Kind: "episode", ID: ep.UUID}
+	return source.Ref{Kind: "episode", ID: ep.UUID, Container: ep.Container}
 }

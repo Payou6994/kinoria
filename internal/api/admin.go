@@ -64,7 +64,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	cur := s.app.Settings()
 	next := app.Settings{
-		DispatcharrURL: in.DispatcharrURL, DispatcharrUser: in.DispatcharrUser, DispatcharrPassword: cur.DispatcharrPassword,
+		SourceKind: cur.SourceKind, XtreamURL: cur.XtreamURL, XtreamUser: cur.XtreamUser, XtreamPassword: cur.XtreamPassword,
+		XtreamUserAgent: cur.XtreamUserAgent,
+		DispatcharrURL:  in.DispatcharrURL, DispatcharrUser: in.DispatcharrUser, DispatcharrPassword: cur.DispatcharrPassword,
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
 	}
 	for _, g := range in.ExcludeGenres {
@@ -147,7 +149,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"titles":           counts,
 		"sync":             s.app.Syncer.Status(),
 		"trending":         s.app.TrendingStatus(),
-		"dispatcharrReady": set.DispatcharrReady(),
+		"dispatcharrReady": set.SourceReady(),
 		"tmdbReady":        set.TMDBKey != "",
 		"syncIntervalMin":  int(set.SyncInterval.Minutes()),
 		"transcode":        s.hardware(),
@@ -155,8 +157,8 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) adminSync(w http.ResponseWriter, r *http.Request) {
-	if !s.app.Settings().DispatcharrReady() {
-		http.Error(w, "Dispatcharr n'est pas configuré", http.StatusConflict)
+	if !s.app.Settings().SourceReady() {
+		http.Error(w, "aucune source IPTV n'est configurée", http.StatusConflict)
 		return
 	}
 	if s.app.Syncer.Status().Running {
