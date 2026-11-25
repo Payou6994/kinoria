@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { episodeCode, img, type Episode, type Title } from "../api";
+import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
+import { useProfile } from "../profile";
+import { resumeAt } from "../progress";
 import { navigate } from "../router";
 import { pickAudio, setPreferredAudioLang, trackLabel, type Track } from "../tracks";
 import { useTech } from "./TechInfo";
@@ -70,6 +72,25 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   menuOpen.current = menu;
   const techState = useTech(id, !episode);
   const tech = techState === "error" ? null : techState;
+  const pid = useProfile()?.id ?? 0;
+  // Position de départ : ?t= imposé (« Recommencer » : t=0), sinon la position enregistrée du profil.
+  const startParam = new URLSearchParams(window.location.search).get("t");
+  const [resume, setResume] = useState<number>();
+  const [ready, setReady] = useState(false);
+  const pendingSeek = useRef(0);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (startParam !== null) return setResume(Math.max(0, Number(startParam) || 0));
+    if (!pid) return setResume(0);
+    const ac = new AbortController();
+    const key = episode ? String(episode) : "";
+    api
+      .progress(pid, id, ac.signal)
+      .then((rows) => setResume(resumeAt(rows.find((r) => (r.episode ?? "") === key))))
+      .catch(() => !ac.signal.aborted && setResume(0));
+    return () => ac.abort();
+  }, [pid, id, episode, startParam]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -93,6 +114,15 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     };
   }, [base, hevc]);
 
+  // Départ à la position de reprise : le flux converti démarre directement à cet endroit ; un fichier lu tel quel
+  // y est placé dès que ses métadonnées sont chargées.
+  useEffect(() => {
+    if (!info || resume === undefined || ready) return;
+    if (info.mode === "remux" || info.mode === "transcode") setOffset(resume);
+    else pendingSeek.current = resume;
+    setReady(true);
+  }, [info, resume, ready]);
+
   const next = info?.next;
   const playNext = useCallback(() => next && navigate(playPath(id, next.id), { replace: true }), [id, next]);
 
@@ -101,7 +131,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : ""]
     .filter(Boolean)
     .join("&");
-  const src = info ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
+  const src = info && ready ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
   const current = remux ? offset + time : time;
 
   const seek = useCallback(
@@ -251,6 +281,28 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const t = info?.title;
 
+  // Sauvegarde de la position (reprise de lecture) : toutes les 15 s pendant la lecture, à la pause, à la fin et à la
+  // sortie du lecteur. Rien n'est envoyé tant que la vidéo n'a pas démarré.
+  const saveRef = useRef<(keepalive?: boolean) => void>(() => {});
+  saveRef.current = (keepalive = false) => {
+    if (!pid || !info || !started.current) return;
+    saveProgress(pid, id, { episode, position: current, duration: total }, keepalive);
+  };
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => saveRef.current(), 15000);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+  useEffect(() => {
+    // Fermeture de l'onglet, rechargement ou retour vers une autre page : le composant n'est pas démonté.
+    const leave = () => saveRef.current(true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, []);
+
   return (
     <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke}>
       {t?.backdrop && waiting && !error && <img className="player-backdrop" src={img(t.backdrop, "w1280")} alt="" />}
@@ -267,13 +319,29 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onPause={() => {
             setPlaying(false);
             setUi(true);
+            saveRef.current();
           }}
           onWaiting={() => setWaiting(true)}
-          onPlaying={() => setWaiting(false)}
+          onPlaying={() => {
+            started.current = true;
+            setWaiting(false);
+          }}
           onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => !remux && isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (!remux && isFinite(v.duration)) setDuration(v.duration);
+            if (pendingSeek.current > 0) {
+              v.currentTime = pendingSeek.current;
+              pendingSeek.current = 0;
+            }
+          }}
           onError={onError}
-          onEnded={next ? playNext : onExit}
+          onEnded={() => {
+            // Position réellement atteinte, pas la durée : un flux coupé avant la fin ne marque pas le titre comme vu.
+            saveRef.current();
+            if (next) playNext();
+            else onExit();
+          }}
         />
       )}
 

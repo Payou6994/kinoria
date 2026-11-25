@@ -246,7 +246,41 @@ export const api = {
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
+  continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
+  progress: (pid: number, id: number, signal?: AbortSignal) => get<Progress[]>(`/api/profiles/${pid}/progress/${id}`, {}, signal),
+  forgetProgress: (pid: number, id: number) => send("DELETE", `/api/profiles/${pid}/progress/${id}`),
 };
+
+/** Position de lecture d'un profil dans un film, ou dans un épisode (episode = id de l'épisode). */
+export interface Progress {
+  titleId: number;
+  episode?: string;
+  position: number;
+  duration: number;
+  finished: boolean;
+  updatedAt: number;
+}
+
+/** Vignette de « Reprendre » : le film ou l'épisode à lancer, et la position où reprendre. */
+export interface ResumeItem {
+  title: Title;
+  episode?: Episode;
+  position: number;
+  duration: number;
+}
+
+/**
+ * Enregistre une position de lecture. keepalive : la requête part même si la page se ferme (sortie du lecteur).
+ * Les erreurs sont ignorées : la prochaine sauvegarde rattrape.
+ */
+export function saveProgress(pid: number, id: number, p: { episode?: number; position: number; duration: number }, keepalive = false) {
+  void fetch(`/api/profiles/${pid}/progress/${id}`, {
+    method: "PUT",
+    keepalive,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(p),
+  }).catch(() => {});
+}
 
 const TMDB = "https://image.tmdb.org/t/p/";
 

@@ -45,7 +45,8 @@ function TopCard({ title, rank }: { title: Title; rank: number }) {
   );
 }
 
-export function Row({ row }: { row: RowData }) {
+/** Rangée paginée ; renderItem remplace la vignette standard (rangée « Reprendre »). */
+export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title, i: number) => React.ReactNode }) {
   const top10 = row.type === "top10";
   const n = usePerPage(top10);
   const pages = Math.ceil(row.items.length / n);
@@ -92,7 +93,7 @@ export function Row({ row }: { row: RowData }) {
         <div className="row-track" style={{ transform: `translateX(${-page * 100}%)` }} onFocus={onFocus}>
           {row.items.map((t, i) => (
             <div className="row-item" key={t.id}>
-              {top10 ? <TopCard title={t} rank={i + 1} /> : <Card title={t} />}
+              {renderItem ? renderItem(t, i) : top10 ? <TopCard title={t} rank={i + 1} /> : <Card title={t} />}
             </div>
           ))}
         </div>

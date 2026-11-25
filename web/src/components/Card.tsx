@@ -1,7 +1,9 @@
 import { createContext, useContext, useRef, useState } from "react";
-import { img, type Title } from "../api";
+import { episodeCode, img, type ResumeItem, type Title } from "../api";
+import { Icon } from "../icons";
 import { navigate } from "../router";
-import { titlePath } from "../paths";
+import { playPath, titlePath } from "../paths";
+import { watched } from "../progress";
 
 export interface PreviewApi {
   show: (t: Title, el: HTMLElement) => void;
@@ -60,5 +62,36 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
     >
       <CardArt title={title} />
     </button>
+  );
+}
+
+/** Vignette de « Reprendre » : un clic relance la lecture là où elle s'est arrêtée ; la croix retire le titre de la rangée. */
+export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () => void }) {
+  const { title, episode } = item;
+  const seen = watched(item);
+  const label = `Reprendre ${title.name}${episode ? ` ${episodeCode(episode)}` : ""}`;
+  return (
+    <div className="resume-card">
+      <button className="card card-landscape" data-nav-item onClick={() => navigate(playPath(title.id, episode?.id))} aria-label={label} title={label}>
+        <CardArt title={title} />
+        <span className="resume-play" aria-hidden="true">
+          <Icon name="play" size={28} />
+        </span>
+        {seen > 0 && (
+          <span className="progress-bar card-bar">
+            <span style={{ width: `${seen * 100}%` }} />
+          </span>
+        )}
+      </button>
+      {episode && (
+        <span className="resume-episode">
+          {episodeCode(episode)}
+          {episode.name ? ` · ${episode.name}` : ""}
+        </span>
+      )}
+      <button className="resume-forget" onClick={onForget} aria-label={`Retirer ${title.name} de « Reprendre »`} title="Retirer de la rangée">
+        <Icon name="close" size={16} />
+      </button>
+    </div>
   );
 }

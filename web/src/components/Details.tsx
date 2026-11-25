@@ -2,7 +2,8 @@ import { Fragment, useEffect, useState } from "react";
 import { api, episodeCode, genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
-import { personPath, playPath } from "../paths";
+import { personPath, playPath, startAt } from "../paths";
+import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
 import { navigate } from "../router";
 import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
@@ -64,8 +65,14 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const series = title.kind === "series";
   const tech = useTech(title.id, !series);
   const episodes = useEpisodes(title.id, series);
-  const first = Array.isArray(episodes) ? episodes[0] : undefined;
-  const canPlay = !series || !!first;
+  const progress = useProgress(title.id) ?? [];
+  // Bouton principal : reprise du film, ou de la série à l'épisode en cours (sinon le suivant, sinon le premier).
+  const target = series && Array.isArray(episodes) ? seriesTarget(episodes, progress) : undefined;
+  const playEp = target?.episode;
+  const row = series ? progress.find((p) => p.episode === String(playEp?.id)) : progress.find((p) => !p.episode);
+  const resuming = series ? !!target?.resume : resumeAt(row) > 0;
+  const canPlay = !series || !!playEp;
+  const left = resuming && row?.duration ? Math.max(1, Math.round((row.duration - row.position) / 60)) : 0;
   const sources = useSources(title.id, !series);
   const [sourceId, setSourceId] = useState<number>();
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
@@ -97,18 +104,37 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             <button
               className="btn btn-play"
               disabled={!canPlay}
-              title={series && first ? `Lecture : ${episodeCode(first)}` : "Lecture"}
-              onClick={() => navigate(playPath(title.id, series ? first?.id : undefined, choice?.id))}
+              title={`${resuming ? "Reprendre" : "Lecture"}${playEp ? ` : ${episodeCode(playEp)}` : ""}`}
+              onClick={() => navigate(playPath(title.id, playEp?.id, choice?.id))}
               data-nav-item
             >
-              <Icon name="play" size={24} /> Lecture{series && first ? ` ${episodeCode(first)}` : ""}
+              <Icon name="play" size={24} /> {resuming ? "Reprendre" : "Lecture"}
+              {playEp ? ` ${episodeCode(playEp)}` : ""}
             </button>
+            {resuming && (
+              <button
+                className="btn btn-more"
+                title="Reprendre du début"
+                onClick={() => navigate(startAt(playPath(title.id, playEp?.id, choice?.id), 0))}
+                data-nav-item
+              >
+                <Icon name="back10" size={24} /> Recommencer
+              </button>
+            )}
             <button className="btn btn-more" onClick={() => list.toggle(title.id)} data-nav-item>
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
               {list.has(title.id) ? "Dans ma liste" : "Ma liste"}
             </button>
             {!series && <TechButton tech={tech} />}
           </div>
+          {resuming && row && (
+            <div className="title-progress">
+              <span className="progress-bar">
+                <span style={{ width: `${watched(row) * 100}%` }} />
+              </span>
+              {left > 0 && <span className="muted">Il reste {left} min</span>}
+            </div>
+          )}
           {sources && <SourcePicker sources={sources} value={choice?.id} onChange={setSourceId} />}
           <div className="title-facts">
             <People label="Distribution" names={title.cast?.slice(0, 6)} />
@@ -124,7 +150,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-side">{soundButton}</div>
       </section>
       <div className="rows over-hero">
-        {series && <Episodes title={title} episodes={episodes} />}
+        {series && <Episodes title={title} episodes={episodes} progress={progress} />}
         {similar.length > 0 && <Row row={{ id: "similar", title: "Titres similaires", items: similar }} />}
       </div>
     </article>

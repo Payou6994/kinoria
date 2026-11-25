@@ -242,3 +242,25 @@
 .setup-steps li.current { color: var(--accent); font-weight: 700; }
 .setup-steps li.done { color: inherit; }
 .setup-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
+
+/* ---------- Reprise de lecture ---------- */
+.progress-bar { display: block; height: 4px; background: rgba(255, 255, 255, 0.28); border-radius: 2px; overflow: hidden; }
+.progress-bar > span { display: block; height: 100%; background: var(--warm-grad); }
+.card-bar, .episode-bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0; }
+.resume-card .card-title, .resume-card .card-logo-wrap { padding-bottom: 0.9em; }
+.title-progress { display: flex; align-items: center; gap: 0.8rem; max-width: 26rem; margin: 0.9rem 0 0; font-size: 0.9rem; }
+.title-progress .progress-bar { flex: 1; }
+.resume-card { position: relative; }
+.resume-play {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 2.8em; height: 2.8em; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(0, 0, 0, 0.45);
+  opacity: 0; transition: opacity 0.2s;
+}
+.resume-card:hover .resume-play, .resume-card .card:focus-visible .resume-play { opacity: 1; }
+.resume-episode { display: block; margin-top: 0.35rem; font-size: 0.82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.resume-forget {
+  position: absolute; top: 0.35rem; right: 0.35rem; display: grid; place-items: center; width: 1.7rem; height: 1.7rem;
+  border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; opacity: 0; transition: opacity 0.2s;
+}
+.resume-card:hover .resume-forget, .resume-forget:focus-visible { opacity: 1; }
+@media (hover: none) { .resume-forget { opacity: 0.85; } }

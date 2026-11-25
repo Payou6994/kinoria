@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type Genre, type Home, type HomeQuery, type Kind, type Title } from "./api";
-import { Card } from "./components/Card";
+import { api, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
+import { Card, ResumeCard } from "./components/Card";
 import { Hero } from "./components/Hero";
 import { Row, RowSkeleton } from "./components/Row";
 import { Icon } from "./icons";
@@ -52,6 +52,7 @@ export function Browse({ query, heading }: { query: HomeQuery; heading?: { label
       )}
       {home?.featured && <Hero title={home.featured} />}
       <div className={`rows${home?.featured ? " over-hero" : ""}`}>
+        {home && !kind && !genre && !view && <ContinueRow />}
         {home?.rows.map((r) => <Row key={r.id} row={r} />)}
         {home && home.rows.length === 0 && <p className="muted pad">Aucun titre ici pour l'instant.</p>}
       </div>
@@ -152,6 +153,32 @@ export function SearchPage({ q }: { q: string }) {
         <Grid items={items ?? []} />
       )}
     </section>
+  );
+}
+
+/** Rangée « Reprendre » du profil courant, rechargée à chaque retour sur l'accueil (positions à jour). */
+function ContinueRow() {
+  const profile = useProfile();
+  const [items, setItems] = useState<ResumeItem[]>([]);
+  useEffect(() => {
+    if (!profile) return;
+    const ac = new AbortController();
+    api
+      .continueWatching(profile.id, ac.signal)
+      .then(setItems)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [profile]);
+  if (!profile || items.length === 0) return null;
+  const forget = (id: number) => {
+    setItems((cur) => cur.filter((it) => it.title.id !== id));
+    api.forgetProgress(profile.id, id).catch(() => {});
+  };
+  return (
+    <Row
+      row={{ id: "continue", title: `Reprendre avec ${profile.name}`, items: items.map((it) => it.title) }}
+      renderItem={(_, i) => <ResumeCard item={items[i]} onForget={() => forget(items[i].title.id)} />}
+    />
   );
 }
 
