@@ -110,7 +110,9 @@ func RemuxArgs(input, token string, start float64) []string {
 		"-headers", "Authorization: Bearer " + token + "\r\n",
 		"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"}
 	if start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+		// Dispatcharr n'annonce pas toujours Accept-Ranges / Content-Range : sans -seekable, ffmpeg croit le flux
+		// non positionnable et lit tout le début du fichier pour atteindre la position demandée.
+		args = append(args, "-seekable", "1", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	return append(args,
 		"-i", input,
@@ -144,8 +146,14 @@ func ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, 
 	}
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "no-store")
-	_, copyErr := io.Copy(&flushWriter{w: w, rc: http.NewResponseController(w)}, out)
+	began := time.Now()
+	fw := &flushWriter{w: w, rc: http.NewResponseController(w)}
+	fw.first = func() {
+		slog.Info("remux démarré", "start", start, "attente", time.Since(began).Round(100*time.Millisecond))
+	}
+	n, copyErr := io.Copy(fw, out)
 	waitErr := cmd.Wait()
+	slog.Info("remux terminé", "start", start, "durée", time.Since(began).Round(time.Second), "octets", n)
 	if r.Context().Err() != nil {
 		return nil
 	}
@@ -161,11 +169,16 @@ func ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, 
 }
 
 type flushWriter struct {
-	w  io.Writer
-	rc *http.ResponseController
+	w     io.Writer
+	rc    *http.ResponseController
+	first func() // appelé au premier envoi (journal du délai de démarrage)
 }
 
 func (f *flushWriter) Write(p []byte) (int, error) {
+	if f.first != nil {
+		f.first()
+		f.first = nil
+	}
 	n, err := f.w.Write(p)
 	_ = f.rc.Flush()
 	return n, err

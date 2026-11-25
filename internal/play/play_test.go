@@ -90,12 +90,15 @@ func TestRemuxArgs(t *testing.T) {
 	if i < 0 || args[i+1] != "754.500" || i > slices.Index(args, "-i") {
 		t.Fatalf("-ss doit précéder -i : %s", joined)
 	}
+	if j := slices.Index(args, "-seekable"); j < 0 || args[j+1] != "1" || j > slices.Index(args, "-i") {
+		t.Fatalf("-seekable 1 doit précéder -i lors d'un saut : %s", joined)
+	}
 	for _, want := range []string{"Authorization: Bearer tok\r\n", "-c:v copy", "-c:a aac", "frag_keyframe+empty_moov", "pipe:1"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("argument manquant %q : %s", want, joined)
 		}
 	}
-	if slices.Contains(RemuxArgs("u", "t", 0), "-ss") {
+	if a := RemuxArgs("u", "t", 0); slices.Contains(a, "-ss") || slices.Contains(a, "-seekable") {
 		t.Fatal("pas de -ss au début du film")
 	}
 }
