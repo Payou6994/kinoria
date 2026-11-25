@@ -43,13 +43,13 @@ Côté serveur, recréer le conteneur avec pull de l'image.
 
 ## Feuille de route
 
-1. Fait : catalogue, navigation façon Netflix, profils et comptes, administration, fiche technique, lecture des films
-   et des séries (direct + remux via le relais local `internal/play/relay.go`, sauts par requêtes Range), versions (4K / HD),
-   langue audio, source Xtream générique (par défaut) avec Dispatcharr en option, limite de connexions.
-2. À valider : source Xtream directement chez le fournisseur (testée via l'API Xtream de Dispatcharr seulement).
-3. Code prêt, mise en service plus tard : transcodage HEVC → H.264 par VAAPI (`internal/play/hw.go`, mode `transcode`,
-   déclenché par `?hevc=0`). Reste : monter `/dev/dri` + `group_add`, performances du J3455, tone mapping HDR.
-4. Ensuite : TV en direct dans Kinoria (chaînes `get_live_streams`, guide `xmltv.php` / `get_short_epg`, lecture d'un flux
-   continu dans le navigateur, une seule connexion fournisseur partagée par les spectateurs d'une même chaîne, comptage commun
-   avec films et séries) pour se passer de Dispatcharr ; puis reprise de lecture par profil, sous-titres texte,
-   recommandations, client Android TV.
+La référence est l'onglet « Feuille de route » de l'étude dans Claude Docs :
+https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (le lire avant de choisir quoi faire).
+On suit les phases dans l'ordre, une à la fois ; une idée hors de la phase en cours va dans « Idées en attente ».
+
+1. Base serveur (en cours) : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage, nettoyage.
+2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres, profils enfants.
+3. TV en direct : chaînes, lecture, guide des programmes, partage d'une connexion, arbitrage commun.
+4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
+5. Clients : PWA, transcodage matériel, Android TV, API documentée.
+6. Publication : identité, image multi-architecture, anglais, sécurité et licence.
