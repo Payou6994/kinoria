@@ -28,7 +28,7 @@ import android.widget.TextView
  * Kinoria TV : l'interface du serveur Kinoria en plein écran, pilotée à la télécommande.
  *
  * - Au premier lancement (ou touche Menu ≡), on saisit l'adresse du serveur, gardée ensuite.
- * - Les flèches vont à la page (navigation entre vignettes de l'interface) ; OK vaut Entrée ; Retour revient à la page
+ * - Les flèches vont à la page (navigation entre vignettes de l'interface) ; OK active ; Retour revient à la page
  *   précédente, puis quitte depuis l'accueil.
  * - Lecture/pause, avance et retour rapides de la télécommande sont traduits pour le lecteur (k, l, j).
  */
@@ -198,10 +198,9 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        // Touches de la télécommande traduites en touches de clavier pour l'interface : OK = Entrée ; lecture/pause = k,
-        // avance rapide = l, retour rapide = j (raccourcis du lecteur, sans effet sur le bouton sélectionné).
+        // Touches multimédia traduites en raccourcis du lecteur : lecture/pause = k, avance rapide = l, retour rapide = j
+        // (sans effet sur le bouton sélectionné). OK reste géré par la WebView : Entrée sur un bouton, clavier sur un champ.
         val mapped = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER -> KeyEvent.KEYCODE_ENTER
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_K
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_L
             KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_J
