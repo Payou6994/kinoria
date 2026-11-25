@@ -256,6 +256,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"titles":           counts,
 		"sync":             s.app.Syncer.Status(),
 		"trending":         s.app.TrendingStatus(),
+		"enrich":           s.app.EnrichStatus(r.Context()),
 		"dispatcharrReady": set.SourceReady(),
 		"tmdbReady":        set.TMDBKey != "",
 		"syncIntervalMin":  int(set.SyncInterval.Minutes()),

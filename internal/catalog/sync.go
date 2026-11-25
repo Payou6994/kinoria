@@ -133,8 +133,7 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		slog.Info("Ma liste rattachée au nouveau catalogue", "titres", n)
 	}
 	if s.enrich != nil {
-		s.setPhase("tmdb")
-		s.enrich(ctx)
+		s.enrich(ctx) // réveille l'enrichissement TMDb, qui tourne à part
 	}
 	return nil
 }

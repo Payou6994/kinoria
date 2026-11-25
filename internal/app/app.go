@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kinoria/internal/catalog"
@@ -216,6 +217,8 @@ type App struct {
 
 	wakeSync  chan struct{}
 	wakeTrend chan struct{}
+	wakeTMDB  chan struct{}
+	enriching atomic.Bool
 }
 
 type TaskStatus struct {
@@ -238,7 +241,7 @@ func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) 
 		}
 		m = defaults.toMap()
 	}
-	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1)}
+	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1), wakeTMDB: make(chan struct{}, 1)}
 	a.apply(fromMap(m))
 	a.Syncer = catalog.NewSyncer(st, func() (source.Source, catalog.Options) {
 		a.mu.RLock()
@@ -249,11 +252,8 @@ func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) 
 		}
 		return a.src, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories}
 	})
-	a.Syncer.OnSynced(func(ctx context.Context) {
-		if tm := a.TMDB(); tm != nil {
-			tm.Enrich(ctx, st)
-		}
-	})
+	// L'enrichissement TMDb tourne à part (enrichLoop) : la synchro le réveille et rend la main tout de suite.
+	a.Syncer.OnSynced(func(context.Context) { notify(a.wakeTMDB) })
 	return a, nil
 }
 
@@ -325,6 +325,7 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	}
 	if old.TMDBKey != s.TMDBKey {
 		notify(a.wakeTrend)
+		notify(a.wakeTMDB)
 	}
 	return nil
 }
@@ -401,6 +402,7 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 // un simple redémarrage du conteneur ne relit plus tout le catalogue de Dispatcharr.
 func (a *App) Run(ctx context.Context) {
 	go a.trendingLoop(ctx)
+	go a.enrichLoop(ctx)
 	retry := time.Minute
 	startup := true
 	for {
@@ -465,4 +467,35 @@ func (a *App) trendingLoop(ctx context.Context) {
 		case <-time.After(wait):
 		}
 	}
+}
+
+// enrichLoop complète les fiches TMDb en tâche de fond : au démarrage, après chaque synchro, quand la clé change, et
+// une fois par heure pour rattraper les échecs réseau. Les titres visibles passent d'abord (store.PendingEnrich).
+func (a *App) enrichLoop(ctx context.Context) {
+	notify(a.wakeTMDB)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.wakeTMDB:
+		case <-time.After(time.Hour):
+		}
+		if tm := a.TMDB(); tm != nil {
+			a.enriching.Store(true)
+			tm.Enrich(ctx, a.st)
+			a.enriching.Store(false)
+		}
+	}
+}
+
+// EnrichStatus : état de l'enrichissement TMDb pour l'administration.
+type EnrichStatus struct {
+	Running bool `json:"running"`
+	Total   int  `json:"total"`   // titres avec un identifiant TMDb
+	Pending int  `json:"pending"` // titres encore à enrichir
+}
+
+func (a *App) EnrichStatus(ctx context.Context) EnrichStatus {
+	total, pending, _ := a.st.EnrichCounts(ctx)
+	return EnrichStatus{Running: a.enriching.Load(), Total: total, Pending: pending}
 }

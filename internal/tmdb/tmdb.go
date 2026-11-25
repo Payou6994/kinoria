@@ -19,7 +19,7 @@ import (
 const (
 	apiBase = "https://api.themoviedb.org/3"
 	imgBase = "https://image.tmdb.org/t/p/"
-	workers = 6
+	workers = 8
 )
 
 var ErrNotFound = errors.New("not found")
@@ -37,6 +37,7 @@ func New(key, lang string) *Client {
 type details struct {
 	Overview     string  `json:"overview"`
 	VoteAverage  float64 `json:"vote_average"`
+	VoteCount    int     `json:"vote_count"`
 	Popularity   float64 `json:"popularity"`
 	PosterPath   string  `json:"poster_path"`
 	BackdropPath string  `json:"backdrop_path"`
@@ -183,6 +184,10 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		if err != nil {
 			return nil, err
 		}
+		if d.Overview == "" && !strings.HasPrefix(c.lang, "en") {
+			// Pas de résumé dans la langue choisie (fréquent pour les sorties récentes) : l'anglais plutôt que rien.
+			d.Overview = c.overview(ctx, path, id, "en-US")
+		}
 		names := make([]string, 0, len(d.Genres))
 		for _, g := range d.Genres {
 			names = append(names, strings.ReplaceAll(g.Name, ",", " "))
@@ -190,7 +195,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		cast, dirs := d.people()
 		e := &store.Enrichment{
 			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
-			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity,
+			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
 		}
 		if l := d.pickLogo(); l != "" {
 			e.Logo = imgBase + "w500" + l
@@ -203,6 +208,30 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		}
 		return e, nil
 	}
+}
+
+// overview lit seulement le résumé d'un titre dans une autre langue ("" en cas d'échec).
+func (c *Client) overview(ctx context.Context, path, id, lang string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path+url.PathEscape(id), nil)
+	if err != nil {
+		return ""
+	}
+	c.authorize(req, url.Values{"language": {lang}})
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var d struct {
+		Overview string `json:"overview"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&d) != nil {
+		return ""
+	}
+	return d.Overview
 }
 
 // Enrich complète par lots les titres jamais enrichis. Les erreurs réseau laissent le titre en attente.

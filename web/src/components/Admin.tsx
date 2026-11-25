@@ -66,7 +66,8 @@ function Dashboard() {
 
   if (!s) return <p className="muted">Chargement…</p>;
   const sourceName = s.sourceKind === "xtream" ? "Xtream" : "Dispatcharr";
-  const phase = s.sync.phase === "tmdb" ? "Enrichissement TMDb" : `Lecture du catalogue ${sourceName}`;
+  const phase = `Lecture du catalogue ${sourceName}`;
+  const enriched = s.enrich.total - s.enrich.pending;
   return (
     <>
       <h2 className="admin-title">Tableau de bord</h2>
@@ -93,6 +94,16 @@ function Dashboard() {
           <span className="stat-value">
             {s.streams.active}
             {s.streams.max > 0 ? <span className="stat-small"> / {s.streams.max}</span> : null}
+          </span>
+        </div>
+        <div className="stat">
+          <span className="stat-label">Fiches TMDb</span>
+          <span className="stat-value">
+            {s.enrich.total ? Math.floor((enriched / s.enrich.total) * 100) : 0} %
+            <span className="stat-small"> {s.enrich.running && s.enrich.pending > 0 ? "en cours" : ""}</span>
+          </span>
+          <span className="stat-small">
+            {num.format(enriched)} / {num.format(s.enrich.total)} titres
           </span>
         </div>
         <div className="stat">

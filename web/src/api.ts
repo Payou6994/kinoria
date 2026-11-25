@@ -196,6 +196,7 @@ export interface AdminStatus {
     warnings?: string[];
   };
   trending: { at?: string; error?: string };
+  enrich: { running: boolean; total: number; pending: number };
   dispatcharrReady: boolean;
   tmdbReady: boolean;
   syncIntervalMin: number;

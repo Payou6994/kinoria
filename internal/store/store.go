@@ -144,6 +144,8 @@ func migrate(db *sql.DB) error {
 		{"sources", "TEXT NOT NULL DEFAULT ''"},
 		{"sources_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"ident", "TEXT NOT NULL DEFAULT ''"},
+		{"votes", "INTEGER NOT NULL DEFAULT 0"},
+		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -153,7 +155,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
-		if (c.name == "logo" || c.name == "tmdb_poster") && have["enriched_at"] {
+		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes") && have["enriched_at"] {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}
@@ -289,14 +291,18 @@ func (f Filter) where() (string, []any) {
 	return strings.Join(w, " AND "), args
 }
 
+// weightedRating classe par note TMDb pondérée (moyenne bayésienne : 300 votes fictifs à 6,0).
+const weightedRating = "((votes * tmdb_rating + 300 * 6.0) / (votes + 300))"
+
 // List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
 func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
 	w, args := f.where()
 	ob := "added_at DESC, id DESC"
 	switch order {
 	case "rating":
-		w += " AND rating >= 6.5"
-		ob = "(backdrop <> '') DESC, rating DESC, year DESC"
+		// Note TMDb pondérée par le nombre de votes : un 10/10 sur trois votes ne passe pas devant un classique.
+		w += " AND votes >= 50"
+		ob = "(backdrop <> '') DESC, " + weightedRating + " DESC, year DESC"
 	case "year":
 		ob = "year DESC, rating DESC"
 	}
@@ -305,8 +311,8 @@ func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]
 
 func (s *Store) Featured(ctx context.Context, f Filter) (*Title, error) {
 	w, args := f.where()
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND rating >= 7
-ORDER BY (logo <> '') DESC, random() LIMIT 1`, args...)
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND tmdb_rating >= 7
+AND votes >= 200 ORDER BY (logo <> '') DESC, random() LIMIT 1`, args...)
 	if err != nil || len(ts) == 0 {
 		return nil, err
 	}

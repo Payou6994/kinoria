@@ -36,7 +36,7 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 	if got.Poster != "p.jpg" {
 		t.Fatalf("sans affiche TMDb, l'affiche fournisseur doit rester : %q", got.Poster)
 	}
-	if err := st.SetEnriched(ctx, got.ID, &Enrichment{Poster: "tmdb.jpg"}); err != nil {
+	if err := st.SetEnriched(ctx, got.ID, &Enrichment{Poster: "tmdb.jpg", Rating: 7.8, Votes: 500}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Upsert(ctx, []Title{base}, time.Now()); err != nil {
@@ -110,5 +110,33 @@ func TestProfilesListAndPerson(t *testing.T) {
 	}
 	if ids, _ := st.MyListIDs(ctx, p.ID); len(ids) != 0 {
 		t.Fatalf("liste non supprimée avec le profil : %v", ids)
+	}
+}
+
+// Les mieux notés : la note TMDb pondérée par les votes, pas un 10/10 sur quelques voix ni une note de fournisseur.
+func TestRatingOrderUsesWeightedTMDbRating(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Upsert(ctx, []Title{
+		{Kind: "series", SourceID: 1, Name: "Obscure", Poster: "p", Rating: 10, TMDBID: "1"},
+		{Kind: "series", SourceID: 2, Name: "Classique", Poster: "p", Rating: 6, TMDBID: "2"},
+		{Kind: "series", SourceID: 3, Name: "Fournisseur seul", Poster: "p", Rating: 10},
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	st.SetEnriched(ctx, 1, &Enrichment{Rating: 10, Votes: 60})
+	st.SetEnriched(ctx, 2, &Enrichment{Rating: 8.6, Votes: 12000})
+	rows, err := st.List(ctx, Filter{Kind: "series"}, "rating", 10)
+	if err != nil || len(rows) != 2 || rows[0].Name != "Classique" || rows[0].Rating != 8.6 {
+		t.Fatalf("classement = %+v, %v", rows, err)
+	}
+	// Trop peu de votes : la note affichée reste celle déjà connue.
+	st.SetEnriched(ctx, 3, &Enrichment{Rating: 4, Votes: 5})
+	if got, _ := st.Get(ctx, 3); got.Rating != 10 {
+		t.Fatalf("note avec 5 votes : %v", got.Rating)
 	}
 }

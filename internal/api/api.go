@@ -120,7 +120,10 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if kind != "movie" && kind != "series" {
 		kind = ""
 	}
-	key := view + "|" + kind + "|" + genre
+	// Pendant un enrichissement TMDb, les rangées sont recalculées tous les 2 000 titres complétés et à la fin :
+	// les classements (notes TMDb, images) s'étoffent au fil de l'eau au lieu d'attendre l'expiration du cache.
+	es := s.app.EnrichStatus(ctx)
+	key := view + "|" + kind + "|" + genre + "|" + strconv.Itoa(es.Pending/2000) + "|" + strconv.FormatBool(es.Running)
 
 	rows, ok := s.cachedRows(key)
 	if !ok {

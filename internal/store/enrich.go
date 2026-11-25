@@ -11,9 +11,15 @@ type EnrichTarget struct {
 	TMDBID string
 }
 
-// PendingEnrich liste les titres avec un id TMDb pas encore enrichis.
+// PendingEnrich liste les titres avec un id TMDb pas encore enrichis, ceux qu'on voit d'abord : la tendance TMDb
+// (Top 10, mis en avant), puis les plus récemment ajoutés (Nouveautés), puis le reste.
 func (s *Store) PendingEnrich(ctx context.Context, limit int) ([]EnrichTarget, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> '' AND enriched_at = 0 ORDER BY kind, id LIMIT ?`, limit)
+	// Un titre resté sans résumé est retenté au bout de 7 jours (TMDb se complète, surtout pour les sorties récentes).
+	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
+	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> ''
+AND (enriched_at = 0 OR (description = '' AND enriched_at < ?))
+ORDER BY EXISTS (SELECT 1 FROM trending WHERE tr_kind = titles.kind AND tr_tmdb = titles.tmdb_id) DESC, added_at DESC, id DESC
+LIMIT ?`, retry, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +46,15 @@ type Enrichment struct {
 	Directors   []string
 	Trailer     string
 	Popularity  float64
+	Votes       int // nombre de votes TMDb de la note
+}
+
+// EnrichCounts renvoie le nombre de titres avec un id TMDb et le nombre restant à enrichir.
+func (s *Store) EnrichCounts(ctx context.Context) (total, pending int, err error) {
+	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
+	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(enriched_at = 0 OR (description = '' AND enriched_at < ?)), 0)
+FROM titles WHERE tmdb_id <> ''`, retry).Scan(&total, &pending)
+	return total, pending, err
 }
 
 // SetEnriched applique les métadonnées TMDb ; un champ descriptif vide garde la valeur existante.
@@ -53,13 +68,14 @@ func (s *Store) SetEnriched(ctx context.Context, id int64, e *Enrichment) error 
 UPDATE titles SET
 	description = CASE WHEN ? <> '' THEN ? ELSE description END,
 	genres      = CASE WHEN ? <> '' THEN ? ELSE genres END,
-	rating      = CASE WHEN rating = 0 THEN ? ELSE rating END,
+	rating      = CASE WHEN ? >= 20 OR rating = 0 THEN ? ELSE rating END,
+	votes = ?, tmdb_rating = ?,
 	poster      = CASE WHEN poster = '' THEN ? ELSE poster END,
 	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
 	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?, tmdb_poster = ?,
 	enriched_at = ?
 WHERE id = ?`,
-		e.Description, e.Description, e.Genres, e.Genres, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
+		e.Description, e.Description, e.Genres, e.Genres, e.Votes, e.Rating, e.Votes, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
 		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, now, id)
 	return err
 }
