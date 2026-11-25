@@ -102,8 +102,13 @@ func fromMap(m map[string]string) Settings {
 	if s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
 	}
-	if s.SourceKind != "xtream" {
+	switch {
+	case s.SourceKind == "xtream" || s.SourceKind == "dispatcharr":
+	case s.DispatcharrURL != "":
+		// Installation antérieure aux sources Xtream : elle garde Dispatcharr tant qu'on ne change pas.
 		s.SourceKind = "dispatcharr"
+	default:
+		s.SourceKind = "xtream" // source par défaut
 	}
 	if d, err := time.ParseDuration(m[kSyncInterval]); err == nil && d >= 15*time.Minute {
 		s.SyncInterval = d
@@ -163,9 +168,12 @@ func (s *Settings) Validate() error {
 	}
 	s.DispatcharrUser = strings.TrimSpace(s.DispatcharrUser)
 	switch s.SourceKind {
-	case "", "dispatcharr":
-		s.SourceKind = "dispatcharr"
-	case "xtream":
+	case "":
+		s.SourceKind = "xtream" // par défaut ; Dispatcharr seulement s'il est le seul configuré
+		if s.DispatcharrURL != "" && s.XtreamURL == "" {
+			s.SourceKind = "dispatcharr"
+		}
+	case "dispatcharr", "xtream":
 	default:
 		return errors.New("type de source inconnu (dispatcharr ou xtream)")
 	}
@@ -322,6 +330,25 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 		notify(a.wakeTrend)
 	}
 	return nil
+}
+
+// FreshAccount interroge le compte Xtream sans cache (nil avec une autre source) : sert à vérifier, avant une nouvelle
+// lecture, qu'une connexion de l'abonnement est libre (TV ou autres appareils compris).
+func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
+	xc, ok := a.Source().(*xtream.Client)
+	if !ok || xc == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	acc, err := xc.Account(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.acc.mu.Lock()
+	a.acc.at, a.acc.key, a.acc.acc, a.acc.err = time.Now(), sourceIdentity(a.Settings()), acc, nil
+	a.acc.mu.Unlock()
+	return &acc, nil
 }
 
 // sourceIdentity identifie le catalogue d'une source : changer de type, de serveur ou de compte le reconstruit.

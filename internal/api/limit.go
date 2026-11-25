@@ -34,6 +34,13 @@ func (l *streamLeases) acquire(key string, max int) bool {
 	return true
 }
 
+// holds indique si une lecture est déjà en cours sous cette clé (saut, épisode suivant).
+func (l *streamLeases) holds(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.m[key] > 0
+}
+
 func (l *streamLeases) release(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -51,6 +58,15 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what string) (rel
 		uid = u.ID
 	}
 	key := fmt.Sprintf("%d:%s", uid, what)
+	if !s.streams.holds(key) {
+		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
+		// celles que Bingarr ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
+		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
+			http.Error(w, fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.",
+				acc.MaxConnections), http.StatusConflict)
+			return nil, false
+		}
+	}
 	max := s.app.StreamLimit(r.Context())
 	if !s.streams.acquire(key, max) {
 		http.Error(w, fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour lancer celle-ci.", max),

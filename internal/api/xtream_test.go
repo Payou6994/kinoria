@@ -18,10 +18,10 @@ import (
 )
 
 // fakeXtream imite un fournisseur Xtream : un film publié deux fois (HD et 4K) et une série de deux épisodes.
-func fakeXtream(t *testing.T) *httptest.Server {
+func fakeXtream(t *testing.T, activeCons ...string) *httptest.Server {
 	t.Helper()
 	api := map[string]string{
-		"":                      `{"user_info":{"auth":1,"status":"Active","active_cons":"0","max_connections":"2"}}`,
+		"":                      `{"user_info":{"auth":1,"status":"Active","active_cons":"` + firstOr(activeCons, "0") + `","max_connections":"2"}}`,
 		"get_vod_categories":    `[{"category_id":"1","category_name":"FR | FILMS HD"},{"category_id":"2","category_name":"FR | 4K UHD"}]`,
 		"get_vod_streams":       `[{"stream_id":"101","name":"FR | Film Test (2020)","category_id":"1","container_extension":"mp4","tmdb":"777","stream_icon":"p.jpg","added":"1700000000"},{"stream_id":102,"name":"FR | Film Test 4K (2020)","category_id":"2","container_extension":"mp4","tmdb":"777","added":"1700000100"}]`,
 		"get_vod_info:101":      `{"info":{"duration_secs":5400,"video":{"codec_name":"h264","width":1920,"height":800},"audio":{"codec_name":"aac","channels":2},"bitrate":4000},"movie_data":{"stream_id":101,"container_extension":"mp4"}}`,
@@ -167,4 +167,36 @@ func titleID(t *testing.T, st *store.Store, name string) int64 {
 	}
 	t.Fatalf("titre %q introuvable : %+v", name, res)
 	return 0
+}
+
+func firstOr(v []string, def string) string {
+	if len(v) > 0 {
+		return v[0]
+	}
+	return def
+}
+
+// Abonnement plein (TV en direct ou autre appareil sur le même compte) : la nouvelle lecture est refusée proprement.
+func TestXtreamRefusesWhenAccountIsFull(t *testing.T) {
+	ctx := context.Background()
+	prov := fakeXtream(t, "2")
+	defer prov.Close()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, err := app.New(ctx, st, app.Settings{SourceKind: "xtream", XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Syncer.Run(ctx)
+	srv := httptest.NewServer(New(st, a, fstest.MapFS{"index.html": {Data: []byte("x")}}))
+	defer srv.Close()
+	c := newClient(t, srv)
+	c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`)
+	code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/stream", titleID(t, st, "Film Test")), "")
+	if code != http.StatusConflict || !strings.Contains(body, "connexions de l'abonnement sont utilisées") {
+		t.Fatalf("compte plein : %d %s", code, body)
+	}
 }
