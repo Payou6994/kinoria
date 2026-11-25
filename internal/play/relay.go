@@ -13,10 +13,10 @@ import (
 	"strings"
 	"sync"
 
-	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 )
 
-// relay est un petit serveur HTTP sur la boucle locale : ffmpeg y lit le film au lieu d'appeler Dispatcharr directement.
+// relay est un petit serveur HTTP sur la boucle locale : ffmpeg y lit le film au lieu d'appeler la source directement.
 // Bingarr garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond Dispatcharr,
 // en-têtes de position complétés quand ils manquent, et plus de jeton sur la ligne de commande de ffmpeg.
 type relay struct {
@@ -29,37 +29,10 @@ type relay struct {
 }
 
 type relayTarget struct {
-	dc     *dispatcharr.Client
-	target dispatcharr.Target
+	stream source.Stream // garde la session de la source entre les requêtes partielles (sauts)
 
-	mu      sync.Mutex
-	size    int64  // taille totale du fichier, apprise d'une réponse de Dispatcharr (0 : inconnue)
-	session string // adresse de session Dispatcharr après redirection, réutilisée à chaque saut
-}
-
-// open rejoint la session Dispatcharr déjà ouverte pour ce film, ou en ouvre une. Réutiliser la session évite qu'un saut
-// (ffmpeg ouvre la nouvelle requête avant de fermer l'ancienne) réserve une deuxième connexion chez le fournisseur.
-func (t *relayTarget) open(r *http.Request, rng string) (*http.Response, error) {
-	t.mu.Lock()
-	session := t.session
-	t.mu.Unlock()
-	if session != "" {
-		resp, err := t.dc.OpenURL(r.Context(), session, rng)
-		if err == nil || errors.Is(err, dispatcharr.ErrBusy) || r.Context().Err() != nil {
-			return resp, err
-		}
-		slog.Info("relais : session Dispatcharr expirée, nouvelle ouverture", "err", err)
-	}
-	resp, err := t.dc.Open(r.Context(), t.target, rng)
-	if err != nil {
-		return nil, err
-	}
-	if u := resp.Request.URL.String(); t.dc.Owns(u) && u != t.dc.TargetURL(t.target) {
-		t.mu.Lock()
-		t.session = u
-		t.mu.Unlock()
-	}
-	return resp, nil
+	mu   sync.Mutex
+	size int64 // taille totale du fichier, apprise d'une réponse de la source (0 : inconnue)
 }
 
 func (rl *relay) start() error {
@@ -76,7 +49,7 @@ func (rl *relay) start() error {
 }
 
 // register rend l'adresse locale d'un film, valable jusqu'à l'appel de la fonction de fin.
-func (rl *relay) register(dc *dispatcharr.Client, target dispatcharr.Target) (string, func(), error) {
+func (rl *relay) register(src source.Source, target source.Ref) (string, func(), error) {
 	if err := rl.start(); err != nil {
 		return "", nil, err
 	}
@@ -89,7 +62,7 @@ func (rl *relay) register(dc *dispatcharr.Client, target dispatcharr.Target) (st
 	if rl.targets == nil {
 		rl.targets = map[string]*relayTarget{}
 	}
-	rl.targets[key] = &relayTarget{dc: dc, target: target}
+	rl.targets[key] = &relayTarget{stream: src.Stream(target)}
 	rl.mu.Unlock()
 	return rl.base + key, func() {
 		rl.mu.Lock()
@@ -107,13 +80,13 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rng := r.Header.Get("Range")
-	resp, err := t.open(r, rng)
+	resp, err := t.stream.Open(r.Context(), rng)
 	if err != nil {
 		if r.Context().Err() == nil {
 			slog.Warn("relais : ouverture refusée", "range", rng, "err", err)
 		}
 		code := http.StatusBadGateway
-		if errors.Is(err, dispatcharr.ErrBusy) {
+		if errors.Is(err, source.ErrBusy) {
 			code = http.StatusServiceUnavailable
 		}
 		http.Error(w, err.Error(), code)

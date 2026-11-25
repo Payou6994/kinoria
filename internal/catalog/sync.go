@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 	"bingarr/internal/store"
 )
 
-// Source fournit le client Dispatcharr courant (nil s'il n'est pas configuré) et les genres exclus.
-type Source func() (*dispatcharr.Client, []string)
+// Source fournit la source IPTV courante (nil si elle n'est pas configurée) et les genres exclus.
+type Source func() (source.Source, []string)
 
 type Syncer struct {
 	source Source
@@ -86,18 +86,18 @@ func (s *Syncer) Run(ctx context.Context) bool {
 	return true
 }
 
-var ErrNotConfigured = errors.New("Dispatcharr n'est pas configuré")
+var ErrNotConfigured = errors.New("aucune source IPTV n'est configurée")
 
 func (s *Syncer) run(ctx context.Context, res *Status) error {
 	src, exclude := s.source()
 	if src == nil {
 		return ErrNotConfigured
 	}
-	s.setPhase("dispatcharr")
-	for _, k := range []struct{ kind, path string }{{"movie", "/api/vod/movies/"}, {"series", "/api/vod/series/"}} {
+	s.setPhase(src.Kind())
+	for _, k := range []struct{ kind string }{{"movie"}, {"series"}} {
 		start := time.Now()
 		n, page := 0, 0
-		err := src.EachPage(ctx, k.path, func(items []map[string]any, total int) error {
+		err := src.Each(ctx, k.kind, func(items []source.Item, total int) error {
 			page++
 			if page%25 == 1 {
 				slog.Info("sync en cours", "type", k.kind, "page", page, "lus", n, "total", total)
@@ -153,19 +153,19 @@ func excluded(exclude []string, genres string) bool {
 	return false
 }
 
-func toTitle(kind string, m map[string]any) store.Title {
+func toTitle(kind string, it source.Item) store.Title {
 	return store.Title{
 		Kind:        kind,
-		SourceID:    int64(num(m["id"])),
-		UUID:        str(m["uuid"]),
-		Name:        CleanName(str(m["name"]), int(num(m["year"]))),
-		Year:        int(num(m["year"])),
-		Description: strings.TrimSpace(firstStr(m, "description", "plot")),
-		Genres:      normGenres(str(m["genre"])),
-		Rating:      num(m["rating"]),
-		Poster:      logo(m["logo"]),
-		TMDBID:      str(m["tmdb_id"]),
-		Duration:    int(num(m["duration_secs"])),
+		SourceID:    it.Key,
+		UUID:        it.UUID,
+		Name:        CleanName(it.Name, it.Year),
+		Year:        it.Year,
+		Description: strings.TrimSpace(it.Description),
+		Genres:      normGenres(it.Genres),
+		Rating:      it.Rating,
+		Poster:      it.Poster,
+		TMDBID:      it.TMDBID,
+		Duration:    it.Duration,
 	}
 }
 
@@ -196,44 +196,4 @@ func normGenres(s string) string {
 		}
 	}
 	return strings.Join(out, ",")
-}
-
-func logo(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case map[string]any:
-		return firstStr(x, "url", "cache_url")
-	}
-	return ""
-}
-
-func firstStr(m map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if s := str(m[k]); s != "" {
-			return s
-		}
-	}
-	return ""
-}
-
-func str(v any) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
-	}
-	return ""
-}
-
-func num(v any) float64 {
-	switch x := v.(type) {
-	case float64:
-		return x
-	case string:
-		f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		return f
-	}
-	return 0
 }

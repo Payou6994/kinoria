@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 	"bingarr/internal/store"
 )
 
@@ -23,9 +23,9 @@ const sourcesTTL = 7 * 24 * time.Hour
 const maxSourceTech = 6
 
 type movieSource struct {
-	dispatcharr.Provider
-	Tech    dispatcharr.Tech `json:"tech"`
-	HasTech bool             `json:"hasTech"`
+	source.Version
+	Tech    source.Tech `json:"tech"`
+	HasTech bool        `json:"hasTech"`
 }
 
 // sourceView est ce que voit l'interface : une version du film, identifiée par sa relation Dispatcharr.
@@ -44,7 +44,7 @@ type sourceView struct {
 
 // loadSources renvoie les sources d'un film avec leur fiche technique, depuis le cache ou Dispatcharr.
 // Appelé à l'ouverture d'un film ou au lancement de la lecture (demande de l'utilisateur).
-func (s *Server) loadSources(ctx context.Context, t *store.Title, dc *dispatcharr.Client) ([]movieSource, error) {
+func (s *Server) loadSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
 	var cached []movieSource
 	raw, at, err := s.st.Sources(ctx, t.ID)
 	if err == nil && raw != "" {
@@ -53,7 +53,7 @@ func (s *Server) loadSources(ctx context.Context, t *store.Title, dc *dispatchar
 	if !at.IsZero() && time.Since(at) < sourcesTTL && len(cached) > 0 {
 		return cached, nil
 	}
-	provs, err := dc.MovieProviders(ctx, t.SourceID)
+	provs, err := src.Versions(ctx, t.SourceID)
 	if err != nil || len(provs) == 0 {
 		if len(cached) > 0 {
 			return cached, nil
@@ -62,22 +62,22 @@ func (s *Server) loadSources(ctx context.Context, t *store.Title, dc *dispatchar
 	}
 	known := map[int64]movieSource{}
 	for _, c := range cached {
-		known[c.RelationID] = c
+		known[c.ID] = c
 	}
 	out := make([]movieSource, 0, len(provs))
 	fetched := 0
 	for _, p := range provs {
-		src := movieSource{Provider: p}
-		if k, ok := known[p.RelationID]; ok && k.HasTech {
-			src.Tech, src.HasTech = k.Tech, true
+		ver := movieSource{Version: p}
+		if k, ok := known[p.ID]; ok && k.HasTech {
+			ver.Tech, ver.HasTech = k.Tech, true
 		} else if len(provs) > 1 && fetched < maxSourceTech {
 			// Une seule source : inutile de la décrire pour choisir. Sinon, une fiche par source (mise en cache).
 			fetched++
-			if tc, err := dc.SourceTech(ctx, t.SourceID, p.RelationID); err == nil {
-				src.Tech, src.HasTech = tc, true
+			if tc, err := src.Tech(ctx, t.SourceID, p.ID); err == nil {
+				ver.Tech, ver.HasTech = tc, true
 			}
 		}
-		out = append(out, src)
+		out = append(out, ver)
 	}
 	if b, err := json.Marshal(out); err == nil {
 		_ = s.st.SetSources(ctx, t.ID, string(b), time.Now())
@@ -101,10 +101,10 @@ func hasAny(s string, words []string) bool {
 }
 
 // describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
-func describe(src movieSource) sourceView {
-	v := sourceView{ID: src.RelationID, Container: src.Extension, Category: src.Category, Bitrate: src.Tech.Bitrate}
-	tc := src.Tech.Clean()
-	text := " " + strings.ToUpper(src.Category+" "+src.Name) + " "
+func describe(ver movieSource) sourceView {
+	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate}
+	tc := ver.Tech.Clean()
+	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
 	v.Resolution = resolution(tc.Width, tc.Height)
 	if v.Resolution == "" {
 		switch {
@@ -164,8 +164,8 @@ func describe(src movieSource) sourceView {
 func sourceViews(srcs []movieSource) []sourceView {
 	byLabel := map[string]int{}
 	var out []sourceView
-	for _, src := range srcs {
-		v := describe(src)
+	for _, ver := range srcs {
+		v := describe(ver)
 		if i, ok := byLabel[v.Label]; ok {
 			// Même étiquette : on garde la source la mieux décrite (débit connu).
 			if out[i].Bitrate == 0 && v.Bitrate > 0 {
@@ -220,8 +220,8 @@ func defaultSource(views []sourceView) int {
 
 // pickSource renvoie la source demandée (?source=<id de relation>) ou celle par défaut.
 // ok est faux si les sources sont inconnues : Dispatcharr choisit alors lui-même.
-func (s *Server) pickSource(r *http.Request, t *store.Title, dc *dispatcharr.Client) (movieSource, bool) {
-	srcs, err := s.loadSources(r.Context(), t, dc)
+func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
+	srcs, err := s.loadSources(r.Context(), t, src)
 	if err != nil || len(srcs) == 0 {
 		return movieSource{}, false
 	}
@@ -233,30 +233,30 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, dc *dispatcharr.Cli
 			}
 		}
 	}
-	for _, src := range srcs {
-		if src.RelationID == want {
-			return src, true
+	for _, ver := range srcs {
+		if ver.ID == want {
+			return ver, true
 		}
 	}
 	return srcs[0], true
 }
 
 // movieTarget désigne le film à lire, avec la source choisie quand elle est connue.
-func movieTarget(t *store.Title, src movieSource, ok bool) dispatcharr.Target {
-	target := dispatcharr.Target{Kind: "movie", UUID: t.UUID}
+func movieTarget(t *store.Title, ver movieSource, ok bool) source.Ref {
+	target := source.Ref{Kind: "movie", ID: t.UUID}
 	if ok {
-		target.StreamID = src.StreamID
+		target.Version = ver.StreamID
 	}
 	return target
 }
 
 // sources : GET /api/titles/{id}/sources — versions disponibles d'un film.
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
-	t, dc, ok := s.playable(w, r)
+	t, src, ok := s.playable(w, r)
 	if !ok {
 		return
 	}
-	srcs, err := s.loadSources(r.Context(), t, dc)
+	srcs, err := s.loadSources(r.Context(), t, src)
 	if err != nil {
 		fail(w, err)
 		return

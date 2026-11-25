@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 )
 
 type Mode string
@@ -57,20 +57,20 @@ func DirectContainer(ext string) bool { return directContainers[ext] }
 func New() *Player { return &Player{cache: map[string]cachedInfo{}} }
 
 // Probe détermine le mode de lecture d'un film à partir de l'extension connue de Dispatcharr (aucun appel au fournisseur).
-func (p *Player) Probe(ctx context.Context, dc *dispatcharr.Client, uuid string, movieID int64) (Info, error) {
+func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movieID int64) (Info, error) {
 	p.mu.Lock()
 	c, ok := p.cache[uuid]
 	p.mu.Unlock()
 	if ok && time.Since(c.at) < time.Hour {
 		return c.info, nil
 	}
-	provs, err := dc.MovieProviders(ctx, movieID)
+	provs, err := src.Versions(ctx, movieID)
 	if err != nil {
 		return Info{}, err
 	}
 	ext := "mp4"
 	if len(provs) > 0 {
-		ext = provs[0].Extension
+		ext = provs[0].Container
 	}
 	info := Info{Mode: Remux, Container: ext}
 	if directContainers[ext] {
@@ -83,8 +83,8 @@ func (p *Player) Probe(ctx context.Context, dc *dispatcharr.Client, uuid string,
 }
 
 // ServeDirect relaie le flux tel quel, avec l'en-tête Range pour l'avance rapide.
-func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target) error {
-	resp, err := dc.Open(r.Context(), t, r.Header.Get("Range"))
+func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref) error {
+	resp, err := src.Stream(t).Open(r.Context(), r.Header.Get("Range"))
 	if err != nil {
 		return err
 	}
@@ -197,8 +197,8 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 }
 
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target, start float64, audio int) error {
-	input, done, err := p.relay.register(dc, t)
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int) error {
+	input, done, err := p.relay.register(src, t)
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatch
 }
 
 // remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
-func (p *Player) remember(t dispatcharr.Target) func(string) {
+func (p *Player) remember(t source.Ref) func(string) {
 	return func(head string) {
 		if tr := parseTracks(head); len(tr) > 0 {
 			p.tracks.set(trackKey(t), tr)
@@ -218,15 +218,15 @@ func (p *Player) remember(t dispatcharr.Target) func(string) {
 
 // ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
 // on recommence sans (couleurs moins justes, mais lecture possible).
-func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, t dispatcharr.Target, device string, start float64, o TranscodeOpts) error {
-	input, done, err := p.relay.register(dc, t)
+func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts) error {
+	input, done, err := p.relay.register(src, t)
 	if err != nil {
 		return err
 	}
 	defer done()
 	o.Tonemap = o.HDR
 	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
-	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, dispatcharr.ErrBusy) {
+	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
 		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
 		o.Tonemap = false
 		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(t))
@@ -267,7 +267,7 @@ func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float
 	if waitErr != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if strings.Contains(msg, "429") || strings.Contains(msg, "503") {
-			return n > 0, dispatcharr.ErrBusy
+			return n > 0, source.ErrBusy
 		}
 		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg)
 		return n > 0, fmt.Errorf("conversion interrompue : %w", waitErr)

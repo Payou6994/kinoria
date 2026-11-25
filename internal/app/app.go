@@ -12,6 +12,7 @@ import (
 
 	"bingarr/internal/catalog"
 	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 	"bingarr/internal/store"
 	"bingarr/internal/tmdb"
 )
@@ -110,7 +111,7 @@ type App struct {
 
 	mu       sync.RWMutex
 	settings Settings
-	dc       *dispatcharr.Client
+	src      source.Source
 	tm       *tmdb.Client
 	trend    TaskStatus
 
@@ -143,14 +144,14 @@ func New(ctx context.Context, st *store.Store, envDefaults Settings) (*App, erro
 	}
 	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1)}
 	a.apply(fromMap(m))
-	a.Syncer = catalog.NewSyncer(st, func() (*dispatcharr.Client, []string) {
+	a.Syncer = catalog.NewSyncer(st, func() (source.Source, []string) {
 		a.mu.RLock()
 		defer a.mu.RUnlock()
 		ex := make([]string, len(a.settings.ExcludeGenres))
 		for i, g := range a.settings.ExcludeGenres {
 			ex[i] = strings.ToLower(g)
 		}
-		return a.dc, ex
+		return a.src, ex
 	})
 	a.Syncer.OnSynced(func(ctx context.Context) {
 		if tm := a.TMDB(); tm != nil {
@@ -164,9 +165,9 @@ func (a *App) apply(s Settings) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.settings = s
-	a.dc, a.tm = nil, nil
+	a.src, a.tm = nil, nil
 	if s.DispatcharrReady() {
-		a.dc = dispatcharr.New(s.DispatcharrURL, s.DispatcharrUser, s.DispatcharrPassword)
+		a.src = dispatcharr.New(s.DispatcharrURL, s.DispatcharrUser, s.DispatcharrPassword)
 	}
 	if s.TMDBKey != "" {
 		a.tm = tmdb.New(s.TMDBKey, s.TMDBLanguage)
@@ -179,11 +180,11 @@ func (a *App) Settings() Settings {
 	return a.settings
 }
 
-// Dispatcharr renvoie le client courant (nil si Dispatcharr n'est pas configuré).
-func (a *App) Dispatcharr() *dispatcharr.Client {
+// Source renvoie la source IPTV courante (nil si elle n'est pas configurée).
+func (a *App) Source() source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.dc
+	return a.src
 }
 
 func (a *App) TMDB() *tmdb.Client {

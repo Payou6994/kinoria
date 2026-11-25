@@ -8,9 +8,12 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 - `cmd/bingarr` : point d'entrée (serveur HTTP + tâches de fond).
 - `internal/app` : configuration serveur stockée en base (Dispatcharr, TMDb, synchro), clients recréés à chaud, boucles de synchro et de tendance.
 - `internal/store` : SQLite (modernc, sans CGO). Migrations par ajout de colonnes dans `migrate()`. Comptes, sessions, profils, Ma liste, réglages.
-- `internal/catalog` : synchronisation Dispatcharr → SQLite (`/api/vod/movies|series/`), nettoyage des titres, exclusion par genres.
+- `internal/catalog` : synchronisation source → SQLite, nettoyage des titres, exclusion par genres.
 - `internal/tmdb` : enrichissement (résumé, genres, logos, distribution, bandes-annonces, affiches) et tendance hebdomadaire (Top 10).
-- `internal/dispatcharr` : client REST (JWT), proxy de lecture `/proxy/vod/{movie|episode}/{uuid}`, fiche technique `provider-info`.
+- `internal/source` : interface commune des sources IPTV (catalogue, versions, fiches, épisodes, flux) et types partagés.
+  Conception : `docs/conception-sources.md` (Xtream générique à venir, Dispatcharr en adaptateur optionnel).
+- `internal/dispatcharr` : adaptateur Dispatcharr de `source.Source` : client REST (JWT), proxy de lecture
+  `/proxy/vod/{movie|episode}/{uuid}[?stream_id=]`, fiches `provider-info`, sessions réutilisées entre les sauts.
 - `internal/play` : lecture directe (MP4, Range relayé) ou remux ffmpeg à la volée (MKV/TS → MP4 fragmenté, son AAC).
 - `internal/api` : routes HTTP, authentification par cookie de session (bcrypt), administration (`/api/admin/*`).
 - `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Ciné-club » dans `src/theme.css` (fond prune, ambre, titres Plus Jakarta Sans, texte Inter).

@@ -3,17 +3,17 @@ package api
 import (
 	"testing"
 
-	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 )
 
 func TestSourceViews(t *testing.T) {
 	srcs := []movieSource{
-		{Provider: dispatcharr.Provider{RelationID: 1, Category: "|FR| 4K DOLBY VISION ", Extension: "mkv"},
-			Tech: dispatcharr.Tech{VideoCodec: "png", Width: 1280, Height: 720, Bitrate: 15207}, HasTech: true},
-		{Provider: dispatcharr.Provider{RelationID: 2, Category: "|FR| SCIENCE-FICTION", Extension: "mkv"}},
-		{Provider: dispatcharr.Provider{RelationID: 3, Category: "|FR| THRILLER", Extension: "mkv"}},
-		{Provider: dispatcharr.Provider{RelationID: 4, Category: "|FR| DRAME", Extension: "mkv"},
-			Tech: dispatcharr.Tech{VideoCodec: "h264", Width: 1920, Height: 800, Bitrate: 3108}, HasTech: true},
+		{Version: source.Version{ID: 1, Category: "|FR| 4K DOLBY VISION ", Container: "mkv"},
+			Tech: source.Tech{VideoCodec: "png", Width: 1280, Height: 720, Bitrate: 15207}, HasTech: true},
+		{Version: source.Version{ID: 2, Category: "|FR| SCIENCE-FICTION", Container: "mkv"}},
+		{Version: source.Version{ID: 3, Category: "|FR| THRILLER", Container: "mkv"}},
+		{Version: source.Version{ID: 4, Category: "|FR| DRAME", Container: "mkv"},
+			Tech: source.Tech{VideoCodec: "h264", Width: 1920, Height: 800, Bitrate: 3108}, HasTech: true},
 	}
 	v := sourceViews(srcs)
 	if len(v) != 2 {
@@ -32,7 +32,7 @@ func TestSourceViews(t *testing.T) {
 		t.Errorf("sources inconnues : %+v", only)
 	}
 
-	vost := describe(movieSource{Provider: dispatcharr.Provider{RelationID: 9, Category: "VOSTFR 1080P"}})
+	vost := describe(movieSource{Version: source.Version{ID: 9, Category: "VOSTFR 1080P"}})
 	if vost.Label != "HD 1080p · VOSTFR" {
 		t.Errorf("VOSTFR : %+v", vost)
 	}

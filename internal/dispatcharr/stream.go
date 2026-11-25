@@ -2,44 +2,35 @@ package dispatcharr
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"bingarr/internal/source"
 )
 
 // ErrBusy : Dispatcharr refuse la lecture faute de connexion libre chez le fournisseur.
-var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
+var ErrBusy = source.ErrBusy
 
 // streamClient n'a pas de délai global : un film dure des heures. L'annulation passe par le contexte.
 var streamClient = &http.Client{}
 
-// Provider décrit une source d'un film chez le fournisseur (lu en base Dispatcharr, sans appel au fournisseur).
-// Un même film peut être publié dans plusieurs catégories du fournisseur (« 4K DOLBY VISION », « DRAME »…).
-type Provider struct {
-	RelationID int64  `json:"relationId"` // id de la relation Dispatcharr (paramètre relation_id de provider-info)
-	StreamID   string `json:"streamId"`   // id du flux chez le fournisseur (paramètre stream_id du proxy)
-	Extension  string `json:"container"`
-	Category   string `json:"category,omitempty"` // nom de la catégorie du fournisseur
-	Name       string `json:"name,omitempty"`     // nom du film dans cette catégorie
-}
-
 // MovieProviders renvoie les sources connues d'un film (id Dispatcharr).
-func (c *Client) MovieProviders(ctx context.Context, movieID int64) ([]Provider, error) {
+func (c *Client) MovieProviders(ctx context.Context, movieID int64) ([]source.Version, error) {
 	var raw []map[string]any
 	if err := c.getJSON(ctx, fmt.Sprintf("/api/vod/movies/%d/providers/", movieID), &raw); err != nil {
 		return nil, err
 	}
-	out := make([]Provider, 0, len(raw))
+	out := make([]source.Version, 0, len(raw))
 	for _, m := range raw {
-		p := Provider{
-			RelationID: int64(numValue(m["id"])),
-			StreamID:   strText(m["stream_id"]),
-			Extension:  strings.ToLower(strings.TrimSpace(strText(m["container_extension"]))),
+		p := source.Version{
+			ID:        int64(numValue(m["id"])),
+			StreamID:  strText(m["stream_id"]),
+			Container: strings.ToLower(strings.TrimSpace(strText(m["container_extension"]))),
 		}
-		if p.Extension == "" {
-			p.Extension = "mp4"
+		if p.Container == "" {
+			p.Container = "mp4"
 		}
 		if cat, ok := m["category"].(map[string]any); ok {
 			p.Category = strings.TrimSpace(strText(cat["name"]))
@@ -62,18 +53,12 @@ func (c *Client) StreamURL(kind, uuid string) string {
 	return c.base + "/proxy/vod/" + kind + "/" + url.PathEscape(uuid)
 }
 
-// Target désigne ce qu'on lit : un film ou un épisode, et éventuellement une source précise du fournisseur.
-type Target struct {
-	Kind     string // « movie » ou « episode »
-	UUID     string
-	StreamID string // vide : Dispatcharr choisit (compte prioritaire, puis plus ancienne source)
-}
-
-// TargetURL ajoute ?stream_id= pour imposer la source ; Dispatcharr garde ce paramètre lors de la redirection vers la session.
-func (c *Client) TargetURL(t Target) string {
-	u := c.StreamURL(t.Kind, t.UUID)
-	if t.StreamID != "" {
-		u += "?stream_id=" + url.QueryEscape(t.StreamID)
+// TargetURL ajoute ?stream_id= pour imposer la version ; Dispatcharr garde ce paramètre lors de la redirection vers la
+// session. Sans version, Dispatcharr choisit (compte prioritaire, puis plus ancienne source).
+func (c *Client) TargetURL(t source.Ref) string {
+	u := c.StreamURL(t.Kind, t.ID)
+	if t.Version != "" {
+		u += "?stream_id=" + url.QueryEscape(t.Version)
 	}
 	return u
 }
@@ -85,7 +70,7 @@ func (c *Client) Token(ctx context.Context) (string, error) {
 
 // Open ouvre le flux d'un film ou d'un épisode via le proxy de Dispatcharr, en relayant l'en-tête Range.
 // La redirection vers la session Dispatcharr est suivie ; l'appelant ferme le corps de la réponse.
-func (c *Client) Open(ctx context.Context, t Target, rangeHeader string) (*http.Response, error) {
+func (c *Client) Open(ctx context.Context, t source.Ref, rangeHeader string) (*http.Response, error) {
 	return c.OpenURL(ctx, c.TargetURL(t), rangeHeader)
 }
 

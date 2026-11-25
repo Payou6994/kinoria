@@ -5,21 +5,12 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"bingarr/internal/source"
 )
 
-// Tech regroupe les caractéristiques techniques d'un film telles que le fournisseur les déclare.
-type Tech struct {
-	Container  string `json:"container"`
-	VideoCodec string `json:"videoCodec,omitempty"`
-	Width      int    `json:"width,omitempty"`
-	Height     int    `json:"height,omitempty"`
-	HDR        string `json:"hdr,omitempty"`
-	FrameRate  string `json:"frameRate,omitempty"`
-	AudioCodec string `json:"audioCodec,omitempty"`
-	Channels   int    `json:"channels,omitempty"`
-	Bitrate    int    `json:"bitrate,omitempty"`
-	Duration   int    `json:"duration,omitempty"`
-}
+// Tech est la fiche technique d'un film (type commun aux sources).
+type Tech = source.Tech
 
 // MovieTech lit la fiche technique d'un film. Dispatcharr interroge le fournisseur la première fois (puis toutes les 24 h) :
 // l'appelant garde le résultat.
@@ -40,24 +31,13 @@ func (c *Client) SourceTech(ctx context.Context, movieID, relationID int64) (Tec
 	return parseTech(m), nil
 }
 
-// coverCodecs : codecs d'image fixe. Certains fournisseurs relèvent la jaquette du fichier au lieu de la vidéo.
-var coverCodecs = map[string]bool{"png": true, "mjpeg": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
-
-// Clean retire d'une fiche enregistrée avant cette correction la « vidéo » qui n'était que la jaquette.
-func (t Tech) Clean() Tech {
-	if coverCodecs[t.VideoCodec] {
-		t.VideoCodec, t.Width, t.Height, t.HDR, t.FrameRate = "", 0, 0, "", ""
-	}
-	return t
-}
-
 func parseTech(m map[string]any) Tech {
 	t := Tech{
 		Container: strings.ToLower(strText(m["container_extension"])),
 		Bitrate:   int(numValue(m["bitrate"])),
 		Duration:  int(numValue(m["duration_secs"])),
 	}
-	if v, ok := m["video"].(map[string]any); ok && !coverCodecs[strings.ToLower(strText(v["codec_name"]))] {
+	if v, ok := m["video"].(map[string]any); ok && !source.CoverCodecs[strings.ToLower(strText(v["codec_name"]))] {
 		t.VideoCodec = strings.ToLower(strText(v["codec_name"]))
 		t.Width, t.Height = int(numValue(v["width"])), int(numValue(v["height"]))
 		switch strText(v["color_transfer"]) {

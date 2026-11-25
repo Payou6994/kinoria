@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"bingarr/internal/dispatcharr"
+	"bingarr/internal/source"
 )
 
 const movie = "0123456789abcdef0123456789abcdef"
@@ -62,7 +63,7 @@ func TestDirectWithRange(t *testing.T) {
 	req := httptest.NewRequest("GET", "/api/titles/1/stream", nil)
 	req.Header.Set("Range", "bytes=10-")
 	rec := httptest.NewRecorder()
-	if err := ServeDirect(rec, req, dc, dispatcharr.Target{Kind: "movie", UUID: movie}); err != nil {
+	if err := ServeDirect(rec, req, dc, source.Ref{Kind: "movie", ID: movie}); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Code != http.StatusPartialContent || rec.Body.String() != "ABCDEFGHIJ" || rec.Header().Get("Content-Range") != "bytes 10-19/20" {
@@ -77,7 +78,7 @@ func TestBusyAndRemuxDecision(t *testing.T) {
 	if err != nil || info.Mode != Remux {
 		t.Fatalf("un MKV doit être remuxé : %+v, %v", info, err)
 	}
-	err = ServeDirect(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), dc, dispatcharr.Target{Kind: "movie", UUID: movie})
+	err = ServeDirect(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), dc, source.Ref{Kind: "movie", ID: movie})
 	if !errors.Is(err, dispatcharr.ErrBusy) {
 		t.Fatalf("connexions saturées : %v", err)
 	}

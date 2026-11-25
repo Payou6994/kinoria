@@ -6,22 +6,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"bingarr/internal/source"
 )
 
-// Episode décrit un épisode de série tel que Dispatcharr le connaît.
-type Episode struct {
-	ID        int64   `json:"id"`
-	UUID      string  `json:"uuid"`
-	Season    int     `json:"season"`
-	Number    int     `json:"number"`
-	Name      string  `json:"name"`
-	Plot      string  `json:"plot,omitempty"`
-	Duration  int     `json:"duration,omitempty"`
-	Image     string  `json:"image,omitempty"`
-	AirDate   string  `json:"airDate,omitempty"`
-	Rating    float64 `json:"rating,omitempty"`
-	Container string  `json:"container"`
-}
+// Episode est un épisode de série (type commun aux sources).
+type Episode = source.Episode
 
 // SeriesEpisodes lit les épisodes d'une série (id Dispatcharr), triés par saison puis numéro.
 // Dispatcharr interroge le fournisseur la première fois puis au plus toutes les 24 h, et répond sinon depuis sa base :
