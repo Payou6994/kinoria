@@ -256,6 +256,10 @@ func Group(kind string, items []source.Item, exclude []string) ([]store.Group, i
 		if it.Key == 0 {
 			continue
 		}
+		if it.Year == 0 {
+			// Beaucoup de fournisseurs ne remplissent pas l'année mais l'écrivent dans le nom : « Film (2016) ».
+			it.Year = YearFromName(it.Name)
+		}
 		name, tags := DisplayName(it.Name, it.Year)
 		if name == "" {
 			continue

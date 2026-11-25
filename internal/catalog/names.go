@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -96,4 +97,15 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(d)
+}
+
+// YearFromName lit une année plausible écrite en fin de nom, entre parenthèses ou crochets (« Film (2016) », « Film [2016] 4K »).
+func YearFromName(raw string) int {
+	n, _ := StripTags(pipes.Replace(raw))
+	if m := trailingYear.FindStringSubmatch(n); m != nil {
+		if y, err := strconv.Atoi(m[1]); err == nil && y >= 1890 && y <= 2100 {
+			return y
+		}
+	}
+	return 0
 }

@@ -192,3 +192,15 @@ func TestRules(t *testing.T) {
 		}
 	}
 }
+
+func TestYearFromName(t *testing.T) {
+	for raw, want := range map[string]int{"FR | 10 Cloverfield Lane (2016)": 2016, "Hurlevent [2026] 4K": 2026, "Blade Runner 2049": 0, "1917": 0} {
+		if got := YearFromName(raw); got != want {
+			t.Errorf("YearFromName(%q) = %d, attendu %d", raw, got, want)
+		}
+	}
+	g, _ := Group("movie", []source.Item{{Key: 1, Name: "FR | Dune (2021)"}}, nil)
+	if len(g) != 1 || g[0].Title.Year != 2021 || g[0].Title.Name != "Dune" || g[0].Title.Ident != "name:dune:2021" {
+		t.Errorf("année tirée du nom : %+v", g)
+	}
+}

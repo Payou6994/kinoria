@@ -62,15 +62,21 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what string) (rel
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Bingarr ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
-			http.Error(w, fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.",
-				acc.MaxConnections), http.StatusConflict)
+			msg := fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.", acc.MaxConnections)
+			if acc.MaxConnections == 1 {
+				msg = "La connexion de l'abonnement est déjà utilisée (TV ou autre appareil). Réessayez quand elle se libère."
+			}
+			http.Error(w, msg, http.StatusConflict)
 			return nil, false
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
 	if !s.streams.acquire(key, max) {
-		http.Error(w, fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour lancer celle-ci.", max),
-			http.StatusConflict)
+		msg := fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour lancer celle-ci.", max)
+		if max == 1 {
+			msg = "Une lecture est déjà en cours et l'abonnement n'en autorise qu'une à la fois. Arrêtez-la pour lancer celle-ci."
+		}
+		http.Error(w, msg, http.StatusConflict)
 		return nil, false
 	}
 	return func() { s.streams.release(key) }, true
