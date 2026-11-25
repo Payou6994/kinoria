@@ -1,0 +1,171 @@
+package xtream
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"bingarr/internal/source"
+)
+
+// Le client Xtream est une source.Source. Chaque entrée du catalogue est une publication (stream_id ou series_id) :
+// Bingarr regroupe lui-même les publications d'un même titre (Grouped renvoie faux).
+var _ source.Source = (*Client)(nil)
+
+func (c *Client) Kind() string  { return "xtream" }
+func (c *Client) Grouped() bool { return false }
+
+// batchSize : taille des lots transmis à la synchro (la liste complète arrive en une seule réponse).
+const batchSize = 1000
+
+// Each lit tout le catalogue d'un type en un appel (comme Dispatcharr et Jellyfin.Xtream), plus la liste des
+// catégories pour en connaître les noms.
+func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
+	var items []source.Item
+	if kind == "series" {
+		cats, err := c.SeriesCategories(ctx)
+		if err != nil {
+			return err
+		}
+		names := categoryNames(cats)
+		list, err := c.SeriesList(ctx, "")
+		if err != nil {
+			return err
+		}
+		items = make([]source.Item, 0, len(list))
+		for _, s := range list {
+			items = append(items, source.Item{
+				Key: s.SeriesID, Name: s.Name, Year: s.Year, Description: s.Plot, Genres: s.Genre, Rating: s.Rating,
+				Poster: s.Cover, TMDBID: s.TMDBID, IMDBID: s.IMDBID, Category: names[s.CategoryID], Modified: s.LastModified,
+			})
+		}
+	} else {
+		cats, err := c.VODCategories(ctx)
+		if err != nil {
+			return err
+		}
+		names := categoryNames(cats)
+		list, err := c.Movies(ctx, "")
+		if err != nil {
+			return err
+		}
+		items = make([]source.Item, 0, len(list))
+		for _, m := range list {
+			items = append(items, source.Item{
+				Key: m.StreamID, Name: m.Name, Year: m.Year, Description: m.Plot, Genres: m.Genre, Rating: m.Rating,
+				Poster: m.Icon, TMDBID: m.TMDBID, IMDBID: m.IMDBID, Category: names[m.CategoryID], Container: m.Container,
+				Added: m.Added,
+			})
+		}
+	}
+	if len(items) == 0 {
+		return fn(nil, 0)
+	}
+	for i := 0; i < len(items); i += batchSize {
+		if err := fn(items[i:min(i+batchSize, len(items))], len(items)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func categoryNames(cats []Category) map[string]string {
+	m := make(map[string]string, len(cats))
+	for _, c := range cats {
+		m[c.ID] = c.Name
+	}
+	return m
+}
+
+// Versions : sans objet, les versions sont les publications regroupées par Bingarr (table streams).
+func (c *Client) Versions(context.Context, int64) ([]source.Version, error) { return nil, nil }
+
+// Tech lit la fiche d'une publication (movieKey = stream_id ; versionID ignoré). Appel au fournisseur.
+func (c *Client) Tech(ctx context.Context, movieKey, _ int64) (source.Tech, error) {
+	in, err := c.MovieInfo(ctx, movieKey)
+	if err != nil {
+		return source.Tech{}, err
+	}
+	return in.Tech, nil
+}
+
+// Episodes lit les épisodes d'une publication de série (seriesKey = series_id). Appel au fournisseur.
+func (c *Client) Episodes(ctx context.Context, seriesKey int64) ([]source.Episode, error) {
+	info, err := c.SeriesInfo(ctx, seriesKey)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]source.Episode, 0, len(info.Episodes))
+	for _, e := range info.Episodes {
+		out = append(out, source.Episode{
+			ID: e.ID, UUID: strconv.FormatInt(e.ID, 10), Season: e.Season, Number: e.Number, Name: e.Title, Plot: e.Plot,
+			Duration: e.Duration, Image: e.Image, AirDate: e.AirDate, Rating: e.Rating, Container: e.Container,
+		})
+	}
+	return out, nil
+}
+
+// Stream lit un film ou un épisode (ref.ID = stream_id ou id d'épisode, ref.Container = extension). Après une
+// redirection vers un serveur de diffusion, les sauts suivants vont directement à l'adresse finale.
+func (c *Client) Stream(ref source.Ref) source.Stream {
+	return &stream{c: c, ref: ref}
+}
+
+type stream struct {
+	c   *Client
+	ref source.Ref
+
+	mu    sync.Mutex
+	final string
+}
+
+func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
+	id, err := strconv.ParseInt(s.ref.ID, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("identifiant de flux Xtream invalide")
+	}
+	s.mu.Lock()
+	final := s.final
+	s.mu.Unlock()
+	if final != "" {
+		resp, err := s.c.openURL(ctx, final, rng)
+		if err == nil || ctx.Err() != nil {
+			return resp, err
+		}
+		// Adresse de diffusion expirée : on repart de l'adresse du compte.
+	}
+	start := s.c.StreamURL(s.ref.Kind, id, s.ref.Container)
+	resp, err := s.c.openURL(ctx, start, rng)
+	if err != nil {
+		return nil, err
+	}
+	if u := resp.Request.URL.String(); u != start {
+		s.mu.Lock()
+		s.final = u
+		s.mu.Unlock()
+	}
+	return resp, nil
+}
+
+var imageClient = &http.Client{Timeout: 20 * time.Second}
+
+// Image relaie une image du fournisseur (vignettes d'épisodes).
+func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", c.userAgent)
+	resp, err := imageClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("image : %s", c.redact(err.Error()))
+	}
+	if resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, fmt.Errorf("image : HTTP %d", resp.StatusCode)
+	}
+	return resp, nil
+}

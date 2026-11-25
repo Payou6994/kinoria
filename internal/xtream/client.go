@@ -683,7 +683,12 @@ var ErrBusy = source.ErrBusy
 
 // Open ouvre un flux en relayant l'en-tête Range. Les redirections (serveurs de diffusion) sont suivies.
 func (c *Client) Open(ctx context.Context, kind string, id int64, container, rangeHeader string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.StreamURL(kind, id, container), nil)
+	return c.openURL(ctx, c.StreamURL(kind, id, container), rangeHeader)
+}
+
+// openURL ouvre une adresse de flux (adresse construite, ou adresse finale après redirection vers un serveur de diffusion).
+func (c *Client) openURL(ctx context.Context, u, rangeHeader string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, errors.New(c.redact(err.Error()))
 	}

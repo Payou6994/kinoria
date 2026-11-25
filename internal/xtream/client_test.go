@@ -224,3 +224,27 @@ func TestFlexHelpers(t *testing.T) {
 		t.Error("ParseTime")
 	}
 }
+
+func TestAdapterEach(t *testing.T) {
+	_, c := fakeServer(t, map[string]string{"get_vod_streams": "vod_streams.json", "get_vod_categories": "vod_categories.json"})
+	var got []source.Item
+	err := c.Each(context.Background(), "movie", func(items []source.Item, total int) error {
+		if total != 3 {
+			t.Errorf("total = %d", total)
+		}
+		got = append(got, items...)
+		return nil
+	})
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Each = %+v, %v", got, err)
+	}
+	if got[0].Key != 1687131 || got[0].Category != "|FR| 4K DOLBY VISION" || got[0].Container != "mkv" || got[0].TMDBID != "333371" {
+		t.Errorf("publication 1 = %+v", got[0])
+	}
+	if got[1].Category != "FR | DRAME" || got[1].Year != 2016 {
+		t.Errorf("publication 2 = %+v", got[1])
+	}
+	if c.Grouped() || c.Kind() != "xtream" {
+		t.Error("une source Xtream n'est pas regroupée")
+	}
+}

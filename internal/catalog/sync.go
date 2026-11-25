@@ -37,6 +37,7 @@ type Status struct {
 	Series   int       `json:"series"`
 	Excluded int       `json:"excluded"`
 	Error    string    `json:"error,omitempty"`
+	Warnings []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
 }
 
 func NewSyncer(st *store.Store, source Source) *Syncer {
@@ -94,40 +95,26 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		return ErrNotConfigured
 	}
 	s.setPhase(src.Kind())
-	for _, k := range []struct{ kind string }{{"movie"}, {"series"}} {
+	for _, kind := range []string{"movie", "series"} {
 		start := time.Now()
-		n, page := 0, 0
-		err := src.Each(ctx, k.kind, func(items []source.Item, total int) error {
-			page++
-			if page%25 == 1 {
-				slog.Info("sync en cours", "type", k.kind, "page", page, "lus", n, "total", total)
-			}
-			batch := make([]store.Title, 0, len(items))
-			for _, it := range items {
-				t := toTitle(k.kind, it)
-				if t.SourceID == 0 || t.Name == "" {
-					continue
-				}
-				if excluded(exclude, t.Genres) {
-					res.Excluded++
-					continue
-				}
-				batch = append(batch, t)
-			}
-			n += len(batch)
-			return s.st.Upsert(ctx, batch, start)
-		})
+		var n int
+		var err error
+		if src.Grouped() {
+			n, err = s.syncTitles(ctx, src, kind, exclude, start, res)
+		} else {
+			n, err = s.syncGroups(ctx, src, kind, exclude, start, res)
+		}
 		if err != nil {
 			return err
 		}
-		purged, err := s.st.Purge(ctx, k.kind, start)
-		if err != nil {
-			return fmt.Errorf("purge %s: %w", k.kind, err)
+		if n == 0 {
+			// Liste vide : panne ou réponse tronquée du fournisseur. On garde le catalogue existant.
+			slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "type", kind)
+			res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
+		} else if err := s.purge(ctx, kind, start, res); err != nil {
+			return err
 		}
-		if purged > 0 {
-			slog.Info("titres retirés", "type", k.kind, "nb", purged)
-		}
-		if k.kind == "movie" {
+		if kind == "movie" {
 			res.Movies = n
 		} else {
 			res.Series = n
@@ -138,6 +125,184 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		s.enrich(ctx)
 	}
 	return nil
+}
+
+func kindLabel(kind string) string {
+	if kind == "series" {
+		return "séries"
+	}
+	return "films"
+}
+
+// maxPurgeShare : au-delà de cette part du catalogue à supprimer d'un coup, on suspecte une panne du fournisseur
+// (catégories manquantes, réponse partielle) et on ne supprime rien.
+const maxPurgeShare = 0.2
+
+func (s *Syncer) purge(ctx context.Context, kind string, start time.Time, res *Status) error {
+	total, stale, err := s.st.StaleCount(ctx, kind, start)
+	if err != nil {
+		return err
+	}
+	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
+		slog.Warn("sync : trop de titres disparus d'un coup, suppression suspendue", "type", kind, "disparus", stale, "total", total)
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%d %s sur %d ont disparu chez le fournisseur : suppression suspendue par prudence",
+			stale, kindLabel(kind), total))
+		return nil
+	}
+	purged, err := s.st.Purge(ctx, kind, start)
+	if err != nil {
+		return fmt.Errorf("purge %s: %w", kind, err)
+	}
+	if _, err := s.st.PurgeStreams(ctx, kind, start); err != nil {
+		return fmt.Errorf("purge des flux %s: %w", kind, err)
+	}
+	if purged > 0 {
+		slog.Info("titres retirés", "type", kind, "nb", purged)
+	}
+	return nil
+}
+
+// syncTitles : la source livre un titre par entrée (Dispatcharr).
+func (s *Syncer) syncTitles(ctx context.Context, src source.Source, kind string, exclude []string, start time.Time, res *Status) (int, error) {
+	n, page := 0, 0
+	err := src.Each(ctx, kind, func(items []source.Item, total int) error {
+		page++
+		if page%25 == 1 {
+			slog.Info("sync en cours", "type", kind, "page", page, "lus", n, "total", total)
+		}
+		batch := make([]store.Title, 0, len(items))
+		for _, it := range items {
+			t := toTitle(kind, it)
+			if t.SourceID == 0 || t.Name == "" {
+				continue
+			}
+			if excluded(exclude, t.Genres) {
+				res.Excluded++
+				continue
+			}
+			batch = append(batch, t)
+		}
+		n += len(batch)
+		return s.st.Upsert(ctx, batch, start)
+	})
+	return n, err
+}
+
+// syncGroups : chaque entrée est une publication (Xtream) ; Bingarr regroupe celles d'un même titre.
+// Renvoie le nombre de titres.
+func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, exclude []string, start time.Time, res *Status) (int, error) {
+	var items []source.Item
+	if err := src.Each(ctx, kind, func(batch []source.Item, total int) error {
+		if len(items) == 0 {
+			slog.Info("sync en cours", "type", kind, "publications", total)
+		}
+		items = append(items, batch...)
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	groups, skipped := Group(kind, items, exclude)
+	res.Excluded += skipped
+	slog.Info("sync : regroupement", "type", kind, "publications", len(items), "titres", len(groups))
+	for i := 0; i < len(groups); i += 500 {
+		if err := s.st.UpsertGroups(ctx, groups[i:min(i+500, len(groups))], start); err != nil {
+			return 0, err
+		}
+	}
+	return len(groups), nil
+}
+
+// Group regroupe des publications en titres : même identifiant TMDb ou IMDb déclaré, sinon même nom nettoyé et même
+// année. Les métadonnées du titre viennent de la publication de plus petite clé (stable d'une synchro à l'autre),
+// complétées par les autres. Renvoie aussi le nombre de publications exclues par genre.
+func Group(kind string, items []source.Item, exclude []string) ([]store.Group, int) {
+	byKey := map[string]int{}
+	var out []store.Group
+	skipped := 0
+	for _, it := range items {
+		if it.Key == 0 {
+			continue
+		}
+		name, tags := DisplayName(it.Name, it.Year)
+		if name == "" {
+			continue
+		}
+		genres := normGenres(it.Genres)
+		if excluded(exclude, genres) {
+			skipped++
+			continue
+		}
+		ident := IdentKey(it.TMDBID, it.IMDBID, name, it.Year)
+		if ident == "" {
+			continue
+		}
+		var added, modified int64
+		if !it.Added.IsZero() {
+			added = it.Added.Unix()
+		}
+		if !it.Modified.IsZero() {
+			modified = it.Modified.Unix()
+		}
+		st := store.Stream{Kind: kind, Key: it.Key, Name: it.Name, Category: it.Category, Container: it.Container,
+			Tags: strings.Join(tags, ","), AddedAt: added, ModifiedAt: modified}
+		t := store.Title{Kind: kind, SourceID: it.Key, Ident: ident, Name: name, Year: it.Year,
+			Description: strings.TrimSpace(it.Description), Genres: genres, Rating: it.Rating, Poster: it.Poster,
+			TMDBID: it.TMDBID, Duration: it.Duration, AddedAt: added}
+		i, ok := byKey[ident]
+		if !ok {
+			byKey[ident] = len(out)
+			out = append(out, store.Group{Title: t, Streams: []store.Stream{st}})
+			continue
+		}
+		g := &out[i]
+		g.Streams = append(g.Streams, st)
+		if it.Key < g.Title.SourceID {
+			t = fillTitle(t, g.Title)
+			t.AddedAt = earliest(t.AddedAt, g.Title.AddedAt)
+			g.Title = t
+		} else {
+			g.Title = fillTitle(g.Title, t)
+			g.Title.AddedAt = earliest(g.Title.AddedAt, t.AddedAt)
+		}
+	}
+	return out, skipped
+}
+
+// fillTitle complète les champs vides de t avec ceux de other.
+func fillTitle(t, other store.Title) store.Title {
+	if t.Year == 0 {
+		t.Year = other.Year
+	}
+	if t.Description == "" {
+		t.Description = other.Description
+	}
+	if t.Genres == "" {
+		t.Genres = other.Genres
+	}
+	if t.Rating == 0 {
+		t.Rating = other.Rating
+	}
+	if t.Poster == "" {
+		t.Poster = other.Poster
+	}
+	if t.TMDBID == "" {
+		t.TMDBID = other.TMDBID
+	}
+	if t.Duration == 0 {
+		t.Duration = other.Duration
+	}
+	return t
+}
+
+// earliest garde la première date d'ajout connue (0 : inconnue).
+func earliest(a, b int64) int64 {
+	switch {
+	case a == 0:
+		return b
+	case b == 0:
+		return a
+	}
+	return min(a, b)
 }
 
 func excluded(exclude []string, genres string) bool {

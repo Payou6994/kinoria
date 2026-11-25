@@ -31,6 +31,7 @@ type Title struct {
 	Duration    int      `json:"duration,omitempty"`
 	TMDBID      string   `json:"tmdbId,omitempty"`
 	AddedAt     int64    `json:"-"`
+	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Bingarr
 	New         bool     `json:"new,omitempty"`
 }
 
@@ -142,6 +143,7 @@ func migrate(db *sql.DB) error {
 		{"episodes_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"sources", "TEXT NOT NULL DEFAULT ''"},
 		{"sources_at", "INTEGER NOT NULL DEFAULT 0"},
+		{"ident", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -170,6 +172,9 @@ func migrate(db *sql.DB) error {
 	for _, q := range []string{
 		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS titles_ident ON titles (kind, ident) WHERE ident <> ''`,
+		streamsSchema,
+		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			return err

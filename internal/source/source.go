@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 )
 
 // ErrBusy : la source refuse la lecture faute de connexion libre chez le fournisseur.
@@ -17,6 +18,9 @@ var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
 type Source interface {
 	// Kind nomme le type de source (« dispatcharr », « xtream »).
 	Kind() string
+	// Grouped indique que la source livre déjà un titre par film (Dispatcharr regroupe les publications) ;
+	// sinon chaque entrée est une publication et Bingarr regroupe lui-même (Xtream).
+	Grouped() bool
 	// Each parcourt le catalogue d'un type (« movie » ou « series ») par lots ; total est le nombre annoncé.
 	Each(ctx context.Context, kind string, fn func(items []Item, total int) error) error
 	// Versions liste les versions d'un film (mêmes film, publié plusieurs fois par le fournisseur).
@@ -48,14 +52,20 @@ type Item struct {
 	Rating      float64
 	Poster      string
 	TMDBID      string
-	Duration    int // secondes
+	IMDBID      string
+	Duration    int    // secondes
+	Category    string // nom de la catégorie du fournisseur
+	Container   string
+	Added       time.Time // date d'ajout chez le fournisseur (zéro si inconnue)
+	Modified    time.Time // séries : dernière modification (zéro si inconnue)
 }
 
 // Ref désigne ce qu'on lit : un film ou un épisode, et éventuellement une version précise.
 type Ref struct {
-	Kind    string // « movie » ou « episode »
-	ID      string // identifiant du flux chez la source (uuid Dispatcharr)
-	Version string // version imposée (stream_id) ; vide : la source choisit
+	Kind      string // « movie » ou « episode »
+	ID        string // identifiant du flux chez la source (uuid Dispatcharr)
+	Version   string // version imposée (stream_id) ; vide : la source choisit
+	Container string // extension du fichier (sources Xtream : fait partie de l'adresse)
 }
 
 // Version est une publication d'un film chez le fournisseur (catégorie « 4K DOLBY VISION », « DRAME »…).

@@ -17,6 +17,9 @@ var _ source.Source = (*Client)(nil)
 
 func (c *Client) Kind() string { return "dispatcharr" }
 
+// Grouped : Dispatcharr livre un film par titre ; ses publications se lisent avec Versions.
+func (c *Client) Grouped() bool { return true }
+
 // Each parcourt /api/vod/movies/ ou /api/vod/series/ (lecture de la base de Dispatcharr, sans appel au fournisseur).
 func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
 	path := "/api/vod/movies/"
