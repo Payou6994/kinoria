@@ -20,6 +20,16 @@
         "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); Remove-Item -ErrorAction SilentlyContinue ./kinoria-vierge.db*; $env:KINORIA_DB = './kinoria-vierge.db'; $env:KINORIA_ADDR = '127.0.0.1:8081'; go run ./cmd/kinoria"
       ],
       "port": 8081
+    },
+    {
+      "name": "kinoria-web",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "Set-Location web; $env:KINORIA_API = 'http://127.0.0.1:8081'; npx vite --port 5173 --strictPort"
+      ],
+      "port": 5173
     }
   ]
 }

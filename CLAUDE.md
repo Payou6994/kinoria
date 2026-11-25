@@ -40,6 +40,10 @@ KINORIA_DB=./dev.db KINORIA_ADDR=127.0.0.1:8080 go run ./cmd/kinoria   # premier
 cd web && npx vite                                                       # front à chaud sur :5173, /api relayé vers :8080
 ```
 
+Tester l'interface TV sur le PC : instance de test `kinoria-vierge` (:8081) + front à chaud `kinoria-web` (:5173, Vite,
+`KINORIA_API` = serveur visé), fenêtre 960 × 540 et `?tv=1` (mode TV retenu dans le navigateur, `?tv=0` pour le
+couper) ; flèches du clavier = télécommande. La vraie TV (adb) ne sert qu'aux décodeurs et au lecteur natif.
+
 Sans compte Xtream configuré, l'administrateur arrive sur l'assistant de premier démarrage (fournisseur, TMDb, catégories).
 
 ## Déploiement
