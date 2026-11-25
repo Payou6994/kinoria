@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"bingarr/internal/play"
-	"bingarr/internal/source"
-	"bingarr/internal/store"
+	"kinoria/internal/play"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // playable vérifie que le titre existe, est un film et que Dispatcharr est configuré.
@@ -25,7 +25,7 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 	}
 	src := s.app.Source()
 	if src == nil {
-		http.Error(w, "aucune source IPTV n'est configurée", http.StatusServiceUnavailable)
+		http.Error(w, "aucune source n'est configurée", http.StatusServiceUnavailable)
 		return nil, nil, false
 	}
 	if src.Grouped() && t.UUID == "" {

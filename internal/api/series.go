@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"bingarr/internal/play"
-	"bingarr/internal/source"
-	"bingarr/internal/store"
+	"kinoria/internal/play"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // episodesTTL : durée pendant laquelle la liste d'épisodes en cache est servie sans redemander Dispatcharr.
@@ -31,7 +31,7 @@ func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Tit
 	}
 	src := s.app.Source()
 	if src == nil {
-		http.Error(w, "aucune source IPTV n'est configurée", http.StatusServiceUnavailable)
+		http.Error(w, "aucune source n'est configurée", http.StatusServiceUnavailable)
 		return nil, nil, false
 	}
 	return t, src, true
@@ -81,7 +81,7 @@ func (s *Server) episodes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"episodes": out})
 }
 
-// episodeView remplace l'image servie par Dispatcharr (adresse du réseau local, souvent en http) par le relais de Bingarr.
+// episodeView remplace l'image servie par Dispatcharr (adresse du réseau local, souvent en http) par le relais de Kinoria.
 func episodeView(t *store.Title, e source.Episode) source.Episode {
 	if e.Image != "" {
 		e.Image = fmt.Sprintf("/api/titles/%d/episodes/%d/image", t.ID, e.ID)

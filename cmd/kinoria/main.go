@@ -11,11 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"bingarr/internal/api"
-	"bingarr/internal/app"
-	"bingarr/internal/config"
-	"bingarr/internal/store"
-	"bingarr/web"
+	"kinoria/internal/api"
+	"kinoria/internal/app"
+	"kinoria/internal/config"
+	"kinoria/internal/store"
+	"kinoria/web"
 )
 
 func main() {
@@ -37,6 +37,7 @@ func run() error {
 	defer stop()
 
 	a, err := app.New(ctx, st, app.Settings{
+		XtreamURL: cfg.XtreamURL, XtreamUser: cfg.XtreamUser, XtreamPassword: cfg.XtreamPass,
 		DispatcharrURL: cfg.DispatcharrURL, DispatcharrUser: cfg.DispatcharrUser, DispatcharrPassword: cfg.DispatcharrPass,
 		TMDBKey: cfg.TMDBKey, TMDBLanguage: cfg.TMDBLanguage, SyncInterval: cfg.SyncInterval, ExcludeGenres: cfg.ExcludeGenres,
 	})
@@ -63,7 +64,7 @@ func run() error {
 		defer cancel()
 		srv.Shutdown(sctx)
 	}()
-	slog.Info("Bingarr démarré", "addr", cfg.Addr, "db", cfg.DBPath)
+	slog.Info("Kinoria démarré", "addr", cfg.Addr, "db", cfg.DBPath)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

@@ -1,6 +1,6 @@
-# Sources IPTV : Xtream générique et Dispatcharr
+# Sources : Xtream générique et Dispatcharr
 
-Objectif : Bingarr devient utilisable par d'autres que son auteur. La source principale est un compte **Xtream Codes**
+Objectif : Kinoria devient utilisable par d'autres que son auteur. La source principale est un compte **Xtream Codes**
 (fournisseur direct, ou n'importe quel serveur compatible). **Dispatcharr** reste un adaptateur optionnel, recommandé quand
 la TV en direct partage le même abonnement (il compte les connexions des deux usages).
 
@@ -38,7 +38,7 @@ type Source interface {
 
 ## 3. Modèle de données
 
-- `titles` garde un **id Bingarr stable**. Ma liste, la progression et les préférences ne référencent que cet id, jamais un
+- `titles` garde un **id Kinoria stable**. Ma liste, la progression et les préférences ne référencent que cet id, jamais un
   `stream_id` ni un uuid Dispatcharr (ceux-ci peuvent changer d'une synchro à l'autre, cf. DSP #961/#973).
 - Nouvelle table `streams` : une ligne par (source, clé du flux) → `title_id`, catégorie, conteneur, étiquettes, fiche
   technique en cache, `last_seen`. Les « versions » d'un film sont ses lignes `streams`.
@@ -76,7 +76,7 @@ type Source interface {
 ## 6. Connexions simultanées
 
 - Écran d'administration : connexions actives / maximum et date d'expiration (`user_info` de Xtream).
-- Bingarr compte ses propres lectures (un relais = une connexion ; les requêtes Range d'un même relais ne comptent pas
+- Kinoria compte ses propres lectures (un relais = une connexion ; les requêtes Range d'un même relais ne comptent pas
   comme de nouvelles connexions, piège connu de DSP). Réglage « flux simultanés maximum » (par défaut : le maximum du compte).
   Au-delà, la lecture est refusée avec un message clair.
 - Avec l'adaptateur Dispatcharr, le comptage reste celui de Dispatcharr (TV + films).

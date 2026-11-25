@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/store"
+	"kinoria/internal/store"
 )
 
 const (

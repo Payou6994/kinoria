@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // Tech est la fiche technique d'un film (type commun aux sources).

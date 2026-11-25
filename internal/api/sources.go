@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"bingarr/internal/catalog"
-	"bingarr/internal/source"
-	"bingarr/internal/store"
+	"kinoria/internal/catalog"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // Un même film est souvent publié plusieurs fois par le fournisseur (catégorie « 4K DOLBY VISION », catégories de genre…).
-// Bingarr lit ces sources, en déduit une qualité et laisse choisir la version ; Dispatcharr lit celle demandée (?stream_id=).
+// Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; Dispatcharr lit celle demandée (?stream_id=).
 
 // sourcesTTL : la liste vient de la base de Dispatcharr ; les fiches techniques (appel au fournisseur) restent valables.
 const sourcesTTL = 7 * 24 * time.Hour
@@ -272,7 +272,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sources": views})
 }
 
-// streamSources : versions d'un film d'une source regroupée par Bingarr (Xtream), lues dans la table streams.
+// streamSources : versions d'un film d'une source regroupée par Kinoria (Xtream), lues dans la table streams.
 // Les fiches techniques (appel au fournisseur) ne sont demandées que s'il y a un choix à faire, puis gardées.
 func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
 	streams, err := s.st.Streams(ctx, t.ID)

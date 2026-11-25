@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"bingarr/internal/dispatcharr"
-	"bingarr/internal/source"
+	"kinoria/internal/dispatcharr"
+	"kinoria/internal/source"
 )
 
 const movie = "0123456789abcdef0123456789abcdef"

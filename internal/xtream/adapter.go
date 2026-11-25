@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // Le client Xtream est une source.Source. Chaque entrée du catalogue est une publication (stream_id ou series_id) :
-// Bingarr regroupe lui-même les publications d'un même titre (Grouped renvoie faux).
+// Kinoria regroupe lui-même les publications d'un même titre (Grouped renvoie faux).
 var _ source.Source = (*Client)(nil)
 
 func (c *Client) Kind() string  { return "xtream" }
@@ -80,7 +80,7 @@ func categoryNames(cats []Category) map[string]string {
 	return m
 }
 
-// Versions : sans objet, les versions sont les publications regroupées par Bingarr (table streams).
+// Versions : sans objet, les versions sont les publications regroupées par Kinoria (table streams).
 func (c *Client) Versions(context.Context, int64) ([]source.Version, error) { return nil, nil }
 
 // Tech lit la fiche d'une publication (movieKey = stream_id ; versionID ignoré). Appel au fournisseur.

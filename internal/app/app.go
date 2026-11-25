@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/catalog"
-	"bingarr/internal/dispatcharr"
-	"bingarr/internal/source"
-	"bingarr/internal/store"
-	"bingarr/internal/tmdb"
-	"bingarr/internal/xtream"
+	"kinoria/internal/catalog"
+	"kinoria/internal/dispatcharr"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
+	"kinoria/internal/tmdb"
+	"kinoria/internal/xtream"
 )
 
 // Settings est la configuration serveur stockée en base.
@@ -282,7 +282,7 @@ func (a *App) Settings() Settings {
 	return a.settings
 }
 
-// Source renvoie la source IPTV courante (nil si elle n'est pas configurée).
+// Source renvoie la source courante (nil si elle n'est pas configurée).
 func (a *App) Source() source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

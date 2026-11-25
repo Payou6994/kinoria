@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Profile } from "./api";
 
-const KEY = "bingarr.profile";
+const KEY = "kinoria.profile";
 const listeners = new Set<() => void>();
 
 function read(): Profile | null {

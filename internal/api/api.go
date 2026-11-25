@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"bingarr/internal/app"
-	"bingarr/internal/play"
-	"bingarr/internal/store"
+	"kinoria/internal/app"
+	"kinoria/internal/play"
+	"kinoria/internal/store"
 )
 
 type Server struct {
@@ -413,7 +413,7 @@ func pathID(r *http.Request, name string) (int64, bool) {
 
 // detectHardware vérifie une fois au démarrage si le GPU permet le transcodage (résultat journalisé et affiché en administration).
 func (s *Server) detectHardware() {
-	device := strings.TrimSpace(os.Getenv("BINGARR_VAAPI_DEVICE"))
+	device := strings.TrimSpace(os.Getenv("KINORIA_VAAPI_DEVICE"))
 	if device == "" {
 		device = play.DefaultDevice
 	}

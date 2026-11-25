@@ -3,9 +3,9 @@ package api
 import (
 	"testing"
 
-	"bingarr/internal/app"
-	"bingarr/internal/catalog"
-	"bingarr/internal/source"
+	"kinoria/internal/app"
+	"kinoria/internal/catalog"
+	"kinoria/internal/source"
 )
 
 func TestSourceViews(t *testing.T) {

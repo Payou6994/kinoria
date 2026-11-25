@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // ErrBusy : Dispatcharr refuse la lecture faute de connexion libre chez le fournisseur.
@@ -123,7 +123,7 @@ func (c *Client) OpenURL(ctx context.Context, target, rangeHeader string) (*http
 // film, le même client et le même User-Agent, sans regarder la source demandée : un User-Agent propre à chaque source
 // évite qu'un changement de version (4K → HD) resserve l'ancien fichier.
 func streamAgent(target string) string {
-	ua := "Bingarr"
+	ua := "Kinoria"
 	if u, err := url.Parse(target); err == nil {
 		if id := u.Query().Get("stream_id"); id != "" {
 			ua += " (source " + id + ")"

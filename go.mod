@@ -1,4 +1,4 @@
-module bingarr
+module kinoria
 
 go 1.26.0
 

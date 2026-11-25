@@ -2,12 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "bingarr",
+      "name": "kinoria",
       "runtimeExecutable": "powershell",
       "runtimeArgs": [
         "-NoProfile",
         "-Command",
-        "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); $env:BINGARR_DB = './bingarr.db'; $env:BINGARR_ADDR = '127.0.0.1:8080'; go run ./cmd/bingarr"
+        "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); $env:KINORIA_DB = './kinoria.db'; $env:KINORIA_ADDR = '127.0.0.1:8080'; go run ./cmd/kinoria"
       ],
       "port": 8080
     }

@@ -60,7 +60,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what string) (rel
 	key := fmt.Sprintf("%d:%s", uid, what)
 	if !s.streams.holds(key) {
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
-		// celles que Bingarr ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
+		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
 			msg := fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.", acc.MaxConnections)
 			if acc.MaxConnections == 1 {

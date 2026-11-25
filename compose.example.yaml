@@ -1,29 +1,29 @@
 services:
-  bingarr-init:
+  kinoria-init:
     image: alpine:3.20
     command: ["sh", "-c", "mkdir -p /data && chown ${PUID:-1000}:${PGID:-1000} /data"]
     volumes:
-      - ${BINGARR_DATA:-./data}:/data
+      - ${KINORIA_DATA:-./data}:/data
     restart: "no"
 
-  bingarr:
-    image: ghcr.io/payou6994/bingarr:latest
-    container_name: bingarr
+  kinoria:
+    image: ghcr.io/payou6994/kinoria:latest
+    container_name: kinoria
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     depends_on:
-      bingarr-init:
+      kinoria-init:
         condition: service_completed_successfully
     ports:
       - "8085:8080"
     volumes:
-      - ${BINGARR_DATA:-./data}:/data
+      - ${KINORIA_DATA:-./data}:/data
     environment:
       TZ: Europe/Paris
-      DISPATCHARR_URL: ${DISPATCHARR_URL}
-      DISPATCHARR_USER: ${DISPATCHARR_USER}
-      DISPATCHARR_PASSWORD: ${DISPATCHARR_PASSWORD}
-      BINGARR_SYNC_INTERVAL: ${BINGARR_SYNC_INTERVAL:-6h}
-      BINGARR_EXCLUDE_GENRES: ${BINGARR_EXCLUDE_GENRES:-}
+      XTREAM_URL: ${XTREAM_URL:-}
+      XTREAM_USER: ${XTREAM_USER:-}
+      XTREAM_PASSWORD: ${XTREAM_PASSWORD:-}
+      KINORIA_SYNC_INTERVAL: ${KINORIA_SYNC_INTERVAL:-6h}
+      KINORIA_EXCLUDE_GENRES: ${KINORIA_EXCLUDE_GENRES:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       TMDB_LANGUAGE: ${TMDB_LANGUAGE:-fr-FR}

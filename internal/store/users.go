@@ -247,7 +247,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 }
 
 // dummyHash sert à comparer en temps constant quand l'identifiant n'existe pas.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("bingarr-dummy-password"), 12)
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("kinoria-dummy-password"), 12)
 
 func (s *Store) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	var u User

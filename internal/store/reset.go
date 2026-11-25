@@ -9,7 +9,7 @@ import (
 	"unicode"
 )
 
-// Changer de source IPTV reconstruit le catalogue : les identifiants des deux sources n'ont rien en commun.
+// Changer de source reconstruit le catalogue : les identifiants des deux sources n'ont rien en commun.
 // Ma liste est mise de côté (identifiant TMDb, nom et année) puis rattachée aux nouveaux titres après la synchro.
 
 const pendingSchema = `CREATE TABLE IF NOT EXISTS mylist_pending (

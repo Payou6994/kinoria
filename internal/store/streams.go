@@ -7,7 +7,7 @@ import (
 )
 
 // Avec une source Xtream, le fournisseur publie souvent le même film plusieurs fois (catégories « 4K », « VOSTFR »,
-// de genre…). Bingarr regroupe ces publications en un seul titre (clé d'identité titles.ident) et garde chacune dans
+// de genre…). Kinoria regroupe ces publications en un seul titre (clé d'identité titles.ident) et garde chacune dans
 // streams : ce sont les versions proposées à la lecture. Ma liste et la progression ne pointent que vers titles.id.
 
 const streamsSchema = `CREATE TABLE IF NOT EXISTS streams (

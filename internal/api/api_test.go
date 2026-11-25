@@ -11,8 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"bingarr/internal/app"
-	"bingarr/internal/store"
+	"kinoria/internal/app"
+	"kinoria/internal/store"
 )
 
 func newTestServer(t *testing.T) *httptest.Server {

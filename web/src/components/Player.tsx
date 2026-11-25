@@ -84,12 +84,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         // Pistes déjà connues (fichier déjà converti) : on part directement sur la langue préférée.
         setTracks(i.tracks ?? []);
         setAudio(pickAudio(i.tracks ?? []));
-        document.title = `${i.title.name}${i.episode ? ` ${episodeCode(i.episode)}` : ""} – Bingarr`;
+        document.title = `${i.title.name}${i.episode ? ` ${episodeCode(i.episode)}` : ""} – Kinoria`;
       })
       .catch((e) => !ac.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       ac.abort();
-      document.title = "Bingarr";
+      document.title = "Kinoria";
     };
   }, [base, hevc]);
 

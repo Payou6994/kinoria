@@ -1,4 +1,4 @@
-// Package xtream est un client de l'API Xtream Codes (player_api.php), utilisée par la plupart des fournisseurs IPTV
+// Package xtream est un client de l'API Xtream Codes (player_api.php), utilisée par la plupart des fournisseurs de télévision par internet
 // et des applications de lecture. Les identifiants voyagent dans les adresses : ils ne sortent jamais de ce paquet
 // (erreurs et journaux masqués) et ne sont jamais transmis au navigateur.
 package xtream
@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // ErrAuth : le serveur refuse les identifiants (ou le compte est désactivé / expiré).
@@ -48,7 +48,7 @@ func New(c Config) *Client {
 	}
 	ua := strings.TrimSpace(c.UserAgent)
 	if ua == "" {
-		ua = "Bingarr"
+		ua = "Kinoria"
 	}
 	return &Client{
 		base:      strings.TrimRight(strings.TrimSpace(c.URL), "/"),

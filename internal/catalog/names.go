@@ -7,7 +7,7 @@ import (
 	"unicode"
 )
 
-// Nettoyage des noms pour les sources que Bingarr regroupe lui-même (Xtream). Leçons tirées d'autres projets :
+// Nettoyage des noms pour les sources que Kinoria regroupe lui-même (Xtream). Leçons tirées d'autres projets :
 // barres verticales Unicode (│┃｜) utilisées comme séparateurs, étiquettes de qualité dans le nom, et prudence :
 // un titre court (« 65 », « AKA », « IF ») ne doit jamais être vidé par le nettoyage.
 

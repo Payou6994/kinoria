@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/xtream"
+	"kinoria/internal/xtream"
 )
 
 // accountCache garde l'état du compte Xtream une minute : il sert à l'administration et à la limite de lectures.
@@ -46,7 +46,7 @@ func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
 	return &acc, nil
 }
 
-// StreamLimit renvoie le nombre maximal de lectures simultanées (0 : pas de limite imposée par Bingarr).
+// StreamLimit renvoie le nombre maximal de lectures simultanées (0 : pas de limite imposée par Kinoria).
 // Réglage explicite, sinon limite du compte Xtream. Avec Dispatcharr, c'est lui qui compte (TV comprise).
 func (a *App) StreamLimit(ctx context.Context) int {
 	if n := a.Settings().MaxStreams; n > 0 {

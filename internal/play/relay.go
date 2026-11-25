@@ -13,11 +13,11 @@ import (
 	"strings"
 	"sync"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // relay est un petit serveur HTTP sur la boucle locale : ffmpeg y lit le film au lieu d'appeler la source directement.
-// Bingarr garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond Dispatcharr,
+// Kinoria garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond Dispatcharr,
 // en-têtes de position complétés quand ils manquent, et plus de jeton sur la ligne de commande de ffmpeg.
 type relay struct {
 	once sync.Once

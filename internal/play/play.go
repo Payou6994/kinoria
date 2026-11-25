@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 type Mode string

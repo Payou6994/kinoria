@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 const (

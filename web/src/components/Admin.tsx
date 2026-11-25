@@ -72,7 +72,7 @@ function Dashboard() {
       <h2 className="admin-title">Tableau de bord</h2>
       {(!s.dispatcharrReady || !s.tmdbReady) && (
         <div className="notice">
-          {!s.dispatcharrReady ? "Aucune source IPTV n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
+          {!s.dispatcharrReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
           {!s.tmdbReady ? "Sans clé TMDb, pas de résumés, logos, bandes-annonces ni Top 10. " : ""}
           <a href="/admin/serveur" onClick={(e) => (e.preventDefault(), navigate("/admin/serveur"))}>
             Configurer le serveur
@@ -283,8 +283,8 @@ function ServerSettingsPage() {
       <h2 className="admin-title">Serveur</h2>
 
       <div className="panel">
-        <h3>Source IPTV</h3>
-        <p className="muted">D'où viennent les films et les séries. L'adresse doit être joignable depuis le serveur Bingarr.</p>
+        <h3>Source</h3>
+        <p className="muted">D'où viennent les films et les séries. L'adresse doit être joignable depuis le serveur Kinoria.</p>
         <div className="season-tabs source-kind" role="radiogroup" aria-label="Type de source">
           {(
             [
@@ -300,7 +300,7 @@ function ServerSettingsPage() {
         {kind === "xtream" ? (
           <>
             <p className="muted">
-              Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Bingarr et ne sont jamais
+              Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Kinoria et ne sont jamais
               envoyés aux navigateurs.
             </p>
             <div className="form-grid">
@@ -324,7 +324,7 @@ function ServerSettingsPage() {
               </label>
               <label className="field">
                 <span>User-Agent (facultatif)</span>
-                <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder="Bingarr" />
+                <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder="Kinoria" />
               </label>
             </div>
             <button type="button" className="btn btn-more" onClick={testX}>
@@ -369,7 +369,7 @@ function ServerSettingsPage() {
             <span>Lectures simultanées maximum</span>
             <input type="number" min={0} max={20} value={maxStreams} onChange={(e) => setMaxStreams(Math.max(0, Number(e.target.value) || 0))} />
             <small className="muted">
-              {kind === "xtream" ? "0 : la limite du compte Xtream." : "0 : aucune limite côté Bingarr (Dispatcharr gère)."}
+              {kind === "xtream" ? "0 : la limite du compte Xtream." : "0 : aucune limite côté Kinoria (Dispatcharr gère)."}
             </small>
           </label>
         </div>

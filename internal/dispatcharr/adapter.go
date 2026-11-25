@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // Le client Dispatcharr est une source.Source : catalogue par l'API REST (/api/vod/…), lecture par le proxy VOD.

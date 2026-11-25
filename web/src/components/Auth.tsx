@@ -6,7 +6,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
   return (
     <div className="auth">
       <div className="auth-card">
-        <span className="brand auth-brand">bingarr</span>
+        <span className="brand auth-brand">kinoria</span>
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
         {children}
@@ -56,7 +56,7 @@ export function SetupPage() {
   };
 
   return (
-    <Shell title="Bienvenue sur Bingarr" subtitle="Créez le compte administrateur du serveur. Vous configurerez ensuite Dispatcharr et TMDb.">
+    <Shell title="Bienvenue sur Kinoria" subtitle="Créez le compte administrateur du serveur. Vous configurerez ensuite la source (compte Xtream) et TMDb.">
       <form className="auth-form" onSubmit={submit}>
         <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
         <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />

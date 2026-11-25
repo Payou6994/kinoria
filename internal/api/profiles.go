@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"bingarr/internal/store"
+	"kinoria/internal/store"
 )
 
 // ownedProfile vérifie que le profil {pid} appartient au compte connecté.

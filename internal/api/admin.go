@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"bingarr/internal/app"
-	"bingarr/internal/store"
-	"bingarr/internal/xtream"
+	"kinoria/internal/app"
+	"kinoria/internal/store"
+	"kinoria/internal/xtream"
 )
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -257,7 +257,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) adminSync(w http.ResponseWriter, r *http.Request) {
 	if !s.app.Settings().SourceReady() {
-		http.Error(w, "aucune source IPTV n'est configurée", http.StatusConflict)
+		http.Error(w, "aucune source n'est configurée", http.StatusConflict)
 		return
 	}
 	if s.app.Syncer.Status().Running {

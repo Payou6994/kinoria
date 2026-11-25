@@ -103,7 +103,7 @@ export class HttpError extends Error {
 }
 
 /** Session expirée : l'application repasse sur l'écran de connexion. */
-export const UNAUTHORIZED = "bingarr:unauthorized";
+export const UNAUTHORIZED = "kinoria:unauthorized";
 
 async function check(r: Response, path: string): Promise<Response> {
   if (r.ok) return r;

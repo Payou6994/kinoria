@@ -49,7 +49,7 @@ export function trackLabel(t: Track): string {
   return [languageName(t.lang), t.title, tech].filter(Boolean).join(" · ");
 }
 
-const PREF = "bingarr.audioLang";
+const PREF = "kinoria.audioLang";
 
 export function preferredAudioLang(): string | undefined {
   try {

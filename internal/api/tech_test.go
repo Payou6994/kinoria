@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"bingarr/internal/app"
-	"bingarr/internal/store"
+	"kinoria/internal/app"
+	"kinoria/internal/store"
 )
 
 func TestTechIsFetchedOnceThenCached(t *testing.T) {

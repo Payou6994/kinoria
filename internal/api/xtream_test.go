@@ -13,8 +13,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"bingarr/internal/app"
-	"bingarr/internal/store"
+	"kinoria/internal/app"
+	"kinoria/internal/store"
 )
 
 // fakeXtream imite un fournisseur Xtream : un film publié deux fois (HD et 4K) et une série de deux épisodes.

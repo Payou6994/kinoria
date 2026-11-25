@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"bingarr/internal/dispatcharr"
-	"bingarr/internal/source"
+	"kinoria/internal/dispatcharr"
+	"kinoria/internal/source"
 )
 
 func relayGet(t *testing.T, url, rng string) (*http.Response, string) {

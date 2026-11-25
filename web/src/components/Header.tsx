@@ -45,7 +45,7 @@ export function Header({ user }: { user: User }) {
   return (
     <header className={`topbar${solid ? " solid" : ""}`}>
       <a className="brand" href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
-        BINGARR
+        KINORIA
       </a>
       <nav className="nav" data-nav-row>
         {links.map(([to, label]) => (

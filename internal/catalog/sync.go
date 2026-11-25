@@ -11,17 +11,17 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/source"
-	"bingarr/internal/store"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // Options règle ce que la synchro importe.
 type Options struct {
 	ExcludeGenres     []string // en minuscules
-	ExcludeCategories []string // noms de catégorie du fournisseur (sources regroupées par Bingarr)
+	ExcludeCategories []string // noms de catégorie du fournisseur (sources regroupées par Kinoria)
 }
 
-// Source fournit la source IPTV courante (nil si elle n'est pas configurée) et les options de synchro.
+// Source fournit la source courante (nil si elle n'est pas configurée) et les options de synchro.
 type Source func() (source.Source, Options)
 
 type Syncer struct {
@@ -93,7 +93,7 @@ func (s *Syncer) Run(ctx context.Context) bool {
 	return true
 }
 
-var ErrNotConfigured = errors.New("aucune source IPTV n'est configurée")
+var ErrNotConfigured = errors.New("aucune source n'est configurée")
 
 func (s *Syncer) run(ctx context.Context, res *Status) error {
 	src, opts := s.source()
@@ -220,7 +220,7 @@ func (s *Syncer) syncTitles(ctx context.Context, src source.Source, kind string,
 	return n, err
 }
 
-// syncGroups : chaque entrée est une publication (Xtream) ; Bingarr regroupe celles d'un même titre.
+// syncGroups : chaque entrée est une publication (Xtream) ; Kinoria regroupe celles d'un même titre.
 // Renvoie le nombre de titres.
 func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, opts Options, start time.Time, res *Status) (int, error) {
 	var items []source.Item

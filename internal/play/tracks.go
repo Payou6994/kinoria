@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // Track décrit une piste audio ou de sous-titres d'un fichier, telle que ffmpeg l'annonce au démarrage.

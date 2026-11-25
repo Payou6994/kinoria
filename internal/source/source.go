@@ -1,4 +1,4 @@
-// Package source définit ce que Bingarr attend d'une source IPTV (catalogue, fiches, épisodes, flux), quel que soit
+// Package source définit ce que Kinoria attend d'une source de films et de séries (catalogue, fiches, épisodes, flux), quel que soit
 // le serveur derrière : Dispatcharr aujourd'hui, Xtream Codes ensuite (voir docs/conception-sources.md).
 package source
 
@@ -13,13 +13,13 @@ import (
 var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
 
 // Source est une source de films et de séries.
-// Les méthodes marquées « fournisseur » peuvent interroger le fournisseur IPTV : elles ne sont appelées qu'à la demande
-// d'un utilisateur et leur résultat est mis en cache par Bingarr.
+// Les méthodes marquées « fournisseur » peuvent interroger le fournisseur : elles ne sont appelées qu'à la demande
+// d'un utilisateur et leur résultat est mis en cache par Kinoria.
 type Source interface {
 	// Kind nomme le type de source (« dispatcharr », « xtream »).
 	Kind() string
 	// Grouped indique que la source livre déjà un titre par film (Dispatcharr regroupe les publications) ;
-	// sinon chaque entrée est une publication et Bingarr regroupe lui-même (Xtream).
+	// sinon chaque entrée est une publication et Kinoria regroupe lui-même (Xtream).
 	Grouped() bool
 	// Each parcourt le catalogue d'un type (« movie » ou « series ») par lots ; total est le nombre annoncé.
 	Each(ctx context.Context, kind string, fn func(items []Item, total int) error) error
@@ -41,7 +41,7 @@ type Stream interface {
 	Open(ctx context.Context, rangeHeader string) (*http.Response, error)
 }
 
-// Item est une entrée du catalogue telle que la source la décrit (le nettoyage des noms est fait par Bingarr).
+// Item est une entrée du catalogue telle que la source la décrit (le nettoyage des noms est fait par Kinoria).
 type Item struct {
 	Key         int64 // identifiant chez la source
 	UUID        string

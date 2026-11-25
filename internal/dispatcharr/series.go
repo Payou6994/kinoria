@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"bingarr/internal/source"
+	"kinoria/internal/source"
 )
 
 // Episode est un épisode de série (type commun aux sources).

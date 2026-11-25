@@ -42,13 +42,13 @@ export function TitlePage({ id }: { id: number }) {
       .title(id, ac.signal)
       .then((t) => {
         setTitle(t);
-        document.title = `${t.name} – Bingarr`;
+        document.title = `${t.name} – Kinoria`;
       })
       .catch(() => !ac.signal.aborted && setError(true));
     api.similar(id, ac.signal).then(setSimilar).catch(() => {});
     return () => {
       ac.abort();
-      document.title = "Bingarr";
+      document.title = "Kinoria";
     };
   }, [id]);
 

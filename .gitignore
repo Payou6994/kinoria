@@ -1,6 +1,6 @@
 /data/
-/bingarr
-/bingarr.exe
+/kinoria
+/kinoria.exe
 *.db
 *.db-*
 .env

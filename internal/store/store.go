@@ -31,7 +31,7 @@ type Title struct {
 	Duration    int      `json:"duration,omitempty"`
 	TMDBID      string   `json:"tmdbId,omitempty"`
 	AddedAt     int64    `json:"-"`
-	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Bingarr
+	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
 	New         bool     `json:"new,omitempty"`
 }
 

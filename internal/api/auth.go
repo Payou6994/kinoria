@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"bingarr/internal/store"
+	"kinoria/internal/store"
 )
 
 const (
-	sessionCookie = "bingarr_session"
+	sessionCookie = "kinoria_session"
 	sessionTTL    = 30 * 24 * time.Hour
 )
 

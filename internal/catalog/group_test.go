@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"bingarr/internal/source"
-	"bingarr/internal/store"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 func TestStripTags(t *testing.T) {
