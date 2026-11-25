@@ -3,7 +3,6 @@
 package play
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -41,9 +40,10 @@ var ErrNoFFmpeg = errors.New("ce fichier doit être converti, mais ffmpeg n'est 
 var directContainers = map[string]bool{"mp4": true, "m4v": true}
 
 type Player struct {
-	mu    sync.Mutex
-	cache map[string]cachedInfo
-	relay relay
+	mu     sync.Mutex
+	cache  map[string]cachedInfo
+	relay  relay
+	tracks trackCache
 }
 
 type cachedInfo struct {
@@ -109,15 +109,17 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client,
 
 // RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son AAC stéréo, MP4 fragmenté sur la sortie standard.
 // L'entrée est l'adresse du relais local (relay.go), qui accepte toujours les requêtes partielles (Range).
-func RemuxArgs(input string, start float64) []string {
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin",
+// audio est l'index de la piste audio voulue (0 : la première). Le niveau de journal « info » fait décrire
+// les pistes du fichier au démarrage (voir tracks.go), sans barre de progression (-nostats).
+func RemuxArgs(input string, start float64, audio int) []string {
+	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	return append(args,
 		"-i", input,
-		"-map", "0:v:0", "-map", "0:a:0?",
+		"-map", "0:v:0", "-map", audioMap(audio),
 		"-c:v", "copy",
 		"-c:a", "aac", "-ac", "2", "-b:a", "192k",
 		"-sn", "-dn",
@@ -130,6 +132,12 @@ type TranscodeOpts struct {
 	Width, Height int
 	HDR           bool // source HDR (HDR10, HLG…) : conversion en SDR
 	Tonemap       bool // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
+	Audio         int  // index de la piste audio (0 : la première)
+}
+
+// audioMap sélectionne la piste audio voulue ; « ? » : pas d'erreur pour un fichier sans son.
+func audioMap(audio int) string {
+	return "0:a:" + itoa(max(audio, 0)) + "?"
 }
 
 // target réduit la définition à 1080p au plus, en gardant les proportions et des dimensions paires.
@@ -151,7 +159,7 @@ func (o TranscodeOpts) target() (int, int) {
 // TranscodeArgs construit la commande ffmpeg de transcodage matériel (VAAPI) : décodage HEVC par le GPU,
 // passage en SDR 8 bits, réduction à 1080p au plus, encodage H.264, son AAC stéréo, MP4 fragmenté.
 func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin",
+	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", "1"}
 	if start > 0 {
@@ -176,7 +184,7 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 	}
 	args = append(args,
 		"-i", input,
-		"-map", "0:v:0", "-map", "0:a:0?",
+		"-map", "0:v:0", "-map", audioMap(o.Audio),
 		"-vf", strings.Join(filters, ","),
 		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", rate, "-g", "48")
 	if o.HDR {
@@ -190,14 +198,23 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 }
 
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string, start float64) error {
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string, start float64, audio int) error {
 	input, done, err := p.relay.register(dc, kind, uuid)
 	if err != nil {
 		return err
 	}
 	defer done()
-	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start))
+	_, err = runFFmpeg(w, r, "remux", start, RemuxArgs(input, start, audio), p.remember(kind, uuid))
 	return err
+}
+
+// remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
+func (p *Player) remember(kind, uuid string) func(string) {
+	return func(head string) {
+		if t := parseTracks(head); len(t) > 0 {
+			p.tracks.set(kind+":"+uuid, t)
+		}
+	}
 }
 
 // ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
@@ -209,25 +226,25 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *disp
 	}
 	defer done()
 	o.Tonemap = o.HDR
-	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o))
+	wrote, err := runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(kind, uuid))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, dispatcharr.ErrBusy) {
 		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
 		o.Tonemap = false
-		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o))
+		_, err = runFFmpeg(w, r, "transcodage", start, TranscodeArgs(input, device, start, o), p.remember(kind, uuid))
 	}
 	return err
 }
 
 // runFFmpeg lance ffmpeg et envoie sa sortie au navigateur. wrote indique si des octets ont déjà été envoyés
 // (après quoi un nouvel essai n'est plus possible).
-func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string) (wrote bool, err error) {
+func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string)) (wrote bool, err error) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return false, ErrNoFFmpeg
 	}
 	cmd := exec.CommandContext(r.Context(), bin, args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &limitedWriter{buf: &stderr, max: 4096}
+	stderr := &stderrCapture{onHead: onHead}
+	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return false, err
@@ -273,20 +290,4 @@ func (f *flushWriter) Write(p []byte) (int, error) {
 	n, err := f.w.Write(p)
 	_ = f.rc.Flush()
 	return n, err
-}
-
-type limitedWriter struct {
-	buf *bytes.Buffer
-	max int
-}
-
-func (l *limitedWriter) Write(p []byte) (int, error) {
-	if room := l.max - l.buf.Len(); room > 0 {
-		if len(p) > room {
-			l.buf.Write(p[:room])
-		} else {
-			l.buf.Write(p)
-		}
-	}
-	return len(p), nil
 }

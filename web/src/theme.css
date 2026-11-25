@@ -197,3 +197,14 @@
   .episode { grid-template-columns: 120px 1fr; gap: 0.75rem; padding: 0.6rem 0; }
   .episode-num { display: none; }
 }
+
+/* Menu des pistes audio du lecteur */
+.player-menu-wrap { position: relative; }
+.player-menu-wrap.push { margin-left: auto; }
+.player-menu { position: absolute; right: 0; bottom: calc(100% + 0.5rem); min-width: 260px; max-width: 80vw; padding: 0.5rem; border-radius: 10px; background: rgba(20, 12, 18, 0.95); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); z-index: 5; }
+.player-menu-title { margin: 0.25rem 0.6rem 0.4rem; font-family: var(--display); font-weight: 700; }
+.player-menu-item { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.55rem 0.6rem; border: 0; border-radius: 6px; background: transparent; color: #ddd; font: inherit; text-align: left; cursor: pointer; }
+.player-menu-item svg { visibility: hidden; flex: none; color: var(--accent); }
+.player-menu-item.active { color: #fff; font-weight: 600; }
+.player-menu-item.active svg { visibility: visible; }
+.player-menu-item:hover, .player-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); }

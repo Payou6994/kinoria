@@ -1,0 +1,165 @@
+package play
+
+import (
+	"bytes"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Track décrit une piste audio ou de sous-titres d'un fichier, telle que ffmpeg l'annonce au démarrage.
+// Index est la position parmi les pistes du même type (0 : première piste audio), utilisée par « -map 0:a:N ».
+type Track struct {
+	Kind     string `json:"kind"` // « audio » ou « subtitle »
+	Index    int    `json:"index"`
+	Lang     string `json:"lang,omitempty"` // code ISO 639-2 (fre, eng…) tel que déclaré dans le fichier
+	Codec    string `json:"codec,omitempty"`
+	Channels string `json:"channels,omitempty"` // « 5.1(side) », « stereo »…
+	Title    string `json:"title,omitempty"`
+	Default  bool   `json:"default,omitempty"`
+	Forced   bool   `json:"forced,omitempty"`
+}
+
+var streamLine = regexp.MustCompile(`^\s*Stream #0:\d+(?:\[[^\]]*\])?(?:\(([a-zA-Z]{2,3})\))?(?:\[[^\]]*\])?: (Audio|Subtitle): ([^,\s]+)(.*)$`)
+
+// parseTracks lit la description des entrées que ffmpeg écrit au démarrage (niveau de journal « info »).
+func parseTracks(stderr string) []Track {
+	var out []Track
+	counts := map[string]int{}
+	var last *Track
+	inInput := false
+	for _, line := range strings.Split(stderr, "\n") {
+		line = strings.TrimRight(line, "\r")
+		switch {
+		case strings.HasPrefix(line, "Input #"):
+			inInput = true
+			continue
+		case strings.HasPrefix(line, "Output #"), strings.HasPrefix(line, "Stream mapping:"):
+			return out
+		}
+		if !inInput {
+			continue
+		}
+		if m := streamLine.FindStringSubmatch(line); m != nil {
+			kind := strings.ToLower(m[2])
+			t := Track{Kind: kind, Index: counts[kind], Lang: strings.ToLower(m[1]), Codec: m[3]}
+			counts[kind]++
+			rest := m[4]
+			t.Default = strings.Contains(rest, "(default)")
+			t.Forced = strings.Contains(rest, "(forced)")
+			if kind == "audio" {
+				// « , 48000 Hz, 5.1(side), fltp, 640 kb/s »
+				parts := strings.Split(rest, ",")
+				if len(parts) > 2 {
+					t.Channels = strings.TrimSpace(parts[2])
+				}
+			}
+			if t.Lang == "und" {
+				t.Lang = ""
+			}
+			out = append(out, t)
+			last = &out[len(out)-1]
+			continue
+		}
+		if strings.Contains(line, "Stream #") {
+			last = nil // autre type de piste (vidéo, données…)
+			continue
+		}
+		if last != nil {
+			if k, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && strings.TrimSpace(k) == "title" && last.Title == "" {
+				last.Title = strings.TrimSpace(v)
+			}
+		}
+	}
+	return out
+}
+
+// stderrCapture garde le début de la sortie d'erreur de ffmpeg jusqu'à la description des entrées (pour en tirer les pistes),
+// puis seulement les derniers kilo-octets (pour expliquer une erreur).
+type stderrCapture struct {
+	head   bytes.Buffer
+	tail   []byte
+	done   bool
+	onHead func(string)
+}
+
+const (
+	maxHead = 64 << 10
+	maxTail = 4 << 10
+)
+
+func (c *stderrCapture) Write(p []byte) (int, error) {
+	if !c.done {
+		c.head.Write(p)
+		s := c.head.String()
+		if strings.Contains(s, "Output #") || strings.Contains(s, "Stream mapping:") || c.head.Len() > maxHead {
+			c.done = true
+			if c.onHead != nil {
+				c.onHead(s)
+			}
+		}
+		return len(p), nil
+	}
+	c.tail = append(c.tail, p...)
+	if len(c.tail) > maxTail {
+		c.tail = c.tail[len(c.tail)-maxTail:]
+	}
+	return len(p), nil
+}
+
+// String renvoie ce qui sert à expliquer une erreur : le début s'il n'est pas terminé, sinon la fin.
+func (c *stderrCapture) String() string {
+	if !c.done {
+		return c.head.String()
+	}
+	return string(c.tail)
+}
+
+// trackCache retient les pistes de chaque fichier (clé : type + uuid) pour les lectures suivantes.
+type trackCache struct {
+	mu sync.Mutex
+	m  map[string]cachedTracks
+}
+
+type cachedTracks struct {
+	tracks []Track
+	at     time.Time
+}
+
+func (c *trackCache) get(key string) []Track {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e, ok := c.m[key]; ok && time.Since(e.at) < 24*time.Hour {
+		return e.tracks
+	}
+	return nil
+}
+
+func (c *trackCache) set(key string, t []Track) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]cachedTracks{}
+	}
+	c.m[key] = cachedTracks{t, time.Now()}
+}
+
+// Tracks renvoie les pistes connues d'un film ou d'un épisode (vides tant qu'il n'a pas été converti une première fois).
+func (p *Player) Tracks(kind, uuid string) []Track {
+	return p.tracks.get(kind + ":" + uuid)
+}
+
+// AudioCount renvoie le nombre de pistes audio connues (0 si inconnu).
+func (p *Player) AudioCount(kind, uuid string) int {
+	n := 0
+	for _, t := range p.Tracks(kind, uuid) {
+		if t.Kind == "audio" {
+			n++
+		}
+	}
+	return n
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

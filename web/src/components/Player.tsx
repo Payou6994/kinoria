@@ -4,6 +4,7 @@ import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { navigate } from "../router";
+import { pickAudio, setPreferredAudioLang, trackLabel, type Track } from "../tracks";
 import { useTech } from "./TechInfo";
 
 interface PlayInfo {
@@ -13,6 +14,7 @@ interface PlayInfo {
   title: Title;
   episode?: Episode;
   next?: Episode | null;
+  tracks?: Track[];
 }
 
 const fmt = (s: number) => {
@@ -57,6 +59,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [muted, setMuted] = useState(false);
   const [ui, setUi] = useState(true);
   const hideTimer = useRef<number>();
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [audio, setAudio] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const menuOpen = useRef(false);
+  menuOpen.current = menu;
   const techState = useTech(id, !episode);
   const tech = techState === "error" ? null : techState;
 
@@ -70,6 +77,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       .then((i) => {
         setInfo(i);
         setDuration(i.duration || 0);
+        // Pistes déjà connues (fichier déjà converti) : on part directement sur la langue préférée.
+        setTracks(i.tracks ?? []);
+        setAudio(pickAudio(i.tracks ?? []));
         document.title = `${i.title.name}${i.episode ? ` ${episodeCode(i.episode)}` : ""} – Bingarr`;
       })
       .catch((e) => !ac.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
@@ -84,7 +94,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
 
   // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
   const remux = info?.mode === "remux" || info?.mode === "transcode";
-  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : ""].filter(Boolean).join("&");
+  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : ""]
+    .filter(Boolean)
+    .join("&");
   const src = info ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
   const current = remux ? offset + time : time;
 
@@ -109,6 +121,48 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     [duration, remux, tech?.duration],
   );
 
+  // Première conversion de ce fichier : ffmpeg décrit ses pistes au démarrage, on les récupère quelques secondes après.
+  const audioTracks = tracks.filter((t) => t.kind === "audio");
+  const known = tracks.length > 0;
+  useEffect(() => {
+    if (!remux || known || playing === false) return;
+    const ac = new AbortController();
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      if (++tries > 5) return window.clearInterval(timer);
+      fetch(`${base}/tracks`, { signal: ac.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<Track[]>) : []))
+        .then((t) => {
+          if (!t.length) return;
+          window.clearInterval(timer);
+          setTracks(t);
+          // Langue préférée différente de la première piste : on bascule à la position actuelle.
+          const want = pickAudio(t);
+          if (want !== audio) changeAudioRef.current(want, false);
+        })
+        .catch(() => {});
+    }, 2500);
+    return () => {
+      ac.abort();
+      window.clearInterval(timer);
+    };
+  }, [remux, known, playing, base, audio]);
+
+  // Changer de piste relance la conversion à la position actuelle (le flux converti ne contient qu'une piste).
+  const changeAudio = useCallback(
+    (index: number, remember = true) => {
+      if (remember) setPreferredAudioLang(tracks.find((t) => t.kind === "audio" && t.index === index)?.lang);
+      setMenu(false);
+      if (index === audio) return;
+      setAudio(index);
+      setTime(0);
+      setOffset(current);
+    },
+    [tracks, audio, current],
+  );
+  const changeAudioRef = useRef(changeAudio);
+  changeAudioRef.current = changeAudio;
+
   const toggle = useCallback(() => {
     const v = video.current;
     if (!v) return;
@@ -124,7 +178,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const poke = useCallback(() => {
     setUi(true);
     clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => !video.current?.paused && setUi(false), 3000);
+    // Les commandes restent affichées tant que le menu audio est ouvert.
+    hideTimer.current = window.setTimeout(() => !video.current?.paused && !menuOpen.current && setUi(false), 3000);
   }, []);
 
   useEffect(() => {
@@ -294,12 +349,47 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               {fmt(current)} / {total ? fmt(total) : "--:--"}
             </span>
             <span className="player-name">{info?.episode ? `${t?.name} · ${episodeCode(info.episode)}` : t?.name}</span>
+            {audioTracks.length > 1 && (
+              <div className="player-menu-wrap push">
+                <button
+                  className="player-btn"
+                  onClick={() => setMenu((m) => !m)}
+                  aria-label="Langue audio"
+                  aria-expanded={menu}
+                  title="Langue audio"
+                >
+                  <Icon name="audio" size={28} />
+                </button>
+                {menu && (
+                  <div className="player-menu" role="menu" aria-label="Langue audio">
+                    <p className="player-menu-title">Audio</p>
+                    {audioTracks.map((tr) => (
+                      <button
+                        key={tr.index}
+                        role="menuitemradio"
+                        aria-checked={tr.index === audio}
+                        className={`player-menu-item${tr.index === audio ? " active" : ""}`}
+                        onClick={() => changeAudio(tr.index)}
+                      >
+                        <Icon name="check" size={18} />
+                        <span>{trackLabel(tr)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             {next && (
-              <button className="player-btn push" onClick={playNext} aria-label="Épisode suivant" title={`Épisode suivant : ${episodeCode(next)}`}>
+              <button
+                className={`player-btn${audioTracks.length > 1 ? "" : " push"}`}
+                onClick={playNext}
+                aria-label="Épisode suivant"
+                title={`Épisode suivant : ${episodeCode(next)}`}
+              >
                 <Icon name="next" size={28} />
               </button>
             )}
-            <button className={`player-btn${next ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
+            <button className={`player-btn${next || audioTracks.length > 1 ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
               <Icon name="fullscreen" size={28} />
             </button>
           </div>

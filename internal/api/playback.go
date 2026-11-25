@@ -97,7 +97,8 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 		// Durée absente du catalogue : on prend celle de la fiche technique.
 		duration = tc.Duration
 	}
-	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t})
+	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t,
+		"tracks": s.tracksOf("movie", t.UUID)})
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
@@ -117,9 +118,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		err = play.ServeDirect(w, r, dc, "movie", t.UUID)
 	case play.Transcode:
 		err = s.play.ServeTranscode(w, r, dc, "movie", t.UUID, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != ""})
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, "movie", t.UUID)})
 	default:
-		err = s.play.ServeRemux(w, r, dc, "movie", t.UUID, start)
+		err = s.play.ServeRemux(w, r, dc, "movie", t.UUID, start, s.audioParam(r, "movie", t.UUID))
 	}
 	if err != nil {
 		playError(w, err)
@@ -192,4 +193,33 @@ func (s *Server) techView(tc dispatcharr.Tech) techView {
 		v.Mode = play.Direct
 	}
 	return v
+}
+
+// tracksOf renvoie les pistes connues d'un fichier (jamais nil, pour un JSON stable).
+func (s *Server) tracksOf(kind, uuid string) []play.Track {
+	if t := s.play.Tracks(kind, uuid); t != nil {
+		return t
+	}
+	return []play.Track{}
+}
+
+// audioParam lit ?audio=N (index de piste audio). Un index inconnu ou hors des pistes connues revient à la première.
+func (s *Server) audioParam(r *http.Request, kind, uuid string) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("audio"))
+	if err != nil || n < 0 {
+		return 0
+	}
+	if count := s.play.AudioCount(kind, uuid); count > 0 && n >= count {
+		return 0
+	}
+	return n
+}
+
+// movieTracks : GET /api/titles/{id}/tracks — pistes du film, connues après le démarrage d'une conversion.
+func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
+	t := s.getTitle(w, r)
+	if t == nil {
+		return
+	}
+	writeJSON(w, s.tracksOf("movie", t.UUID))
 }
