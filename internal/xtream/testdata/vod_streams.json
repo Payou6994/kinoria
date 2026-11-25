@@ -1,0 +1,6 @@
+[
+ {"num":1,"name":"FR | 10 Cloverfield Lane (2016)","stream_type":"movie","stream_id":1687131,"stream_icon":"https://image.tmdb.org/t/p/w500/a.jpg","rating":"6.998","rating_5based":3.5,"added":"1770215259","category_id":"13142","container_extension":"mkv","tmdb":"333371","custom_sid":null,"direct_source":""},
+ {"num":2,"name":"FR | 10 Cloverfield Lane (2016)","stream_type":"movie","stream_id":"1651392","stream_icon":"","rating":"","added":"22/05/2024 10:00:00","category_id":"13143","category_ids":[13143],"container_extension":"","tmdb_id":0,"year":"2016"},
+ {"num":3,"title":"Sans nom mais avec titre","stream_id":"42","added":1700000000000,"rating":7,"tmdb":"","release_date":"2019-03-10"},
+ {"num":4,"name":"Cassé","stream_id":"abc"}
+]

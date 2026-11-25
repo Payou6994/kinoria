@@ -1,0 +1,4 @@
+{"seasons":[{"season_number":1,"name":"Saison 1"}],"info":{"name":"Le cœur a ses raisons","cover":"https://i/c.jpg","plot":"Soap","genre":"Comédie","releaseDate":"2005","last_modified":"1700000000","rating":"9","backdrop_path":[],"category_id":"300","tmdb":"12345"},
+ "episodes":{"2":[{"id":"9021","episode_num":1,"title":"S02E01","container_extension":"mkv","info":{"duration_secs":"1290","movie_image":"https://i/e21.jpg","plot":"…","video":[],"audio":[]}}],
+             "1":[{"id":"9012","episode_num":"2","season":1,"title":"Deux","container_extension":"mp4","info":{"duration":"00:21:32"}},
+                  {"id":"9011","episode_num":"1","season":1,"title":"Pilote","container_extension":"MKV","info":{"duration_secs":1289,"air_date":"2005-02-03","video":{"codec_name":"h264","width":720,"height":576},"audio":[{"codec_name":"ac3","channels":2}],"bitrate":"1800"}}]}}
