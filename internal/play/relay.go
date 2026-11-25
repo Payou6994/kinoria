@@ -30,6 +30,7 @@ type relay struct {
 
 type relayTarget struct {
 	dc   *dispatcharr.Client
+	kind string // « movie » ou « episode »
 	uuid string
 
 	mu      sync.Mutex
@@ -50,11 +51,11 @@ func (t *relayTarget) open(r *http.Request, rng string) (*http.Response, error) 
 		}
 		slog.Info("relais : session Dispatcharr expirée, nouvelle ouverture", "err", err)
 	}
-	resp, err := t.dc.Open(r.Context(), "movie", t.uuid, rng)
+	resp, err := t.dc.Open(r.Context(), t.kind, t.uuid, rng)
 	if err != nil {
 		return nil, err
 	}
-	if u := resp.Request.URL.String(); t.dc.Owns(u) && u != t.dc.StreamURL("movie", t.uuid) {
+	if u := resp.Request.URL.String(); t.dc.Owns(u) && u != t.dc.StreamURL(t.kind, t.uuid) {
 		t.mu.Lock()
 		t.session = u
 		t.mu.Unlock()
@@ -76,7 +77,7 @@ func (rl *relay) start() error {
 }
 
 // register rend l'adresse locale d'un film, valable jusqu'à l'appel de la fonction de fin.
-func (rl *relay) register(dc *dispatcharr.Client, uuid string) (string, func(), error) {
+func (rl *relay) register(dc *dispatcharr.Client, kind, uuid string) (string, func(), error) {
 	if err := rl.start(); err != nil {
 		return "", nil, err
 	}
@@ -89,7 +90,7 @@ func (rl *relay) register(dc *dispatcharr.Client, uuid string) (string, func(), 
 	if rl.targets == nil {
 		rl.targets = map[string]*relayTarget{}
 	}
-	rl.targets[key] = &relayTarget{dc: dc, uuid: uuid}
+	rl.targets[key] = &relayTarget{dc: dc, kind: kind, uuid: uuid}
 	rl.mu.Unlock()
 	return rl.base + key, func() {
 		rl.mu.Lock()

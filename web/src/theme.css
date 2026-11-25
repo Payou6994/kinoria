@@ -173,3 +173,27 @@
 .tech-panel .facts { font-size: 0.9rem; }
 .facts-row { display: contents; }
 .small { font-size: 0.8rem; margin: 0.8rem 0 0; }
+/* Épisodes d'une série */
+.episodes { padding: 0 var(--gutter); margin-bottom: 2.5rem; position: relative; }
+.episodes-head { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 2rem; margin-bottom: 1rem; }
+.episodes-head h2 { font-family: var(--display); font-size: 1.5rem; margin: 0; }
+.episodes-note { padding: 0 var(--gutter); margin: 0 0 2rem; }
+.season-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.season-tab { padding: 0.4rem 0.9rem; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.season-tab.active, .season-tab:hover, .season-tab:focus-visible { background: var(--accent, #f5a524); border-color: transparent; color: #1a0f14; }
+.episode-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-width: 1100px; }
+.episode { display: grid; grid-template-columns: 2.5rem 200px 1fr; gap: 1.25rem; align-items: center; width: 100%; padding: 0.9rem 1rem; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.episode:hover, .episode:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.episode-num { font-family: var(--display); font-size: 1.5rem; color: #aaa; text-align: center; }
+.episode-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.episode-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.episode-play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: rgba(0, 0, 0, 0.35); transition: opacity 0.15s; }
+.episode:hover .episode-play, .episode:focus-visible .episode-play { opacity: 1; }
+.episode-text { display: grid; gap: 0.35rem; min-width: 0; }
+.episode-title { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.episode-plot { font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.player-episode { font-weight: 500; opacity: 0.85; }
+@media (max-width: 700px) {
+  .episode { grid-template-columns: 120px 1fr; gap: 0.75rem; padding: 0.6rem 0; }
+  .episode-num { display: none; }
+}

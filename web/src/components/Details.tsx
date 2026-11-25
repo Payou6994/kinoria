@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, genresOf, img, type Title } from "../api";
+import { api, episodeCode, genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { personPath, playPath } from "../paths";
 import { navigate } from "../router";
+import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { Row } from "./Row";
 import { TechBadges, TechButton, useTech } from "./TechInfo";
@@ -61,6 +62,9 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const genres = genresOf(title);
   const series = title.kind === "series";
   const tech = useTech(title.id, !series);
+  const episodes = useEpisodes(title.id, series);
+  const first = Array.isArray(episodes) ? episodes[0] : undefined;
+  const canPlay = !series || !!first;
 
   return (
     <article className="title-page">
@@ -79,8 +83,14 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
           <div className="hero-actions">
-            <button className="btn btn-play" disabled={title.kind !== "movie"} title={title.kind === "movie" ? "Lecture" : "Lecture des séries : bientôt"} onClick={() => navigate(playPath(title.id))} data-nav-item>
-              <Icon name="play" size={24} /> Lecture
+            <button
+              className="btn btn-play"
+              disabled={!canPlay}
+              title={series && first ? `Lecture : ${episodeCode(first)}` : "Lecture"}
+              onClick={() => navigate(playPath(title.id, series ? first?.id : undefined))}
+              data-nav-item
+            >
+              <Icon name="play" size={24} /> Lecture{series && first ? ` ${episodeCode(first)}` : ""}
             </button>
             <button className="btn btn-more" onClick={() => list.toggle(title.id)} data-nav-item>
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
@@ -102,6 +112,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-side">{soundButton}</div>
       </section>
       <div className="rows over-hero">
+        {series && <Episodes title={title} episodes={episodes} />}
         {similar.length > 0 && <Row row={{ id: "similar", title: "Titres similaires", items: similar }} />}
       </div>
     </article>

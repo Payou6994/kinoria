@@ -28,7 +28,7 @@ func relayGet(t *testing.T, url, rng string) (*http.Response, string) {
 func TestRelayForwardsRangeWithoutToken(t *testing.T) {
 	srv := fakeDispatcharr(t, false, "mkv")
 	p := New()
-	url, done, err := p.relay.register(dispatcharr.New(srv.URL, "u", "p"), movie)
+	url, done, err := p.relay.register(dispatcharr.New(srv.URL, "u", "p"), "movie", movie)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestRelayReusesDispatcharrSession(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	url, done, err := New().relay.register(dispatcharr.New(srv.URL, "u", "p"), movie)
+	url, done, err := New().relay.register(dispatcharr.New(srv.URL, "u", "p"), "movie", movie)
 	if err != nil {
 		t.Fatal(err)
 	}

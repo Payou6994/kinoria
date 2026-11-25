@@ -1,0 +1,86 @@
+import { useEffect, useMemo, useState } from "react";
+import { api, img, type Episode, type Title } from "../api";
+import { Icon } from "../icons";
+import { playPath } from "../paths";
+import { navigate } from "../router";
+
+/** Charge les épisodes d'une série (mis en cache par le serveur). */
+export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "error" {
+  const [eps, setEps] = useState<Episode[] | null | "error">(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const ac = new AbortController();
+    setEps(null);
+    api
+      .episodes(id, ac.signal)
+      .then((r) => setEps(r.episodes))
+      .catch(() => !ac.signal.aborted && setEps("error"));
+    return () => ac.abort();
+  }, [id, enabled]);
+  return eps;
+}
+
+const minutes = (s?: number) => (s ? `${Math.max(1, Math.round(s / 60))} min` : "");
+
+/** Saisons (onglets) et liste des épisodes ; un clic lance la lecture. */
+export function Episodes({ title, episodes }: { title: Title; episodes: Episode[] | null | "error" }) {
+  const seasons = useMemo(
+    () => (Array.isArray(episodes) ? [...new Set(episodes.map((e) => e.season))].sort((a, b) => a - b) : []),
+    [episodes],
+  );
+  const [season, setSeason] = useState<number>();
+  const current = season ?? seasons[0];
+
+  if (episodes === "error") return <p className="episodes-note muted">Impossible de charger les épisodes pour le moment.</p>;
+  if (!episodes) return <p className="episodes-note muted">Chargement des épisodes…</p>;
+  if (!episodes.length) return <p className="episodes-note muted">Aucun épisode disponible pour cette série.</p>;
+
+  const list = episodes.filter((e) => e.season === current);
+  return (
+    <section className="episodes" data-nav-row>
+      <div className="episodes-head">
+        <h2>Épisodes</h2>
+        {seasons.length > 1 && (
+          <div className="season-tabs" role="tablist" aria-label="Saisons">
+            {seasons.map((s) => (
+              <button
+                key={s}
+                role="tab"
+                aria-selected={s === current}
+                className={`season-tab${s === current ? " active" : ""}`}
+                onClick={() => setSeason(s)}
+                data-nav-item
+              >
+                {s === 0 ? "Bonus" : `Saison ${s}`}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <ol className="episode-list">
+        {list.map((e) => (
+          <li key={e.id}>
+            <button className="episode" onClick={() => navigate(playPath(title.id, e.id))} data-nav-item>
+              <span className="episode-num">{e.number}</span>
+              <span className="episode-thumb">
+                {e.image || title.backdrop ? (
+                  <img src={img(e.image || title.backdrop, "w300")} alt="" loading="lazy" onError={(ev) => (ev.currentTarget.style.visibility = "hidden")} />
+                ) : null}
+                <span className="episode-play">
+                  <Icon name="play" size={22} />
+                </span>
+              </span>
+              <span className="episode-text">
+                <span className="episode-title">
+                  <span>{e.name || `Épisode ${e.number}`}</span>
+                  <span className="muted">{minutes(e.duration)}</span>
+                </span>
+                {e.plot && <span className="episode-plot muted">{e.plot}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

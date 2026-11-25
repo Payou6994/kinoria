@@ -16,6 +16,7 @@ const paths = {
   back10: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
   fwd10: "M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4",
   fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  next: "M5 5.5v13l10-6.5-10-6.5ZM19 5v14",
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -48,9 +48,16 @@ function SignedIn({ user }: { user: User }) {
 
   // Administration et compte restent accessibles sans choisir de profil.
   if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
-  const play = path.match(/^\/lecture\/(\d+)$/);
+  const play = path.match(/^\/lecture\/(\d+)(?:\/episode\/(\d+))?$/);
   if (play && profile) {
-    return <Player id={Number(play[1])} onExit={() => (history.length > 1 ? history.back() : navigate("/"))} />;
+    return (
+      <Player
+        key={path}
+        id={Number(play[1])}
+        episode={play[2] ? Number(play[2]) : undefined}
+        onExit={() => (history.length > 1 ? history.back() : navigate("/"))}
+      />
+    );
   }
   return <Shell user={user} />;
 }

@@ -19,6 +19,23 @@ export interface Title {
   new?: boolean;
 }
 
+export interface Episode {
+  id: number;
+  uuid: string;
+  season: number;
+  number: number;
+  name: string;
+  plot?: string;
+  duration?: number;
+  image?: string;
+  airDate?: string;
+  rating?: number;
+  container: string;
+}
+
+/** « S1 · É3 » */
+export const episodeCode = (e: Pick<Episode, "season" | "number">) => `S${e.season} · É${e.number}`;
+
 export interface Tech {
   container: string;
   videoCodec?: string;
@@ -185,6 +202,7 @@ export const api = {
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   tech: (id: number, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech`, {}, signal),
+  episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
   profiles: () => get<Profile[]>("/api/profiles"),
   createProfile: async (name: string) => (await send("POST", "/api/profiles", { name })).json() as Promise<Profile>,

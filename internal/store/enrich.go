@@ -102,3 +102,19 @@ func (s *Store) SetTech(ctx context.Context, id int64, tech string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE titles SET tech = ? WHERE id = ?`, tech, id)
 	return err
 }
+
+// Episodes renvoie la liste d'épisodes d'une série en cache (JSON) et sa date d'enregistrement.
+func (s *Store) Episodes(ctx context.Context, id int64) (string, time.Time, error) {
+	var v string
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT episodes, episodes_at FROM titles WHERE id = ?`, id).Scan(&v, &at)
+	if err != nil || at == 0 {
+		return v, time.Time{}, err
+	}
+	return v, time.Unix(at, 0), nil
+}
+
+func (s *Store) SetEpisodes(ctx context.Context, id int64, episodes string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE titles SET episodes = ?, episodes_at = ? WHERE id = ?`, episodes, at.Unix(), id)
+	return err
+}

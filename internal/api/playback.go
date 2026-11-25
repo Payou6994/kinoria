@@ -114,12 +114,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	start = max(start, 0)
 	switch info.Mode {
 	case play.Direct:
-		err = play.ServeDirect(w, r, dc, t.UUID)
+		err = play.ServeDirect(w, r, dc, "movie", t.UUID)
 	case play.Transcode:
-		err = s.play.ServeTranscode(w, r, dc, t.UUID, s.hardware().Device, start,
+		err = s.play.ServeTranscode(w, r, dc, "movie", t.UUID, s.hardware().Device, start,
 			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != ""})
 	default:
-		err = s.play.ServeRemux(w, r, dc, t.UUID, start)
+		err = s.play.ServeRemux(w, r, dc, "movie", t.UUID, start)
 	}
 	if err != nil {
 		playError(w, err)

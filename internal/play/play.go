@@ -83,8 +83,9 @@ func (p *Player) Probe(ctx context.Context, dc *dispatcharr.Client, uuid string,
 }
 
 // ServeDirect relaie le flux tel quel, avec l'en-tête Range pour l'avance rapide.
-func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string) error {
-	resp, err := dc.Open(r.Context(), "movie", uuid, r.Header.Get("Range"))
+// kind vaut « movie » ou « episode ».
+func ServeDirect(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string) error {
+	resp, err := dc.Open(r.Context(), kind, uuid, r.Header.Get("Range"))
 	if err != nil {
 		return err
 	}
@@ -189,8 +190,8 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 }
 
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion Dispatcharr.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid string, start float64) error {
-	input, done, err := p.relay.register(dc, uuid)
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid string, start float64) error {
+	input, done, err := p.relay.register(dc, kind, uuid)
 	if err != nil {
 		return err
 	}
@@ -201,8 +202,8 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, dc *dispatch
 
 // ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
 // on recommence sans (couleurs moins justes, mais lecture possible).
-func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, uuid, device string, start float64, o TranscodeOpts) error {
-	input, done, err := p.relay.register(dc, uuid)
+func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, dc *dispatcharr.Client, kind, uuid, device string, start float64, o TranscodeOpts) error {
+	input, done, err := p.relay.register(dc, kind, uuid)
 	if err != nil {
 		return err
 	}

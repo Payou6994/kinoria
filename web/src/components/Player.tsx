@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { img, type Title } from "../api";
+import { episodeCode, img, type Episode, type Title } from "../api";
 import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
+import { playPath } from "../paths";
+import { navigate } from "../router";
 import { useTech } from "./TechInfo";
 
 interface PlayInfo {
@@ -9,6 +11,8 @@ interface PlayInfo {
   container: string;
   duration: number;
   title: Title;
+  episode?: Episode;
+  next?: Episode | null;
 }
 
 const fmt = (s: number) => {
@@ -31,12 +35,16 @@ async function explain(url: string, mediaError: MediaError | null): Promise<stri
     ac.abort();
   }
   if (mediaError?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || mediaError?.code === MediaError.MEDIA_ERR_DECODE) {
-    return "Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari ou Edge, ou attendez le transcodage, prévu à l'étape suivante.";
+    return "Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari, Edge ou Chrome sous Windows.";
   }
   return "La lecture s'est interrompue.";
 }
 
-export function Player({ id, onExit }: { id: number; onExit: () => void }) {
+/** Lecteur plein écran d'un film, ou d'un épisode de série quand episode (id Dispatcharr) est donné. */
+export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
+  // Les épisodes n'ont pas de fiche technique : pas de transcodage ni de badge pour eux pour l'instant.
+  const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
+  const hevc = episode ? "" : hevcParam();
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
@@ -49,13 +57,12 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
   const [muted, setMuted] = useState(false);
   const [ui, setUi] = useState(true);
   const hideTimer = useRef<number>();
-  const techState = useTech(id, true);
+  const techState = useTech(id, !episode);
   const tech = techState === "error" ? null : techState;
 
   useEffect(() => {
     const ac = new AbortController();
-    const q = hevcParam();
-    fetch(`/api/titles/${id}/play${q ? `?${q}` : ""}`, { signal: ac.signal })
+    fetch(`${base}/play${hevc ? `?${hevc}` : ""}`, { signal: ac.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
         return r.json() as Promise<PlayInfo>;
@@ -63,19 +70,22 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
       .then((i) => {
         setInfo(i);
         setDuration(i.duration || 0);
-        document.title = `${i.title.name} – Bingarr`;
+        document.title = `${i.title.name}${i.episode ? ` ${episodeCode(i.episode)}` : ""} – Bingarr`;
       })
       .catch((e) => !ac.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       ac.abort();
       document.title = "Bingarr";
     };
-  }, [id]);
+  }, [base, hevc]);
+
+  const next = info?.next;
+  const playNext = useCallback(() => next && navigate(playPath(id, next.id), { replace: true }), [id, next]);
 
   // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
   const remux = info?.mode === "remux" || info?.mode === "transcode";
-  const query = [hevcParam(), remux && offset > 0 ? `start=${offset.toFixed(1)}` : ""].filter(Boolean).join("&");
-  const src = info ? `/api/titles/${id}/stream${query ? `?${query}` : ""}` : undefined;
+  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : ""].filter(Boolean).join("&");
+  const src = info ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
   const current = remux ? offset + time : time;
 
   const seek = useCallback(
@@ -156,6 +166,18 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
 
   useEffect(() => () => clearTimeout(hideTimer.current), []);
 
+  // À la fermeture du lecteur (retour, épisode suivant), coupe le flux tout de suite : retiré de la page,
+  // l'élément vidéo garderait sa connexion ouverte plusieurs secondes et occuperait une connexion du fournisseur.
+  useEffect(() => {
+    const v = video.current;
+    return () => {
+      if (!v) return;
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    };
+  }, [src]);
+
   const onError = async () => {
     if (!src) return;
     setError(await explain(src, video.current?.error ?? null));
@@ -188,7 +210,7 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
           onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => !remux && isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
           onError={onError}
-          onEnded={onExit}
+          onEnded={next ? playNext : onExit}
         />
       )}
 
@@ -196,7 +218,18 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
         <button className="player-btn" onClick={onExit} aria-label="Retour">
           <Icon name="left" size={30} />
         </button>
-        {t && <span className="player-title">{t.name}</span>}
+        {t && (
+          <span className="player-title">
+            {t.name}
+            {info?.episode && (
+              <span className="player-episode">
+                {" "}
+                {episodeCode(info.episode)}
+                {info.episode.name ? ` · ${info.episode.name}` : ""}
+              </span>
+            )}
+          </span>
+        )}
         {info && (
           <span
             className="player-format"
@@ -260,8 +293,13 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
             <span className="player-time">
               {fmt(current)} / {total ? fmt(total) : "--:--"}
             </span>
-            <span className="player-name">{t?.name}</span>
-            <button className="player-btn push" onClick={fullscreen} aria-label="Plein écran">
+            <span className="player-name">{info?.episode ? `${t?.name} · ${episodeCode(info.episode)}` : t?.name}</span>
+            {next && (
+              <button className="player-btn push" onClick={playNext} aria-label="Épisode suivant" title={`Épisode suivant : ${episodeCode(next)}`}>
+                <Icon name="next" size={28} />
+              </button>
+            )}
+            <button className={`player-btn${next ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
               <Icon name="fullscreen" size={28} />
             </button>
           </div>
