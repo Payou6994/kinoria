@@ -81,6 +81,11 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
       const total = duration || tech?.duration || (remux ? 0 : v.duration) || 0;
       t = Math.max(0, total ? Math.min(t, total - 1) : t);
       if (remux) {
+        // Coupe tout de suite l'ancien flux : sinon le navigateur le garde ouvert plusieurs secondes
+        // et le saut occupe brièvement une deuxième connexion chez le fournisseur.
+        v.pause();
+        v.removeAttribute("src");
+        v.load();
         setTime(0);
         setOffset(t);
       } else {
