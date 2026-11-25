@@ -232,6 +232,8 @@ export const admin = {
   testXtream: (url: string, user: string, password: string, userAgent: string) =>
     json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),
   categories: () => get<{ movies: Category[]; series: Category[] }>("/api/admin/categories"),
+  previewCategories: (url: string, user: string, password: string, userAgent: string) =>
+    json<{ movies: Category[]; series: Category[] }>(send("POST", "/api/admin/test/xtream/categories", { url, user, password, userAgent })),
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),

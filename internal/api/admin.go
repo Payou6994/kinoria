@@ -176,9 +176,29 @@ func firstNonEmpty(v ...string) string {
 	return ""
 }
 
+// categoriesPreview : POST /api/admin/test/xtream/categories — catégories d'un compte pas encore enregistré
+// (assistant de premier démarrage : le tri est choisi avant la première synchronisation).
+func (s *Server) categoriesPreview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URL       string `json:"url"`
+		User      string `json:"user"`
+		Password  string `json:"password"`
+		UserAgent string `json:"userAgent"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	movies, series, err := s.app.CategoriesFor(r.Context(), in.URL, in.User, in.Password, in.UserAgent)
+	s.writeCategories(w, r, movies, series, err)
+}
+
 // categories : GET /api/admin/categories — catégories de la source Xtream, pour choisir celles à importer.
 func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
 	movies, series, err := s.app.Categories(r.Context())
+	s.writeCategories(w, r, movies, series, err)
+}
+
+func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies, series []string, err error) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return

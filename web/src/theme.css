@@ -228,3 +228,18 @@
 .cat-item.out span:nth-of-type(1) { opacity: 0.5; text-decoration: line-through; }
 .field small { display: block; margin-top: 0.3rem; }
 .field textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+
+/* Assistant de premier démarrage */
+.setup { min-height: 100vh; display: grid; place-items: start center; padding: 6vh var(--gutter, 16px) 4rem; }
+.setup-card { width: min(100%, 520px); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px; padding: 2rem; display: grid; gap: 0.9rem; }
+.setup-card.wide { width: min(100%, 920px); }
+.setup-card h1 { font-family: var(--display); font-size: 1.6rem; margin: 0.25rem 0 0; }
+.setup-card .field { display: grid; gap: 0.35rem; margin: 0.4rem 0; }
+.setup-card .panel { margin: 0; padding: 0; background: none; border: 0; }
+.setup-card .panel h3 { display: none; }
+.setup-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0; padding: 0; counter-reset: step; font-size: 0.85rem; color: var(--muted, #aaa); }
+.setup-steps li { counter-increment: step; }
+.setup-steps li::before { content: counter(step) ". "; }
+.setup-steps li.current { color: var(--accent); font-weight: 700; }
+.setup-steps li.done { color: inherit; }
+.setup-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }

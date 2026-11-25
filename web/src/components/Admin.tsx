@@ -475,8 +475,22 @@ function categoryGroup(name: string): string {
 
 type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; movies: Category[]; series: Category[] };
 
-/** Choix des catégories du fournisseur à importer, groupées par langue ou pays ; toutes importées par défaut. */
-function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExcluded: (v: string[]) => void }) {
+/**
+ * Choix des catégories du fournisseur à importer, groupées par langue ou pays ; toutes importées par défaut.
+ * `load` lit les catégories (par défaut celles de la source enregistrée) ; sans `showCounts`, pas de nombre de titres
+ * (assistant de premier démarrage : rien n'est encore synchronisé).
+ */
+export function CategoriesPanel({
+  excluded,
+  setExcluded,
+  load: loadCategories = admin.categories,
+  showCounts = true,
+}: {
+  excluded: string[];
+  setExcluded: (v: string[]) => void;
+  load?: () => Promise<{ movies: Category[]; series: Category[] }>;
+  showCounts?: boolean;
+}) {
   const [state, setState] = useState<CatState>({ kind: "idle" });
   const [tab, setTab] = useState<"movies" | "series">("movies");
   const [filter, setFilter] = useState("");
@@ -484,8 +498,7 @@ function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExc
 
   const load = () => {
     setState({ kind: "loading" });
-    admin
-      .categories()
+    loadCategories()
       .then((c) => setState({ kind: "ready", movies: c.movies, series: c.series }))
       .catch((e) => setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
   };
@@ -530,10 +543,12 @@ function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExc
   return (
     <div className="panel">
       <h3>Catégories importées</h3>
-      <p className="muted">
-        Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le nombre de
-        titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
-      </p>
+      {showCounts && (
+        <p className="muted">
+          Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le
+          nombre de titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
+        </p>
+      )}
       <div className="cat-toolbar">
         <div className="season-tabs" role="tablist" aria-label="Type">
           {(
@@ -572,7 +587,7 @@ function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExc
                 <button type="button" className="cat-group-name" onClick={() => setOpen(expanded ? open.filter((x) => x !== g) : [...open, g])} aria-expanded={expanded}>
                   <strong>{g}</strong>
                   <span className="muted">
-                    {kept} / {list.length} catégories · {num.format(titles)} titres
+                    {kept} / {list.length} catégories{showCounts ? ` · ${num.format(titles)} titres` : ""}
                   </span>
                 </button>
                 <button
@@ -590,7 +605,7 @@ function CategoriesPanel({ excluded, setExcluded }: { excluded: string[]; setExc
                     <label key={c.name} className={`cat-item${isOut(c.name) ? " out" : ""}`}>
                       <input type="checkbox" checked={!isOut(c.name)} onChange={(e) => setOut([c.name], !e.target.checked)} />
                       <span>{c.name}</span>
-                      <span className="muted">{isOut(c.name) ? "exclue" : num.format(c.count)}</span>
+                      <span className="muted">{isOut(c.name) ? "exclue" : showCounts ? num.format(c.count) : ""}</span>
                     </label>
                   ))}
                 </div>

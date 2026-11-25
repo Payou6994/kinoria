@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Title, type User } from "./api";
+import { admin, api, type Title, type User } from "./api";
 import { AdminPage } from "./components/Admin";
 import { AccountPage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
@@ -8,6 +8,7 @@ import { Header } from "./components/Header";
 import { Player } from "./components/Player";
 import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
+import { SetupWizard } from "./components/Setup";
 import { installKeyboardNav } from "./nav";
 import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
@@ -26,6 +27,15 @@ export default function App() {
 function SignedIn({ user }: { user: User }) {
   const profile = useProfile();
   const { path } = useLocation();
+  // Premier démarrage : tant qu'aucune source n'est configurée, l'administrateur passe par l'assistant.
+  const [needsSetup, setNeedsSetup] = useState(false);
+  useEffect(() => {
+    if (!user.isAdmin) return;
+    admin
+      .status()
+      .then((s) => setNeedsSetup(!s.dispatcharrReady))
+      .catch(() => {});
+  }, [user.isAdmin]);
 
   // Un profil supprimé ailleurs ne doit pas rester sélectionné.
   useEffect(() => {
@@ -46,6 +56,9 @@ function SignedIn({ user }: { user: User }) {
     [],
   );
 
+  if (user.isAdmin && (path === "/bienvenue" || (needsSetup && !path.startsWith("/admin")))) {
+    return <SetupWizard onDone={() => setNeedsSetup(false)} />;
+  }
   // Administration et compte restent accessibles sans choisir de profil.
   if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
   const play = path.match(/^\/lecture\/(\d+)(?:\/episode\/(\d+))?$/);

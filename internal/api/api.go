@@ -60,6 +60,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("PUT /api/admin/settings", s.putSettings)
 	mux.HandleFunc("POST /api/admin/test/dispatcharr", s.testDispatcharr)
 	mux.HandleFunc("POST /api/admin/test/xtream", s.testXtream)
+	mux.HandleFunc("POST /api/admin/test/xtream/categories", s.categoriesPreview)
 	mux.HandleFunc("GET /api/admin/categories", s.categories)
 	mux.HandleFunc("POST /api/admin/test/tmdb", s.testTMDB)
 	mux.HandleFunc("GET /api/admin/users", s.listUsers)

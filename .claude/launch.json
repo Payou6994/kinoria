@@ -10,6 +10,16 @@
         "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); $env:KINORIA_DB = './kinoria.db'; $env:KINORIA_ADDR = '127.0.0.1:8080'; go run ./cmd/kinoria"
       ],
       "port": 8080
+    },
+    {
+      "name": "kinoria-vierge",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-Command",
+        "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); Remove-Item -ErrorAction SilentlyContinue ./kinoria-vierge.db*; $env:KINORIA_DB = './kinoria-vierge.db'; $env:KINORIA_ADDR = '127.0.0.1:8081'; go run ./cmd/kinoria"
+      ],
+      "port": 8081
     }
   ]
 }
