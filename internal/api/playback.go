@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -75,4 +76,62 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		playError(w, err)
 	}
+}
+
+type techView struct {
+	dispatcharr.Tech
+	Resolution string    `json:"resolution,omitempty"`
+	Mode       play.Mode `json:"mode"`
+}
+
+// resolution donne l'appellation usuelle d'une définition (4K, 1080p, 720p, SD).
+func resolution(w, h int) string {
+	switch {
+	case w == 0 && h == 0:
+		return ""
+	case w >= 3200 || h >= 1800:
+		return "4K"
+	case w >= 1600 || h >= 900:
+		return "1080p"
+	case w >= 1100 || h >= 600:
+		return "720p"
+	}
+	return "SD"
+}
+
+// tech renvoie la fiche technique d'un film : en cache, sinon demandée une fois à Dispatcharr puis enregistrée.
+func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
+	t, dc, ok := s.playable(w, r)
+	if !ok {
+		return
+	}
+	var tc dispatcharr.Tech
+	if raw, err := s.st.Tech(r.Context(), t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
+		writeJSON(w, s.techView(tc))
+		return
+	}
+	tc, err := dc.MovieTech(r.Context(), t.SourceID)
+	if err != nil || tc.Container == "" {
+		// Fiche indisponible : on se contente du format connu de Dispatcharr, sans l'enregistrer.
+		info, perr := s.play.Probe(r.Context(), dc, t.UUID, t.SourceID)
+		if perr != nil {
+			playError(w, perr)
+			return
+		}
+		tc.Container = info.Container
+		writeJSON(w, s.techView(tc))
+		return
+	}
+	if b, err := json.Marshal(tc); err == nil {
+		_ = s.st.SetTech(r.Context(), t.ID, string(b))
+	}
+	writeJSON(w, s.techView(tc))
+}
+
+func (s *Server) techView(tc dispatcharr.Tech) techView {
+	v := techView{Tech: tc, Resolution: resolution(tc.Width, tc.Height), Mode: play.Remux}
+	if play.DirectContainer(tc.Container) {
+		v.Mode = play.Direct
+	}
+	return v
 }

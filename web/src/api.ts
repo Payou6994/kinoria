@@ -19,6 +19,21 @@ export interface Title {
   new?: boolean;
 }
 
+export interface Tech {
+  container: string;
+  videoCodec?: string;
+  width?: number;
+  height?: number;
+  hdr?: string;
+  frameRate?: string;
+  audioCodec?: string;
+  channels?: number;
+  bitrate?: number;
+  duration?: number;
+  resolution?: string;
+  mode: "direct" | "remux";
+}
+
 export interface Profile {
   id: number;
   name: string;
@@ -169,6 +184,7 @@ export const api = {
   titles: (ids: number[], signal?: AbortSignal) => get<Title[]>("/api/titles", { ids: ids.join(",") }, signal),
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
+  tech: (id: number, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
   profiles: () => get<Profile[]>("/api/profiles"),
   createProfile: async (name: string) => (await send("POST", "/api/profiles", { name })).json() as Promise<Profile>,

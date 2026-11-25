@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { img, type Title } from "../api";
 import { Icon } from "../icons";
+import { useTech } from "./TechInfo";
 
 interface PlayInfo {
   mode: "direct" | "remux";
@@ -47,6 +48,8 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
   const [muted, setMuted] = useState(false);
   const [ui, setUi] = useState(true);
   const hideTimer = useRef<number>();
+  const techState = useTech(id, true);
+  const tech = techState === "error" ? null : techState;
 
   useEffect(() => {
     const ac = new AbortController();
@@ -186,7 +189,9 @@ export function Player({ id, onExit }: { id: number; onExit: () => void }) {
         {t && <span className="player-title">{t.name}</span>}
         {info && (
           <span className="player-format" title={remux ? "Converti à la volée par le serveur" : "Lu tel quel par le navigateur"}>
-            {info.container.toUpperCase()} · {remux ? "conversion" : "lecture directe"}
+            {info.container.toUpperCase()}
+            {tech?.resolution ? ` · ${tech.resolution}` : ""}
+            {tech?.hdr ? ` ${tech.hdr}` : ""} · {remux ? "conversion" : "lecture directe"}
           </span>
         )}
       </div>

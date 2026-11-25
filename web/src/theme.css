@@ -159,3 +159,17 @@
 .player-error p { margin: 0 0 1.4rem; }
 @media (max-width: 640px) { .player-name { display: none; } }
 .player-format { padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.8rem; background: rgba(255, 255, 255, 0.12); color: #ddd; }
+
+/* ---------- Informations techniques ---------- */
+.badge-res { border-color: rgba(255, 181, 71, 0.6); color: var(--accent); font-weight: 700; }
+.badge-res.uhd { background: var(--warm-grad); color: #1a0f0a; border-color: transparent; }
+.tech { position: relative; }
+.tech-panel {
+  position: absolute; left: 0; bottom: calc(100% + 12px); z-index: 10; width: min(380px, 86vw); padding: 1.1rem 1.3rem;
+  background: rgba(28, 19, 25, 0.97); border: 1px solid rgba(255, 237, 220, 0.12); border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  text-shadow: none;
+}
+.tech-panel h3 { font-family: var(--display); margin: 0 0 0.8rem; font-size: 1.05rem; }
+.tech-panel .facts { font-size: 0.9rem; }
+.facts-row { display: contents; }
+.small { font-size: 0.8rem; margin: 0.8rem 0 0; }

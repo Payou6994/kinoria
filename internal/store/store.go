@@ -137,6 +137,7 @@ func migrate(db *sql.DB) error {
 		{"popularity", "REAL NOT NULL DEFAULT 0"},
 		{"tmdb_poster", "TEXT NOT NULL DEFAULT ''"},
 		{"duration", "INTEGER NOT NULL DEFAULT 0"},
+		{"tech", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if have[c.name] {

@@ -12,6 +12,7 @@ const paths = {
   sound: "M4 9v6h4l5 4V5L8 9H4ZM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
   mute: "M4 9v6h4l5 4V5L8 9H4ZM16 9l5 6M21 9l-5 6",
   pause: "M8 5v14M16 5v14",
+  more: "M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Z",
   back10: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
   fwd10: "M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4",
   fullscreen: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
@@ -20,7 +21,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  const filled = name === "play";
+  const filled = name === "play" || name === "more";
   return (
     <svg
       width={size}

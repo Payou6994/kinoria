@@ -6,6 +6,7 @@ import { personPath, playPath } from "../paths";
 import { navigate } from "../router";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { Row } from "./Row";
+import { TechBadges, TechButton, useTech } from "./TechInfo";
 
 
 function People({ label, names }: { label: string; names?: string[] }) {
@@ -59,6 +60,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const { ref, trailer, soundButton } = useHeroTrailer(title);
   const genres = genresOf(title);
   const series = title.kind === "series";
+  const tech = useTech(title.id, !series);
 
   return (
     <article className="title-page">
@@ -73,6 +75,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
             {title.year ? <span>{title.year}</span> : null}
             <span className="badge">{series ? "Série" : "Film"}</span>
+            <TechBadges tech={tech} />
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
           <div className="hero-actions">
@@ -83,6 +86,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
               {list.has(title.id) ? "Dans ma liste" : "Ma liste"}
             </button>
+            {!series && <TechButton tech={tech} />}
           </div>
           <div className="title-facts">
             <People label="Distribution" names={title.cast?.slice(0, 6)} />

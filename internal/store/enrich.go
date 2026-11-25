@@ -90,3 +90,15 @@ WHERE ` + w + ` AND id IN (SELECT MIN(id) FROM titles WHERE tmdb_id <> '' GROUP 
 ORDER BY tr_rank LIMIT ?`
 	return s.query(ctx, q, append(args, limit)...)
 }
+
+// Tech renvoie la fiche technique mise en cache d'un titre (JSON brut, vide si jamais récupérée).
+func (s *Store) Tech(ctx context.Context, id int64) (string, error) {
+	var v string
+	err := s.db.QueryRowContext(ctx, `SELECT tech FROM titles WHERE id = ?`, id).Scan(&v)
+	return v, err
+}
+
+func (s *Store) SetTech(ctx context.Context, id int64, tech string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE titles SET tech = ? WHERE id = ?`, tech, id)
+	return err
+}

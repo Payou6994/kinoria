@@ -49,6 +49,9 @@ type cachedInfo struct {
 	at   time.Time
 }
 
+// DirectContainer indique si le navigateur lit ce conteneur sans conversion.
+func DirectContainer(ext string) bool { return directContainers[ext] }
+
 func New() *Player { return &Player{cache: map[string]cachedInfo{}} }
 
 // Probe détermine le mode de lecture d'un film à partir de l'extension connue de Dispatcharr (aucun appel au fournisseur).
