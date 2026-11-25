@@ -1,0 +1,62 @@
+package api
+
+import (
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"kinoria/internal/store"
+)
+
+// browsePage : nombre de titres par page de la grille « Parcourir ».
+const browsePage = 60
+
+var langCode = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+// browse : GET /api/browse?kind=movie|series&genre=&lang=&decade=&sort=added|popular|rating|year|name&offset=
+// Grille filtrée des pages Films et Séries, par pages de browsePage titres.
+func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := store.Filter{Kind: q.Get("kind"), Genre: q.Get("genre"), Lang: q.Get("lang")}
+	if f.Kind != "movie" && f.Kind != "series" {
+		http.Error(w, "kind=movie|series requis", http.StatusBadRequest)
+		return
+	}
+	if f.Lang != "" && !langCode.MatchString(f.Lang) {
+		http.Error(w, "langue invalide", http.StatusBadRequest)
+		return
+	}
+	if d, err := strconv.Atoi(q.Get("decade")); err == nil && d >= 1900 && d <= 2100 && d%10 == 0 {
+		f.MinYear, f.MaxYear = d, d+9
+	}
+	sort := q.Get("sort")
+	switch sort {
+	case "added", "popular", "rating", "year", "name":
+	default:
+		sort = "added"
+	}
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	offset = max(offset, 0)
+	items, total, err := s.st.Page(r.Context(), f, sort, browsePage, offset)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.markNew(r.Context(), items)
+	writeJSON(w, map[string]any{"items": items, "total": total, "next": offset + len(items)})
+}
+
+// facets : GET /api/facets?kind=&genre= — langues d'origine et décennies disponibles, pour les filtres.
+func (s *Server) facets(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("kind")
+	if kind != "movie" && kind != "series" {
+		http.Error(w, "kind=movie|series requis", http.StatusBadRequest)
+		return
+	}
+	langs, decades, err := s.st.Facets(r.Context(), kind, r.URL.Query().Get("genre"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"languages": langs, "decades": decades})
+}

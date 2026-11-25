@@ -146,6 +146,7 @@ func migrate(db *sql.DB) error {
 		{"ident", "TEXT NOT NULL DEFAULT ''"},
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
+		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -155,7 +156,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
-		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes") && have["enriched_at"] {
+		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes" || c.name == "orig_lang") && have["enriched_at"] {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}
@@ -265,6 +266,7 @@ func (s *Store) Get(ctx context.Context, id int64) (*Title, error) {
 type Filter struct {
 	Kind    string
 	Genre   string
+	Lang    string // langue d'origine (ISO 639-1)
 	MinYear int
 	MaxYear int
 }
@@ -279,6 +281,10 @@ func (f Filter) where() (string, []any) {
 	if f.Genre != "" {
 		w = append(w, "(',' || genres || ',') LIKE ?")
 		args = append(args, "%,"+f.Genre+",%")
+	}
+	if f.Lang != "" {
+		w = append(w, "orig_lang = ?")
+		args = append(args, f.Lang)
 	}
 	if f.MinYear > 0 {
 		w = append(w, "year >= ?")
@@ -296,6 +302,11 @@ const weightedRating = "((votes * tmdb_rating + 300 * 6.0) / (votes + 300))"
 
 // List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
 func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
+	w, ob, args := listQuery(f, order)
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ?`, append(args, limit)...)
+}
+
+func listQuery(f Filter, order string) (where, orderBy string, args []any) {
 	w, args := f.where()
 	ob := "added_at DESC, id DESC"
 	switch order {
@@ -305,8 +316,61 @@ func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]
 		ob = "(backdrop <> '') DESC, " + weightedRating + " DESC, year DESC"
 	case "year":
 		ob = "year DESC, rating DESC"
+	case "name":
+		ob = "name COLLATE NOCASE, year"
+	case "popular":
+		ob = "popularity DESC, id DESC"
 	}
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ?`, append(args, limit)...)
+	return w, ob, args
+}
+
+// Page renvoie une page de titres filtrés et leur nombre total (pages « Parcourir »). order : voir List, plus
+// "name" (ordre alphabétique) et "popular" (popularité TMDb). Le tri par note ne garde que les titres assez notés.
+func (s *Store) Page(ctx context.Context, f Filter, order string, limit, offset int) ([]Title, int, error) {
+	w, ob, args := listQuery(f, order)
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	return ts, total, err
+}
+
+// Count est une valeur de filtre et le nombre de titres concernés.
+type Count struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// Facets renvoie les langues d'origine (les plus fournies d'abord) et les décennies (les plus récentes d'abord)
+// présentes parmi les titres affichables d'un type, éventuellement d'un genre.
+func (s *Store) Facets(ctx context.Context, kind, genre string) (langs, decades []Count, err error) {
+	w, args := Filter{Kind: kind, Genre: genre}.where()
+	langs, err = s.counts(ctx, `SELECT orig_lang, count(*) FROM titles WHERE `+w+` AND orig_lang <> '' GROUP BY orig_lang ORDER BY count(*) DESC LIMIT 40`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	decades, err = s.counts(ctx, `SELECT (year / 10) * 10 AS d, count(*) FROM titles WHERE `+w+` AND year >= 1900 GROUP BY d ORDER BY d DESC`, args...)
+	return langs, decades, err
+}
+
+func (s *Store) counts(ctx context.Context, q string, args ...any) ([]Count, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Count{}
+	for rows.Next() {
+		var c Count
+		var v any
+		if err := rows.Scan(&v, &c.Count); err != nil {
+			return nil, err
+		}
+		c.Value = fmt.Sprint(v)
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) Featured(ctx context.Context, f Filter) (*Title, error) {

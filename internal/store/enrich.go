@@ -46,7 +46,8 @@ type Enrichment struct {
 	Directors   []string
 	Trailer     string
 	Popularity  float64
-	Votes       int // nombre de votes TMDb de la note
+	Votes       int    // nombre de votes TMDb de la note
+	Lang        string // langue d'origine (ISO 639-1 : fr, en, ja…)
 }
 
 // EnrichCounts renvoie le nombre de titres avec un id TMDb et le nombre restant à enrichir.
@@ -73,10 +74,11 @@ UPDATE titles SET
 	poster      = CASE WHEN poster = '' THEN ? ELSE poster END,
 	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
 	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?, tmdb_poster = ?,
+	orig_lang   = CASE WHEN ? <> '' THEN ? ELSE orig_lang END,
 	enriched_at = ?
 WHERE id = ?`,
 		e.Description, e.Description, e.Genres, e.Genres, e.Votes, e.Rating, e.Votes, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
-		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, now, id)
+		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, now, id)
 	return err
 }
 

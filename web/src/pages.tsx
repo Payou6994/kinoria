@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { api, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type BrowseQuery, type Facet, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
+import { languageName } from "./tracks";
 import { Card, ResumeCard } from "./components/Card";
 import { Hero } from "./components/Hero";
 import { Row, RowSkeleton } from "./components/Row";
-import { Icon } from "./icons";
 import { useMyList } from "./mylist";
 import { useProfile } from "./profile";
 import { useWatched } from "./watched";
@@ -13,7 +13,7 @@ import { navigate } from "./router";
 const homeCache = new Map<string, { home: Home; at: number }>();
 const HOME_TTL = 10 * 60 * 1000;
 
-export function Browse({ query, heading }: { query: HomeQuery; heading?: { label: string; kind: Kind; base: string } }) {
+export function Browse({ query }: { query: HomeQuery }) {
   const { kind, genre, view } = query;
   const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
   const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
@@ -41,7 +41,6 @@ export function Browse({ query, heading }: { query: HomeQuery; heading?: { label
 
   return (
     <>
-      {heading && <SubHeader {...heading} genre={genre} />}
       {error && <p className="error pad">{error}</p>}
       {!home && !error && (
         <>
@@ -62,61 +61,186 @@ export function Browse({ query, heading }: { query: HomeQuery; heading?: { label
   );
 }
 
-function SubHeader({ label, kind, base, genre }: { label: string; kind: Kind; base: string; genre?: string }) {
+/** Filtres des pages Films et Séries, gardés dans l'adresse (?genre=&langue=&periode=&tri=). */
+export interface CatalogFilters {
+  genre?: string;
+  lang?: string;
+  decade?: string;
+  sort?: string;
+}
+
+const SORTS = [
+  ["", "Suggestions"],
+  ["added", "Ajouts récents"],
+  ["popular", "Populaires"],
+  ["rating", "Mieux notés"],
+  ["year", "Les plus récents"],
+  ["name", "De A à Z"],
+] as const;
+
+function catalogUrl(base: string, f: CatalogFilters) {
+  const q = new URLSearchParams();
+  if (f.genre) q.set("genre", f.genre);
+  if (f.lang) q.set("langue", f.lang);
+  if (f.decade) q.set("periode", f.decade);
+  if (f.sort) q.set("tri", f.sort);
+  const qs = q.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+/**
+ * Page Films ou Séries : rangées façon Netflix (éventuellement d'un genre) ; dès qu'une langue, une période ou un tri
+ * est choisi, grille de tous les titres correspondants, chargée par pages au défilement.
+ */
+export function CatalogPage({ kind, label, base, filters }: { kind: Kind; label: string; base: string; filters: CatalogFilters }) {
+  const grid = !!(filters.lang || filters.decade || filters.sort);
+  return (
+    <>
+      <SubHeader label={label} kind={kind} base={base} filters={filters} />
+      {grid ? <BrowseGrid query={{ kind, ...filters, sort: filters.sort || "added" }} /> : <Browse query={{ kind, genre: filters.genre }} />}
+    </>
+  );
+}
+
+function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; base: string; filters: CatalogFilters }) {
   const [genres, setGenres] = useState<Genre[]>([]);
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const [facets, setFacets] = useState<{ languages: Facet[]; decades: Facet[] }>({ languages: [], decades: [] });
 
   useEffect(() => {
     const ac = new AbortController();
     api.genres(kind, ac.signal).then(setGenres).catch(() => {});
     return () => ac.abort();
   }, [kind]);
-
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+    const ac = new AbortController();
+    api.facets(kind, filters.genre, ac.signal).then(setFacets).catch(() => {});
+    return () => ac.abort();
+  }, [kind, filters.genre]);
+
+  const set = (patch: Partial<CatalogFilters>) => navigate(catalogUrl(base, { ...filters, ...patch }), { replace: true });
+  const any = !!(filters.genre || filters.lang || filters.decade || filters.sort);
+  const grid = !!(filters.lang || filters.decade || filters.sort);
+  // Valeur choisie absente de la liste (aucun titre pour l'instant) : gardée pour rester affichée.
+  const langs = facets.languages.some((l) => l.value === filters.lang) || !filters.lang ? facets.languages : [{ value: filters.lang, count: 0 }, ...facets.languages];
 
   return (
     <div className="subheader">
-      {genre ? (
+      {filters.genre ? (
         <h1>
           <a href={base} onClick={(e) => (e.preventDefault(), navigate(base))}>
             {label}
           </a>
           <span className="crumb">›</span>
-          {genre}
+          {filters.genre}
         </h1>
       ) : (
         <h1>{label}</h1>
       )}
-      <div className="genre-menu" ref={ref}>
-        <button className="genre-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          Genres <Icon name="down" size={16} />
-        </button>
-        {open && (
-          <ul className="genre-list">
-            {genres.map((g) => (
-              <li key={g.name}>
-                <a
-                  href={`${base}?genre=${encodeURIComponent(g.name)}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setOpen(false);
-                    navigate(`${base}?genre=${encodeURIComponent(g.name)}`);
-                  }}
-                >
-                  {g.name}
-                </a>
-              </li>
-            ))}
-          </ul>
+      <div className="filters" role="group" aria-label="Filtres">
+        <select className="filter" value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || undefined })} aria-label="Genre">
+          <option value="">Tous les genres</option>
+          {genres.map((g) => (
+            <option key={g.name} value={g.name}>
+              {g.name}
+            </option>
+          ))}
+          {filters.genre && !genres.some((g) => g.name === filters.genre) && <option value={filters.genre}>{filters.genre}</option>}
+        </select>
+        <select className="filter" value={filters.lang ?? ""} onChange={(e) => set({ lang: e.target.value || undefined })} aria-label="Langue d'origine">
+          <option value="">Toutes les langues</option>
+          {langs.map((l) => (
+            <option key={l.value} value={l.value}>
+              {languageName(l.value)}
+            </option>
+          ))}
+        </select>
+        <select className="filter" value={filters.decade ?? ""} onChange={(e) => set({ decade: e.target.value || undefined })} aria-label="Période">
+          <option value="">Toutes les années</option>
+          {facets.decades.map((d) => (
+            <option key={d.value} value={d.value}>
+              Années {d.value}
+            </option>
+          ))}
+        </select>
+        <select className="filter" value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label="Tri">
+          {/* « Suggestions » (rangées) n'a de sens que sans langue ni période. */}
+          {SORTS.filter(([v]) => v || !(filters.lang || filters.decade)).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+        {any && (
+          <button className="filter-reset" onClick={() => navigate(base, { replace: true })}>
+            Effacer
+          </button>
         )}
       </div>
     </div>
+  );
+}
+
+/** Grille filtrée, chargée par pages de 60 titres quand on approche du bas. */
+function BrowseGrid({ query }: { query: BrowseQuery }) {
+  const key = JSON.stringify(query);
+  const [items, setItems] = useState<Title[]>([]);
+  const [total, setTotal] = useState<number | null>(null);
+  const [next, setNext] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+  useWatched(true);
+
+  const load = useCallback(
+    (offset: number, signal?: AbortSignal) => {
+      setLoading(true);
+      api
+        .browse(query, offset, signal)
+        .then((r) => {
+          setItems((cur) => (offset === 0 ? r.items : [...cur, ...r.items]));
+          setTotal(r.total);
+          setNext(r.next);
+        })
+        .catch(() => {})
+        .finally(() => !signal?.aborted && setLoading(false));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+
+  useEffect(() => {
+    const ac = new AbortController();
+    setItems([]);
+    setTotal(null);
+    setNext(0);
+    load(0, ac.signal);
+    return () => ac.abort();
+  }, [load]);
+
+  const more = total !== null && next < total;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !more || loading) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && load(next), { rootMargin: "600px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, loading, next, load]);
+
+  return (
+    <section className="page catalog-grid">
+      {total !== null && (
+        <p className="muted catalog-count">
+          {total === 0 ? "Aucun titre ne correspond à ces filtres." : `${new Intl.NumberFormat("fr-FR").format(total)} titre${total > 1 ? "s" : ""}`}
+        </p>
+      )}
+      <Grid items={items} />
+      {more && (
+        <div ref={sentinel} className="catalog-more">
+          <button className="btn btn-more" onClick={() => load(next)} disabled={loading}>
+            {loading ? "Chargement…" : "Afficher plus"}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

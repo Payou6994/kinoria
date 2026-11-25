@@ -36,6 +36,7 @@ func New(key, lang string) *Client {
 
 type details struct {
 	Overview     string  `json:"overview"`
+	OriginalLang string  `json:"original_language"`
 	VoteAverage  float64 `json:"vote_average"`
 	VoteCount    int     `json:"vote_count"`
 	Popularity   float64 `json:"popularity"`
@@ -196,6 +197,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		e := &store.Enrichment{
 			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
 			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
+			Lang: d.OriginalLang,
 		}
 		if l := d.pickLogo(); l != "" {
 			e.Logo = imgBase + "w500" + l

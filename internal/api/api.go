@@ -68,6 +68,8 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
 	mux.HandleFunc("GET /api/home", s.home)
 	mux.HandleFunc("GET /api/genres", s.genres)
+	mux.HandleFunc("GET /api/browse", s.browse)
+	mux.HandleFunc("GET /api/facets", s.facets)
 	mux.HandleFunc("GET /api/titles", s.titles)
 	mux.HandleFunc("GET /api/titles/{id}", s.title)
 	mux.HandleFunc("GET /api/titles/{id}/similar", s.similar)

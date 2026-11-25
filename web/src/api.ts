@@ -87,6 +87,21 @@ export interface Genre {
   count: number;
 }
 
+/** Valeur de filtre disponible (langue d'origine, décennie) et nombre de titres. */
+export interface Facet {
+  value: string;
+  count: number;
+}
+
+/** Grille « Parcourir » : type, genre, langue d'origine (ISO 639-1), décennie (« 1990 ») et tri. */
+export interface BrowseQuery {
+  kind: Kind;
+  genre?: string;
+  lang?: string;
+  decade?: string;
+  sort?: string;
+}
+
 export interface HomeQuery {
   kind?: Kind;
   genre?: string;
@@ -231,6 +246,10 @@ export const admin = {
 export const api = {
   home: (q: HomeQuery, signal?: AbortSignal) => get<Home>("/api/home", { ...q }, signal),
   genres: (kind: Kind, signal?: AbortSignal) => get<Genre[]>("/api/genres", { kind }, signal),
+  browse: (q: BrowseQuery, offset: number, signal?: AbortSignal) =>
+    get<{ items: Title[]; total: number; next: number }>("/api/browse", { ...q, offset: String(offset) }, signal),
+  facets: (kind: Kind, genre: string | undefined, signal?: AbortSignal) =>
+    get<{ languages: Facet[]; decades: Facet[] }>("/api/facets", { kind, genre }, signal),
   title: (id: number, signal?: AbortSignal) => get<Title>(`/api/titles/${id}`, {}, signal),
   titles: (ids: number[], signal?: AbortSignal) => get<Title[]>("/api/titles", { ids: ids.join(",") }, signal),
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),

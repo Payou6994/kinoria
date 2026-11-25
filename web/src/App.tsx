@@ -10,7 +10,7 @@ import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
 import { SetupWizard } from "./components/Setup";
 import { installKeyboardNav } from "./nav";
-import { Browse, MyListPage, PersonPage, SearchPage } from "./pages";
+import { Browse, CatalogPage, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
 import { navigate, useLocation } from "./router";
 import { useSession } from "./session";
@@ -80,6 +80,12 @@ function Shell({ user }: { user: User }) {
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const shownAt = useRef(0);
   const genre = params.get("genre") ?? undefined;
+  const filters = {
+    genre,
+    lang: params.get("langue") ?? undefined,
+    decade: params.get("periode") ?? undefined,
+    sort: params.get("tri") ?? undefined,
+  };
 
   const previewApi = useMemo<PreviewApi>(
     () => ({
@@ -110,10 +116,10 @@ function Shell({ user }: { user: User }) {
   let page;
   switch (path) {
     case "/films":
-      page = <Browse query={{ kind: "movie", genre }} heading={{ label: "Films", kind: "movie", base: "/films" }} />;
+      page = <CatalogPage kind="movie" label="Films" base="/films" filters={filters} />;
       break;
     case "/series":
-      page = <Browse query={{ kind: "series", genre }} heading={{ label: "Séries", kind: "series", base: "/series" }} />;
+      page = <CatalogPage kind="series" label="Séries" base="/series" filters={filters} />;
       break;
     case "/nouveautes":
       page = <Browse query={{ view: "new" }} />;

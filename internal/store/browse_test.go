@@ -1,0 +1,66 @@
+package store
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestPageAndFacets(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "Amélie", Year: 2001, Poster: "p", Genres: "Comédie"},
+		{Kind: "movie", SourceID: 2, Name: "Akira", Year: 1988, Poster: "p", Genres: "Animation"},
+		{Kind: "movie", SourceID: 3, Name: "Le Samouraï", Year: 1967, Poster: "p", Genres: "Drame"},
+		{Kind: "movie", SourceID: 4, Name: "Zodiac", Year: 2007, Poster: "p", Genres: "Drame"},
+		{Kind: "movie", SourceID: 5, Name: "Sans affiche", Year: 2007},
+		{Kind: "series", SourceID: 6, Name: "Dark", Year: 2017, Poster: "p"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for id, lang := range map[int64]string{1: "fr", 2: "ja", 3: "fr", 4: "en"} {
+		if err := st.SetEnriched(ctx, id, &Enrichment{Lang: lang}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(ts []Title) (out []string) {
+		for _, t := range ts {
+			out = append(out, t.Name)
+		}
+		return out
+	}
+
+	ts, total, err := st.Page(ctx, Filter{Kind: "movie", Lang: "fr"}, "name", 10, 0)
+	if err != nil || total != 2 || len(ts) != 2 || ts[0].Name != "Amélie" {
+		t.Fatalf("films français : %v %d %v", names(ts), total, err)
+	}
+	ts, total, _ = st.Page(ctx, Filter{Kind: "movie", MinYear: 2000, MaxYear: 2009}, "name", 1, 1)
+	if total != 2 || len(ts) != 1 || ts[0].Name != "Zodiac" {
+		t.Fatalf("années 2000, page 2 : %v %d", names(ts), total)
+	}
+	ts, _, _ = st.Page(ctx, Filter{Kind: "movie", Genre: "Drame"}, "year", 10, 0)
+	if len(ts) != 2 || ts[0].Name != "Zodiac" {
+		t.Fatalf("drames par année : %v", names(ts))
+	}
+	langs, decades, err := st.Facets(ctx, "movie", "")
+	if err != nil || len(langs) != 3 || langs[0] != (Count{"fr", 2}) {
+		t.Fatalf("langues : %+v %v", langs, err)
+	}
+	if len(decades) != 3 || decades[0] != (Count{"2000", 2}) || decades[2] != (Count{"1960", 1}) {
+		t.Fatalf("décennies : %+v", decades)
+	}
+	// Un enrichissement sans langue ne l'efface pas.
+	if err := st.SetEnriched(ctx, 1, &Enrichment{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, total, _ := st.Page(ctx, Filter{Kind: "movie", Lang: "fr"}, "added", 10, 0); total != 2 {
+		t.Fatalf("langue gardée : %d", total)
+	}
+}

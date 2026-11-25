@@ -20,10 +20,14 @@ func TestPickers(t *testing.T) {
 			{"key": "vimeo", "site": "Vimeo", "type": "Trailer", "iso_639_1": "fr", "official": true}
 		]},
 		"credits": {"cast": [{"name": "A"}, {"name": "B"}], "crew": [{"name": "D", "job": "Director"}, {"name": "P", "job": "Producer"}]},
-		"created_by": [{"name": "C"}]
+		"created_by": [{"name": "C"}],
+		"original_language": "ja"
 	}`), &d)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if d.OriginalLang != "ja" {
+		t.Errorf("langue d'origine = %q", d.OriginalLang)
 	}
 	if got := d.pickLogo(); got != "/en.png" {
 		t.Errorf("logo = %q", got)
