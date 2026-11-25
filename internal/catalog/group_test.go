@@ -204,3 +204,32 @@ func TestYearFromName(t *testing.T) {
 		t.Errorf("année tirée du nom : %+v", g)
 	}
 }
+
+// Un tri des catégories retire volontairement la majeure partie du catalogue : pas de garde-fou, les titres partent.
+func TestExcludedCategoriesBypassSafeguard(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	src := &fakeSource{}
+	for i := 1; i <= 200; i++ {
+		cat := "|EN| MOVIES"
+		if i <= 50 {
+			cat = "|FR| FILMS"
+		}
+		src.movies = append(src.movies, source.Item{Key: int64(i), Name: "Film " + itoa(i), Year: 2000, Poster: "p", Category: cat})
+	}
+	opts := Options{}
+	sy := NewSyncer(st, func() (source.Source, Options) { return src, opts })
+	sy.Run(ctx)
+	if n := countTitles(t, st); n != 200 {
+		t.Fatalf("200 titres attendus, %d", n)
+	}
+	opts = Options{ExcludeCategories: []string{"|EN| MOVIES"}}
+	sy.Run(ctx)
+	if n := countTitles(t, st); n != 50 {
+		t.Fatalf("seuls les 50 titres FR doivent rester (exclusion volontaire, sans garde-fou) : %d", n)
+	}
+}

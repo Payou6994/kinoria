@@ -233,6 +233,10 @@ func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string,
 	}); err != nil {
 		return 0, err
 	}
+	all := make(map[int64]bool, len(items))
+	for _, it := range items {
+		all[it.Key] = true
+	}
 	items = withoutCategories(items, opts.ExcludeCategories, &res.Excluded)
 	groups, skipped := Group(kind, items, opts.ExcludeGenres)
 	res.Excluded += skipped
@@ -241,6 +245,22 @@ func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string,
 		if err := s.st.UpsertGroups(ctx, groups[i:min(i+500, len(groups))], start); err != nil {
 			return 0, err
 		}
+	}
+	// Publications écartées par les exclusions : retirées tout de suite, sans passer par le garde-fou de la purge
+	// (un tri des catégories retire volontairement bien plus de 20 % du catalogue).
+	for _, g := range groups {
+		for _, st := range g.Streams {
+			delete(all, st.Key)
+		}
+	}
+	dropped := make([]int64, 0, len(all))
+	for k := range all {
+		dropped = append(dropped, k)
+	}
+	if n, err := s.st.DropStreams(ctx, kind, dropped); err != nil {
+		return 0, err
+	} else if n > 0 {
+		slog.Info("sync : titres retirés par les exclusions", "type", kind, "nb", n)
 	}
 	return len(groups), nil
 }

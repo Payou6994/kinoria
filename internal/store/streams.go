@@ -176,3 +176,34 @@ func (s *Store) CategoryCounts(ctx context.Context, kind string) (map[string]int
 	}
 	return out, rows.Err()
 }
+
+// DropStreams retire des publications écartées volontairement (catégories ou genres exclus par l'administrateur), puis
+// les titres regroupés qui n'ont plus aucune publication. Contrairement à la purge de fin de synchro, ces suppressions
+// sont voulues : elles ne passent pas par le garde-fou contre les disparitions massives. Renvoie le nombre de titres retirés.
+func (s *Store) DropStreams(ctx context.Context, kind string, keys []int64) (int64, error) {
+	if len(keys) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	del, err := tx.PrepareContext(ctx, `DELETE FROM streams WHERE kind = ? AND stream_key = ?`)
+	if err != nil {
+		return 0, err
+	}
+	defer del.Close()
+	for _, k := range keys {
+		if _, err := del.ExecContext(ctx, kind, k); err != nil {
+			return 0, err
+		}
+	}
+	r, err := tx.ExecContext(ctx, `DELETE FROM titles WHERE kind = ? AND ident <> ''
+		AND NOT EXISTS (SELECT 1 FROM streams WHERE streams.title_id = titles.id)`, kind)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := r.RowsAffected()
+	return n, tx.Commit()
+}
