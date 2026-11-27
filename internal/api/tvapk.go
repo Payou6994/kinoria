@@ -28,7 +28,7 @@ func (s *Server) tvApp(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cette installation de Kinoria ne contient pas l'application TV.", http.StatusNotFound)
 		return
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- chemins fixes (tvAPKPaths)
 	if err != nil {
 		fail(w, err)
 		return

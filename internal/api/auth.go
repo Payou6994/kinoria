@@ -99,7 +99,8 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{
+	// Secure dès que la connexion est en HTTPS (proxy inverse) ; en HTTP sur le réseau local, le cookie ne passerait pas.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly, SameSite=Lax, Secure selon la connexion
 		Name: sessionCookie, Value: token, Path: "/", Expires: exp, MaxAge: int(sessionTTL.Seconds()),
 		HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode,
 	})
@@ -219,7 +220,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.st.DeleteSession(r.Context(), c.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- effacement du cookie, mêmes attributs
 	w.WriteHeader(http.StatusNoContent)
 }
 

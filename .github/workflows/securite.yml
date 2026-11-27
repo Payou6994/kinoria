@@ -35,7 +35,8 @@ jobs:
       - name: Analyse statique de sécurité (gosec)
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@latest
-          gosec -quiet -exclude-generated -exclude-dir=web ./...
+          # G104 (erreur ignorée, gravité faible) exclu : il s'agit de fermetures de réponses et de requêtes, sans risque.
+          gosec -quiet -exclude-generated -exclude-dir=web -exclude=G104 ./...
 
   web:
     name: Front (npm audit)
