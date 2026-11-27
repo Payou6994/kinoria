@@ -1,0 +1,125 @@
+package api
+
+import (
+	"io"
+	"net/http"
+	"strings"
+)
+
+// TV en direct (phase 3) : liste des chaînes par catégorie, logos relayés et favoris par profil.
+// Ni l'adresse des logos ni rien qui désigne le fournisseur ne part au navigateur : seul l'identifiant de la chaîne.
+
+type channelView struct {
+	ID      int64  `json:"id"`
+	Num     int    `json:"num,omitempty"`
+	Name    string `json:"name"`
+	Logo    bool   `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
+	Archive bool   `json:"archive,omitempty"`
+}
+
+type channelGroup struct {
+	Name     string        `json:"name"`
+	Channels []channelView `json:"channels"`
+}
+
+// live : GET /api/live — chaînes regroupées par catégorie du fournisseur, dans l'ordre du fournisseur.
+func (s *Server) live(w http.ResponseWriter, r *http.Request) {
+	chs, err := s.st.Channels(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	groups := []channelGroup{}
+	index := map[string]int{}
+	for _, c := range chs {
+		i, ok := index[c.Category]
+		if !ok {
+			i = len(groups)
+			index[c.Category] = i
+			groups = append(groups, channelGroup{Name: c.Category, Channels: []channelView{}})
+		}
+		groups[i].Channels = append(groups[i].Channels, channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive})
+	}
+	writeJSON(w, map[string]any{"categories": groups})
+}
+
+// channelLogo : GET /api/live/{id}/logo — logo de la chaîne, relayé depuis la source et gardé un jour par le navigateur.
+func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	c, found, err := s.st.Channel(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	src := s.app.Source()
+	if !found || c.Logo == "" || src == nil {
+		http.NotFound(w, r)
+		return
+	}
+	resp, err := src.Image(r.Context(), c.Logo)
+	if err != nil {
+		http.Error(w, "logo indisponible", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	ct := resp.Header.Get("Content-Type")
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "image/") {
+		http.Error(w, "logo indisponible", http.StatusBadGateway)
+		return
+	}
+	imageHeaders(w, ct)
+	_, _ = io.Copy(w, io.LimitReader(resp.Body, 2<<20))
+}
+
+// imageHeaders prépare la réponse d'une image relayée depuis la source. L'image vient d'un tiers : une SVG pourrait
+// contenir du script, exécuté sur l'adresse de Kinoria si on l'ouvrait directement. La politique de sécurité l'interdit.
+func imageHeaders(w http.ResponseWriter, contentType string) {
+	h := w.Header()
+	h.Set("Content-Type", contentType)
+	h.Set("Cache-Control", "private, max-age=86400")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+}
+
+// channelFavorites : GET /api/profiles/{pid}/channels/favorites — identifiants des chaînes favorites du profil.
+func (s *Server) channelFavorites(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.ownedProfile(w, r)
+	if !ok {
+		return
+	}
+	ids, err := s.st.ChannelFavorites(r.Context(), pid)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, ids)
+}
+
+// setChannelFavorite : PUT / DELETE /api/profiles/{pid}/channels/favorites/{id}.
+func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		pid, ok := s.ownedProfile(w, r)
+		if !ok {
+			return
+		}
+		id, ok := pathID(r, "id")
+		if !ok {
+			http.Error(w, "id invalide", http.StatusBadRequest)
+			return
+		}
+		found, err := s.st.SetChannelFavorite(r.Context(), pid, id, fav)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}

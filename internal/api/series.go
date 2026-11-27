@@ -109,8 +109,7 @@ func (s *Server) episodeImage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "image indisponible", http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	imageHeaders(w, ct)
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 10<<20))
 }
 

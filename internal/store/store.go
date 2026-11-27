@@ -179,6 +179,9 @@ func migrate(db *sql.DB) error {
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
 		pendingSchema,
+		channelsSchema,
+		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
+		favoritesSchema,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			return err

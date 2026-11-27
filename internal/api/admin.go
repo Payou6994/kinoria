@@ -172,17 +172,17 @@ func (s *Server) categoriesPreview(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	movies, series, err := s.app.CategoriesFor(r.Context(), in.URL, in.User, in.Password, in.UserAgent)
-	s.writeCategories(w, r, movies, series, err)
+	movies, series, live, err := s.app.CategoriesFor(r.Context(), in.URL, in.User, in.Password, in.UserAgent)
+	s.writeCategories(w, r, movies, series, live, err)
 }
 
 // categories : GET /api/admin/categories — catégories de la source Xtream, pour choisir celles à importer.
 func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
-	movies, series, err := s.app.Categories(r.Context())
-	s.writeCategories(w, r, movies, series, err)
+	movies, series, live, err := s.app.Categories(r.Context())
+	s.writeCategories(w, r, movies, series, live, err)
 }
 
-func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies, series []string, err error) {
+func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies, series, live []string, err error) {
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
@@ -192,7 +192,12 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 		Count int    `json:"count"` // titres importés (0 pour une catégorie exclue)
 	}
 	withCounts := func(kind string, names []string) []category {
-		counts, _ := s.st.CategoryCounts(r.Context(), kind)
+		var counts map[string]int
+		if kind == "live" {
+			counts, _ = s.st.ChannelCategoryCounts(r.Context())
+		} else {
+			counts, _ = s.st.CategoryCounts(r.Context(), kind)
+		}
 		out := make([]category, 0, len(names)+1)
 		for _, n := range names {
 			out = append(out, category{Name: n, Count: counts[n]})
@@ -203,7 +208,7 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 		}
 		return out
 	}
-	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series)})
+	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series), "live": withCounts("live", live)})
 }
 
 func formatCount(n int, word string) string {

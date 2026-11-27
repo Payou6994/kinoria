@@ -76,42 +76,44 @@ func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent
 }
 
 // Categories liste les catégories de films et de séries de la source Xtream, triées par nom.
-func (a *App) Categories(ctx context.Context) (movies, series []string, err error) {
+func (a *App) Categories(ctx context.Context) (movies, series, live []string, err error) {
 	xc, ok := a.Source().(*xtream.Client)
 	if !ok || xc == nil {
-		return nil, nil, errors.New("les catégories se choisissent avec une source Xtream")
+		return nil, nil, nil, errors.New("les catégories se choisissent avec une source Xtream")
 	}
 	return categoriesOf(ctx, xc)
 }
 
 // CategoriesFor lit les catégories d'un compte Xtream pas encore enregistré (assistant de premier démarrage) ;
 // un mot de passe vide reprend celui enregistré.
-func (a *App) CategoriesFor(ctx context.Context, baseURL, user, password, userAgent string) (movies, series []string, err error) {
+func (a *App) CategoriesFor(ctx context.Context, baseURL, user, password, userAgent string) (movies, series, live []string, err error) {
 	if password == "" {
 		password = a.Settings().XtreamPassword
 	}
 	s := Settings{XtreamURL: baseURL, SyncInterval: time.Hour, VersionRules: "x=x"}
 	if err := s.Validate(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if s.XtreamURL == "" || strings.TrimSpace(user) == "" || password == "" {
-		return nil, nil, errors.New("adresse, utilisateur et mot de passe requis")
+		return nil, nil, nil, errors.New("adresse, utilisateur et mot de passe requis")
 	}
 	return categoriesOf(ctx, xtream.New(xtream.Config{URL: s.XtreamURL, Username: strings.TrimSpace(user), Password: password, UserAgent: userAgent}))
 }
 
-func categoriesOf(ctx context.Context, xc *xtream.Client) (movies, series []string, err error) {
+func categoriesOf(ctx context.Context, xc *xtream.Client) (movies, series, live []string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	vc, err := xc.VODCategories(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	sc, err := xc.SeriesCategories(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return names(vc), names(sc), nil
+	// Compte sans TV en direct : pas de catégories de chaînes, sans que ce soit une erreur.
+	lc, _ := xc.LiveCategories(ctx)
+	return names(vc), names(sc), names(lc), nil
 }
 
 func names(cats []xtream.Category) []string {

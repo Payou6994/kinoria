@@ -10,6 +10,7 @@ const links = [
   ["/", "Accueil"],
   ["/series", "Séries"],
   ["/films", "Films"],
+  ["/direct", "En direct"],
   ["/nouveautes", "Nouveautés"],
   ["/ma-liste", "Ma liste"],
 ] as const;

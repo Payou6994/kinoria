@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Category, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -158,7 +158,7 @@ function Dashboard() {
               {s.sync.error ? (
                 <span className="error">{s.sync.error}</span>
               ) : s.sync.finished ? (
-                `${num.format(s.sync.movies)} films, ${num.format(s.sync.series)} séries, ${num.format(s.sync.excluded)} exclus`
+                `${num.format(s.sync.movies)} films, ${num.format(s.sync.series)} séries, ${num.format(s.sync.channels ?? 0)} chaînes, ${num.format(s.sync.excluded)} exclus`
               ) : (
                 "aucune synchronisation depuis le démarrage"
               )}
@@ -420,7 +420,7 @@ function categoryGroup(name: string): string {
   return m ? m[1] : "Autres";
 }
 
-type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; movies: Category[]; series: Category[] };
+type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | ({ kind: "ready" } & Categories);
 
 /**
  * Choix des catégories du fournisseur à importer, groupées par langue ou pays ; toutes importées par défaut.
@@ -435,18 +435,18 @@ export function CategoriesPanel({
 }: {
   excluded: string[];
   setExcluded: (v: string[]) => void;
-  load?: () => Promise<{ movies: Category[]; series: Category[] }>;
+  load?: () => Promise<Categories>;
   showCounts?: boolean;
 }) {
   const [state, setState] = useState<CatState>({ kind: "idle" });
-  const [tab, setTab] = useState<"movies" | "series">("movies");
+  const [tab, setTab] = useState<"movies" | "series" | "live">("movies");
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState<string[]>([]);
 
   const load = () => {
     setState({ kind: "loading" });
     loadCategories()
-      .then((c) => setState({ kind: "ready", movies: c.movies, series: c.series }))
+      .then((c) => setState({ kind: "ready", movies: c.movies, series: c.series, live: c.live ?? [] }))
       .catch((e) => setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
   };
   useEffect(load, []);
@@ -473,7 +473,7 @@ export function CategoriesPanel({
     );
   }
 
-  const cats = tab === "movies" ? state.movies : state.series;
+  const cats = state[tab];
   const f = filter.trim().toLowerCase();
   const groups = new Map<string, Category[]>();
   for (const c of cats) {
@@ -502,6 +502,7 @@ export function CategoriesPanel({
             [
               ["movies", `Films (${state.movies.length})`],
               ["series", `Séries (${state.series.length})`],
+              ["live", `TV en direct (${state.live.length})`],
             ] as const
           ).map(([v, l]) => (
             <button key={v} type="button" role="tab" aria-selected={tab === v} className={`season-tab${tab === v ? " active" : ""}`} onClick={() => setTab(v)}>
@@ -536,7 +537,7 @@ export function CategoriesPanel({
                 <button type="button" className="cat-group-name" onClick={() => setOpen(expanded ? open.filter((x) => x !== g) : [...open, g])} aria-expanded={expanded}>
                   <strong>{g}</strong>
                   <span className="muted">
-                    {kept} / {list.length} catégories{showCounts ? ` · ${num.format(titles)} titres` : ""}
+                    {kept} / {list.length} catégories{showCounts ? ` · ${num.format(titles)} ${tab === "live" ? "chaînes" : "titres"}` : ""}
                   </span>
                 </button>
                 <button

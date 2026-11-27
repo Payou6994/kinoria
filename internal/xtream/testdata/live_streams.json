@@ -1,0 +1,9 @@
+[
+{"num":1,"name":"FR | TF1 HD","stream_type":"live","stream_id":5001,"stream_icon":"http://logos.example/tf1.png","epg_channel_id":"TF1.fr","added":"1700000000","category_id":"10","tv_archive":1,"direct_source":"","tv_archive_duration":7},
+{"num":2,"name":"FR | France 2 HD","stream_type":"live","stream_id":"5002","stream_icon":"","epg_channel_id":null,"added":"1700000000","category_id":"10","tv_archive":0},
+{"num":3,"name":"FR | beIN Sports 1","stream_type":"live","stream_id":5003,"stream_icon":"http://logos.example/bein1.png","epg_channel_id":"beIN1.fr","category_id":"11","tv_archive":"0"},
+{"num":4,"name":"UK | BBC News","stream_type":"live","stream_id":5004,"stream_icon":"","epg_channel_id":"BBCNews.uk","category_id":"20"},
+{"num":5,"name":"Film glissé dans la liste","stream_type":"movie","stream_id":5005,"category_id":"10"},
+{"num":6,"name":"FR | Chaîne sans catégorie","stream_type":"live","stream_id":5006,"category_id":"99"},
+{"num":7,"name":"","stream_type":"live","stream_id":5007,"category_id":"10"}
+]

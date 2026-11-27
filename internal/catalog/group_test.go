@@ -232,3 +232,48 @@ func TestExcludedCategoriesBypassSafeguard(t *testing.T) {
 		t.Fatalf("seuls les 50 titres FR doivent rester (exclusion volontaire, sans garde-fou) : %d", n)
 	}
 }
+
+// liveSource ajoute des chaînes à fakeSource.
+type liveSource struct {
+	fakeSource
+	channels []source.Channel
+}
+
+func (l *liveSource) Channels(context.Context) ([]source.Channel, error) { return l.channels, nil }
+
+func TestSyncChannels(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	src := &liveSource{channels: []source.Channel{
+		{Key: 1, Num: 1, Name: "FR | TF1 HD", Category: "FR | GÉNÉRALISTES", Logo: "http://l/tf1.png"},
+		{Key: 2, Num: 2, Name: "FR | France 2", Category: "FR | GÉNÉRALISTES"},
+		{Key: 3, Num: 3, Name: "UK | BBC One", Category: "UK"},
+	}}
+	opts := Options{ExcludeCategories: []string{"UK"}}
+	sy := NewSyncer(st, func() (source.Source, Options) { return src, opts })
+	if !sy.Run(ctx) || sy.Status().Error != "" || sy.Status().Channels != 2 {
+		t.Fatalf("synchro : %+v", sy.Status())
+	}
+	chs, _ := st.Channels(ctx)
+	if len(chs) != 2 || chs[0].Name != "TF1 HD" || chs[0].RawName != "FR | TF1 HD" || chs[0].Logo != "http://l/tf1.png" {
+		t.Fatalf("chaînes : %+v", chs)
+	}
+	// Liste vide (panne) : chaînes conservées.
+	saved := src.channels
+	src.channels = nil
+	sy.Run(ctx)
+	if chs, _ := st.Channels(ctx); len(chs) != 2 || len(sy.Status().Warnings) == 0 {
+		t.Fatalf("liste vide : %d chaînes, %v", len(chs), sy.Status().Warnings)
+	}
+	// Catégorie exclue après coup : ses chaînes partent tout de suite.
+	src.channels = saved
+	opts.ExcludeCategories = []string{"FR | GÉNÉRALISTES"}
+	sy.Run(ctx)
+	if chs, _ := st.Channels(ctx); len(chs) != 1 || chs[0].Key != 3 {
+		t.Fatalf("après exclusion : %+v", chs)
+	}
+}

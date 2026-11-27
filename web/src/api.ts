@@ -159,6 +159,27 @@ export interface Category {
   count: number;
 }
 
+/** Catégories du fournisseur, par type (choix de l'import). */
+export interface Categories {
+  movies: Category[];
+  series: Category[];
+  live: Category[];
+}
+
+/** Chaîne de TV en direct (le logo se charge depuis /api/live/{id}/logo). */
+export interface Channel {
+  id: number;
+  num?: number;
+  name: string;
+  logo?: boolean;
+  archive?: boolean;
+}
+
+export interface ChannelGroup {
+  name: string;
+  channels: Channel[];
+}
+
 export interface ServerSettings {
   xtreamUrl: string;
   xtreamUser: string;
@@ -196,6 +217,7 @@ export interface AdminStatus {
     finished?: string;
     movies: number;
     series: number;
+    channels?: number;
     excluded: number;
     error?: string;
     warnings?: string[];
@@ -235,9 +257,9 @@ export const admin = {
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
   testXtream: (url: string, user: string, password: string, userAgent: string) =>
     json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),
-  categories: () => get<{ movies: Category[]; series: Category[] }>("/api/admin/categories"),
+  categories: () => get<Categories>("/api/admin/categories"),
   previewCategories: (url: string, user: string, password: string, userAgent: string) =>
-    json<{ movies: Category[]; series: Category[] }>(send("POST", "/api/admin/test/xtream/categories", { url, user, password, userAgent })),
+    json<Categories>(send("POST", "/api/admin/test/xtream/categories", { url, user, password, userAgent })),
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
@@ -266,6 +288,10 @@ export const api = {
   deleteProfile: (id: number) => send("DELETE", `/api/profiles/${id}`),
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),
+  live: (signal?: AbortSignal) => get<{ categories: ChannelGroup[] }>("/api/live", {}, signal),
+  channelFavorites: (pid: number) => get<number[]>(`/api/profiles/${pid}/channels/favorites`),
+  setChannelFavorite: (pid: number, id: number, fav: boolean) =>
+    send(fav ? "PUT" : "DELETE", `/api/profiles/${pid}/channels/favorites/${id}`),
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
