@@ -190,6 +190,7 @@ func wantsBest(r *http.Request) bool { return r.URL.Query().Get("best") == "1" }
 // ok est faux si les sources sont inconnues.
 func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
 	srcs, err := s.loadSources(r.Context(), t, src)
+	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
 	if err != nil || len(srcs) == 0 {
 		return movieSource{}, false
 	}
@@ -222,6 +223,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srcs, err := s.loadSources(r.Context(), t, src)
+	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
 	if err != nil {
 		fail(w, err)
 		return

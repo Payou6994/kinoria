@@ -16,6 +16,8 @@ import (
 )
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	// Corps lu en 15 s au plus : une connexion lente ne garde pas le serveur occupé (routes publiques comprises).
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Second))
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
 		http.Error(w, "JSON invalide", http.StatusBadRequest)
 		return false
@@ -98,6 +100,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.XtreamPassword != nil {
 		next.XtreamPassword = *in.XtreamPassword
+	} else if cur.XtreamPassword != "" && !app.SameXtreamHost(in.XtreamURL, cur.XtreamURL) {
+		// Autre serveur : le mot de passe enregistré n'y part pas sans être saisi à nouveau.
+		http.Error(w, app.ErrPasswordForOtherHost.Error(), http.StatusBadRequest)
+		return
 	}
 	if in.VersionRules != nil {
 		next.VersionRules = *in.VersionRules

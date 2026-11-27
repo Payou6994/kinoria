@@ -148,7 +148,8 @@ func Fetch(ctx context.Context, url, userAgent string, h Handler) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return fmt.Errorf("guide des programmes : %w", err)
+		// L'adresse peut contenir un jeton : seul l'hôte apparaît dans l'erreur (et donc dans les journaux).
+		return fmt.Errorf("guide des programmes : %s injoignable", req.URL.Host)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {

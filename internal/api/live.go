@@ -105,7 +105,7 @@ func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !found {
+	if !found || !s.viewer(r).allowsChannel(c) {
 		http.NotFound(w, r)
 		return
 	}
@@ -139,7 +139,7 @@ func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src := s.app.Source()
-	if !found || c.Logo == "" || src == nil {
+	if !found || c.Logo == "" || src == nil || !s.viewer(r).allowsChannel(c) {
 		http.NotFound(w, r)
 		return
 	}

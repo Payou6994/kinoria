@@ -126,7 +126,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /kinoria-tv.apk", s.tvApp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return s.withAuth(mux)
+	return securityHeaders(s.withAuth(mux))
 }
 
 type row struct {

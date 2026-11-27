@@ -36,17 +36,17 @@ func TestStreamLeases(t *testing.T) {
 
 func TestBusyMessage(t *testing.T) {
 	var l streamLeases
-	if msg := l.busyMessage(1); !strings.Contains(msg, "hors de Kinoria") {
+	if msg := l.busyMessage(1, true); !strings.Contains(msg, "hors de Kinoria") {
 		t.Errorf("aucune lecture dans Kinoria : %s", msg)
 	}
 	l.acquire("1:movie:10", 2, holder{user: "jeremy", what: "le film « Inception »"})
 	l.acquire("0:live:5", 2, holder{user: "salon", what: "la chaîne TF1"})
-	msg := l.busyMessage(2)
+	msg := l.busyMessage(2, true)
 	if !strings.Contains(msg, "jeremy regarde le film « Inception » depuis moins d'une minute") || !strings.Contains(msg, "salon regarde la chaîne TF1") {
 		t.Errorf("message : %s", msg)
 	}
 	l.release("1:movie:10")
-	if strings.Contains(l.busyMessage(2), "Inception") {
+	if strings.Contains(l.busyMessage(2, true), "Inception") {
 		t.Error("lecture terminée encore citée")
 	}
 }

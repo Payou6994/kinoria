@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -58,10 +59,37 @@ func (a *App) StreamLimit(ctx context.Context) int {
 	return 0
 }
 
-// TestXtream essaie un compte Xtream (mot de passe vide : celui enregistré).
+// ErrPasswordForOtherHost : le mot de passe enregistré n'est réutilisé que pour le même serveur.
+var ErrPasswordForOtherHost = errors.New("autre serveur : saisissez le mot de passe du compte")
+
+// SameXtreamHost indique si deux adresses désignent le même serveur Xtream (hôte et port).
+func SameXtreamHost(a, b string) bool {
+	ua, err1 := url.Parse(strings.TrimSpace(a))
+	ub, err2 := url.Parse(strings.TrimSpace(b))
+	return err1 == nil && err2 == nil && ua.Host != "" && strings.EqualFold(ua.Host, ub.Host)
+}
+
+// storedPassword reprend le mot de passe enregistré quand aucun n'est saisi, mais seulement pour le serveur
+// enregistré : il ne doit jamais partir vers une autre adresse.
+func (a *App) storedPassword(baseURL, password string) (string, error) {
+	if password != "" {
+		return password, nil
+	}
+	cur := a.Settings()
+	if cur.XtreamPassword == "" {
+		return "", nil
+	}
+	if !SameXtreamHost(baseURL, cur.XtreamURL) {
+		return "", ErrPasswordForOtherHost
+	}
+	return cur.XtreamPassword, nil
+}
+
+// TestXtream essaie un compte Xtream (mot de passe vide : celui enregistré, pour le même serveur).
 func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent string) (xtream.Account, error) {
-	if password == "" {
-		password = a.Settings().XtreamPassword
+	password, err := a.storedPassword(baseURL, password)
+	if err != nil {
+		return xtream.Account{}, err
 	}
 	s := Settings{XtreamURL: baseURL, SyncInterval: time.Hour, VersionRules: "x=x"}
 	if err := s.Validate(); err != nil {
@@ -87,8 +115,8 @@ func (a *App) Categories(ctx context.Context) (movies, series, live []string, er
 // CategoriesFor lit les catégories d'un compte Xtream pas encore enregistré (assistant de premier démarrage) ;
 // un mot de passe vide reprend celui enregistré.
 func (a *App) CategoriesFor(ctx context.Context, baseURL, user, password, userAgent string) (movies, series, live []string, err error) {
-	if password == "" {
-		password = a.Settings().XtreamPassword
+	if password, err = a.storedPassword(baseURL, password); err != nil {
+		return nil, nil, nil, err
 	}
 	s := Settings{XtreamURL: baseURL, SyncInterval: time.Hour, VersionRules: "x=x"}
 	if err := s.Validate(); err != nil {

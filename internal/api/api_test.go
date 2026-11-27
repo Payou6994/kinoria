@@ -90,7 +90,14 @@ func TestAuthFlow(t *testing.T) {
 	}
 	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"pas une url","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
 	expect(t, "URL invalide", code, 400, body)
-	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360,"excludeGenres":["Talk"]}`)
+	// Autre serveur sans mot de passe : le mot de passe enregistré n'y part pas.
+	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
+	expect(t, "autre serveur sans mot de passe", code, 400, body)
+	code, body = admin.do("POST", "/api/admin/test/xtream", `{"url":"http://autre:8080","user":"u","password":""}`)
+	if strings.Contains(body, `"ok":true`) || !strings.Contains(body, "mot de passe") {
+		t.Fatalf("test d'un autre serveur avec le mot de passe enregistré : %d %s", code, body)
+	}
+	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","xtreamPassword":"nouveau","tmdbLanguage":"fr-FR","syncIntervalMinutes":360,"excludeGenres":["Talk"]}`)
 	expect(t, "réglages valides", code, 200, body)
 	if !strings.Contains(body, `"xtreamUrl":"http://autre:8080"`) || !strings.Contains(body, `"tmdbKeySet":true`) {
 		t.Fatalf("secret effacé ou URL non normalisée : %s", body)

@@ -84,7 +84,7 @@ func (s *Server) userLimit(r *http.Request, key string) string {
 }
 
 // busyMessage explique un refus : qui occupe les connexions, et quoi. others : connexions prises hors de Kinoria.
-func (l *streamLeases) busyMessage(max int) string {
+func (l *streamLeases) busyMessage(max int, detail bool) string {
 	l.mu.Lock()
 	var hs []holder
 	for _, h := range l.who {
@@ -92,6 +92,13 @@ func (l *streamLeases) busyMessage(max int) string {
 	}
 	l.mu.Unlock()
 	sort.Slice(hs, func(i, j int) bool { return hs[i].since.Before(hs[j].since) })
+	if len(hs) > 0 && !detail {
+		// Seul un administrateur voit qui regarde quoi ; les autres comptes ont un message général.
+		if max == 1 {
+			return "La connexion de l'abonnement est déjà utilisée par une autre lecture. Réessayez quand elle se libère."
+		}
+		return "Toutes les connexions de l'abonnement sont utilisées. Réessayez quand l'une d'elles se libère."
+	}
 	if len(hs) == 0 {
 		if max == 1 {
 			return "La connexion de l'abonnement est déjà utilisée hors de Kinoria (TV ou autre appareil). Réessayez quand elle se libère."
@@ -169,13 +176,13 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label strin
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
-			http.Error(w, s.streams.busyMessage(acc.MaxConnections), http.StatusConflict)
+			http.Error(w, s.streams.busyMessage(acc.MaxConnections, isAdmin(r)), http.StatusConflict)
 			return nil, false
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
 	if !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
-		http.Error(w, s.streams.busyMessage(max), http.StatusConflict)
+		http.Error(w, s.streams.busyMessage(max, isAdmin(r)), http.StatusConflict)
 		return nil, false
 	}
 	return func() { s.streams.release(key) }, true
@@ -217,16 +224,22 @@ func (s *Server) liveLease(r *http.Request, channel int64, label string) (func()
 	// pas fiable. Sinon, on vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria).
 	if !s.streams.holds(key) && !s.streams.recentPrefix("0:live:") {
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
-			return nil, errLiveRefused{s.streams.busyMessage(acc.MaxConnections)}
+			return nil, errLiveRefused{s.streams.busyMessage(acc.MaxConnections, isAdmin(r))}
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
 	deadline := time.Now().Add(liveWait)
 	for !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
 		if time.Now().After(deadline) || r.Context().Err() != nil {
-			return nil, errLiveRefused{s.streams.busyMessage(max)}
+			return nil, errLiveRefused{s.streams.busyMessage(max, isAdmin(r))}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	return func() { s.streams.release(key) }, nil
+}
+
+// isAdmin indique si la requête vient d'un administrateur.
+func isAdmin(r *http.Request) bool {
+	u := currentUser(r)
+	return u != nil && u.IsAdmin
 }
