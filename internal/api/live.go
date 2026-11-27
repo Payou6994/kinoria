@@ -71,9 +71,13 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	v := s.viewer(r)
 	groups := []channelGroup{}
 	index := map[string]int{}
 	for _, c := range chs {
+		if !v.allowsChannel(c) {
+			continue
+		}
 		i, ok := index[c.Category]
 		if !ok {
 			i = len(groups)
@@ -216,7 +220,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !found {
+	if !found || !s.viewer(r).allowsChannel(c) {
 		http.NotFound(w, r)
 		return
 	}
@@ -294,6 +298,14 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	v := s.viewer(r)
+	allowed := chs[:0:0]
+	for _, c := range chs {
+		if v.allowsChannel(c) {
+			allowed = append(allowed, c)
+		}
+	}
+	chs = allowed
 	var pick []store.Channel
 	if q.Get("all") == "1" {
 		pick = chs // déjà dans l'ordre des numéros du fournisseur

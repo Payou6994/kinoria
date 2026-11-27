@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -22,6 +23,51 @@ type User struct {
 	IsAdmin   bool   `json:"isAdmin"`
 	CreatedAt int64  `json:"createdAt"`
 	Profiles  int    `json:"profiles"`
+	Rights    Rights `json:"rights"`
+}
+
+// Rights limite ce qu'un compte voit et lit (sans effet pour un administrateur).
+type Rights struct {
+	NoMovies         bool     `json:"noMovies,omitempty"`
+	NoSeries         bool     `json:"noSeries,omitempty"`
+	NoLive           bool     `json:"noLive,omitempty"`
+	MaxStreams       int      `json:"maxStreams,omitempty"`       // lectures simultanées de ce compte (0 : pas de limite propre)
+	DeniedCategories []string `json:"deniedCategories,omitempty"` // catégories du fournisseur interdites
+}
+
+// Restricted indique qu'un filtrage est nécessaire.
+func (r Rights) Restricted() bool {
+	return r.NoMovies || r.NoSeries || r.NoLive || len(r.DeniedCategories) > 0
+}
+
+// Effective : un administrateur n'a jamais de restriction.
+func (u *User) Effective() Rights {
+	if u == nil || u.IsAdmin {
+		return Rights{}
+	}
+	return u.Rights
+}
+
+func parseRights(raw string) Rights {
+	var r Rights
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &r)
+	}
+	return r
+}
+
+// SetRights enregistre les droits d'un compte.
+func (s *Store) SetRights(ctx context.Context, id int64, r Rights) error {
+	raw := ""
+	if r.Restricted() || r.MaxStreams > 0 {
+		b, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		raw = string(b)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET rights = ? WHERE id = ?`, raw, id)
+	return err
 }
 
 var (
@@ -176,7 +222,7 @@ func defaultProfile(ctx context.Context, tx *sql.Tx, userID int64, username stri
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, (SELECT count(*) FROM profiles p WHERE p.user_id = u.id)
+	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.rights, (SELECT count(*) FROM profiles p WHERE p.user_id = u.id)
 FROM users u ORDER BY u.id`)
 	if err != nil {
 		return nil, err
@@ -185,9 +231,11 @@ FROM users u ORDER BY u.id`)
 	out := []User{}
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &u.Profiles); err != nil {
+		var rights string
+		if err := rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &rights, &u.Profiles); err != nil {
 			return nil, err
 		}
+		u.Rights = parseRights(rights)
 		out = append(out, u)
 	}
 	return out, rows.Err()
@@ -195,7 +243,9 @@ FROM users u ORDER BY u.id`)
 
 func (s *Store) User(ctx context.Context, id int64) (*User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, created_at FROM users WHERE id = ?`, id).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt)
+	var rights string
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, created_at, rights FROM users WHERE id = ?`, id).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &rights)
+	u.Rights = parseRights(rights)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -261,8 +311,10 @@ var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("kinoria-dummy-password"),
 func (s *Store) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	var u User
 	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, created_at, password_hash FROM users WHERE username = ?`, strings.TrimSpace(username)).
-		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &hash)
+	var rights string
+	err := s.db.QueryRowContext(ctx, `SELECT id, username, is_admin, created_at, password_hash, rights FROM users WHERE username = ?`, strings.TrimSpace(username)).
+		Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &hash, &rights)
+	u.Rights = parseRights(rights)
 	if errors.Is(err, sql.ErrNoRows) {
 		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return nil, ErrBadCredential
@@ -299,8 +351,10 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 
 func (s *Store) SessionUser(ctx context.Context, token string) (*User, error) {
 	var u User
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt)
+	var rights string
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.rights FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &rights)
+	u.Rights = parseRights(rights)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -341,4 +395,31 @@ func (s *Store) SaveSettings(ctx context.Context, kv map[string]string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// HiddenTitles renvoie les titres dont toutes les versions sont dans des catégories interdites.
+func (s *Store) HiddenTitles(ctx context.Context, denied []string) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(denied) == 0 {
+		return out, nil
+	}
+	marks := make([]string, len(denied))
+	args := make([]any, len(denied))
+	for i, c := range denied {
+		marks[i], args[i] = "?", c
+	}
+	query := `SELECT title_id FROM streams GROUP BY title_id HAVING sum(category NOT IN (` + strings.Join(marks, ",") + `)) = 0` // #nosec G202 -- marqueurs « ? » uniquement
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }

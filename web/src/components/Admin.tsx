@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type Invite, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type Invite, type Rights, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -450,11 +450,15 @@ export function CategoriesPanel({
   setExcluded,
   load: loadCategories = admin.categories,
   showCounts = true,
+  title = "Catégories importées",
+  intro,
 }: {
   excluded: string[];
   setExcluded: (v: string[]) => void;
   load?: () => Promise<Categories>;
   showCounts?: boolean;
+  title?: string;
+  intro?: string;
 }) {
   const [state, setState] = useState<CatState>({ kind: "idle" });
   const [tab, setTab] = useState<"movies" | "series" | "live">("movies");
@@ -476,7 +480,7 @@ export function CategoriesPanel({
   if (state.kind !== "ready") {
     return (
       <div className="panel">
-        <h3>Catégories importées</h3>
+        <h3>{title}</h3>
         {state.kind === "error" ? (
           <>
             <p className="error">{state.message}</p>
@@ -507,8 +511,9 @@ export function CategoriesPanel({
 
   return (
     <div className="panel">
-      <h3>Catégories importées</h3>
-      {showCounts && (
+      <h3>{title}</h3>
+      {intro && <p className="muted">{intro}</p>}
+      {showCounts && !intro && (
         <p className="muted">
           Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le
           nombre de titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
@@ -582,6 +587,75 @@ export function CategoriesPanel({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Résumé des restrictions d'un compte (vide s'il n'en a pas). */
+function rightsSummary(r?: Rights): string {
+  if (!r) return "";
+  const parts: string[] = [];
+  const no = [r.noMovies && "films", r.noSeries && "séries", r.noLive && "TV en direct"].filter(Boolean);
+  if (no.length) parts.push(`sans ${no.join(", ")}`);
+  if (r.deniedCategories?.length) parts.push(`${r.deniedCategories.length} catégorie(s) interdite(s)`);
+  if (r.maxStreams) parts.push(`${r.maxStreams} lecture(s) à la fois`);
+  return parts.join(" · ");
+}
+
+/** Droits d'un compte : types autorisés, catégories interdites, lectures simultanées. */
+function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => void; onSaved: () => void }) {
+  const r = user.rights ?? {};
+  const [movies, setMovies] = useState(!r.noMovies);
+  const [series, setSeries] = useState(!r.noSeries);
+  const [live, setLive] = useState(!r.noLive);
+  const [max, setMax] = useState(r.maxStreams ?? 0);
+  const [denied, setDenied] = useState<string[]>(r.deniedCategories ?? []);
+  const [error, setError] = useState<string>();
+
+  const save = async () => {
+    setError(undefined);
+    try {
+      await admin.updateUser(user.id, {
+        rights: { noMovies: !movies, noSeries: !series, noLive: !live, maxStreams: max, deniedCategories: denied },
+      });
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <div className="panel rights-editor">
+      <h3>Droits de {user.username}</h3>
+      <div className="rights-kinds">
+        <label className="check">
+          <input type="checkbox" checked={movies} onChange={(e) => setMovies(e.target.checked)} /> Films
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={series} onChange={(e) => setSeries(e.target.checked)} /> Séries
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> TV en direct
+        </label>
+        <label className="field rights-max">
+          <span>Lectures simultanées</span>
+          <input type="number" min={0} max={20} value={max} onChange={(e) => setMax(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} />
+          <small className="muted">0 : pas de limite propre (celle du serveur s'applique).</small>
+        </label>
+      </div>
+      <CategoriesPanel
+        excluded={denied}
+        setExcluded={setDenied}
+        title="Catégories autorisées"
+        intro="Décochez les catégories du fournisseur que ce compte ne doit pas voir. Un titre reste visible s'il a au moins une version dans une catégorie autorisée."
+      />
+      {error && <p className="error">{error}</p>}
+      <button className="btn btn-play" onClick={() => void save()}>
+        Enregistrer les droits
+      </button>
+      <button className="btn btn-more" onClick={onClose}>
+        Annuler
+      </button>
     </div>
   );
 }
@@ -717,6 +791,7 @@ function UsersPage({ me }: { me: User }) {
   const [resetFor, setResetFor] = useState<number | null>(null);
   const [resetPwd, setResetPwd] = useState("");
   const [deleteFor, setDeleteFor] = useState<User | null>(null);
+  const [rightsFor, setRightsFor] = useState<User | null>(null);
 
   const load = useCallback(() => admin.users().then(setUsers).catch((e) => setMsg({ ok: false, text: String(e) })), []);
   useEffect(() => {
@@ -765,13 +840,21 @@ function UsersPage({ me }: { me: User }) {
                   {u.username}
                   {u.id === me.id && <span className="muted"> (vous)</span>}
                 </td>
-                <td>{u.isAdmin ? <span className="chip">Administrateur</span> : "Utilisateur"}</td>
+                <td>
+                  {u.isAdmin ? <span className="chip">Administrateur</span> : "Utilisateur"}
+                  {!u.isAdmin && rightsSummary(u.rights) && <div className="muted rights-summary">{rightsSummary(u.rights)}</div>}
+                </td>
                 <td>{u.profiles ?? 0}</td>
                 <td>{new Date(u.createdAt * 1000).toLocaleDateString("fr-FR")}</td>
                 <td className="row-actions">
                   {u.id !== me.id && (
                     <button className="link" onClick={() => run(() => admin.updateUser(u.id, { isAdmin: !u.isAdmin }), "Rôle modifié.")}>
                       {u.isAdmin ? "Retirer admin" : "Rendre admin"}
+                    </button>
+                  )}
+                  {!u.isAdmin && (
+                    <button className="link" onClick={() => setRightsFor(u)}>
+                      Droits
                     </button>
                   )}
                   <button className="link" onClick={() => (setResetFor(u.id), setResetPwd(""))}>
@@ -836,6 +919,19 @@ function UsersPage({ me }: { me: User }) {
           </div>
         )}
       </div>
+
+      {rightsFor && (
+        <RightsEditor
+          key={rightsFor.id}
+          user={rightsFor}
+          onClose={() => setRightsFor(null)}
+          onSaved={() => {
+            setRightsFor(null);
+            void load();
+            setMsg({ ok: true, text: `Droits de ${rightsFor.username} enregistrés.` });
+          }}
+        />
+      )}
 
       <InvitesPanel onUsed={load} />
 

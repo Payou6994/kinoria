@@ -50,7 +50,12 @@ export function Header({ user }: { user: User }) {
         KINORIA
       </a>
       <nav className="nav">
-        {links.map(([to, label]) => (
+        {links
+          .filter(([to]) => {
+            const r = user.isAdmin ? undefined : user.rights;
+            return !((to === "/films" && r?.noMovies) || (to === "/series" && r?.noSeries) || (to === "/direct" && r?.noLive));
+          })
+          .map(([to, label]) => (
           <a
             key={to}
             href={to}

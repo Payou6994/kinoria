@@ -135,6 +135,7 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	titles = s.viewer(r).filter(titles)
 	s.markNew(ctx, titles)
 	byID := make(map[int64]store.Title, len(titles))
 	for _, t := range titles {

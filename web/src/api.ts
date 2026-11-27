@@ -151,6 +151,16 @@ export interface User {
   isAdmin: boolean;
   createdAt: number;
   profiles?: number;
+  rights?: Rights;
+}
+
+/** Droits d'un compte (sans effet pour un administrateur). */
+export interface Rights {
+  noMovies?: boolean;
+  noSeries?: boolean;
+  noLive?: boolean;
+  maxStreams?: number;
+  deniedCategories?: string[];
 }
 
 /** Catégorie du fournisseur et nombre de titres importés à la dernière synchronisation. */
@@ -301,7 +311,7 @@ export const admin = {
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
-  updateUser: (id: number, patch: { password?: string; isAdmin?: boolean }) => send("PUT", `/api/admin/users/${id}`, patch),
+  updateUser: (id: number, patch: { password?: string; isAdmin?: boolean; rights?: Rights }) => send("PUT", `/api/admin/users/${id}`, patch),
   deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
   invites: () => get<Invite[]>("/api/admin/invites"),
   createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),

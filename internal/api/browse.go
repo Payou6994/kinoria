@@ -42,8 +42,10 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	next := offset + len(items)
+	items = s.viewer(r).filter(items) // compte restreint : page filtrée (total approché)
 	s.markNew(r.Context(), items)
-	writeJSON(w, map[string]any{"items": items, "total": total, "next": offset + len(items)})
+	writeJSON(w, map[string]any{"items": items, "total": total, "next": next})
 }
 
 // facets : GET /api/facets?kind=&genre= — langues d'origine et décennies disponibles, pour les filtres.

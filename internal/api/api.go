@@ -27,6 +27,7 @@ type Server struct {
 	hw    atomic.Pointer[play.HW]
 
 	streams streamLeases // lectures en cours, pour la limite de flux simultanés
+	hidden  hiddenCache  // titres masqués par catégories interdites (droits des comptes)
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -186,6 +187,27 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if featured != nil {
 		s.markNew(ctx, []store.Title{*featured})
 	}
+	// Compte restreint : rangées filtrées (le cache est commun à tous les comptes), rangées trop courtes retirées.
+	if v := s.viewer(r); v.rights.Restricted() {
+		kept := make([]row, 0, len(rows))
+		for _, rw := range rows {
+			if items := v.filter(rw.Items); len(items) >= 4 {
+				rw.Items = items
+				kept = append(kept, rw)
+			}
+		}
+		rows = kept
+		if !v.allows(featured) {
+			featured = nil
+			for _, rw := range rows {
+				if rw.Type != "top10" && len(rw.Items) > 0 {
+					f := rw.Items[0]
+					featured = &f
+					break
+				}
+			}
+		}
+	}
 	if rows == nil {
 		rows = []row{}
 	}
@@ -319,8 +341,10 @@ func (s *Server) getTitle(w http.ResponseWriter, r *http.Request) *store.Title {
 		fail(w, err)
 		return nil
 	}
-	if t == nil {
+	if t == nil || !s.viewer(r).allows(t) {
+		// Titre inconnu ou interdit à ce compte : même réponse, sans révéler son existence.
 		http.NotFound(w, r)
+		return nil
 	}
 	return t
 }
@@ -419,6 +443,7 @@ func (s *Server) titlesJSON(w http.ResponseWriter, r *http.Request, items []stor
 		fail(w, err)
 		return
 	}
+	items = s.viewer(r).filter(items)
 	s.markNew(r.Context(), items)
 	writeJSON(w, items)
 }

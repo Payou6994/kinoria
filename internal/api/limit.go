@@ -26,6 +26,7 @@ type streamLeases struct {
 
 // holder décrit une lecture en cours : utilisateur et titre ou chaîne.
 type holder struct {
+	uid   int64
 	user  string
 	what  string // « le film « Inception » », « la chaîne TF1 »…
 	since time.Time
@@ -54,6 +55,32 @@ func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	}
 	l.m[key]++
 	return true
+}
+
+// userCount compte les lectures en cours ouvertes par un compte.
+func (l *streamLeases) userCount(uid int64) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, h := range l.who {
+		if h.uid == uid {
+			n++
+		}
+	}
+	return n
+}
+
+// userLimit vérifie la limite de lectures simultanées propre au compte (droits) ; "" si elle n'est pas atteinte.
+func (s *Server) userLimit(r *http.Request, key string) string {
+	u := currentUser(r)
+	max := u.Effective().MaxStreams
+	if u == nil || max <= 0 || s.streams.holds(key) || s.streams.userCount(u.ID) < max {
+		return ""
+	}
+	if max == 1 {
+		return "Votre compte est limité à une lecture à la fois : arrêtez celle en cours pour lancer celle-ci."
+	}
+	return fmt.Sprintf("Votre compte est limité à %d lectures simultanées : arrêtez-en une pour lancer celle-ci.", max)
 }
 
 // busyMessage explique un refus : qui occupe les connexions, et quoi. others : connexions prises hors de Kinoria.
@@ -134,6 +161,10 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label strin
 		uid, name = u.ID, u.Username
 	}
 	key := fmt.Sprintf("%d:%s", uid, what)
+	if msg := s.userLimit(r, key); msg != "" {
+		http.Error(w, msg, http.StatusConflict)
+		return nil, false
+	}
 	if !s.streams.holds(key) {
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
@@ -143,7 +174,7 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label strin
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
-	if !s.streams.acquire(key, max, holder{user: name, what: label}) {
+	if !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
 		http.Error(w, s.streams.busyMessage(max), http.StatusConflict)
 		return nil, false
 	}
@@ -175,9 +206,12 @@ const liveWait = 4 * time.Second
 // ceux qui la regardent partagent la même connexion (voir play.Hub).
 func (s *Server) liveLease(r *http.Request, channel int64, label string) (func(), error) {
 	key := fmt.Sprintf("0:live:%d", channel)
-	name := "quelqu'un"
+	name, uid := "quelqu'un", int64(0)
 	if u := currentUser(r); u != nil {
-		name = u.Username
+		name, uid = u.Username, u.ID
+	}
+	if msg := s.userLimit(r, key); msg != "" {
+		return nil, errLiveRefused{msg}
 	}
 	// Une chaîne vient d'être quittée (zapping) : le fournisseur la compte encore quelques secondes, son compte n'est
 	// pas fiable. Sinon, on vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria).
@@ -188,7 +222,7 @@ func (s *Server) liveLease(r *http.Request, channel int64, label string) (func()
 	}
 	max := s.app.StreamLimit(r.Context())
 	deadline := time.Now().Add(liveWait)
-	for !s.streams.acquire(key, max, holder{user: name, what: label}) {
+	for !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
 		if time.Now().After(deadline) || r.Context().Err() != nil {
 			return nil, errLiveRefused{s.streams.busyMessage(max)}
 		}
