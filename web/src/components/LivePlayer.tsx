@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Channel, type ChannelGroup, type Programme } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
-import { FAVORITES, livePath } from "../paths";
+import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
-import { ChannelLogo, clock, elapsed } from "./Live";
+import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
 
 // Lecteur de TV en direct : plein écran, zapping dans la liste d'où l'on vient (catégorie ou favoris).
 // ↑ / ↓ et les touches chaîne + / − de la télécommande changent de chaîne ; la chaîne ne s'ouvre qu'après une courte
@@ -37,7 +37,8 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
 
   // Liste de zapping : la catégorie d'origine, les favoris, sinon toutes les chaînes.
   const channels = useMemo<Channel[]>(() => {
-    const all = (groups ?? []).flatMap((g) => g.channels);
+    const all = allChannels(groups ?? []);
+    if (list === ALL_CHANNELS) return all;
     if (list === FAVORITES) {
       const byId = new Map(all.map((c) => [c.id, c]));
       const favs = favorites.ids.map((f) => byId.get(f)).filter((c): c is Channel => !!c);

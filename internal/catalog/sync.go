@@ -409,6 +409,9 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	kept := make([]store.Channel, 0, len(chs))
 	var dropped []int64
 	for _, c := range chs {
+		if separatorChannel(c.Name) {
+			continue // fausse chaîne servant de titre de section chez le fournisseur
+		}
 		if skip[strings.TrimSpace(c.Category)] {
 			dropped = append(dropped, c.Key)
 			res.Excluded++
@@ -596,4 +599,13 @@ func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) e
 	slog.Info("sync : guide des programmes", "lues", read, "gardées", len(kept), "chaînes couvertes", len(covered), "sur", len(chs),
 		"durée", time.Since(now).Round(time.Second))
 	return nil
+}
+
+// separatorPattern repère les fausses chaînes que certains fournisseurs glissent comme titres de section
+// (« ▼●★ --- |FR| TNT FRANCE --- », « ##### SPORT ##### ») : suites de tirets, signes égal, dièses ou étoiles,
+// ou nom commençant par un symbole décoratif.
+var separatorPattern = regexp.MustCompile(`-{3,}|={3,}|#{3,}|\*{3,}|_{3,}|^[\s▼▲►◄●○★☆◆◇■□♦✦✪•]+`)
+
+func separatorChannel(name string) bool {
+	return separatorPattern.MatchString(strings.TrimSpace(name))
 }

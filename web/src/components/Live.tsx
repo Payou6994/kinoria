@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Channel, type ChannelGroup, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
-import { FAVORITES, livePagePath, livePath } from "../paths";
+import { ALL_CHANNELS, FAVORITES, livePagePath, livePath } from "../paths";
 import { useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
 import { LiveGuide } from "./LiveGuide";
@@ -16,11 +16,25 @@ function shortName(name: string, prefix: string) {
   return prefix && name.startsWith(prefix) ? name.slice(prefix.length).trim() || name : name;
 }
 
-function commonPrefix(groups: ChannelGroup[]) {
+/**
+ * Préfixe commun à toutes les catégories, coupé après son dernier séparateur (« ⓘTV ║ », « FR | ») : on ne retire
+ * jamais un morceau de mot (« ⓘTV ║ FRANCE FHD » et « ⓘTV ║ FRANCE 4K » ont « ⓘTV ║ » en commun, pas « FRANCE »).
+ */
+/** Toutes les chaînes, dans l'ordre des numéros du fournisseur (sans numéro à la fin). */
+export function allChannels(groups: ChannelGroup[]): Channel[] {
+  const n = (c: Channel) => c.num || Number.MAX_SAFE_INTEGER;
+  return groups.flatMap((g) => g.channels).sort((a, b) => n(a) - n(b));
+}
+
+export function commonPrefix(groups: ChannelGroup[]) {
   if (groups.length < 2) return "";
-  const m = /^(\|?\s*[A-Z]{2,4}\s*\|\s*)/.exec(groups[0].name);
-  if (!m) return "";
-  return groups.every((g) => g.name.startsWith(m[1])) ? m[1] : "";
+  let p = groups[0].name;
+  for (const g of groups) {
+    while (p && !g.name.startsWith(p)) p = p.slice(0, -1);
+  }
+  let cut = -1;
+  for (const m of p.matchAll(/[║|│┃:»]|\s-\s/g)) cut = (m.index ?? 0) + m[0].length;
+  return cut > 0 ? p.slice(0, cut) : "";
 }
 
 const hm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -128,8 +142,14 @@ export function LivePage() {
   }
 
   // Catégorie affichée : celle choisie, sinon les favoris s'il y en a, sinon la première.
-  const selected = current ?? (favChannels.length ? FAVORITES : groups[0].name);
-  const shown = selected === FAVORITES ? favChannels : (groups.find((g) => g.name === selected)?.channels ?? []);
+  // Liste affichée : toutes les chaînes par défaut ; favoris et catégories servent de filtres.
+  const selected = current ?? ALL_CHANNELS;
+  const shown =
+    selected === ALL_CHANNELS
+      ? allChannels(groups)
+      : selected === FAVORITES
+        ? favChannels
+        : (groups.find((g) => g.name === selected)?.channels ?? []);
 
   const play = (id: number) => {
     setCurrent(selected); // au retour du lecteur, la même catégorie (et la même vue) reste affichée
@@ -150,6 +170,15 @@ export function LivePage() {
         </div>
       </div>
       <div className="live-cats" data-nav-row role="tablist" aria-label="Catégories de chaînes">
+        <button
+          className={`live-cat${selected === ALL_CHANNELS ? " active" : ""}`}
+          data-nav-item
+          role="tab"
+          aria-selected={selected === ALL_CHANNELS}
+          onClick={() => setCurrent(ALL_CHANNELS)}
+        >
+          Toutes <span className="live-cat-count">{byId.size}</span>
+        </button>
         <button
           className={`live-cat${selected === FAVORITES ? " active" : ""}`}
           data-nav-item

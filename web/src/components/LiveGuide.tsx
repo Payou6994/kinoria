@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Programme, type ScheduleRow } from "../api";
 import { Icon } from "../icons";
-import { FAVORITES } from "../paths";
+import { ALL_CHANNELS, FAVORITES } from "../paths";
 import { ChannelLogo, clock } from "./Live";
 
 // Guide des programmes en grille : une ligne par chaîne de la liste choisie (catégorie ou favoris), HOURS heures
@@ -33,7 +33,7 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
     const ac = new AbortController();
     setRows(null);
     api
-      .schedule(list === FAVORITES ? { fav: pid } : { cat: list }, from, HOURS, ac.signal)
+      .schedule(list === ALL_CHANNELS ? { all: true } : list === FAVORITES ? { fav: pid } : { cat: list }, from, HOURS, ac.signal)
       .then((r) => setRows(r.channels))
       .catch(() => !ac.signal.aborted && setRows([]));
     return () => ac.abort();

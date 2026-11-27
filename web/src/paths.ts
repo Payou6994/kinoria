@@ -6,6 +6,8 @@ export const playPath = (id: number, episode?: number, source?: number) =>
 export const startAt = (path: string, t: number) => `${path}${path.includes("?") ? "&" : "?"}t=${Math.floor(t)}`;
 /** Liste de zapping « favoris » de la TV en direct (sinon : nom de la catégorie). */
 export const FAVORITES = "★";
+/** Liste « toutes les chaînes », celle sur laquelle s'ouvre la page En direct. */
+export const ALL_CHANNELS = "*";
 /** Page des chaînes, ouverte sur une catégorie, en grille de chaînes ou en guide des programmes. */
 export const livePagePath = (cat?: string, guide = false) => {
   const q = new URLSearchParams();
