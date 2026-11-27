@@ -16,11 +16,19 @@ function shortName(name: string, prefix: string) {
   return prefix && name.startsWith(prefix) ? name.slice(prefix.length).trim() || name : name;
 }
 
-function commonPrefix(groups: ChannelGroup[]) {
+/**
+ * Préfixe commun à toutes les catégories, coupé après son dernier séparateur (« ⓘTV ║ », « FR | ») : on ne retire
+ * jamais un morceau de mot (« ⓘTV ║ FRANCE FHD » et « ⓘTV ║ FRANCE 4K » ont « ⓘTV ║ » en commun, pas « FRANCE »).
+ */
+export function commonPrefix(groups: ChannelGroup[]) {
   if (groups.length < 2) return "";
-  const m = /^(\|?\s*[A-Z]{2,4}\s*\|\s*)/.exec(groups[0].name);
-  if (!m) return "";
-  return groups.every((g) => g.name.startsWith(m[1])) ? m[1] : "";
+  let p = groups[0].name;
+  for (const g of groups) {
+    while (p && !g.name.startsWith(p)) p = p.slice(0, -1);
+  }
+  let cut = -1;
+  for (const m of p.matchAll(/[║|│┃:»]|\s-\s/g)) cut = (m.index ?? 0) + m[0].length;
+  return cut > 0 ? p.slice(0, cut) : "";
 }
 
 const hm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });

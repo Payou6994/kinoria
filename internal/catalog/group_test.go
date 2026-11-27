@@ -363,3 +363,21 @@ func TestGuideMatchByName(t *testing.T) {
 		}
 	}
 }
+
+func TestSeparatorChannel(t *testing.T) {
+	for name, want := range map[string]bool{
+		"▼●★ --- |FR| TNT FRANCE ---": true,
+		"##### SPORT #####":           true,
+		"===== CINÉMA =====":          true,
+		"★ FRANCE ★":                  true,
+		"|FR| TF1 HD":                 false,
+		"FR | France 2 FHD":           false,
+		"TF1 - HD":                    false,
+		"beIN Sports 1":               false,
+		"M6 *4K*":                     false,
+	} {
+		if got := separatorChannel(name); got != want {
+			t.Errorf("%q : %v, attendu %v", name, got, want)
+		}
+	}
+}
