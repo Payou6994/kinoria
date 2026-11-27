@@ -5,19 +5,50 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // TV en direct (phase 3) : liste des chaînes par catégorie, logos relayés et favoris par profil.
 // Ni l'adresse des logos ni rien qui désigne le fournisseur ne part au navigateur : seul l'identifiant de la chaîne.
 
 type channelView struct {
-	ID      int64  `json:"id"`
-	Num     int    `json:"num,omitempty"`
-	Name    string `json:"name"`
-	Logo    bool   `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
-	Archive bool   `json:"archive,omitempty"`
+	ID      int64     `json:"id"`
+	Num     int       `json:"num,omitempty"`
+	Name    string    `json:"name"`
+	Logo    bool      `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
+	Archive bool      `json:"archive,omitempty"`
+	Now     *slotView `json:"now,omitempty"`  // émission en cours (guide des programmes)
+	Next    *slotView `json:"next,omitempty"` // émission suivante
+}
+
+// slotView est une émission du guide, sans son résumé (liste des chaînes : réponse légère).
+type slotView struct {
+	Title string `json:"title"`
+	Start int64  `json:"start"` // secondes Unix
+	Stop  int64  `json:"stop"`
+}
+
+func slot(p *store.Programme) *slotView {
+	if p == nil {
+		return nil
+	}
+	return &slotView{Title: p.Title, Start: p.Start.Unix(), Stop: p.Stop.Unix()}
+}
+
+// nowNext sépare l'émission en cours de la suivante (la première peut déjà être « ensuite » s'il y a un trou).
+func nowNext(progs []store.Programme, at time.Time) (now, next *store.Programme) {
+	for i := range progs {
+		p := &progs[i]
+		if !p.Start.After(at) && p.Stop.After(at) {
+			now = p
+		} else if p.Start.After(at) && next == nil {
+			next = p
+		}
+	}
+	return now, next
 }
 
 type channelGroup struct {
@@ -32,6 +63,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	at := time.Now()
+	guide, err := s.st.NowNext(r.Context(), at)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	groups := []channelGroup{}
 	index := map[string]int{}
 	for _, c := range chs {
@@ -41,9 +78,49 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 			index[c.Category] = i
 			groups = append(groups, channelGroup{Name: c.Category, Channels: []channelView{}})
 		}
-		groups[i].Channels = append(groups[i].Channels, channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive})
+		v := channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive}
+		if c.EPGID != "" {
+			now, next := nowNext(guide[strings.ToLower(c.EPGID)], at)
+			v.Now, v.Next = slot(now), slot(next)
+		}
+		groups[i].Channels = append(groups[i].Channels, v)
 	}
 	writeJSON(w, map[string]any{"categories": groups})
+}
+
+// channelGuide : GET /api/live/{id}/guide — émission en cours et suivante d'une chaîne, avec leur résumé.
+func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	c, found, err := s.st.Channel(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	out := map[string]any{}
+	if c.EPGID != "" {
+		at := time.Now()
+		guide, err := s.st.NowNext(r.Context(), at)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		now, next := nowNext(guide[strings.ToLower(c.EPGID)], at)
+		if now != nil {
+			out["now"] = now
+		}
+		if next != nil {
+			out["next"] = next
+		}
+	}
+	writeJSON(w, out)
 }
 
 // channelLogo : GET /api/live/{id}/logo — logo de la chaîne, relayé depuis la source et gardé un jour par le navigateur.

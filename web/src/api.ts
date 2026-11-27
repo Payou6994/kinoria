@@ -173,6 +173,24 @@ export interface Channel {
   name: string;
   logo?: boolean;
   archive?: boolean;
+  now?: Slot; // émission en cours (guide des programmes)
+  next?: Slot;
+}
+
+/** Émission du guide (dates en secondes Unix dans la liste des chaînes). */
+export interface Slot {
+  title: string;
+  start: number;
+  stop: number;
+}
+
+/** Émission détaillée (dates ISO), pour le bandeau du lecteur. */
+export interface Programme {
+  title: string;
+  start: string;
+  stop: string;
+  description?: string;
+  category?: string;
 }
 
 export interface ChannelGroup {
@@ -289,6 +307,7 @@ export const api = {
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),
   live: (signal?: AbortSignal) => get<{ categories: ChannelGroup[] }>("/api/live", {}, signal),
+  channelGuide: (id: number, signal?: AbortSignal) => get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, {}, signal),
   channelFavorites: (pid: number) => get<number[]>(`/api/profiles/${pid}/channels/favorites`),
   setChannelFavorite: (pid: number, id: number, fav: boolean) =>
     send(fav ? "PUT" : "DELETE", `/api/profiles/${pid}/channels/favorites/${id}`),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type Channel, type ChannelGroup } from "../api";
+import { api, type Channel, type ChannelGroup, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { FAVORITES, livePagePath, livePath } from "../paths";
@@ -19,6 +19,28 @@ function commonPrefix(groups: ChannelGroup[]) {
   const m = /^(\|?\s*[A-Z]{2,4}\s*\|\s*)/.exec(groups[0].name);
   if (!m) return "";
   return groups.every((g) => g.name.startsWith(m[1])) ? m[1] : "";
+}
+
+const hm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+/** Heure d'une émission (secondes Unix ou date ISO). */
+export const clock = (t: number | string) => hm.format(typeof t === "number" ? t * 1000 : new Date(t));
+
+/** Part écoulée d'une émission, entre 0 et 1. */
+export function elapsed(start: number, stop: number, now = Date.now() / 1000) {
+  return stop > start ? Math.min(1, Math.max(0, (now - start) / (stop - start))) : 0;
+}
+
+/** Émission en cours d'une chaîne : titre et barre de progression (rien sans guide). */
+function NowOn({ now }: { now?: Slot }) {
+  if (!now) return null;
+  return (
+    <span className="channel-now" title={`${clock(now.start)} – ${clock(now.stop)} · ${now.title}`}>
+      <span className="channel-now-title">{now.title}</span>
+      <span className="channel-now-bar">
+        <span style={{ width: `${Math.round(elapsed(now.start, now.stop) * 100)}%` }} />
+      </span>
+    </span>
+  );
 }
 
 export function ChannelLogo({ channel }: { channel: Channel }) {
@@ -52,6 +74,7 @@ function ChannelTile({ channel, favorite, onPlay }: { channel: Channel; favorite
         {channel.num ? <span className="channel-num">{channel.num}</span> : null}
         {channel.name}
       </span>
+      <NowOn now={channel.now} />
     </button>
   );
 }
@@ -66,11 +89,18 @@ export function LivePage() {
 
   useEffect(() => {
     const ac = new AbortController();
-    api
-      .live(ac.signal)
-      .then((r) => setGroups(r.categories))
-      .catch(() => !ac.signal.aborted && setError(true));
-    return () => ac.abort();
+    const load = () =>
+      api
+        .live(ac.signal)
+        .then((r) => setGroups(r.categories))
+        .catch(() => !ac.signal.aborted && setError(true));
+    void load();
+    // Le guide avance : « en ce moment » est relu toutes les deux minutes.
+    const t = window.setInterval(() => void load(), 120_000);
+    return () => {
+      window.clearInterval(t);
+      ac.abort();
+    };
   }, []);
 
   const byId = useMemo(() => {

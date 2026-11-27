@@ -35,16 +35,17 @@ type Syncer struct {
 }
 
 type Status struct {
-	Running  bool      `json:"running"`
-	Phase    string    `json:"phase,omitempty"`
-	Started  time.Time `json:"started,omitempty"`
-	Finished time.Time `json:"finished,omitempty"`
-	Movies   int       `json:"movies"`
-	Series   int       `json:"series"`
-	Channels int       `json:"channels"`
-	Excluded int       `json:"excluded"`
-	Error    string    `json:"error,omitempty"`
-	Warnings []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
+	Running    bool      `json:"running"`
+	Phase      string    `json:"phase,omitempty"`
+	Started    time.Time `json:"started,omitempty"`
+	Finished   time.Time `json:"finished,omitempty"`
+	Movies     int       `json:"movies"`
+	Series     int       `json:"series"`
+	Channels   int       `json:"channels"`
+	Programmes int       `json:"programmes"`
+	Excluded   int       `json:"excluded"`
+	Error      string    `json:"error,omitempty"`
+	Warnings   []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
 }
 
 func NewSyncer(st *store.Store, source Source) *Syncer {
@@ -130,6 +131,15 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			}
 			slog.Warn("sync : chaînes non mises à jour", "err", err)
 			res.Warnings = append(res.Warnings, "chaînes non mises à jour : "+err.Error())
+		}
+	}
+	if guide, ok := src.(source.Guide); ok {
+		if err := s.syncGuide(ctx, guide, res); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			slog.Warn("sync : guide des programmes non mis à jour", "err", err)
+			res.Warnings = append(res.Warnings, "guide des programmes non mis à jour : "+err.Error())
 		}
 	}
 	if n, err := s.st.RelinkMyList(ctx); err != nil {
@@ -437,5 +447,50 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	}
 	res.Channels = len(kept)
 	slog.Info("sync : chaînes", "reçues", len(chs), "importées", len(kept))
+	return nil
+}
+
+// Guide des programmes : le fichier du fournisseur est lourd, il n'est relu que toutes les guideEvery. On garde les
+// émissions des chaînes importées, de guidePast avant maintenant à guideAhead après.
+const (
+	guideEvery = 12 * time.Hour
+	guidePast  = 3 * time.Hour
+	guideAhead = 36 * time.Hour
+)
+
+func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) error {
+	if time.Since(s.st.GuideAt(ctx)) < guideEvery {
+		return nil
+	}
+	ids, err := s.st.GuideIDs(ctx)
+	if err != nil || len(ids) == 0 {
+		return err // aucune chaîne avec un identifiant de guide : rien à lire
+	}
+	s.setPhase("guide des programmes")
+	now := time.Now()
+	from, to := now.Add(-guidePast), now.Add(guideAhead)
+	var kept []store.Programme
+	read := 0
+	if err := src.Guide(ctx, func(p source.Programme) error {
+		read++
+		if !ids[strings.ToLower(p.Channel)] || !p.Stop.After(from) || !p.Start.Before(to) {
+			return nil
+		}
+		kept = append(kept, store.Programme{EPGID: p.Channel, Start: p.Start, Stop: p.Stop, Title: p.Title,
+			Description: p.Description, Category: p.Category})
+		return nil
+	}); err != nil {
+		return err
+	}
+	if len(kept) == 0 {
+		// Guide vide ou sans rapport avec nos chaînes (panne, autre fournisseur de guide) : on garde l'ancien.
+		res.Warnings = append(res.Warnings, fmt.Sprintf("guide des programmes : aucune émission pour les chaînes importées (%d lues)", read))
+		return s.st.SetGuideAt(ctx, now)
+	}
+	if err := s.st.ReplaceGuide(ctx, kept, now); err != nil {
+		return err
+	}
+	res.Programmes = len(kept)
+	slog.Info("sync : guide des programmes", "lues", read, "gardées", len(kept), "durée", time.Since(now).Round(time.Second))
 	return nil
 }

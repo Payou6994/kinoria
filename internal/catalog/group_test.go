@@ -277,3 +277,54 @@ func TestSyncChannels(t *testing.T) {
 		t.Fatalf("après exclusion : %+v", chs)
 	}
 }
+
+// guideSource ajoute un guide des programmes à liveSource.
+type guideSource struct {
+	liveSource
+	progs []source.Programme
+	reads int
+}
+
+func (g *guideSource) Guide(_ context.Context, fn func(source.Programme) error) error {
+	g.reads++
+	for _, p := range g.progs {
+		if err := fn(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestSyncGuide(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now().Truncate(time.Minute)
+	src := &guideSource{liveSource: liveSource{channels: []source.Channel{{Key: 1, Name: "TF1", EPGID: "TF1.fr", Category: "FR"}}}}
+	src.progs = []source.Programme{
+		{Channel: "tf1.fr", Start: now.Add(-30 * time.Minute), Stop: now.Add(30 * time.Minute), Title: "En cours"},
+		{Channel: "TF1.fr", Start: now.Add(30 * time.Minute), Stop: now.Add(90 * time.Minute), Title: "Ensuite"},
+		{Channel: "TF1.fr", Start: now.Add(90 * time.Minute), Stop: now.Add(2 * time.Hour), Title: "Plus tard"},
+		{Channel: "TF1.fr", Start: now.Add(-10 * time.Hour), Stop: now.Add(-9 * time.Hour), Title: "Trop ancien"},
+		{Channel: "Autre.fr", Start: now, Stop: now.Add(time.Hour), Title: "Chaîne non importée"},
+	}
+	sy := NewSyncer(st, func() (source.Source, Options) { return src, Options{} })
+	if !sy.Run(ctx) || sy.Status().Programmes != 3 {
+		t.Fatalf("synchro : %+v", sy.Status())
+	}
+	nn, err := st.NowNext(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := nn["tf1.fr"]; len(p) != 2 || p[0].Title != "En cours" || p[1].Title != "Ensuite" {
+		t.Fatalf("en ce moment / ensuite : %+v", nn)
+	}
+	// Synchro suivante : le guide n'est pas relu avant 12 h.
+	sy.Run(ctx)
+	if src.reads != 1 {
+		t.Fatalf("guide relu %d fois", src.reads)
+	}
+}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type Channel, type ChannelGroup } from "../api";
+import { api, type Channel, type ChannelGroup, type Programme } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
-import { ChannelLogo } from "./Live";
+import { ChannelLogo, clock, elapsed } from "./Live";
 
 // Lecteur de TV en direct : plein écran, zapping dans la liste d'où l'on vient (catégorie ou favoris).
 // ↑ / ↓ et les touches chaîne + / − de la télécommande changent de chaîne ; la chaîne ne s'ouvre qu'après une courte
@@ -47,6 +47,23 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     return g && g.channels.length ? g.channels : all;
   }, [groups, list, favorites.ids, id]);
   const shown = channels.find((c) => c.id === shownId);
+
+  // Guide de la chaîne affichée (avec les résumés), relu à chaque zapping et toutes les minutes.
+  const [guide, setGuide] = useState<{ now?: Programme; next?: Programme }>({});
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const ac = new AbortController();
+    setGuide({});
+    api
+      .channelGuide(shownId, ac.signal)
+      .then(setGuide)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [shownId, tick]);
 
   const showBanner = useCallback(() => {
     setBanner(true);
@@ -162,6 +179,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         autoPlay
         playsInline
         onPlaying={() => setWaiting(false)}
+        onTimeUpdate={() => setWaiting(false)} // « waiting » n'est pas toujours suivi de « playing »
         onWaiting={() => setWaiting(true)}
         onError={() => video.current?.getAttribute("src") && void onError()}
       />
@@ -188,7 +206,29 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
           <span className="live-banner-text">
             {shown.num ? <span className="channel-num">{shown.num}</span> : null}
             <span className="live-banner-name">{shown.name}</span>
-            <span className="muted live-banner-hint">↑ ↓ chaîne précédente / suivante</span>
+            {guide.now ? (
+              <span className="live-now">
+                <span className="live-now-time">
+                  {clock(guide.now.start)} – {clock(guide.now.stop)}
+                </span>
+                <span className="live-now-title">{guide.now.title}</span>
+                <span className="channel-now-bar live-now-bar">
+                  <span
+                    style={{
+                      width: `${Math.round(elapsed(Date.parse(guide.now.start) / 1000, Date.parse(guide.now.stop) / 1000) * 100)}%`,
+                    }}
+                  />
+                </span>
+                {guide.now.description && <span className="live-now-desc">{guide.now.description}</span>}
+              </span>
+            ) : (
+              <span className="muted live-banner-hint">↑ ↓ chaîne précédente / suivante</span>
+            )}
+            {guide.next && (
+              <span className="muted live-next">
+                Ensuite {clock(guide.next.start)} · {guide.next.title}
+              </span>
+            )}
           </span>
           <button
             ref={favButton}

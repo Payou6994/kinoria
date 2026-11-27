@@ -365,3 +365,16 @@
 .live-fav.active svg { fill: currentColor; }
 .live-fav:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent); }
 @media (max-width: 640px) { .live-banner { flex-wrap: wrap; } .live-banner-logo { width: 80px; height: 45px; } .live-banner-hint { display: none; } }
+.channel-now { display: flex; flex-direction: column; gap: 0.3rem; margin-top: -0.15rem; }
+.channel-now-title { font-size: 0.78rem; color: var(--muted, #b9a9b3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-now-bar { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.channel-now-bar span { display: block; height: 100%; background: var(--accent); }
+.live-now { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 0.6rem; row-gap: 0.25rem; margin-top: 0.15rem; }
+.live-now-time { font-size: 0.82rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.live-now-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-now-bar { grid-column: 1 / -1; }
+.live-now-desc {
+  grid-column: 1 / -1; font-size: 0.85rem; color: #ddd; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.live-next { font-size: 0.82rem; }

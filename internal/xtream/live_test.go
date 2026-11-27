@@ -2,7 +2,9 @@ package xtream
 
 import (
 	"context"
+	"os"
 	"testing"
+	"time"
 
 	"kinoria/internal/source"
 )
@@ -35,5 +37,28 @@ func TestLiveStreamURL(t *testing.T) {
 	c := New(Config{URL: "http://p.example", Username: "u", Password: "p"})
 	if got := c.StreamURL("live", 5001, "ts"); got != "http://p.example/live/u/p/5001.ts" {
 		t.Errorf("adresse : %s", got)
+	}
+}
+
+func TestGuide(t *testing.T) {
+	f, err := os.Open("testdata/xmltv.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var got []source.Programme
+	if err := parseXMLTV(f, func(p source.Programme) error { got = append(got, p); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("%d programmes : %+v", len(got), got)
+	}
+	p := got[0]
+	if p.Channel != "TF1.fr" || p.Title != "Le Juste Prix" || p.Description != "Jeu télévisé & cadeaux." || p.Category != "Jeu" ||
+		p.Start.UTC().Hour() != 17 || p.Stop.Sub(p.Start) != time.Hour {
+		t.Errorf("premier programme : %+v", p)
+	}
+	if got[2].Channel != "beIN1.fr" || got[2].Title != "Football" {
+		t.Errorf("dernier : %+v", got[2])
 	}
 }

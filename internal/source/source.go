@@ -39,6 +39,21 @@ type Live interface {
 	Channels(ctx context.Context) ([]Channel, error)
 }
 
+// Guide est implémentée par les sources qui fournissent le guide des programmes (XMLTV).
+type Guide interface {
+	// Guide parcourt les programmes de toutes les chaînes (fichier complet, lu au fil de l'eau). Fournisseur.
+	Guide(ctx context.Context, fn func(Programme) error) error
+}
+
+// Programme est une émission du guide, rattachée à une chaîne par son identifiant de guide (Channel.EPGID).
+type Programme struct {
+	Channel     string
+	Start, Stop time.Time
+	Title       string
+	Description string
+	Category    string
+}
+
 // Channel est une chaîne de TV en direct telle que la source la décrit.
 type Channel struct {
 	Key      int64  // identifiant chez la source (stream_id)
