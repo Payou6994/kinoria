@@ -3,7 +3,9 @@ import { api, type Channel, type ChannelGroup, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { FAVORITES, livePagePath, livePath } from "../paths";
+import { useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
+import { LiveGuide } from "./LiveGuide";
 
 // TV en direct : une rangée de catégories (Favoris, puis celles du fournisseur) et la grille des chaînes choisies.
 // Choisir une chaîne la lance (LivePlayer) ; on zappe ensuite dans la même catégorie. Les favoris s'ajoutent pendant
@@ -83,9 +85,12 @@ export function LivePage() {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const [error, setError] = useState(false);
   const favorites = useChannelFavorites();
-  // Catégorie choisie, gardée dans l'adresse : on la retrouve au retour du lecteur.
-  const current = useLocation().params.get("cat") ?? undefined;
-  const setCurrent = (cat: string) => navigate(livePagePath(cat), { replace: true, keepScroll: true });
+  // Catégorie et vue choisies, gardées dans l'adresse : on les retrouve au retour du lecteur.
+  const { params } = useLocation();
+  const current = params.get("cat") ?? undefined;
+  const guide = params.get("vue") === "guide";
+  const setCurrent = (cat: string, asGuide = guide) => navigate(livePagePath(cat, asGuide), { replace: true, keepScroll: true });
+  const profile = useProfile();
 
   useEffect(() => {
     const ac = new AbortController();
@@ -126,9 +131,24 @@ export function LivePage() {
   const selected = current ?? (favChannels.length ? FAVORITES : groups[0].name);
   const shown = selected === FAVORITES ? favChannels : (groups.find((g) => g.name === selected)?.channels ?? []);
 
+  const play = (id: number) => {
+    setCurrent(selected); // au retour du lecteur, la même catégorie (et la même vue) reste affichée
+    navigate(livePath(id, selected));
+  };
+
   return (
     <section className="page live-page">
-      <h1 className="page-title">En direct</h1>
+      <div className="live-head" data-nav-row>
+        <h1 className="page-title">En direct</h1>
+        <div className="live-views" role="tablist" aria-label="Affichage">
+          <button className={`live-cat${guide ? "" : " active"}`} data-nav-item role="tab" aria-selected={!guide} onClick={() => setCurrent(selected, false)}>
+            Chaînes
+          </button>
+          <button className={`live-cat${guide ? " active" : ""}`} data-nav-item role="tab" aria-selected={guide} onClick={() => setCurrent(selected, true)}>
+            Guide des programmes
+          </button>
+        </div>
+      </div>
       <div className="live-cats" data-nav-row role="tablist" aria-label="Catégories de chaînes">
         <button
           className={`live-cat${selected === FAVORITES ? " active" : ""}`}
@@ -153,7 +173,9 @@ export function LivePage() {
           </button>
         ))}
       </div>
-      {shown.length === 0 ? (
+      {guide ? (
+        <LiveGuide list={selected} pid={profile?.id ?? 0} onPlay={play} />
+      ) : shown.length === 0 ? (
         <p className="muted">Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».</p>
       ) : (
         <div className="channel-grid" data-nav-row role="tabpanel">
@@ -162,10 +184,7 @@ export function LivePage() {
               key={c.id}
               channel={c}
               favorite={favorites.has(c.id)}
-              onPlay={() => {
-                setCurrent(selected); // au retour du lecteur, la même catégorie reste affichée
-                navigate(livePath(c.id, selected));
-              }}
+              onPlay={() => play(c.id)}
             />
           ))}
         </div>

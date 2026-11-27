@@ -237,3 +237,78 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		playError(w, err)
 	}
 }
+
+// scheduleHours : durée maximale d'une grille demandée d'un coup.
+const scheduleHours = 6
+
+type scheduleRow struct {
+	channelView
+	Programmes []store.Programme `json:"programmes"`
+}
+
+// schedule : GET /api/live/schedule?cat=…&from=…&hours=… — grille des programmes des chaînes d'une catégorie (ou des
+// favoris du profil : ?fav=<pid>) entre from (secondes Unix, défaut : maintenant) et from + hours.
+func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	from := time.Now()
+	if v, err := strconv.ParseInt(q.Get("from"), 10, 64); err == nil && v > 0 {
+		from = time.Unix(v, 0)
+	}
+	hours, err := strconv.Atoi(q.Get("hours"))
+	if err != nil || hours <= 0 || hours > scheduleHours {
+		hours = 3
+	}
+	to := from.Add(time.Duration(hours) * time.Hour)
+	chs, err := s.st.Channels(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var pick []store.Channel
+	if fav := q.Get("fav"); fav != "" {
+		r.SetPathValue("pid", fav)
+		pid, ok := s.ownedProfile(w, r)
+		if !ok {
+			return
+		}
+		ids, err := s.st.ChannelFavorites(r.Context(), pid)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		byKey := make(map[int64]store.Channel, len(chs))
+		for _, c := range chs {
+			byKey[c.Key] = c
+		}
+		for _, id := range ids {
+			if c, ok := byKey[id]; ok {
+				pick = append(pick, c)
+			}
+		}
+	} else {
+		cat := q.Get("cat")
+		for _, c := range chs {
+			if c.Category == cat {
+				pick = append(pick, c)
+			}
+		}
+	}
+	keys := make([]string, len(pick))
+	for i, c := range pick {
+		keys[i] = store.GuideKey(c)
+	}
+	progs, err := s.st.Schedule(r.Context(), keys, from, to)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	rows := make([]scheduleRow, 0, len(pick))
+	for i, c := range pick {
+		p := progs[keys[i]]
+		if p == nil {
+			p = []store.Programme{}
+		}
+		rows = append(rows, scheduleRow{channelView: channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != ""}, Programmes: p})
+	}
+	writeJSON(w, map[string]any{"from": from.Unix(), "to": to.Unix(), "channels": rows})
+}

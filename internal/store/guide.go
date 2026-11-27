@@ -109,3 +109,34 @@ func (s *Store) NowNext(ctx context.Context, at time.Time) (map[string][]Program
 	}
 	return out, rows.Err()
 }
+
+// Schedule renvoie les émissions des clés de guide données qui chevauchent [from, to), par clé et dans l'ordre.
+func (s *Store) Schedule(ctx context.Context, keys []string, from, to time.Time) (map[string][]Programme, error) {
+	out := map[string][]Programme{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	args := make([]any, 0, len(keys)+2)
+	marks := make([]string, len(keys))
+	for i, k := range keys {
+		marks[i] = "?"
+		args = append(args, k)
+	}
+	args = append(args, to.Unix(), from.Unix())
+	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, description, category FROM programmes
+		WHERE epg_id IN (`+strings.Join(marks, ",")+`) AND start < ? AND stop > ? ORDER BY epg_id, start`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p Programme
+		var start, stop int64
+		if err := rows.Scan(&p.EPGID, &start, &stop, &p.Title, &p.Description, &p.Category); err != nil {
+			return nil, err
+		}
+		p.Start, p.Stop = time.Unix(start, 0), time.Unix(stop, 0)
+		out[p.EPGID] = append(out[p.EPGID], p)
+	}
+	return out, rows.Err()
+}

@@ -327,6 +327,14 @@ func TestSyncGuide(t *testing.T) {
 	if p := nn["tf1.fr"]; len(p) != 2 || p[0].Title != "En cours" || p[1].Title != "Ensuite" {
 		t.Fatalf("en ce moment / ensuite : %+v", nn)
 	}
+	// Grille : émissions qui chevauchent la période demandée.
+	sched, err := st.Schedule(ctx, []string{"tf1.fr", "absente"}, now.Add(45*time.Minute), now.Add(100*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := sched["tf1.fr"]; len(p) != 2 || p[0].Title != "Ensuite" || p[1].Title != "Plus tard" || len(sched["absente"]) != 0 {
+		t.Fatalf("grille : %+v", sched)
+	}
 	// Synchro suivante : le guide n'est pas relu avant 12 h.
 	sy.Run(ctx)
 	if src.reads != 1 {
