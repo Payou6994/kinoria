@@ -143,28 +143,37 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             )}
             {resuming && (
               <button
-                className="btn btn-more"
+                className="btn btn-more btn-icon"
                 title="Reprendre du début"
+                aria-label="Recommencer"
                 onClick={() => navigate(startAt(playPath(title.id, playEp?.id, choice?.id), 0))}
                 data-nav-item
               >
-                <Icon name="back10" size={24} /> Recommencer
+                <Icon name="back10" size={24} />
+                <span className="btn-label">Recommencer</span>
               </button>
             )}
-            <button className="btn btn-more" onClick={() => list.toggle(title.id)} data-nav-item>
+            <button
+              className="btn btn-more btn-icon"
+              onClick={() => list.toggle(title.id)}
+              title={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
+              aria-label={list.has(title.id) ? "Dans ma liste" : "Ma liste"}
+              data-nav-item
+            >
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
-              {list.has(title.id) ? "Dans ma liste" : "Ma liste"}
+              <span className="btn-label">{list.has(title.id) ? "Dans ma liste" : "Ma liste"}</span>
             </button>
             <button
-              className={`btn btn-more${seen ? " is-on" : ""}`}
+              className={`btn btn-more btn-icon${seen ? " is-on" : ""}`}
               onClick={() => markWatched(!seen)}
               disabled={series && !Array.isArray(episodes)}
               title={seen ? "Marquer comme pas vu" : series ? "Marquer toute la série comme vue" : "Marquer comme vu"}
               aria-pressed={seen}
+              aria-label={seen ? "Vu" : "Marquer comme vu"}
               data-nav-item
             >
               <Icon name={seen ? "check" : "eye"} size={24} />
-              {seen ? "Vu" : "Marquer comme vu"}
+              <span className="btn-label">{seen ? "Vu" : "Marquer comme vu"}</span>
             </button>
             {!series && <TechButton tech={tech} />}
           </div>

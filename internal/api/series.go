@@ -3,16 +3,21 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"kinoria/internal/play"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
+	"kinoria/internal/tmdb"
 )
 
 // episodesTTL : durée pendant laquelle la liste d'épisodes en cache est servie sans redemander le fournisseur.
@@ -45,6 +50,10 @@ func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.So
 		_ = json.Unmarshal([]byte(raw), &cached)
 	}
 	if !at.IsZero() && time.Since(at) < episodesTTL && len(cached) > 0 {
+		// Épisodes en cache sans titres (gardés avant que TMDb ne les complète) : complétés une fois.
+		if bareEpisodes(cached) && s.tmdbEpisodes(ctx, t, cached) {
+			s.saveEpisodes(ctx, t, cached, at)
+		}
 		return cached, nil
 	}
 	eps, err := src.Episodes(ctx, t.SourceID)
@@ -55,11 +64,90 @@ func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.So
 		return nil, err
 	}
 	if len(eps) > 0 {
-		if b, err := json.Marshal(eps); err == nil {
-			_ = s.st.SetEpisodes(ctx, t.ID, string(b), time.Now())
-		}
+		s.tmdbEpisodes(ctx, t, eps)
+		s.saveEpisodes(ctx, t, eps, time.Now())
 	}
 	return eps, nil
+}
+
+func (s *Server) saveEpisodes(ctx context.Context, t *store.Title, eps []source.Episode, at time.Time) {
+	if b, err := json.Marshal(eps); err == nil {
+		_ = s.st.SetEpisodes(ctx, t.ID, string(b), at)
+	}
+}
+
+// episodeCode reconnaît un titre d'épisode qui n'est qu'un numéro (« S01E01 », « Épisode 3 », « 3 »).
+var episodeCode = regexp.MustCompile(`(?i)^\s*(s\d+\s*e\d+|(é|e)pisode\s*\d+|ep?\.?\s*\d+|\d+)\s*$`)
+
+// bareEpisodes : aucun épisode n'a de vrai titre ni de résumé.
+func bareEpisodes(eps []source.Episode) bool {
+	for _, e := range eps {
+		if e.Plot != "" || (e.Name != "" && !episodeCode.MatchString(e.Name)) {
+			return false
+		}
+	}
+	return true
+}
+
+// tmdbTried : séries dont TMDb a déjà été interrogé pendant cette exécution (pas de nouvel appel à chaque page).
+var tmdbTried sync.Map
+
+// tmdbEpisodes complète les épisodes avec TMDb (titre, résumé, image, date, note) quand le fournisseur ne donne qu'un
+// numéro. Une saison TMDb par saison du fournisseur ; renvoie vrai si quelque chose a été complété.
+func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.Episode) bool {
+	tm := s.app.TMDB()
+	if tm == nil || t.TMDBID == "" {
+		return false
+	}
+	if _, done := tmdbTried.LoadOrStore(t.ID, true); done && bareEpisodes(eps) {
+		return false
+	}
+	seasons := map[int]map[int]tmdb.SeasonEpisode{}
+	changed := false
+	for i := range eps {
+		e := &eps[i]
+		if e.Season <= 0 || e.Number <= 0 {
+			continue
+		}
+		byNum, ok := seasons[e.Season]
+		if !ok {
+			if len(seasons) >= 40 {
+				break
+			}
+			byNum = map[int]tmdb.SeasonEpisode{}
+			list, err := tm.Season(ctx, t.TMDBID, e.Season)
+			if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
+				slog.Warn("tmdb : épisodes", "titre", t.Name, "saison", e.Season, "err", err)
+			}
+			for _, te := range list {
+				byNum[te.Number] = te
+			}
+			seasons[e.Season] = byNum
+		}
+		te, ok := byNum[e.Number]
+		if !ok {
+			continue
+		}
+		if (e.Name == "" || episodeCode.MatchString(e.Name)) && te.Name != "" {
+			e.Name, changed = te.Name, true
+		}
+		if e.Plot == "" && te.Overview != "" {
+			e.Plot, changed = te.Overview, true
+		}
+		if e.Image == "" && te.StillURL() != "" {
+			e.Image, changed = te.StillURL(), true
+		}
+		if e.AirDate == "" && te.AirDate != "" {
+			e.AirDate = te.AirDate
+		}
+		if e.Rating == 0 && te.Rating > 0 {
+			e.Rating = te.Rating
+		}
+		if e.Duration == 0 && te.Runtime > 0 {
+			e.Duration = te.Runtime * 60
+		}
+	}
+	return changed
 }
 
 // episodes : GET /api/titles/{id}/episodes
@@ -82,7 +170,8 @@ func (s *Server) episodes(w http.ResponseWriter, r *http.Request) {
 
 // episodeView remplace l'image servie par le fournisseur (adresse à ne pas exposer, souvent en http) par le relais de Kinoria.
 func episodeView(t *store.Title, e source.Episode) source.Episode {
-	if e.Image != "" {
+	// Image TMDb : chargée directement par le navigateur (comme les affiches) ; celle du fournisseur passe par le relais.
+	if e.Image != "" && !strings.HasPrefix(e.Image, "https://image.tmdb.org/") {
 		e.Image = fmt.Sprintf("/api/titles/%d/episodes/%d/image", t.ID, e.ID)
 	}
 	return e
