@@ -41,6 +41,7 @@ type Status struct {
 	Finished time.Time `json:"finished,omitempty"`
 	Movies   int       `json:"movies"`
 	Series   int       `json:"series"`
+	Channels int       `json:"channels"`
 	Excluded int       `json:"excluded"`
 	Error    string    `json:"error,omitempty"`
 	Warnings []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
@@ -85,7 +86,7 @@ func (s *Syncer) Run(ctx context.Context) bool {
 		res.Error = err.Error()
 		slog.Error("sync", "err", err)
 	} else {
-		slog.Info("sync terminée", "films", res.Movies, "series", res.Series, "exclus", res.Excluded, "durée", res.Finished.Sub(res.Started).Round(time.Second))
+		slog.Info("sync terminée", "films", res.Movies, "series", res.Series, "chaines", res.Channels, "exclus", res.Excluded, "durée", res.Finished.Sub(res.Started).Round(time.Second))
 	}
 	s.mu.Lock()
 	s.running, s.last = false, res
@@ -118,6 +119,17 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			res.Movies = n
 		} else {
 			res.Series = n
+		}
+	}
+	if live, ok := src.(source.Live); ok {
+		s.setPhase("chaînes")
+		// Une erreur sur les chaînes (compte sans TV en direct, panne) ne remet pas en cause les films et séries.
+		if err := s.syncChannels(ctx, live, opts, res); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			slog.Warn("sync : chaînes non mises à jour", "err", err)
+			res.Warnings = append(res.Warnings, "chaînes non mises à jour : "+err.Error())
 		}
 	}
 	if n, err := s.st.RelinkMyList(ctx); err != nil {
@@ -368,4 +380,62 @@ func normGenres(s string) string {
 		}
 	}
 	return strings.Join(out, ",")
+}
+
+// syncChannels importe les chaînes de TV en direct (hors catégories exclues) et retire celles qui ont disparu, avec le
+// même garde-fou que pour les films : une liste vide ou une disparition massive ne supprime rien.
+func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options, res *Status) error {
+	start := time.Now()
+	chs, err := src.Channels(ctx)
+	if err != nil {
+		return fmt.Errorf("chaînes : %w", err)
+	}
+	skip := make(map[string]bool, len(opts.ExcludeCategories))
+	for _, c := range opts.ExcludeCategories {
+		skip[strings.TrimSpace(c)] = true
+	}
+	kept := make([]store.Channel, 0, len(chs))
+	var dropped []int64
+	for _, c := range chs {
+		if skip[strings.TrimSpace(c.Category)] {
+			dropped = append(dropped, c.Key)
+			res.Excluded++
+			continue
+		}
+		kept = append(kept, store.Channel{Key: c.Key, Num: c.Num, Name: CleanName(c.Name, 0), RawName: c.Name, Logo: c.Logo,
+			Category: c.Category, EPGID: c.EPGID, Archive: c.Archive})
+	}
+	if len(chs) == 0 {
+		// Compte sans TV en direct, ou panne du fournisseur : on garde les chaînes existantes.
+		total, _, err := s.st.StaleChannels(ctx, start)
+		if err == nil && total > 0 {
+			res.Warnings = append(res.Warnings, "aucune chaîne reçue : liste des chaînes conservée")
+		}
+		return err
+	}
+	if err := s.st.UpsertChannels(ctx, kept, start); err != nil {
+		return err
+	}
+	// Chaînes écartées par les exclusions : retirées tout de suite (comme pour les films).
+	if _, err := s.st.DropChannels(ctx, dropped); err != nil {
+		return err
+	}
+	total, stale, err := s.st.StaleChannels(ctx, start)
+	if err != nil {
+		return err
+	}
+	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
+		slog.Warn("sync : trop de chaînes disparues d'un coup, suppression suspendue", "disparues", stale, "total", total)
+		res.Warnings = append(res.Warnings, fmt.Sprintf("%d chaînes sur %d ont disparu chez le fournisseur : suppression suspendue par prudence", stale, total))
+	} else if _, err := s.st.PurgeChannels(ctx, start); err != nil {
+		return err
+	}
+	if n, err := s.st.RelinkFavorites(ctx); err != nil {
+		slog.Warn("sync : rattachement des chaînes favorites", "err", err)
+	} else if n > 0 {
+		slog.Info("chaînes favorites rattachées", "nb", n)
+	}
+	res.Channels = len(kept)
+	slog.Info("sync : chaînes", "reçues", len(chs), "importées", len(kept))
+	return nil
 }

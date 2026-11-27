@@ -33,6 +33,23 @@ type Source interface {
 	Image(ctx context.Context, url string) (*http.Response, error)
 }
 
+// Live est implémentée par les sources qui proposent la TV en direct.
+type Live interface {
+	// Channels liste les chaînes du compte (catalogue, sans appel par chaîne).
+	Channels(ctx context.Context) ([]Channel, error)
+}
+
+// Channel est une chaîne de TV en direct telle que la source la décrit.
+type Channel struct {
+	Key      int64  // identifiant chez la source (stream_id)
+	Num      int    // numéro chez le fournisseur (ordre d'affichage)
+	Name     string // nom brut chez le fournisseur
+	Logo     string // adresse du logo (relayée par Kinoria, jamais envoyée au navigateur)
+	EPGID    string // identifiant du guide des programmes
+	Category string // nom de la catégorie du fournisseur
+	Archive  bool   // rattrapage disponible
+}
+
 // Stream ouvre un flux, en relayant l'en-tête Range. L'appelant ferme le corps de la réponse.
 type Stream interface {
 	Open(ctx context.Context, rangeHeader string) (*http.Response, error)

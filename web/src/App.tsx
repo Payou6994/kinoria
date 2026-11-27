@@ -5,6 +5,7 @@ import { AccountPage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
+import { LivePage } from "./components/Live";
 import { Player } from "./components/Player";
 import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
@@ -126,6 +127,9 @@ function Shell({ user }: { user: User }) {
       break;
     case "/ma-liste":
       page = <MyListPage />;
+      break;
+    case "/direct":
+      page = <LivePage />;
       break;
     case "/recherche":
       page = <SearchPage q={params.get("q") ?? ""} />;

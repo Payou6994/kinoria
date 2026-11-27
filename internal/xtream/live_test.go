@@ -1,0 +1,32 @@
+package xtream
+
+import (
+	"context"
+	"testing"
+
+	"kinoria/internal/source"
+)
+
+func TestChannels(t *testing.T) {
+	_, c := fakeServer(t, map[string]string{"get_live_categories": "live_categories.json", "get_live_streams": "live_streams.json"})
+	var _ source.Live = c
+	chs, err := c.Channels(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Film glissé dans la liste et entrée sans nom écartés.
+	if len(chs) != 5 {
+		t.Fatalf("%d chaînes : %+v", len(chs), chs)
+	}
+	tf1 := chs[0]
+	if tf1.Key != 5001 || tf1.Num != 1 || tf1.Name != "FR | TF1 HD" || tf1.Category != "FR | GÉNÉRALISTES" || tf1.EPGID != "TF1.fr" ||
+		!tf1.Archive || tf1.Logo != "http://logos.example/tf1.png" {
+		t.Errorf("TF1 : %+v", tf1)
+	}
+	if f2 := chs[1]; f2.Key != 5002 || f2.EPGID != "" || f2.Archive {
+		t.Errorf("France 2 : %+v", f2)
+	}
+	if chs[4].Category != NoCategory {
+		t.Errorf("catégorie inconnue : %q", chs[4].Category)
+	}
+}

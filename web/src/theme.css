@@ -321,3 +321,31 @@
 .searchbox input:focus-visible { outline: none; }
 
 .tv-install-url { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; color: var(--accent); user-select: all; word-break: break-all; }
+
+/* ---------- TV en direct ---------- */
+.live-cats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.4rem; }
+.live-cat {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.9rem; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); color: var(--fg); font-size: 0.92rem; border: 1px solid transparent;
+}
+.live-cat:hover { background: rgba(255, 255, 255, 0.14); }
+.live-cat:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent); }
+.live-cat.active { background: rgba(255, 181, 71, 0.18); color: var(--accent); border-color: rgba(255, 181, 71, 0.45); }
+.live-cat-count { font-size: 0.78rem; opacity: 0.65; }
+.channel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.9rem; }
+.channel { display: flex; flex-direction: column; gap: 0.45rem; text-align: left; color: var(--fg); background: none; border: 0; padding: 0; }
+.channel-art {
+  position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: 10px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03)); border: 2px solid transparent;
+  transition: border-color 0.15s, transform 0.15s;
+}
+.channel:hover .channel-art, .channel:focus-visible .channel-art { border-color: var(--accent); transform: scale(1.04); }
+.channel:focus-visible { outline: none; }
+.channel-logo { max-width: 72%; max-height: 64%; object-fit: contain; }
+.channel-initials { font-family: var(--display); font-weight: 700; font-size: 1.5rem; letter-spacing: 0.04em; opacity: 0.8; }
+.channel-star { position: absolute; top: 6px; right: 6px; color: var(--accent); opacity: 0; transition: opacity 0.15s; }
+.channel.favorite .channel-star { opacity: 1; }
+.channel.favorite .channel-star svg { fill: currentColor; }
+.channel-name { font-size: 0.88rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-num { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: 0.4rem; font-size: 0.8rem; }
+@media (max-width: 799px) { .channel-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.7rem; } }

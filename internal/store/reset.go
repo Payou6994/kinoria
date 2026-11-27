@@ -23,7 +23,7 @@ const pendingSchema = `CREATE TABLE IF NOT EXISTS mylist_pending (
 	PRIMARY KEY (profile_id, kind, tmdb_id, name, year)
 )`
 
-// ResetCatalog vide le catalogue (titres, flux, Ma liste) après avoir mis Ma liste de côté.
+// ResetCatalog vide le catalogue (titres, flux, Ma liste, chaînes) après avoir mis Ma liste de côté.
 func (s *Store) ResetCatalog(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -35,6 +35,7 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 		 SELECT m.profile_id, t.kind, t.tmdb_id, t.name, t.year, m.added_at, unixepoch() FROM mylist m JOIN titles t ON t.id = m.title_id`,
 		`DELETE FROM streams`,
 		`DELETE FROM titles`,
+		`DELETE FROM channels`, // les favoris restent : rattachés par nom après la synchro (RelinkFavorites)
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
