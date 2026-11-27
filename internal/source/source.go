@@ -76,7 +76,7 @@ type Item struct {
 
 // Ref désigne ce qu'on lit : un film ou un épisode, et éventuellement une version précise.
 type Ref struct {
-	Kind      string // « movie » ou « episode »
+	Kind      string // « movie », « episode » ou « live »
 	ID        string // identifiant du flux chez la source
 	Version   string // version imposée (stream_id) ; vide : la source choisit
 	Container string // extension du fichier (sources Xtream : fait partie de l'adresse)

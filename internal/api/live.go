@@ -3,7 +3,10 @@ package api
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"kinoria/internal/source"
 )
 
 // TV en direct (phase 3) : liste des chaînes par catégorie, logos relayés et favoris par profil.
@@ -121,5 +124,43 @@ func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// liveStream : GET /api/live/{id}/stream — flux d'une chaîne converti pour le navigateur.
+// Toute la TV en direct d'un compte compte pour une seule lecture : changer de chaîne ne demande pas de connexion de
+// plus chez le fournisseur (la précédente se ferme quand le lecteur quitte son flux).
+func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	c, found, err := s.st.Channel(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	src := s.app.Source()
+	if src == nil {
+		http.Error(w, "aucune source n'est configurée", http.StatusServiceUnavailable)
+		return
+	}
+	if _, ok := src.(source.Live); !ok {
+		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
+		return
+	}
+	release, ok := s.lease(w, r, "live")
+	if !ok {
+		return
+	}
+	defer release()
+	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
+	if err := s.play.ServeLive(w, r, src, target); err != nil {
+		playError(w, err)
 	}
 }

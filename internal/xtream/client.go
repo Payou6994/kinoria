@@ -668,12 +668,15 @@ func (c *Client) SeriesInfo(ctx context.Context, seriesID int64) (SeriesInfo, er
 
 // --- Lecture ---
 
-// StreamURL construit l'adresse de lecture d'un film (« movie ») ou d'un épisode (« series »). Elle contient les
+// StreamURL construit l'adresse de lecture d'un film (« movie »), d'un épisode (« series ») ou d'une chaîne (« live »). Elle contient les
 // identifiants : usage interne uniquement (relais local), jamais envoyée au navigateur ni journalisée.
 func (c *Client) StreamURL(kind string, id int64, container string) string {
 	path := "movie"
-	if kind == "episode" || kind == "series" {
+	switch kind {
+	case "episode", "series":
 		path = "series"
+	case "live":
+		path = "live"
 	}
 	return fmt.Sprintf("%s/%s/%s/%s/%d.%s", c.base, path, url.PathEscape(c.user), url.PathEscape(c.pass), id, containerOf(container))
 }

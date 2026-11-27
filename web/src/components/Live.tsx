@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Channel, type ChannelGroup } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
+import { FAVORITES, livePagePath, livePath } from "../paths";
+import { navigate, useLocation } from "../router";
 
 // TV en direct : une rangée de catégories (Favoris, puis celles du fournisseur) et la grille des chaînes choisies.
-// Phase 3.1 : liste et favoris ; la lecture arrive à l'étape suivante (3.2).
-
-const FAVORITES = "★";
+// Choisir une chaîne la lance (LivePlayer) ; on zappe ensuite dans la même catégorie. Les favoris s'ajoutent pendant
+// la lecture (OK, puis « Ajouter aux favoris »).
 
 /** Nom affiché d'une catégorie : sans le préfixe de pays du fournisseur s'il est commun à toutes (« FR | »). */
 function shortName(name: string, prefix: string) {
@@ -20,7 +21,7 @@ function commonPrefix(groups: ChannelGroup[]) {
   return groups.every((g) => g.name.startsWith(m[1])) ? m[1] : "";
 }
 
-function ChannelLogo({ channel }: { channel: Channel }) {
+export function ChannelLogo({ channel }: { channel: Channel }) {
   const [failed, setFailed] = useState(false);
   if (channel.logo && !failed) {
     return <img className="channel-logo" src={`/api/live/${channel.id}/logo`} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -37,10 +38,10 @@ function ChannelLogo({ channel }: { channel: Channel }) {
   return <span className="channel-initials">{initials || "TV"}</span>;
 }
 
-function ChannelTile({ channel, favorite, onToggle }: { channel: Channel; favorite: boolean; onToggle: () => void }) {
-  const label = `${channel.name}${favorite ? " (favorite)" : ""} : ${favorite ? "retirer des" : "ajouter aux"} favoris`;
+function ChannelTile({ channel, favorite, onPlay }: { channel: Channel; favorite: boolean; onPlay: () => void }) {
+  const label = `Regarder ${channel.name}${favorite ? " (favorite)" : ""}`;
   return (
-    <button className={`channel${favorite ? " favorite" : ""}`} data-nav-item onClick={onToggle} aria-pressed={favorite} aria-label={label} title={label}>
+    <button className={`channel${favorite ? " favorite" : ""}`} data-nav-item onClick={onPlay} aria-label={label} title={label}>
       <span className="channel-art">
         <ChannelLogo channel={channel} />
         <span className="channel-star" aria-hidden="true">
@@ -59,7 +60,9 @@ export function LivePage() {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const [error, setError] = useState(false);
   const favorites = useChannelFavorites();
-  const [current, setCurrent] = useState<string>();
+  // Catégorie choisie, gardée dans l'adresse : on la retrouve au retour du lecteur.
+  const current = useLocation().params.get("cat") ?? undefined;
+  const setCurrent = (cat: string) => navigate(livePagePath(cat), { replace: true, keepScroll: true });
 
   useEffect(() => {
     const ac = new AbortController();
@@ -121,7 +124,7 @@ export function LivePage() {
         ))}
       </div>
       {shown.length === 0 ? (
-        <p className="muted">Aucune chaîne favorite : choisissez une catégorie et sélectionnez une chaîne pour l'ajouter ici.</p>
+        <p className="muted">Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».</p>
       ) : (
         <div className="channel-grid" data-nav-row role="tabpanel">
           {shown.map((c) => (
@@ -129,9 +132,9 @@ export function LivePage() {
               key={c.id}
               channel={c}
               favorite={favorites.has(c.id)}
-              onToggle={() => {
-                setCurrent(selected); // la catégorie affichée ne change pas quand les favoris changent
-                favorites.toggle(c.id);
+              onPlay={() => {
+                setCurrent(selected); // au retour du lecteur, la même catégorie reste affichée
+                navigate(livePath(c.id, selected));
               }}
             />
           ))}

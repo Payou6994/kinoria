@@ -137,3 +137,15 @@ func TestTranscodeTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveArgs(t *testing.T) {
+	args := strings.Join(LiveArgs("http://127.0.0.1:1/x"), " ")
+	for _, want := range []string{"-seekable 0", "-reconnect_streamed 1", "-i http://127.0.0.1:1/x", "-c:v copy", "-c:a aac", "frag_keyframe"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("%q absent de %s", want, args)
+		}
+	}
+	if strings.Contains(args, "-ss") {
+		t.Errorf("pas de saut en direct : %s", args)
+	}
+}
