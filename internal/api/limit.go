@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,15 @@ const leaseGrace = 15 * time.Second
 type streamLeases struct {
 	mu     sync.Mutex
 	m      map[string]int       // clé de lecture → requêtes ouvertes
+	who    map[string]holder    // clé de lecture → qui regarde quoi (message quand tout est pris)
 	recent map[string]time.Time // clé de lecture → fermeture de sa dernière requête
+}
+
+// holder décrit une lecture en cours : utilisateur et titre ou chaîne.
+type holder struct {
+	user  string
+	what  string // « le film « Inception » », « la chaîne TF1 »…
+	since time.Time
 }
 
 func (l *streamLeases) active() int {
@@ -28,18 +37,65 @@ func (l *streamLeases) active() int {
 	return len(l.m)
 }
 
-// acquire réserve une lecture ; faux si la limite est atteinte (max ≤ 0 : pas de limite).
-func (l *streamLeases) acquire(key string, max int) bool {
+// acquire réserve une lecture ; faux si la limite est atteinte (max ≤ 0 : pas de limite). h décrit la lecture pour
+// les autres spectateurs (gardé tant qu'elle dure).
+func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.m == nil {
-		l.m = map[string]int{}
+		l.m, l.who = map[string]int{}, map[string]holder{}
 	}
 	if l.m[key] == 0 && max > 0 && len(l.m) >= max {
 		return false
 	}
+	if l.m[key] == 0 {
+		h.since = time.Now()
+		l.who[key] = h
+	}
 	l.m[key]++
 	return true
+}
+
+// busyMessage explique un refus : qui occupe les connexions, et quoi. others : connexions prises hors de Kinoria.
+func (l *streamLeases) busyMessage(max int) string {
+	l.mu.Lock()
+	var hs []holder
+	for _, h := range l.who {
+		hs = append(hs, h)
+	}
+	l.mu.Unlock()
+	sort.Slice(hs, func(i, j int) bool { return hs[i].since.Before(hs[j].since) })
+	if len(hs) == 0 {
+		if max == 1 {
+			return "La connexion de l'abonnement est déjà utilisée hors de Kinoria (TV ou autre appareil). Réessayez quand elle se libère."
+		}
+		return "Les connexions de l'abonnement sont toutes utilisées hors de Kinoria (TV ou autre appareil). Réessayez quand l'une d'elles se libère."
+	}
+	parts := make([]string, len(hs))
+	for i, h := range hs {
+		parts[i] = fmt.Sprintf("%s regarde %s depuis %s", h.user, h.what, sinceText(h.since))
+	}
+	head := "La connexion de l'abonnement est utilisée : "
+	if len(hs) > 1 {
+		head = "Les connexions de l'abonnement sont utilisées : "
+	}
+	return head + strings.Join(parts, " ; ") + ". Arrêtez une lecture pour lancer celle-ci."
+}
+
+// sinceText : durée lisible (« 3 min », « 1 h 20 »).
+func sinceText(t time.Time) string {
+	d := time.Since(t).Round(time.Minute)
+	switch {
+	case d < time.Minute:
+		return "moins d'une minute"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d.Minutes()))
+	}
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	if m == 0 {
+		return fmt.Sprintf("%d h", h)
+	}
+	return fmt.Sprintf("%d h %02d", h, m)
 }
 
 // holds indique si une lecture est déjà en cours sous cette clé (saut, épisode suivant), ou vient juste de l'être.
@@ -54,6 +110,7 @@ func (l *streamLeases) release(key string) {
 	defer l.mu.Unlock()
 	if l.m[key] <= 1 {
 		delete(l.m, key)
+		delete(l.who, key)
 		if l.recent == nil {
 			l.recent = map[string]time.Time{}
 		}
@@ -69,31 +126,25 @@ func (l *streamLeases) release(key string) {
 }
 
 // lease réserve une lecture pour la requête ; en cas de refus, la réponse est déjà écrite et ok vaut faux.
-func (s *Server) lease(w http.ResponseWriter, r *http.Request, what string) (release func(), ok bool) {
-	uid := int64(0)
-	if u := currentUser(r); u != nil {
-		uid = u.ID
+// label décrit la lecture pour les autres spectateurs (« le film « Inception » »).
+func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label string) (release func(), ok bool) {
+	u := currentUser(r)
+	uid, name := int64(0), "quelqu'un"
+	if u != nil {
+		uid, name = u.ID, u.Username
 	}
 	key := fmt.Sprintf("%d:%s", uid, what)
 	if !s.streams.holds(key) {
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
-			msg := fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.", acc.MaxConnections)
-			if acc.MaxConnections == 1 {
-				msg = "La connexion de l'abonnement est déjà utilisée (TV ou autre appareil). Réessayez quand elle se libère."
-			}
-			http.Error(w, msg, http.StatusConflict)
+			http.Error(w, s.streams.busyMessage(acc.MaxConnections), http.StatusConflict)
 			return nil, false
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
-	if !s.streams.acquire(key, max) {
-		msg := fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour lancer celle-ci.", max)
-		if max == 1 {
-			msg = "Une lecture est déjà en cours et l'abonnement n'en autorise qu'une à la fois. Arrêtez-la pour lancer celle-ci."
-		}
-		http.Error(w, msg, http.StatusConflict)
+	if !s.streams.acquire(key, max, holder{user: name, what: label}) {
+		http.Error(w, s.streams.busyMessage(max), http.StatusConflict)
 		return nil, false
 	}
 	return func() { s.streams.release(key) }, true
@@ -122,28 +173,24 @@ const liveWait = 4 * time.Second
 
 // liveLease réserve la connexion d'une diffusion de chaîne. La clé est celle de la chaîne, pas du spectateur : tous
 // ceux qui la regardent partagent la même connexion (voir play.Hub).
-func (s *Server) liveLease(r *http.Request, channel int64) (func(), error) {
+func (s *Server) liveLease(r *http.Request, channel int64, label string) (func(), error) {
 	key := fmt.Sprintf("0:live:%d", channel)
+	name := "quelqu'un"
+	if u := currentUser(r); u != nil {
+		name = u.Username
+	}
 	// Une chaîne vient d'être quittée (zapping) : le fournisseur la compte encore quelques secondes, son compte n'est
 	// pas fiable. Sinon, on vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria).
 	if !s.streams.holds(key) && !s.streams.recentPrefix("0:live:") {
 		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
-			msg := fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.", acc.MaxConnections)
-			if acc.MaxConnections == 1 {
-				msg = "La connexion de l'abonnement est déjà utilisée (TV ou autre appareil). Réessayez quand elle se libère."
-			}
-			return nil, errLiveRefused{msg}
+			return nil, errLiveRefused{s.streams.busyMessage(acc.MaxConnections)}
 		}
 	}
 	max := s.app.StreamLimit(r.Context())
 	deadline := time.Now().Add(liveWait)
-	for !s.streams.acquire(key, max) {
+	for !s.streams.acquire(key, max, holder{user: name, what: label}) {
 		if time.Now().After(deadline) || r.Context().Err() != nil {
-			msg := fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour regarder cette chaîne.", max)
-			if max == 1 {
-				msg = "Une lecture est déjà en cours et l'abonnement n'en autorise qu'une à la fois. Arrêtez-la pour regarder cette chaîne."
-			}
-			return nil, errLiveRefused{msg}
+			return nil, errLiveRefused{s.streams.busyMessage(max)}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

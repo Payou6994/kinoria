@@ -200,7 +200,7 @@ func TestXtreamRefusesWhenAccountIsFull(t *testing.T) {
 	c := newClient(t, srv)
 	c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`)
 	code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/stream", titleID(t, st, "Film Test")), "")
-	if code != http.StatusConflict || !strings.Contains(body, "connexions de l'abonnement sont utilisées") {
+	if code != http.StatusConflict || !strings.Contains(body, "utilisées hors de Kinoria") {
 		t.Fatalf("compte plein : %d %s", code, body)
 	}
 }

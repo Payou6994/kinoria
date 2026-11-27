@@ -231,7 +231,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	}
 	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
 	open := func() (io.ReadCloser, func(), error) {
-		release, err := s.liveLease(r, c.Key)
+		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)
 		if err != nil {
 			return nil, nil, err
 		}
