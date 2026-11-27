@@ -1,6 +1,8 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Kotlin est intégré à AGP 9 : pas de plugin Kotlin ici (sa version est fixée dans le build.gradle.kts racine).
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // Signature : clé fournie par la construction (variables KINORIA_TV_KEYSTORE et KINORIA_TV_PASSWORD), toujours la même
@@ -43,12 +45,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
