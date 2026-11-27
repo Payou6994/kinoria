@@ -11,6 +11,9 @@
     <!-- Bandes-annonces : ouvertes dans l'application YouTube de la TV (sinon le navigateur). Android 11+ demande de
          déclarer les applications que l'on cherche. -->
     <queries>
+        <package android:name="com.amazon.firetv.youtube" />
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.google.android.youtube" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="vnd.youtube" />
