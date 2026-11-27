@@ -4,8 +4,10 @@ import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { navigate } from "../router";
 import { CardArt } from "./Card";
-import { playPath, titlePath } from "../paths";
+import { titlePath } from "../paths";
 import { tvApp } from "../device";
+import { useProfile } from "../profile";
+import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
 
 export interface PreviewState {
@@ -17,6 +19,7 @@ const SCALE = 1.5;
 
 /** Vignette agrandie au survol, positionnée au-dessus de la carte d'origine. */
 export function Preview({ state, onClose }: { state: PreviewState; onClose: () => void }) {
+  const profile = useProfile();
   const { title, rect } = state;
   const list = useMyList();
   const [shown, setShown] = useState(false);
@@ -56,7 +59,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
       </button>
       <div className="preview-body">
         <div className="preview-actions">
-          <button className="round white" disabled={title.kind !== "movie"} onClick={() => (onClose(), navigate(playPath(title.id)))} title="Lecture" aria-label="Lecture">
+          <button className="round white" onClick={() => (onClose(), void playTitle(title, profile?.id))} title="Lecture" aria-label="Lecture">
             <Icon name="play" size={20} />
           </button>
           <button
