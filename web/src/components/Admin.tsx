@@ -528,7 +528,9 @@ export function CategoriesPanel({
                   type="checkbox"
                   aria-label={`Importer le groupe ${g}`}
                   checked={kept === list.length}
-                  ref={(el) => el && (el.indeterminate = kept > 0 && kept < list.length)}
+                  ref={(el) => {
+                    if (el) el.indeterminate = kept > 0 && kept < list.length
+                  }}
                   onChange={(e) => setOut(names, !e.target.checked)}
                 />
                 <button type="button" className="cat-group-name" onClick={() => setOpen(expanded ? open.filter((x) => x !== g) : [...open, g])} aria-expanded={expanded}>

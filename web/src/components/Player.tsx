@@ -77,7 +77,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [waiting, setWaiting] = useState(true);
   const [muted, setMuted] = useState(false);
   const [ui, setUi] = useState(true);
-  const hideTimer = useRef<number>();
+  const hideTimer = useRef<number>(undefined);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [audio, setAudio] = useState(0);
   // Sous-titres : piste choisie (-1 : aucune) et session d'extraction du flux en cours (vide : pas d'extraction).
