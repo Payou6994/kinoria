@@ -440,3 +440,13 @@
 .backup-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 /* Lignes du guide hors de l'écran : ni mise en page ni dessin tant qu'on n'y arrive pas (~1 000 chaînes). */
 .guide-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+
+/* Boutons de la fiche sur une seule ligne : le principal garde son texte, les secondaires sont des icônes dont le
+   libellé se déplie à la sélection (télécommande) ou au survol. */
+.title-hero .hero-actions { flex-wrap: nowrap; align-items: center; }
+.title-hero .hero-actions .btn { white-space: nowrap; flex: none; }
+.btn-icon { gap: 0; padding: 0.6rem 0.75rem; }
+.btn-icon .btn-label { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width 0.2s, margin 0.2s, opacity 0.2s; }
+.btn-icon:hover .btn-label, .btn-icon:focus-visible .btn-label { max-width: 14rem; margin-left: 0.5rem; opacity: 1; }
+.btn-icon.is-on { color: var(--accent); }
+@media (max-width: 799px) { .title-hero .hero-actions { flex-wrap: wrap; } }
