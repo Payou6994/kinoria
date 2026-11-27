@@ -8,7 +8,7 @@ import (
 )
 
 // Guide des programmes : les émissions des chaînes importées sur une fenêtre courte (quelques heures passées, un jour
-// et demi à venir), remplacées en bloc à chaque import. epg_id est en minuscules (rapprochement avec channels.epg_id).
+// et demi à venir), remplacées en bloc à chaque import. epg_id est la clé de la chaîne (GuideKey).
 
 const guideSchema = `CREATE TABLE IF NOT EXISTS programmes (
 	epg_id      TEXT    NOT NULL,
@@ -31,22 +31,13 @@ type Programme struct {
 	Category    string    `json:"category,omitempty"`
 }
 
-// GuideIDs renvoie les identifiants de guide des chaînes importées (en minuscules).
-func (s *Store) GuideIDs(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT lower(epg_id) FROM channels WHERE epg_id <> ''`)
-	if err != nil {
-		return nil, err
+// GuideKey est la clé sous laquelle les programmes d'une chaîne sont rangés : son identifiant de guide en minuscules,
+// ou « ch:<id> » quand la chaîne n'en a pas (programmes trouvés par son nom dans un guide externe).
+func GuideKey(c Channel) string {
+	if c.EPGID != "" {
+		return strings.ToLower(c.EPGID)
 	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
+	return "ch:" + strconv.FormatInt(c.Key, 10)
 }
 
 // ReplaceGuide remplace tout le guide par ces programmes et note la date de l'import.

@@ -32,6 +32,7 @@ type Settings struct {
 	ExcludeCategories []string // catégories du fournisseur à ne pas importer, par nom
 	MaxStreams        int      // lectures simultanées maximum ; 0 : limite du compte Xtream
 	VersionRules      string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
+	GuideURL          string   // guide des programmes XMLTV externe ; vide : celui du fournisseur
 }
 
 // DefaultVersionRules sont les étiquettes ajoutées aux versions quand l'administrateur n'en a pas défini.
@@ -49,6 +50,7 @@ const (
 	kExcludeCats   = "exclude_categories"
 	kMaxStreams    = "max_streams"
 	kVersionRules  = "version_rules"
+	kGuideURL      = "guide_url"
 	kLastSync      = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
 )
 
@@ -69,6 +71,7 @@ func fromMap(m map[string]string) Settings {
 		ExcludeGenres:     splitList(m[kExcludeGenres]),
 		ExcludeCategories: splitLines(m[kExcludeCats]),
 		VersionRules:      m[kVersionRules],
+		GuideURL:          m[kGuideURL],
 	}
 	if n, err := strconv.Atoi(m[kMaxStreams]); err == nil && n > 0 {
 		s.MaxStreams = n
@@ -98,6 +101,7 @@ func (s Settings) toMap() map[string]string {
 		kExcludeCats:   strings.Join(s.ExcludeCategories, "\n"),
 		kMaxStreams:    strconv.Itoa(s.MaxStreams),
 		kVersionRules:  s.VersionRules,
+		kGuideURL:      s.GuideURL,
 	}
 }
 
@@ -136,6 +140,13 @@ func (s *Settings) Validate() error {
 	s.TMDBKey = strings.TrimSpace(s.TMDBKey)
 	if s.TMDBLanguage = strings.TrimSpace(s.TMDBLanguage); s.TMDBLanguage == "" {
 		s.TMDBLanguage = "fr-FR"
+	}
+	s.GuideURL = strings.TrimSpace(s.GuideURL)
+	if s.GuideURL != "" {
+		u, err := url.Parse(s.GuideURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return errors.New("adresse du guide des programmes invalide (http:// ou https:// attendu)")
+		}
 	}
 	if s.MaxStreams < 0 || s.MaxStreams > 20 {
 		return errors.New("lectures simultanées : entre 0 (automatique) et 20")
@@ -196,7 +207,7 @@ func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) 
 		for i, g := range a.settings.ExcludeGenres {
 			ex[i] = strings.ToLower(g)
 		}
-		return a.src, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories}
+		return a.src, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories, GuideURL: a.settings.GuideURL}
 	})
 	// L'enrichissement TMDb tourne à part (enrichLoop) : la synchro le réveille et rend la main tout de suite.
 	a.Syncer.OnSynced(func(context.Context) { notify(a.wakeTMDB) })
@@ -260,6 +271,13 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 		_ = a.st.SaveSettings(ctx, map[string]string{kLastSync: ""})
 	}
 	a.apply(s)
+	if old.GuideURL != s.GuideURL {
+		// Autre guide : relu dès la prochaine synchro, sans attendre les 12 h.
+		if err := a.st.SetGuideAt(ctx, time.Time{}); err != nil {
+			return err
+		}
+		a.WakeSync()
+	}
 	if old.XtreamURL != s.XtreamURL || old.XtreamUser != s.XtreamUser || old.XtreamPassword != s.XtreamPassword ||
 		old.XtreamUserAgent != s.XtreamUserAgent || old.TMDBKey != s.TMDBKey || old.TMDBLanguage != s.TMDBLanguage ||
 		strings.Join(old.ExcludeCategories, "\n") != strings.Join(s.ExcludeCategories, "\n") {

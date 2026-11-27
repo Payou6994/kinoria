@@ -41,8 +41,14 @@ type Live interface {
 
 // Guide est implémentée par les sources qui fournissent le guide des programmes (XMLTV).
 type Guide interface {
-	// Guide parcourt les programmes de toutes les chaînes (fichier complet, lu au fil de l'eau). Fournisseur.
-	Guide(ctx context.Context, fn func(Programme) error) error
+	// Guide parcourt les chaînes et les programmes du guide (fichier complet, lu au fil de l'eau). Fournisseur.
+	Guide(ctx context.Context, h GuideHandler) error
+}
+
+// GuideHandler reçoit le contenu d'un guide : ses chaînes (identifiant et noms affichés), puis ses programmes.
+type GuideHandler struct {
+	Channel   func(id string, names []string)
+	Programme func(Programme) error
 }
 
 // Programme est une émission du guide, rattachée à une chaîne par son identifiant de guide (Channel.EPGID).

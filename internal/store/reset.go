@@ -139,3 +139,6 @@ func fold(s string) string {
 	}
 	return b.String()
 }
+
+// Fold réduit un nom à ses lettres et chiffres, en minuscules et sans accents (rapprochement de noms).
+func Fold(s string) string { return fold(s) }

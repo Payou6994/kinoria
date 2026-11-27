@@ -213,6 +213,7 @@ function ServerSettingsPage() {
   const [language, setLanguage] = useState("fr-FR");
   const [interval, setInterval_] = useState(360);
   const [genres, setGenres] = useState("");
+  const [guideUrl, setGuideUrl] = useState("");
   const [xTest, setXTest] = useState<TestResult | "pending">();
   const [tTest, setTTest] = useState<TestResult | "pending">();
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -229,6 +230,7 @@ function ServerSettingsPage() {
     setLanguage(s.tmdbLanguage);
     setInterval_(s.syncIntervalMinutes);
     setGenres(s.excludeGenres.join(", "));
+    setGuideUrl(s.guideUrl ?? "");
     setXPassword("");
     setTmdbKey("");
   };
@@ -264,6 +266,7 @@ function ServerSettingsPage() {
         tmdbLanguage: language,
         syncIntervalMinutes: interval,
         excludeGenres: genres.split(",").map((g) => g.trim()).filter(Boolean),
+        guideUrl,
       });
       fill(s);
       setMsg({ ok: true, text: "Configuration enregistrée. Une synchronisation démarre si la source, les catégories ou TMDb ont changé." });
@@ -370,6 +373,21 @@ function ServerSettingsPage() {
           Tester la clé
         </button>
         <TestLine result={tTest} />
+      </div>
+
+      <div className="panel">
+        <h3>Guide des programmes</h3>
+        <p className="muted">
+          Par défaut, le guide du compte Xtream (relu toutes les 12 h). Si celui de votre fournisseur est vide ou incomplet, indiquez ici l'adresse
+          d'un guide XMLTV (fichier .xml ou .xml.gz) : il le remplace, et ses chaînes sont rapprochées des vôtres par identifiant, sinon par nom.
+        </p>
+        <div className="form-grid">
+          <label className="field wide">
+            <span>Adresse d'un guide XMLTV (facultatif)</span>
+            <input value={guideUrl} onChange={(e) => setGuideUrl(e.target.value)} placeholder="https://exemple.org/guide.xml.gz" spellCheck={false} />
+            <small className="muted">Vide : guide du fournisseur. Un changement relit le guide à la synchronisation suivante.</small>
+          </label>
+        </div>
       </div>
 
       <div className="panel">

@@ -79,10 +79,8 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 			groups = append(groups, channelGroup{Name: c.Category, Channels: []channelView{}})
 		}
 		v := channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive}
-		if c.EPGID != "" {
-			now, next := nowNext(guide[strings.ToLower(c.EPGID)], at)
-			v.Now, v.Next = slot(now), slot(next)
-		}
+		now, next := nowNext(guide[store.GuideKey(c)], at)
+		v.Now, v.Next = slot(now), slot(next)
 		groups[i].Channels = append(groups[i].Channels, v)
 	}
 	writeJSON(w, map[string]any{"categories": groups})
@@ -105,20 +103,18 @@ func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{}
-	if c.EPGID != "" {
-		at := time.Now()
-		guide, err := s.st.NowNext(r.Context(), at)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		now, next := nowNext(guide[strings.ToLower(c.EPGID)], at)
-		if now != nil {
-			out["now"] = now
-		}
-		if next != nil {
-			out["next"] = next
-		}
+	at := time.Now()
+	guide, err := s.st.NowNext(r.Context(), at)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	now, next := nowNext(guide[store.GuideKey(c)], at)
+	if now != nil {
+		out["now"] = now
+	}
+	if next != nil {
+		out["next"] = next
 	}
 	writeJSON(w, out)
 }

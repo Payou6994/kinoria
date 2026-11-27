@@ -210,6 +210,7 @@ export interface ServerSettings {
   tmdbLanguage: string;
   syncIntervalMinutes: number;
   excludeGenres: string[];
+  guideUrl: string;
 }
 
 export interface SettingsInput {
@@ -224,6 +225,7 @@ export interface SettingsInput {
   tmdbLanguage: string;
   syncIntervalMinutes: number;
   excludeGenres: string[];
+  guideUrl?: string;
 }
 
 export interface AdminStatus {

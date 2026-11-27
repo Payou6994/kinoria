@@ -1,0 +1,158 @@
+// Package xmltv lit un guide des programmes au format XMLTV, au fil de l'eau : guide du fournisseur (xmltv.php) ou
+// guide externe choisi dans l'administration (souvent compressé en .gz).
+package xmltv
+
+import (
+	"bufio"
+	"compress/gzip"
+	"context"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"kinoria/internal/source"
+)
+
+// Handler reçoit le contenu du guide : les chaînes (identifiant et noms affichés) puis les programmes.
+type Handler = source.GuideHandler
+
+type text struct {
+	Lang string `xml:"lang,attr"`
+	Text string `xml:",chardata"`
+}
+
+type rawProgramme struct {
+	Start    string   `xml:"start,attr"`
+	Stop     string   `xml:"stop,attr"`
+	Channel  string   `xml:"channel,attr"`
+	Title    []text   `xml:"title"`
+	Desc     []text   `xml:"desc"`
+	Category []string `xml:"category"`
+}
+
+type rawChannel struct {
+	ID    string `xml:"id,attr"`
+	Names []text `xml:"display-name"`
+}
+
+// Time lit une date XMLTV (« 20261127180000 +0100 », fuseau facultatif).
+func Time(v string) (time.Time, bool) {
+	v = strings.TrimSpace(v)
+	for _, layout := range []string{"20060102150405 -0700", "20060102150405 -07:00", "20060102150405"} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// Parse décode un guide XMLTV, compressé en gzip ou non. Les programmes sans chaîne, sans titre ou aux dates
+// incohérentes sont ignorés.
+func Parse(r io.Reader, h Handler) error {
+	br := bufio.NewReader(r)
+	if magic, _ := br.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
+		zr, err := gzip.NewReader(br)
+		if err != nil {
+			return fmt.Errorf("guide des programmes illisible : %w", err)
+		}
+		defer zr.Close()
+		r = zr
+	} else {
+		r = br
+	}
+	dec := xml.NewDecoder(r)
+	dec.Strict = false
+	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil } // UTF-8 attendu
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("guide des programmes illisible : %w", err)
+		}
+		se, ok := tok.(xml.StartElement)
+		if !ok {
+			continue
+		}
+		switch se.Name.Local {
+		case "channel":
+			var c rawChannel
+			if err := dec.DecodeElement(&c, &se); err != nil {
+				return fmt.Errorf("guide des programmes illisible : %w", err)
+			}
+			if h.Channel != nil && strings.TrimSpace(c.ID) != "" {
+				names := make([]string, 0, len(c.Names))
+				for _, n := range c.Names {
+					if t := strings.TrimSpace(n.Text); t != "" {
+						names = append(names, t)
+					}
+				}
+				h.Channel(strings.TrimSpace(c.ID), names)
+			}
+		case "programme":
+			var p rawProgramme
+			if err := dec.DecodeElement(&p, &se); err != nil {
+				return fmt.Errorf("guide des programmes illisible : %w", err)
+			}
+			start, ok1 := Time(p.Start)
+			stop, ok2 := Time(p.Stop)
+			ch := strings.TrimSpace(p.Channel)
+			if !ok1 || !ok2 || !stop.After(start) || ch == "" || len(p.Title) == 0 {
+				continue
+			}
+			prog := source.Programme{Channel: ch, Start: start, Stop: stop, Title: pick(p.Title)}
+			if len(p.Desc) > 0 {
+				prog.Description = pick(p.Desc)
+			}
+			if len(p.Category) > 0 {
+				prog.Category = strings.TrimSpace(p.Category[0])
+			}
+			if prog.Title == "" || h.Programme == nil {
+				continue
+			}
+			if err := h.Programme(prog); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// pick choisit le texte en français s'il existe, sinon le premier.
+func pick(vals []text) string {
+	for _, v := range vals {
+		if strings.HasPrefix(strings.ToLower(v.Lang), "fr") && strings.TrimSpace(v.Text) != "" {
+			return strings.TrimSpace(v.Text)
+		}
+	}
+	return strings.TrimSpace(vals[0].Text)
+}
+
+// client : pas de délai global (un guide peut être long à venir), la durée est bornée par le contexte.
+var client = &http.Client{}
+
+// Fetch télécharge un guide externe (http ou https) et le passe à Parse.
+func Fetch(ctx context.Context, url, userAgent string, h Handler) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("guide des programmes : adresse invalide")
+	}
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("guide des programmes : %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("guide des programmes : HTTP %d", resp.StatusCode)
+	}
+	return Parse(resp.Body, h)
+}

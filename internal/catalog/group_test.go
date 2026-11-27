@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -278,17 +279,21 @@ func TestSyncChannels(t *testing.T) {
 	}
 }
 
-// guideSource ajoute un guide des programmes à liveSource.
-type guideSource struct {
+// fakeGuideSource ajoute un guide des programmes à liveSource.
+type fakeGuideSource struct {
 	liveSource
+	chans map[string][]string
 	progs []source.Programme
 	reads int
 }
 
-func (g *guideSource) Guide(_ context.Context, fn func(source.Programme) error) error {
+func (g *fakeGuideSource) Guide(_ context.Context, h source.GuideHandler) error {
 	g.reads++
+	for id, names := range g.chans {
+		h.Channel(id, names)
+	}
 	for _, p := range g.progs {
-		if err := fn(p); err != nil {
+		if err := h.Programme(p); err != nil {
 			return err
 		}
 	}
@@ -303,7 +308,7 @@ func TestSyncGuide(t *testing.T) {
 	}
 	defer st.Close()
 	now := time.Now().Truncate(time.Minute)
-	src := &guideSource{liveSource: liveSource{channels: []source.Channel{{Key: 1, Name: "TF1", EPGID: "TF1.fr", Category: "FR"}}}}
+	src := &fakeGuideSource{liveSource: liveSource{channels: []source.Channel{{Key: 1, Name: "TF1", EPGID: "TF1.fr", Category: "FR"}}}}
 	src.progs = []source.Programme{
 		{Channel: "tf1.fr", Start: now.Add(-30 * time.Minute), Stop: now.Add(30 * time.Minute), Title: "En cours"},
 		{Channel: "TF1.fr", Start: now.Add(30 * time.Minute), Stop: now.Add(90 * time.Minute), Title: "Ensuite"},
@@ -326,5 +331,27 @@ func TestSyncGuide(t *testing.T) {
 	sy.Run(ctx)
 	if src.reads != 1 {
 		t.Fatalf("guide relu %d fois", src.reads)
+	}
+}
+
+// Guide externe : chaînes rapprochées par leur nom quand les identifiants ne correspondent pas.
+func TestGuideMatchByName(t *testing.T) {
+	chs := []store.Channel{
+		{Key: 1, Name: "TF1 HD", EPGID: "tf1.fr"},
+		{Key: 2, Name: "France 2 FHD", EPGID: "inconnu.fr"},
+		{Key: 3, Name: "Arte"},
+	}
+	m := newGuideMatcher(chs)
+	m.channel("TF1.fr", []string{"TF1"})
+	m.channel("C4.api.telerama.fr", []string{"France 2"})
+	m.channel("C111.api.telerama.fr", []string{"ARTE", "Arte HD"})
+	m.channel("C1.api.telerama.fr", []string{"TF1"}) // TF1 déjà trouvée par son identifiant : pas de doublon
+	cases := map[string][]string{
+		"TF1.fr": {"tf1.fr"}, "C4.api.telerama.fr": {"inconnu.fr"}, "C111.api.telerama.fr": {"ch:3"}, "C1.api.telerama.fr": nil, "autre": nil,
+	}
+	for id, want := range cases {
+		if got := m.keys(id); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s : %v, attendu %v", id, got, want)
+		}
 	}
 }

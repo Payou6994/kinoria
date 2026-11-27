@@ -36,6 +36,7 @@ type settingsView struct {
 	TMDBLanguage        string   `json:"tmdbLanguage"`
 	SyncIntervalMinutes int      `json:"syncIntervalMinutes"`
 	ExcludeGenres       []string `json:"excludeGenres"`
+	GuideURL            string   `json:"guideUrl"`
 }
 
 // settingsInput : un secret absent (nil) reste inchangé, une chaîne vide l'efface.
@@ -51,6 +52,7 @@ type settingsInput struct {
 	TMDBLanguage        string   `json:"tmdbLanguage"`
 	SyncIntervalMinutes int      `json:"syncIntervalMinutes"`
 	ExcludeGenres       []string `json:"excludeGenres"`
+	GuideURL            *string  `json:"guideUrl"` // absent : inchangé
 }
 
 func view(s app.Settings) settingsView {
@@ -66,6 +68,7 @@ func view(s app.Settings) settingsView {
 		XtreamURL: s.XtreamURL, XtreamUser: s.XtreamUser, XtreamPasswordSet: s.XtreamPassword != "",
 		XtreamUserAgent: s.XtreamUserAgent, MaxStreams: s.MaxStreams, ExcludeCategories: cats, VersionRules: s.VersionRules,
 		TMDBKeySet: s.TMDBKey != "", TMDBLanguage: s.TMDBLanguage, SyncIntervalMinutes: int(s.SyncInterval.Minutes()), ExcludeGenres: ex,
+		GuideURL: s.GuideURL,
 	}
 }
 
@@ -83,6 +86,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		XtreamURL: in.XtreamURL, XtreamUser: in.XtreamUser, XtreamPassword: cur.XtreamPassword,
 		XtreamUserAgent: in.XtreamUserAgent, MaxStreams: in.MaxStreams, VersionRules: cur.VersionRules,
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
+		GuideURL: cur.GuideURL,
+	}
+	if in.GuideURL != nil {
+		next.GuideURL = *in.GuideURL
 	}
 	for _, g := range in.ExcludeGenres {
 		if g = strings.TrimSpace(g); g != "" {
