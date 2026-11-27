@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, episodeCode, genresOf, img, type Title } from "../api";
+import { tvTrailer } from "../device";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { personPath, playPath, startAt } from "../paths";
@@ -91,6 +92,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const left = resuming && row?.duration ? Math.max(1, Math.round((row.duration - row.position) / 60)) : 0;
   const sources = useSources(title.id, !series);
   const [sourceId, setSourceId] = useState<number>();
+  const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
 
   return (
@@ -116,6 +118,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             )}
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
+          {trailerError && <p className="error">Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).</p>}
           <div className="hero-actions">
             <button
               className="btn btn-play"
@@ -127,6 +130,17 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <Icon name="play" size={24} /> {resuming ? "Reprendre" : "Lecture"}
               {playEp ? ` ${episodeCode(playEp)}` : ""}
             </button>
+            {title.trailer && tvTrailer() && (
+              <button
+                className="btn btn-more"
+                onClick={() => {
+                  if (!tvTrailer()?.(title.trailer!)) setTrailerError(true);
+                }}
+                data-nav-item
+              >
+                <Icon name="play" size={24} /> Bande-annonce
+              </button>
+            )}
             {resuming && (
               <button
                 className="btn btn-more"

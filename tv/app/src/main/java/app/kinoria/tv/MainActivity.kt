@@ -188,6 +188,28 @@ class MainActivity : Activity() {
                 startActivityForResult(Intent(this@MainActivity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_JSON, json), PLAY)
             }
         }
+
+        /**
+         * Bande-annonce YouTube : ouverte dans l'application YouTube de la TV (sinon le navigateur), en plein écran,
+         * plutôt qu'intégrée à la page (elle captait la télécommande). Faux si rien ne sait l'ouvrir.
+         */
+        @JavascriptInterface
+        fun openTrailer(id: String): Boolean {
+            if (!Regex("[A-Za-z0-9_-]{6,20}").matches(id)) return false
+            val candidates = listOf(
+                Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")),
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id")),
+            )
+            val intent = candidates.firstOrNull { it.resolveActivity(packageManager) != null } ?: return false
+            runOnUiThread {
+                try {
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    // Application disparue entre-temps : rien à faire, l'utilisateur reste sur la fiche.
+                }
+            }
+            return true
+        }
     }
 
     @Deprecated("API Activity simple, sans AndroidX")

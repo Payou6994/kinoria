@@ -30,6 +30,16 @@ export function nativePlayer(): NativeBridge | undefined {
   return tvApp && typeof b?.play === "function" ? (b as NativeBridge) : undefined;
 }
 
+/**
+ * Bande-annonce dans l'application Kinoria TV : ouverte dans l'application YouTube de la TV (versions de l'application
+ * qui le savent). undefined hors de l'application, ou si elle est trop ancienne.
+ */
+export function tvTrailer(): ((id: string) => boolean) | undefined {
+  const b = (window as unknown as { KinoriaTV?: { openTrailer?: (id: string) => boolean } }).KinoriaTV;
+  const open = b?.openTrailer;
+  return tvApp && typeof open === "function" ? (id: string) => !!open.call(b, id) : undefined;
+}
+
 /** Ce que le lecteur natif renvoie à la fermeture. */
 export interface NativeResult {
   ended?: boolean;

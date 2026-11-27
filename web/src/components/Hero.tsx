@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { genresOf, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
-import { titlePath, playPath } from "../paths";
+import { titlePath } from "../paths";
 import { tvApp } from "../device";
+import { useProfile } from "../profile";
+import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
 
 export function TitleArt({ title, className }: { title: Title; className: string }) {
@@ -45,6 +47,7 @@ export function useHeroTrailer(title: Title) {
 }
 
 export function Hero({ title }: { title: Title }) {
+  const profile = useProfile();
   const { ref, trailer, soundButton } = useHeroTrailer(title);
   const genres = genresOf(title).slice(0, 3);
   return (
@@ -62,7 +65,7 @@ export function Hero({ title }: { title: Title }) {
         </p>
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">
-          <button className="btn btn-play" disabled={title.kind !== "movie"} title={title.kind === "movie" ? "Lecture" : "Lecture des séries : bientôt"} onClick={() => navigate(playPath(title.id))} data-nav-item>
+          <button className="btn btn-play" title="Lecture" onClick={() => void playTitle(title, profile?.id)} data-nav-item>
             <Icon name="play" size={24} /> Lecture
           </button>
           <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))} data-nav-item>

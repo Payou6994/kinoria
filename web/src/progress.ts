@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type Episode, type Progress } from "./api";
+import { api, type Episode, type Progress, type Title } from "./api";
+import { playPath, titlePath } from "./paths";
+import { navigate } from "./router";
 import { useProfile } from "./profile";
 
 /** En dessous de cette position (secondes), la lecture n'a pas vraiment commencé : on repart du début. */
@@ -48,4 +50,22 @@ export function seriesTarget(episodes: Episode[], rows: Progress[]): { episode?:
   if (i < 0) return { episode: episodes[0], resume: false };
   if (!last.finished) return { episode: episodes[i], resume: last.position >= MIN_RESUME };
   return { episode: episodes[i + 1] ?? episodes[0], resume: false };
+}
+
+/**
+ * Lance un titre depuis une bannière ou un aperçu : un film directement ; une série à l'épisode en cours (sinon le
+ * suivant, sinon le premier), comme le bouton de sa fiche. En cas d'échec, la fiche s'ouvre.
+ */
+export async function playTitle(t: Title, pid: number | undefined) {
+  if (t.kind !== "series") {
+    navigate(playPath(t.id));
+    return;
+  }
+  try {
+    const [{ episodes }, rows] = await Promise.all([api.episodes(t.id), pid ? api.progress(pid, t.id) : Promise.resolve([])]);
+    const target = seriesTarget(episodes, rows);
+    navigate(target.episode ? playPath(t.id, target.episode.id) : titlePath(t.id));
+  } catch {
+    navigate(titlePath(t.id));
+  }
 }
