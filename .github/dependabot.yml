@@ -1,31 +1,41 @@
-# Dependabot : mises à jour des dépendances par pull request, chaque semaine, regroupées par écosystème.
-# Les correctifs de sécurité arrivent en plus, dès qu'une faille est publiée.
+# Dependabot : mises à jour des dépendances par pull request, chaque lundi.
+# Par écosystème, deux PR au plus : une pour les versions mineures et correctives (sans risque attendu), une pour les
+# versions majeures (à tester : elles vont souvent ensemble, ex. Vite et son plugin React). Les correctifs de sécurité
+# arrivent aussi regroupés, dès qu'une faille est publiée.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
     schedule: { interval: weekly, day: monday }
     groups:
-      go: { patterns: ["*"] }
+      go-securite: { applies-to: security-updates, patterns: ["*"] }
+      go: { patterns: ["*"], update-types: ["minor", "patch"] }
+      go-majeures: { patterns: ["*"], update-types: ["major"] }
     commit-message: { prefix: "deps(go)" }
 
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly, day: monday }
     groups:
+      web-securite: { applies-to: security-updates, patterns: ["*"] }
       web: { patterns: ["*"], update-types: ["minor", "patch"] }
+      web-majeures: { patterns: ["*"], update-types: ["major"] }
     commit-message: { prefix: "deps(web)" }
 
   - package-ecosystem: gradle
     directory: /tv
     schedule: { interval: weekly, day: monday }
     groups:
+      tv-securite: { applies-to: security-updates, patterns: ["*"] }
       tv: { patterns: ["*"], update-types: ["minor", "patch"] }
+      tv-majeures: { patterns: ["*"], update-types: ["major"] }
     commit-message: { prefix: "deps(tv)" }
 
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly, day: monday }
+    groups:
+      docker: { patterns: ["*"] }
     commit-message: { prefix: "deps(docker)" }
 
   - package-ecosystem: github-actions
