@@ -275,8 +275,9 @@ type scheduleRow struct {
 	Programmes []store.Programme `json:"programmes"`
 }
 
-// schedule : GET /api/live/schedule?cat=…&from=…&hours=… — grille des programmes des chaînes d'une catégorie (ou des
-// favoris du profil : ?fav=<pid>) entre from (secondes Unix, défaut : maintenant) et from + hours.
+// schedule : GET /api/live/schedule?cat=…&from=…&hours=… — grille des programmes des chaînes d'une catégorie (de toutes
+// les chaînes : ?all=1 ; des favoris du profil : ?fav=<pid>) entre from (secondes Unix, défaut : maintenant) et
+// from + hours.
 func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	from := time.Now()
@@ -294,7 +295,9 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var pick []store.Channel
-	if fav := q.Get("fav"); fav != "" {
+	if q.Get("all") == "1" {
+		pick = chs // déjà dans l'ordre des numéros du fournisseur
+	} else if fav := q.Get("fav"); fav != "" {
 		r.SetPathValue("pid", fav)
 		pid, ok := s.ownedProfile(w, r)
 		if !ok {

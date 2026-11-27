@@ -314,10 +314,14 @@ export const api = {
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),
   live: (signal?: AbortSignal) => get<{ categories: ChannelGroup[] }>("/api/live", {}, signal),
-  schedule: (list: { cat: string } | { fav: number }, from: number, hours: number, signal?: AbortSignal) =>
+  schedule: (list: { all: true } | { cat: string } | { fav: number }, from: number, hours: number, signal?: AbortSignal) =>
     get<{ from: number; to: number; channels: ScheduleRow[] }>(
       "/api/live/schedule",
-      { ...("cat" in list ? { cat: list.cat } : { fav: String(list.fav) }), from: String(from), hours: String(hours) },
+      {
+        ...("all" in list ? { all: "1" } : "cat" in list ? { cat: list.cat } : { fav: String(list.fav) }),
+        from: String(from),
+        hours: String(hours),
+      },
       signal,
     ),
   channelGuide: (id: number, signal?: AbortSignal) => get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, {}, signal),
