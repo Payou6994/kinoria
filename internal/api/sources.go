@@ -120,8 +120,8 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 }
 
 // sourceViews regroupe les sources de même qualité (souvent le même fichier publié dans plusieurs catégories),
-// les classe de la meilleure à la moins bonne et marque la version lue par défaut.
-func sourceViews(srcs []movieSource, rules []catalog.Rule) []sourceView {
+// les classe de la meilleure à la moins bonne et marque la version lue par défaut (la meilleure si best).
+func sourceViews(srcs []movieSource, rules []catalog.Rule, best bool) []sourceView {
 	byLabel := map[string]int{}
 	var out []sourceView
 	for _, ver := range srcs {
@@ -155,7 +155,11 @@ func sourceViews(srcs []movieSource, rules []catalog.Rule) []sourceView {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].rank > out[j].rank })
 	if len(out) > 0 {
-		out[defaultSource(out)].Default = true
+		i := 0
+		if !best {
+			i = defaultSource(out)
+		}
+		out[i].Default = true
 	}
 	return out
 }
@@ -178,6 +182,10 @@ func defaultSource(views []sourceView) int {
 	return best
 }
 
+// wantsBest : le client lit tout (?best=1, lecteur natif de Kinoria TV) ; la version par défaut est alors la
+// meilleure, 4K et Dolby Vision comprises.
+func wantsBest(r *http.Request) bool { return r.URL.Query().Get("best") == "1" }
+
 // pickSource renvoie la source demandée (?source=<id de relation>) ou celle par défaut.
 // ok est faux si les sources sont inconnues.
 func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
@@ -187,7 +195,7 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 	}
 	want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64)
 	if want == 0 {
-		for _, v := range sourceViews(srcs, s.versionRules()) {
+		for _, v := range sourceViews(srcs, s.versionRules(), wantsBest(r)) {
 			if v.Default {
 				want = v.ID
 			}
@@ -218,7 +226,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	views := sourceViews(srcs, s.versionRules())
+	views := sourceViews(srcs, s.versionRules(), wantsBest(r))
 	if views == nil {
 		views = []sourceView{}
 	}

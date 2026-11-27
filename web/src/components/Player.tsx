@@ -65,7 +65,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
   // Version choisie sur la page du film (?source=), transmise à chaque appel ; sinon le serveur prend celle par défaut.
   const source = episode ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
-  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : ""].filter(Boolean).join("&");
+  // Lecteur natif : version par défaut = la meilleure (4K, Dolby Vision), que la TV décode elle-même.
+  const best = !episode && !source && !!nativePlayer();
+  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : ""].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
@@ -166,7 +168,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   useEffect(() => {
     if (!native || !info || resume === undefined || nativeStarted.current) return;
     nativeStarted.current = true;
-    const q = [source ? `source=${source}` : "", "direct=1"].filter(Boolean).join("&");
+    const q = [source ? `source=${source}` : "", best ? "best=1" : "", "direct=1"].filter(Boolean).join("&");
     native.play(
       JSON.stringify({
         url: `${location.origin}${base}/stream?${q}`,
@@ -180,7 +182,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         subtitleLang: preferredSubtitleLang() ?? "",
       }),
     );
-  }, [native, info, resume, base, source, pid, id, episode]);
+  }, [native, info, resume, base, source, best, pid, id, episode]);
 
   // Retour du lecteur natif : épisode suivant en fin d'épisode, message en cas d'erreur, sinon retour à la page.
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Source } from "../api";
+import { nativePlayer } from "../device";
 
 /** Charge les versions d'un film (qualités), mises en cache par le serveur. */
 export function useSources(id: number, enabled: boolean): Source[] | null {
@@ -9,7 +10,8 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
     const ac = new AbortController();
     setSources(null);
     api
-      .sources(id, ac.signal)
+      // Lecteur natif (Kinoria TV) : la TV lit la 4K et le Dolby Vision, la meilleure version est proposée d'abord.
+      .sources(id, !!nativePlayer(), ac.signal)
       .then((r) => setSources(r.sources))
       .catch(() => !ac.signal.aborted && setSources([]));
     return () => ac.abort();
