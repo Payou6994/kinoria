@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -233,6 +234,11 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
 		return
 	}
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:live:%d", userID(r), c.Key), "la chaîne "+c.Name)
+	if !ok {
+		return
+	}
+	defer done()
 	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
 	open := func() (io.ReadCloser, func(), error) {
 		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)

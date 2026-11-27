@@ -26,8 +26,9 @@ type Server struct {
 	play  *play.Player
 	hw    atomic.Pointer[play.HW]
 
-	streams streamLeases // lectures en cours, pour la limite de flux simultanés
-	hidden  hiddenCache  // titres masqués par catégories interdites (droits des comptes)
+	streams  streamLeases // lectures en cours, pour la limite de flux simultanés
+	hidden   hiddenCache  // titres masqués par catégories interdites (droits des comptes)
+	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -67,6 +68,8 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/admin/users", s.createUser)
 	mux.HandleFunc("PUT /api/admin/users/{uid}", s.updateUser)
 	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
+	mux.HandleFunc("GET /api/admin/activity", s.activityList)
+	mux.HandleFunc("DELETE /api/admin/activity/{id}", s.activityStop)
 	mux.HandleFunc("GET /api/admin/invites", s.invites)
 	mux.HandleFunc("POST /api/admin/invites", s.createInvite)
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.deleteInvite)

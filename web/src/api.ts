@@ -275,6 +275,16 @@ export interface TestResult {
 
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
+/** Lecture en cours (tableau de bord). */
+export interface Playing {
+  id: string;
+  user: string;
+  what: string;
+  device: string;
+  address: string;
+  since: string;
+}
+
 /** Invitation vue par l'administrateur (le jeton n'est donné qu'à la création). */
 export interface Invite {
   id: number;
@@ -313,6 +323,8 @@ export const admin = {
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
   updateUser: (id: number, patch: { password?: string; isAdmin?: boolean; rights?: Rights }) => send("PUT", `/api/admin/users/${id}`, patch),
   deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
+  activity: () => get<Playing[]>("/api/admin/activity"),
+  stopActivity: (id: string) => send("DELETE", `/api/admin/activity/${encodeURIComponent(id)}`),
   invites: () => get<Invite[]>("/api/admin/invites"),
   createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),
   deleteInvite: (id: number) => send("DELETE", `/api/admin/invites/${id}`),

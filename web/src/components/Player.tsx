@@ -564,6 +564,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onEnded={() => {
             // Position réellement atteinte, pas la durée : un flux coupé avant la fin ne marque pas le titre comme vu.
             saveRef.current();
+            // Fin bien avant la durée prévue : flux coupé (lecture arrêtée par l'administrateur, panne). On l'explique
+            // au lieu de quitter ou de passer à l'épisode suivant.
+            if (src && total > 0 && current < total - 90) {
+              void explain(src, null).then(setError);
+              return;
+            }
             if (next) playNext();
             else onExit();
           }}

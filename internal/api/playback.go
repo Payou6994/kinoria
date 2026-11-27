@@ -144,7 +144,13 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		playError(w, err)
 		return
 	}
-	release, ok := s.lease(w, r, fmt.Sprintf("movie:%d", t.ID), fmt.Sprintf("le film « %s »", t.Name))
+	label := fmt.Sprintf("le film « %s »", t.Name)
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:movie:%d", userID(r), t.ID), label)
+	if !ok {
+		return
+	}
+	defer done()
+	release, ok := s.lease(w, r, fmt.Sprintf("movie:%d", t.ID), label)
 	if !ok {
 		return
 	}

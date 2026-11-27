@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type Invite, type Rights, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type Invite, type Playing, type Rights, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -42,6 +42,79 @@ const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle
 const when = (iso?: string) => (iso && !iso.startsWith("0001") ? dateFmt.format(new Date(iso)) : "—");
 const num = new Intl.NumberFormat("fr-FR");
 
+/** Lectures en cours : qui regarde quoi, sur quel appareil ; l'administrateur peut en arrêter une. */
+function ActivityPanel() {
+  const [list, setList] = useState<Playing[] | null>(null);
+  const [error, setError] = useState<string>();
+  const load = useCallback(() => {
+    admin
+      .activity()
+      .then((l) => (setList(l), setError(undefined)))
+      .catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, [load]);
+
+  const stop = async (p: Playing) => {
+    try {
+      await admin.stopActivity(p.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    load();
+  };
+
+  return (
+    <div className="panel">
+      <h3>Lectures en cours{list && list.length > 0 ? ` (${list.length})` : ""}</h3>
+      {error && <p className="error">{error}</p>}
+      {list?.length === 0 && <p className="muted">Personne ne regarde en ce moment.</p>}
+      {list && list.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Qui</th>
+              <th>Quoi</th>
+              <th>Appareil</th>
+              <th>Depuis</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <td>{p.user}</td>
+                <td>{p.what}</td>
+                <td>
+                  {p.device}
+                  <div className="muted rights-summary">{p.address}</div>
+                </td>
+                <td>{sinceText(p.since)}</td>
+                <td className="row-actions">
+                  <button type="button" className="link danger" onClick={() => void stop(p)}>
+                    Arrêter
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Durée écoulée depuis une date (« 3 min », « 1 h 20 »). */
+function sinceText(iso: string) {
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (min < 1) return "moins d'une minute";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
 function Dashboard() {
   const [s, setS] = useState<AdminStatus | null>(null);
   const [msg, setMsg] = useState<string>();
@@ -70,6 +143,7 @@ function Dashboard() {
   return (
     <>
       <h2 className="admin-title">Tableau de bord</h2>
+      <ActivityPanel />
       {(!s.sourceReady || !s.tmdbReady) && (
         <div className="notice">
           {!s.sourceReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
