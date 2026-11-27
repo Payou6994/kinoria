@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -201,8 +203,8 @@ func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 }
 
 // liveStream : GET /api/live/{id}/stream — flux d'une chaîne converti pour le navigateur.
-// Toute la TV en direct d'un compte compte pour une seule lecture : changer de chaîne ne demande pas de connexion de
-// plus chez le fournisseur (la précédente se ferme quand le lecteur quitte son flux).
+// Une chaîne regardée par plusieurs spectateurs n'utilise qu'une connexion chez le fournisseur (play.Hub) : seule son
+// ouverture réserve une connexion, libérée quand le dernier spectateur part.
 func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -227,15 +229,42 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
 		return
 	}
-	release, ok := s.lease(w, r, "live")
-	if !ok {
-		return
-	}
-	defer release()
 	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
-	if err := s.play.ServeLive(w, r, src, target); err != nil {
+	open := func() (io.ReadCloser, func(), error) {
+		release, err := s.liveLease(r, c.Key)
+		if err != nil {
+			return nil, nil, err
+		}
+		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte.
+		ctx, cancel := context.WithCancel(context.Background())
+		resp, err := src.Stream(target).Open(ctx, "")
+		if err != nil {
+			cancel()
+			release()
+			return nil, nil, err
+		}
+		return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, release, nil
+	}
+	err = s.play.ServeLive(w, r, strconv.FormatInt(c.Key, 10), open)
+	var refused errLiveRefused
+	switch {
+	case errors.As(err, &refused):
+		http.Error(w, refused.msg, http.StatusConflict)
+	case err != nil:
 		playError(w, err)
 	}
+}
+
+// cancelBody ferme le corps d'une réponse et annule sa requête.
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
 }
 
 // scheduleHours : durée maximale d'une grille demandée d'un coup.

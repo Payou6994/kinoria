@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -96,4 +97,55 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what string) (rel
 		return nil, false
 	}
 	return func() { s.streams.release(key) }, true
+}
+
+// recentPrefix indique si une lecture dont la clé commence par prefix s'est terminée il y a moins de leaseGrace
+// (le fournisseur la compte peut-être encore).
+func (l *streamLeases) recentPrefix(prefix string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, at := range l.recent {
+		if strings.HasPrefix(k, prefix) && time.Since(at) < leaseGrace {
+			return true
+		}
+	}
+	return false
+}
+
+// errLiveRefused : pas de connexion libre pour ouvrir une chaîne (message pour le spectateur).
+type errLiveRefused struct{ msg string }
+
+func (e errLiveRefused) Error() string { return e.msg }
+
+// liveWait : en zappant, la chaîne précédente libère sa connexion un instant après la demande de la suivante.
+const liveWait = 4 * time.Second
+
+// liveLease réserve la connexion d'une diffusion de chaîne. La clé est celle de la chaîne, pas du spectateur : tous
+// ceux qui la regardent partagent la même connexion (voir play.Hub).
+func (s *Server) liveLease(r *http.Request, channel int64) (func(), error) {
+	key := fmt.Sprintf("0:live:%d", channel)
+	// Une chaîne vient d'être quittée (zapping) : le fournisseur la compte encore quelques secondes, son compte n'est
+	// pas fiable. Sinon, on vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria).
+	if !s.streams.holds(key) && !s.streams.recentPrefix("0:live:") {
+		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
+			msg := fmt.Sprintf("Les %d connexions de l'abonnement sont utilisées (TV ou autre appareil). Réessayez quand l'une d'elles se libère.", acc.MaxConnections)
+			if acc.MaxConnections == 1 {
+				msg = "La connexion de l'abonnement est déjà utilisée (TV ou autre appareil). Réessayez quand elle se libère."
+			}
+			return nil, errLiveRefused{msg}
+		}
+	}
+	max := s.app.StreamLimit(r.Context())
+	deadline := time.Now().Add(liveWait)
+	for !s.streams.acquire(key, max) {
+		if time.Now().After(deadline) || r.Context().Err() != nil {
+			msg := fmt.Sprintf("Les %d lectures simultanées autorisées sont en cours. Arrêtez-en une pour regarder cette chaîne.", max)
+			if max == 1 {
+				msg = "Une lecture est déjà en cours et l'abonnement n'en autorise qu'une à la fois. Arrêtez-la pour regarder cette chaîne."
+			}
+			return nil, errLiveRefused{msg}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return func() { s.streams.release(key) }, nil
 }

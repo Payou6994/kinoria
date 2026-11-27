@@ -45,6 +45,7 @@ type Player struct {
 	relay  relay
 	tracks trackCache
 	subs   subStore
+	hub    Hub // diffusions de TV en direct (une connexion par chaîne, partagée)
 }
 
 type cachedInfo struct {
@@ -247,6 +248,11 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 // runFFmpeg lance ffmpeg et envoie sa sortie au navigateur. wrote indique si des octets ont déjà été envoyés
 // (après quoi un nouvel essai n'est plus possible).
 func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string)) (wrote bool, err error) {
+	return runFFmpegInput(w, r, label, start, args, onHead, nil)
+}
+
+// runFFmpegInput : comme runFFmpeg, avec une entrée lue par ffmpeg sur pipe:0 (TV en direct partagée).
+func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string), stdin io.Reader) (wrote bool, err error) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return false, ErrNoFFmpeg
@@ -255,6 +261,7 @@ func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float
 	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
 	stderr := &stderrCapture{onHead: onHead}
 	cmd.Stderr = stderr
+	cmd.Stdin = stdin
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return false, err
