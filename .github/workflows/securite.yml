@@ -70,10 +70,5 @@ jobs:
       - name: Construction de l'image (sans publication)
         run: docker build -t kinoria:scan .
       - name: Failles corrigées connues dans l'image (graves et critiques)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: kinoria:scan
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: table
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kinoria:scan
