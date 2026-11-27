@@ -436,3 +436,5 @@
 .rights-editor > .btn { margin-right: 0.5rem; }
 .history-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
 .history-head h3 { margin: 0; }
+.backup-restore-title { margin-top: 1.4rem; }
+.backup-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }

@@ -94,9 +94,12 @@ Seul le conteneur Kinoria est recréé ; la base est migrée automatiquement au 
 
 ### Sauvegarde
 
-Arrêtez le conteneur et copiez le dossier `KINORIA_DATA` (fichiers `kinoria.db*`). Il contient les comptes, profils,
-Ma liste, les réglages (dont les identifiants du fournisseur et la clé TMDb : à garder en lieu sûr) et le catalogue,
-qui se reconstruit de toute façon à la synchronisation suivante.
+Administration → Serveur → « Sauvegarde » : « Télécharger une sauvegarde » donne une copie complète du serveur, prise
+sans l'arrêter (comptes, profils, Ma liste, reprises, favoris, historique, réglages ; elle contient les identifiants du
+fournisseur et la clé TMDb : à garder en lieu sûr). Pour la restaurer, sur ce serveur ou une installation neuve (créez
+d'abord un administrateur provisoire) : « Restaurer », puis reconnectez-vous avec un compte de la sauvegarde.
+
+Sans passer par l'interface : arrêtez le conteneur et copiez le dossier `KINORIA_DATA` (fichiers `kinoria.db*`).
 
 ### Réglages techniques
 

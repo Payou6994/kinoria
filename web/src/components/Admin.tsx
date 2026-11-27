@@ -489,6 +489,7 @@ function ServerSettingsPage() {
 
   if (!saved) return <p className="muted">Chargement…</p>;
   return (
+    <>
     <form onSubmit={save}>
       <h2 className="admin-title">Serveur</h2>
 
@@ -632,6 +633,70 @@ function ServerSettingsPage() {
         </button>
       )}
     </form>
+    <BackupPanel />
+    </>
+  );
+}
+
+/** Sauvegarde de toute la base et restauration (remplace toutes les données). */
+function BackupPanel() {
+  const [file, setFile] = useState<File | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+
+  const restore = async () => {
+    if (!file) return;
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const r = await fetch("/api/admin/restore", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+      if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
+      setMsg({ ok: true, text: "Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger." });
+      window.setTimeout(() => location.assign("/"), 2500);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  return (
+    <div className="panel">
+      <h3>Sauvegarde</h3>
+      <p className="muted">
+        Une copie complète du serveur : comptes, profils, Ma liste, reprises de lecture, favoris, historique et réglages. Elle contient les
+        identifiants du fournisseur et la clé TMDb : gardez-la en lieu sûr.
+      </p>
+      <a className="btn btn-more" href="/api/admin/backup" download>
+        Télécharger une sauvegarde
+      </a>
+      <h3 className="backup-restore-title">Restaurer</h3>
+      <p className="muted">
+        Remplace toutes les données de ce serveur par celles de la sauvegarde (une installation neuve aussi : créez d'abord un administrateur
+        provisoire). Vous serez déconnecté : reconnectez-vous ensuite avec un compte de la sauvegarde.
+      </p>
+      <div className="backup-restore">
+        <input type="file" accept=".db,application/octet-stream" onChange={(e) => (setFile(e.target.files?.[0] ?? null), setConfirm(false))} />
+        {file && !confirm && (
+          <button type="button" className="btn btn-more" onClick={() => setConfirm(true)}>
+            Restaurer {file.name}
+          </button>
+        )}
+        {file && confirm && (
+          <>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void restore()}>
+              {busy ? "Restauration…" : "Confirmer : remplacer toutes les données"}
+            </button>
+            <button type="button" className="btn btn-more" disabled={busy} onClick={() => setConfirm(false)}>
+              Annuler
+            </button>
+          </>
+        )}
+      </div>
+      {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
+    </div>
   );
 }
 

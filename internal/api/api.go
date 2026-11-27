@@ -69,6 +69,8 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/admin/users", s.createUser)
 	mux.HandleFunc("PUT /api/admin/users/{uid}", s.updateUser)
 	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
+	mux.HandleFunc("GET /api/admin/backup", s.backup)
+	mux.HandleFunc("POST /api/admin/restore", s.restore)
 	mux.HandleFunc("GET /api/admin/activity", s.activityList)
 	mux.HandleFunc("GET /api/admin/history", s.historyList)
 	mux.HandleFunc("GET /api/admin/top", s.topWatched)

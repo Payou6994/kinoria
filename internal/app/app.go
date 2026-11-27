@@ -439,3 +439,16 @@ func (a *App) EnrichStatus(ctx context.Context) EnrichStatus {
 	total, pending, _ := a.st.EnrichCounts(ctx)
 	return EnrichStatus{Running: a.enriching.Load(), Total: total, Pending: pending}
 }
+
+// Reload relit la configuration en base (après une restauration) et relance synchronisation et tâches de fond.
+func (a *App) Reload(ctx context.Context) error {
+	m, err := a.st.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	a.apply(fromMap(m))
+	a.WakeSync()
+	notify(a.wakeTrend)
+	notify(a.wakeTMDB)
+	return nil
+}
