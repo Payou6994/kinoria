@@ -36,6 +36,8 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 		`DELETE FROM streams`,
 		`DELETE FROM titles`,
 		`DELETE FROM channels`, // les favoris restent : rattachés par nom après la synchro (RelinkFavorites)
+		`DELETE FROM programmes`,
+		`DELETE FROM settings WHERE key = 'guide_at'`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
@@ -137,3 +139,6 @@ func fold(s string) string {
 	}
 	return b.String()
 }
+
+// Fold réduit un nom à ses lettres et chiffres, en minuscules et sans accents (rapprochement de noms).
+func Fold(s string) string { return fold(s) }

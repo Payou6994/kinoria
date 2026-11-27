@@ -185,7 +185,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
-	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID))
+	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID), fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep)))
 	if !ok {
 		return
 	}
@@ -205,4 +205,15 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 
 func episodeTarget(ep *source.Episode) source.Ref {
 	return source.Ref{Kind: "episode", ID: ep.UUID, Container: ep.Container}
+}
+
+// episodeLabel : « S2E7 » (ou le nom de l'épisode s'il n'a pas de numéro).
+func episodeLabel(ep *source.Episode) string {
+	if ep.Season > 0 && ep.Number > 0 {
+		return fmt.Sprintf("S%dE%d", ep.Season, ep.Number)
+	}
+	if ep.Name != "" {
+		return ep.Name
+	}
+	return "un épisode"
 }

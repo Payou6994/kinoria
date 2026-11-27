@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,5 +276,90 @@ func TestSyncChannels(t *testing.T) {
 	sy.Run(ctx)
 	if chs, _ := st.Channels(ctx); len(chs) != 1 || chs[0].Key != 3 {
 		t.Fatalf("après exclusion : %+v", chs)
+	}
+}
+
+// fakeGuideSource ajoute un guide des programmes à liveSource.
+type fakeGuideSource struct {
+	liveSource
+	chans map[string][]string
+	progs []source.Programme
+	reads int
+}
+
+func (g *fakeGuideSource) Guide(_ context.Context, h source.GuideHandler) error {
+	g.reads++
+	for id, names := range g.chans {
+		h.Channel(id, names)
+	}
+	for _, p := range g.progs {
+		if err := h.Programme(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestSyncGuide(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Now().Truncate(time.Minute)
+	src := &fakeGuideSource{liveSource: liveSource{channels: []source.Channel{{Key: 1, Name: "TF1", EPGID: "TF1.fr", Category: "FR"}}}}
+	src.progs = []source.Programme{
+		{Channel: "tf1.fr", Start: now.Add(-30 * time.Minute), Stop: now.Add(30 * time.Minute), Title: "En cours"},
+		{Channel: "TF1.fr", Start: now.Add(30 * time.Minute), Stop: now.Add(90 * time.Minute), Title: "Ensuite"},
+		{Channel: "TF1.fr", Start: now.Add(90 * time.Minute), Stop: now.Add(2 * time.Hour), Title: "Plus tard"},
+		{Channel: "TF1.fr", Start: now.Add(-10 * time.Hour), Stop: now.Add(-9 * time.Hour), Title: "Trop ancien"},
+		{Channel: "Autre.fr", Start: now, Stop: now.Add(time.Hour), Title: "Chaîne non importée"},
+	}
+	sy := NewSyncer(st, func() (source.Source, Options) { return src, Options{} })
+	if !sy.Run(ctx) || sy.Status().Programmes != 3 {
+		t.Fatalf("synchro : %+v", sy.Status())
+	}
+	nn, err := st.NowNext(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := nn["tf1.fr"]; len(p) != 2 || p[0].Title != "En cours" || p[1].Title != "Ensuite" {
+		t.Fatalf("en ce moment / ensuite : %+v", nn)
+	}
+	// Grille : émissions qui chevauchent la période demandée.
+	sched, err := st.Schedule(ctx, []string{"tf1.fr", "absente"}, now.Add(45*time.Minute), now.Add(100*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := sched["tf1.fr"]; len(p) != 2 || p[0].Title != "Ensuite" || p[1].Title != "Plus tard" || len(sched["absente"]) != 0 {
+		t.Fatalf("grille : %+v", sched)
+	}
+	// Synchro suivante : le guide n'est pas relu avant 12 h.
+	sy.Run(ctx)
+	if src.reads != 1 {
+		t.Fatalf("guide relu %d fois", src.reads)
+	}
+}
+
+// Guide externe : chaînes rapprochées par leur nom quand les identifiants ne correspondent pas.
+func TestGuideMatchByName(t *testing.T) {
+	chs := []store.Channel{
+		{Key: 1, Name: "TF1 HD", EPGID: "tf1.fr"},
+		{Key: 2, Name: "France 2 FHD", EPGID: "inconnu.fr"},
+		{Key: 3, Name: "Arte"},
+	}
+	m := newGuideMatcher(chs)
+	m.channel("TF1.fr", []string{"TF1"})
+	m.channel("C4.api.telerama.fr", []string{"France 2"})
+	m.channel("C111.api.telerama.fr", []string{"ARTE", "Arte HD"})
+	m.channel("C1.api.telerama.fr", []string{"TF1"}) // TF1 déjà trouvée par son identifiant : pas de doublon
+	cases := map[string][]string{
+		"TF1.fr": {"tf1.fr"}, "C4.api.telerama.fr": {"inconnu.fr"}, "C111.api.telerama.fr": {"ch:3"}, "C1.api.telerama.fr": nil, "autre": nil,
+	}
+	for id, want := range cases {
+		if got := m.keys(id); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s : %v, attendu %v", id, got, want)
+		}
 	}
 }

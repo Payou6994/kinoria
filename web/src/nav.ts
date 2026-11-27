@@ -26,9 +26,13 @@ function focus(el: HTMLElement, row: Element) {
     return;
   }
   const r = el.getBoundingClientRect();
+  // Bandeau collé en haut de la page (guide des programmes) : l'élément sélectionné doit rester en dessous.
+  const sticky = document.querySelector("[data-nav-sticky]")?.getBoundingClientRect().bottom ?? 0;
+  const top = Math.max(80, sticky);
   // Marge en bas : la vignette sélectionnée (agrandie) ne doit pas toucher le bord de l'écran.
-  if (r.top < 80 || r.bottom > window.innerHeight - 40) {
-    window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.25, behavior: "smooth" });
+  if (r.top < top || r.bottom > window.innerHeight - 40) {
+    const at = sticky > 0 ? sticky + 12 : window.innerHeight * 0.25;
+    window.scrollTo({ top: window.scrollY + r.top - at, behavior: "smooth" });
   }
 }
 

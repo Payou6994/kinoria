@@ -1,23 +1,56 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // TV en direct (phase 3) : liste des chaînes par catégorie, logos relayés et favoris par profil.
 // Ni l'adresse des logos ni rien qui désigne le fournisseur ne part au navigateur : seul l'identifiant de la chaîne.
 
 type channelView struct {
-	ID      int64  `json:"id"`
-	Num     int    `json:"num,omitempty"`
-	Name    string `json:"name"`
-	Logo    bool   `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
-	Archive bool   `json:"archive,omitempty"`
+	ID      int64     `json:"id"`
+	Num     int       `json:"num,omitempty"`
+	Name    string    `json:"name"`
+	Logo    bool      `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
+	Archive bool      `json:"archive,omitempty"`
+	Now     *slotView `json:"now,omitempty"`  // émission en cours (guide des programmes)
+	Next    *slotView `json:"next,omitempty"` // émission suivante
+}
+
+// slotView est une émission du guide, sans son résumé (liste des chaînes : réponse légère).
+type slotView struct {
+	Title string `json:"title"`
+	Start int64  `json:"start"` // secondes Unix
+	Stop  int64  `json:"stop"`
+}
+
+func slot(p *store.Programme) *slotView {
+	if p == nil {
+		return nil
+	}
+	return &slotView{Title: p.Title, Start: p.Start.Unix(), Stop: p.Stop.Unix()}
+}
+
+// nowNext sépare l'émission en cours de la suivante (la première peut déjà être « ensuite » s'il y a un trou).
+func nowNext(progs []store.Programme, at time.Time) (now, next *store.Programme) {
+	for i := range progs {
+		p := &progs[i]
+		if !p.Start.After(at) && p.Stop.After(at) {
+			now = p
+		} else if p.Start.After(at) && next == nil {
+			next = p
+		}
+	}
+	return now, next
 }
 
 type channelGroup struct {
@@ -32,6 +65,12 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	at := time.Now()
+	guide, err := s.st.NowNext(r.Context(), at)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	groups := []channelGroup{}
 	index := map[string]int{}
 	for _, c := range chs {
@@ -41,9 +80,45 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 			index[c.Category] = i
 			groups = append(groups, channelGroup{Name: c.Category, Channels: []channelView{}})
 		}
-		groups[i].Channels = append(groups[i].Channels, channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive})
+		v := channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive}
+		now, next := nowNext(guide[store.GuideKey(c)], at)
+		v.Now, v.Next = slot(now), slot(next)
+		groups[i].Channels = append(groups[i].Channels, v)
 	}
 	writeJSON(w, map[string]any{"categories": groups})
+}
+
+// channelGuide : GET /api/live/{id}/guide — émission en cours et suivante d'une chaîne, avec leur résumé.
+func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "id")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	c, found, err := s.st.Channel(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	out := map[string]any{}
+	at := time.Now()
+	guide, err := s.st.NowNext(r.Context(), at)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	now, next := nowNext(guide[store.GuideKey(c)], at)
+	if now != nil {
+		out["now"] = now
+	}
+	if next != nil {
+		out["next"] = next
+	}
+	writeJSON(w, out)
 }
 
 // channelLogo : GET /api/live/{id}/logo — logo de la chaîne, relayé depuis la source et gardé un jour par le navigateur.
@@ -128,8 +203,8 @@ func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 }
 
 // liveStream : GET /api/live/{id}/stream — flux d'une chaîne converti pour le navigateur.
-// Toute la TV en direct d'un compte compte pour une seule lecture : changer de chaîne ne demande pas de connexion de
-// plus chez le fournisseur (la précédente se ferme quand le lecteur quitte son flux).
+// Une chaîne regardée par plusieurs spectateurs n'utilise qu'une connexion chez le fournisseur (play.Hub) : seule son
+// ouverture réserve une connexion, libérée quand le dernier spectateur part.
 func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -154,13 +229,115 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
 		return
 	}
-	release, ok := s.lease(w, r, "live")
-	if !ok {
-		return
-	}
-	defer release()
 	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
-	if err := s.play.ServeLive(w, r, src, target); err != nil {
+	open := func() (io.ReadCloser, func(), error) {
+		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)
+		if err != nil {
+			return nil, nil, err
+		}
+		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte.
+		ctx, cancel := context.WithCancel(context.Background())
+		resp, err := src.Stream(target).Open(ctx, "")
+		if err != nil {
+			cancel()
+			release()
+			return nil, nil, err
+		}
+		return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, release, nil
+	}
+	err = s.play.ServeLive(w, r, strconv.FormatInt(c.Key, 10), open)
+	var refused errLiveRefused
+	switch {
+	case errors.As(err, &refused):
+		http.Error(w, refused.msg, http.StatusConflict)
+	case err != nil:
 		playError(w, err)
 	}
+}
+
+// cancelBody ferme le corps d'une réponse et annule sa requête.
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
+}
+
+// scheduleHours : durée maximale d'une grille demandée d'un coup.
+const scheduleHours = 6
+
+type scheduleRow struct {
+	channelView
+	Programmes []store.Programme `json:"programmes"`
+}
+
+// schedule : GET /api/live/schedule?cat=…&from=…&hours=… — grille des programmes des chaînes d'une catégorie (ou des
+// favoris du profil : ?fav=<pid>) entre from (secondes Unix, défaut : maintenant) et from + hours.
+func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	from := time.Now()
+	if v, err := strconv.ParseInt(q.Get("from"), 10, 64); err == nil && v > 0 {
+		from = time.Unix(v, 0)
+	}
+	hours, err := strconv.Atoi(q.Get("hours"))
+	if err != nil || hours <= 0 || hours > scheduleHours {
+		hours = 3
+	}
+	to := from.Add(time.Duration(hours) * time.Hour)
+	chs, err := s.st.Channels(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var pick []store.Channel
+	if fav := q.Get("fav"); fav != "" {
+		r.SetPathValue("pid", fav)
+		pid, ok := s.ownedProfile(w, r)
+		if !ok {
+			return
+		}
+		ids, err := s.st.ChannelFavorites(r.Context(), pid)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		byKey := make(map[int64]store.Channel, len(chs))
+		for _, c := range chs {
+			byKey[c.Key] = c
+		}
+		for _, id := range ids {
+			if c, ok := byKey[id]; ok {
+				pick = append(pick, c)
+			}
+		}
+	} else {
+		cat := q.Get("cat")
+		for _, c := range chs {
+			if c.Category == cat {
+				pick = append(pick, c)
+			}
+		}
+	}
+	keys := make([]string, len(pick))
+	for i, c := range pick {
+		keys[i] = store.GuideKey(c)
+	}
+	progs, err := s.st.Schedule(r.Context(), keys, from, to)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	rows := make([]scheduleRow, 0, len(pick))
+	for i, c := range pick {
+		p := progs[keys[i]]
+		if p == nil {
+			p = []store.Programme{}
+		}
+		rows = append(rows, scheduleRow{channelView: channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != ""}, Programmes: p})
+	}
+	writeJSON(w, map[string]any{"from": from.Unix(), "to": to.Unix(), "channels": rows})
 }

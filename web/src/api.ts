@@ -173,6 +173,29 @@ export interface Channel {
   name: string;
   logo?: boolean;
   archive?: boolean;
+  now?: Slot; // émission en cours (guide des programmes)
+  next?: Slot;
+}
+
+/** Émission du guide (dates en secondes Unix dans la liste des chaînes). */
+export interface Slot {
+  title: string;
+  start: number;
+  stop: number;
+}
+
+/** Ligne de la grille des programmes : une chaîne et ses émissions sur la période. */
+export interface ScheduleRow extends Channel {
+  programmes: Programme[];
+}
+
+/** Émission détaillée (dates ISO), pour le bandeau du lecteur. */
+export interface Programme {
+  title: string;
+  start: string;
+  stop: string;
+  description?: string;
+  category?: string;
 }
 
 export interface ChannelGroup {
@@ -192,6 +215,7 @@ export interface ServerSettings {
   tmdbLanguage: string;
   syncIntervalMinutes: number;
   excludeGenres: string[];
+  guideUrl: string;
 }
 
 export interface SettingsInput {
@@ -206,6 +230,7 @@ export interface SettingsInput {
   tmdbLanguage: string;
   syncIntervalMinutes: number;
   excludeGenres: string[];
+  guideUrl?: string;
 }
 
 export interface AdminStatus {
@@ -289,6 +314,13 @@ export const api = {
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),
   live: (signal?: AbortSignal) => get<{ categories: ChannelGroup[] }>("/api/live", {}, signal),
+  schedule: (list: { cat: string } | { fav: number }, from: number, hours: number, signal?: AbortSignal) =>
+    get<{ from: number; to: number; channels: ScheduleRow[] }>(
+      "/api/live/schedule",
+      { ...("cat" in list ? { cat: list.cat } : { fav: String(list.fav) }), from: String(from), hours: String(hours) },
+      signal,
+    ),
+  channelGuide: (id: number, signal?: AbortSignal) => get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, {}, signal),
   channelFavorites: (pid: number) => get<number[]>(`/api/profiles/${pid}/channels/favorites`),
   setChannelFavorite: (pid: number, id: number, fav: boolean) =>
     send(fav ? "PUT" : "DELETE", `/api/profiles/${pid}/channels/favorites/${id}`),

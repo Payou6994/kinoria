@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<tv generator-info-name="panel">
+  <channel id="TF1.fr"><display-name>TF1</display-name></channel>
+  <programme start="20261127180000 +0100" stop="20261127190000 +0100" channel="TF1.fr">
+    <title lang="en">The Price</title>
+    <title lang="fr">Le Juste Prix</title>
+    <desc lang="fr">Jeu télévisé &amp; cadeaux.</desc>
+    <category lang="fr">Jeu</category>
+  </programme>
+  <programme start="20261127190000 +0100" stop="20261127200000 +0100" channel="TF1.fr"><title>Journal</title></programme>
+  <programme start="20261127190000" stop="20261127180000" channel="TF1.fr"><title>Dates inversées</title></programme>
+  <programme start="20261127190000 +0100" stop="20261127200000 +0100" channel=""><title>Sans chaîne</title></programme>
+  <programme start="20261127200000 +0100" stop="20261127210000 +0100" channel="beIN1.fr"><title lang="fr">Football</title></programme>
+</tv>

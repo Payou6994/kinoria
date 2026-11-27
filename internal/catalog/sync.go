@@ -13,12 +13,14 @@ import (
 
 	"kinoria/internal/source"
 	"kinoria/internal/store"
+	"kinoria/internal/xmltv"
 )
 
 // Options règle ce que la synchro importe.
 type Options struct {
 	ExcludeGenres     []string // en minuscules
 	ExcludeCategories []string // noms de catégorie du fournisseur (sources regroupées par Kinoria)
+	GuideURL          string   // guide XMLTV externe ; vide : celui de la source
 }
 
 // Source fournit la source courante (nil si elle n'est pas configurée) et les options de synchro.
@@ -35,16 +37,17 @@ type Syncer struct {
 }
 
 type Status struct {
-	Running  bool      `json:"running"`
-	Phase    string    `json:"phase,omitempty"`
-	Started  time.Time `json:"started,omitempty"`
-	Finished time.Time `json:"finished,omitempty"`
-	Movies   int       `json:"movies"`
-	Series   int       `json:"series"`
-	Channels int       `json:"channels"`
-	Excluded int       `json:"excluded"`
-	Error    string    `json:"error,omitempty"`
-	Warnings []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
+	Running    bool      `json:"running"`
+	Phase      string    `json:"phase,omitempty"`
+	Started    time.Time `json:"started,omitempty"`
+	Finished   time.Time `json:"finished,omitempty"`
+	Movies     int       `json:"movies"`
+	Series     int       `json:"series"`
+	Channels   int       `json:"channels"`
+	Programmes int       `json:"programmes"`
+	Excluded   int       `json:"excluded"`
+	Error      string    `json:"error,omitempty"`
+	Warnings   []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
 }
 
 func NewSyncer(st *store.Store, source Source) *Syncer {
@@ -130,6 +133,15 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			}
 			slog.Warn("sync : chaînes non mises à jour", "err", err)
 			res.Warnings = append(res.Warnings, "chaînes non mises à jour : "+err.Error())
+		}
+	}
+	if guide := guideSource(src, opts); guide != nil {
+		if err := s.syncGuide(ctx, guide, res); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			slog.Warn("sync : guide des programmes non mis à jour", "err", err)
+			res.Warnings = append(res.Warnings, "guide des programmes non mis à jour : "+err.Error())
 		}
 	}
 	if n, err := s.st.RelinkMyList(ctx); err != nil {
@@ -437,5 +449,151 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	}
 	res.Channels = len(kept)
 	slog.Info("sync : chaînes", "reçues", len(chs), "importées", len(kept))
+	return nil
+}
+
+// Guide des programmes : le fichier du fournisseur est lourd, il n'est relu que toutes les guideEvery. On garde les
+// émissions des chaînes importées, de guidePast avant maintenant à guideAhead après.
+const (
+	guideEvery = 12 * time.Hour
+	guidePast  = 3 * time.Hour
+	guideAhead = 36 * time.Hour
+)
+
+// externalGuide lit un guide XMLTV choisi dans l'administration (à la place de celui du fournisseur).
+type externalGuide string
+
+func (g externalGuide) Guide(ctx context.Context, h source.GuideHandler) error {
+	return xmltv.Fetch(ctx, string(g), "Kinoria", h)
+}
+
+// guideSource choisit le guide à lire : l'adresse externe réglée, sinon celui de la source (nil s'il n'y en a pas).
+func guideSource(src source.Source, opts Options) source.Guide {
+	if opts.GuideURL != "" {
+		return externalGuide(opts.GuideURL)
+	}
+	if g, ok := src.(source.Guide); ok {
+		return g
+	}
+	return nil
+}
+
+var qualityWords = regexp.MustCompile(`(?i)\b(hd|fhd|uhd|sd|4k|hevc|h265|h264|1080p?|720p?|backup)\b`)
+
+// channelFold réduit un nom de chaîne pour le rapprocher de celui d'un guide : « TF1 HD » et « TF1 » se valent.
+func channelFold(name string) string {
+	return store.Fold(qualityWords.ReplaceAllString(name, " "))
+}
+
+// guideMatcher associe les chaînes d'un guide aux nôtres : même identifiant de guide d'abord, sinon même nom affiché.
+type guideMatcher struct {
+	byID    map[string]string   // identifiant de guide (minuscules) → clé
+	byName  map[string][]string // nom réduit → clés des chaînes sans correspondance par identifiant
+	matched map[string][]string // identifiant de chaîne du guide → clés retenues
+	direct  map[string]bool     // clés trouvées par identifiant dans les chaînes du guide
+	names   map[string][]string // identifiant de chaîne du guide → noms affichés (en attendant les programmes)
+	ready   bool
+}
+
+func newGuideMatcher(chs []store.Channel) *guideMatcher {
+	m := &guideMatcher{byID: map[string]string{}, byName: map[string][]string{}, matched: map[string][]string{},
+		direct: map[string]bool{}, names: map[string][]string{}}
+	for _, c := range chs {
+		key := store.GuideKey(c)
+		if c.EPGID != "" {
+			m.byID[strings.ToLower(c.EPGID)] = key
+		}
+		if f := channelFold(c.Name); f != "" {
+			m.byName[f] = append(m.byName[f], key)
+		}
+	}
+	return m
+}
+
+// channel note une chaîne du guide ; le rapprochement se fait au premier programme, quand toutes sont connues.
+func (m *guideMatcher) channel(id string, names []string) {
+	m.names[id] = names
+	if key, ok := m.byID[strings.ToLower(id)]; ok {
+		m.direct[key] = true
+	}
+}
+
+func (m *guideMatcher) prepare() {
+	m.ready = true
+	for id, names := range m.names {
+		if key, ok := m.byID[strings.ToLower(id)]; ok {
+			m.matched[id] = []string{key}
+			continue
+		}
+		seen := map[string]bool{}
+		for _, n := range names {
+			for _, key := range m.byName[channelFold(n)] {
+				if !m.direct[key] && !seen[key] {
+					seen[key] = true
+					m.matched[id] = append(m.matched[id], key)
+				}
+			}
+		}
+	}
+	m.names = nil
+}
+
+// keys renvoie les clés de nos chaînes pour une chaîne du guide.
+func (m *guideMatcher) keys(id string) []string {
+	if !m.ready {
+		m.prepare()
+	}
+	if k, ok := m.matched[id]; ok {
+		return k
+	}
+	if key, ok := m.byID[strings.ToLower(id)]; ok { // guide sans liste de chaînes
+		return []string{key}
+	}
+	return nil
+}
+
+func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) error {
+	if time.Since(s.st.GuideAt(ctx)) < guideEvery {
+		return nil
+	}
+	chs, err := s.st.Channels(ctx)
+	if err != nil || len(chs) == 0 {
+		return err // aucune chaîne : rien à lire
+	}
+	s.setPhase("guide des programmes")
+	m := newGuideMatcher(chs)
+	now := time.Now()
+	from, to := now.Add(-guidePast), now.Add(guideAhead)
+	var kept []store.Programme
+	read := 0
+	covered := map[string]bool{}
+	if err := src.Guide(ctx, source.GuideHandler{
+		Channel: m.channel,
+		Programme: func(p source.Programme) error {
+			read++
+			if !p.Stop.After(from) || !p.Start.Before(to) {
+				return nil
+			}
+			for _, key := range m.keys(p.Channel) {
+				covered[key] = true
+				kept = append(kept, store.Programme{EPGID: key, Start: p.Start, Stop: p.Stop, Title: p.Title,
+					Description: p.Description, Category: p.Category})
+			}
+			return nil
+		},
+	}); err != nil {
+		return err
+	}
+	if len(kept) == 0 {
+		// Guide vide ou sans rapport avec nos chaînes (panne, guide d'un autre pays) : on garde l'ancien.
+		res.Warnings = append(res.Warnings, fmt.Sprintf("guide des programmes : aucune émission pour les chaînes importées (%d lues)", read))
+		return s.st.SetGuideAt(ctx, now)
+	}
+	if err := s.st.ReplaceGuide(ctx, kept, now); err != nil {
+		return err
+	}
+	res.Programmes = len(kept)
+	slog.Info("sync : guide des programmes", "lues", read, "gardées", len(kept), "chaînes couvertes", len(covered), "sur", len(chs),
+		"durée", time.Since(now).Round(time.Second))
 	return nil
 }
