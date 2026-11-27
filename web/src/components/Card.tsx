@@ -46,7 +46,7 @@ export function CardArt({ title }: { title: Title }) {
 export function Card({ title, variant = "landscape" }: { title: Title; variant?: "landscape" | "grid" }) {
   const preview = useContext(PreviewContext);
   const seen = useWatched().has(title.id);
-  const timer = useRef<number>();
+  const timer = useRef<number>(undefined);
   const ref = useRef<HTMLButtonElement>(null);
 
   return (
