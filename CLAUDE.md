@@ -32,6 +32,17 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 - Aucune configuration par variable d'environnement (hors `KINORIA_ADDR` et `KINORIA_DB`) : tout se règle dans l'interface.
 - Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
 
+## Pull requests
+
+- Toute modification passe par une branche (`type/sujet`, ex. `fix/recherche-tv`) et une pull request vers `main` ;
+  jamais de push direct sur `main` (le dépôt est privé : GitHub ne peut pas l'imposer, c'est une règle de travail).
+- Titre de PR et commits en anglais, corps de PR en français (modèle `.github/pull_request_template.md`), `Fixes #n`.
+- Vérifications automatiques sur chaque PR : `image` (tests Go, front, image sans publication), `securite`
+  (govulncheck, gosec, npm audit, gitleaks, Trivy sur l'image) et `tv` si `tv/` change.
+- La fusion (squash) se fait seulement sur accord explicite de l'utilisateur, vérifications vertes ; la fusion sur
+  `main` construit et publie l'image à déployer.
+- Dependabot ouvre chaque lundi des PR de mise à jour (Go, npm, Gradle, Docker, actions GitHub).
+
 ## Développement local
 
 ```sh

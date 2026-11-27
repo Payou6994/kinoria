@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
     paths: ["tv/**", ".github/workflows/tv.yml"]
+  # Pull request : construction seule (vérifie que l'APK se construit), sans publication.
+  pull_request:
+    paths: ["tv/**", ".github/workflows/tv.yml"]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +16,7 @@ permissions:
   actions: write # relancer la construction de l'image, qui embarque l'APK
 
 concurrency:
-  group: tv
+  group: tv-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,6 +40,11 @@ jobs:
           KEYSTORE_B64: ${{ secrets.KINORIA_TV_KEYSTORE }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
+            # Pull request de Dependabot (pas d'accès aux secrets) : APK de vérification, signé avec une clé de débogage.
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "::warning::pas de clé de signature dans cette pull request : APK signé avec une clé de débogage, non publié"
+              exit 0
+            fi
             echo "::error::secret KINORIA_TV_KEYSTORE absent : l'APK ne peut pas être signé avec la clé de Kinoria TV"
             exit 1
           fi
@@ -57,6 +65,7 @@ jobs:
           path: kinoria-tv.apk
 
       - name: Publication (version « tv »)
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -70,6 +79,7 @@ jobs:
 
       # L'image Docker embarque l'APK : on la reconstruit avec la nouvelle version.
       - name: Image Docker
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run image.yml --ref main
