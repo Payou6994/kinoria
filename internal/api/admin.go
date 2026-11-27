@@ -245,6 +245,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"syncIntervalMin": int(set.SyncInterval.Minutes()),
 		"transcode":       s.hardware(),
 		"account":         s.accountStatus(r),
+		"tvApp":           tvAppInfo(),
 		"streams":         map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
 	})
 }

@@ -319,3 +319,5 @@
 .icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
 .profile-dropdown button:focus-visible { outline: none; background: rgba(255, 255, 255, 0.12); color: #fff; }
 .searchbox input:focus-visible { outline: none; }
+
+.tv-install-url { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; color: var(--accent); user-select: all; word-break: break-all; }

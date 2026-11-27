@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # relancer la construction de l'image, qui embarque l'APK
 
 concurrency:
   group: tv
@@ -66,3 +67,9 @@ jobs:
           else
             gh release create tv kinoria-tv.apk --title "Kinoria TV" --notes "$notes" --prerelease
           fi
+
+      # L'image Docker embarque l'APK : on la reconstruit avec la nouvelle version.
+      - name: Image Docker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run image.yml --ref main

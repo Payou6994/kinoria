@@ -121,6 +121,24 @@ function Dashboard() {
         )}
       </div>
       <div className="panel">
+        <h3>Application TV</h3>
+        {s.tvApp ? (
+          <>
+            <p>
+              Sur une TV Fire OS : installer <strong>Downloader</strong> (Appstore Amazon), l'autoriser dans Paramètres › Ma Fire TV ›
+              Options pour les développeurs › Applications de sources inconnues, puis y saisir :
+            </p>
+            <p className="tv-install-url">{`${location.origin}/kinoria-tv.apk`}</p>
+            <p className="muted">
+              Version du {new Date(s.tvApp.built).toLocaleDateString("fr-FR")} · {(s.tvApp.size / 1048576).toFixed(1)} Mo. Au premier lancement,
+              saisir l'adresse du serveur : {location.origin}
+            </p>
+          </>
+        ) : (
+          <p className="muted">Cette installation ne contient pas l'application TV.</p>
+        )}
+      </div>
+      <div className="panel">
         <div className="panel-head">
           <h3>Synchronisation</h3>
           <button className="btn btn-play" onClick={sync} disabled={s.sync.running || !s.sourceReady}>

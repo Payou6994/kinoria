@@ -21,6 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Dernière application Kinoria TV (version GitHub « tv »), embarquée dans l'image et servie à /kinoria-tv.apk.
+      - name: Application TV
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download tv -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::pas d'APK Kinoria TV publié, image sans application TV"
+
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod

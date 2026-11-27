@@ -18,6 +18,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/kinoria ./cmd/kino
 FROM alpine:3.20
 RUN apk add --no-cache ffmpeg intel-media-driver libva-intel-driver ca-certificates tzdata && adduser -D -H -u 65532 kinoria
 COPY --from=build /out/kinoria /kinoria
+# Application Kinoria TV (APK signé), servie sans connexion à /kinoria-tv.apk ; dossier vide hors construction GitHub.
+COPY dist-tv/ /tv/
 USER 65532
 VOLUME /data
 EXPOSE 8080

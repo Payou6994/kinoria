@@ -207,6 +207,8 @@ export interface AdminStatus {
   syncIntervalMin: number;
   account: { summary?: string; active?: number; max?: number; error?: string } | null;
   streams: { active: number; max: number };
+  /** Application Kinoria TV embarquée dans l'image (null : absente). */
+  tvApp: { size: number; built: string } | null;
 }
 
 export interface TestResult {
