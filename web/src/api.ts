@@ -445,6 +445,12 @@ export function img(url: string | undefined, size: "w300" | "w500" | "w780" | "w
   return url.startsWith(TMDB) ? TMDB + size + url.slice(url.indexOf("/", TMDB.length)) : url;
 }
 
+/**
+ * Taille des grandes images de bannière : 1280 px suffisent jusqu'à un écran de 1920 px (TV comprise) ; l'original
+ * (jusqu'à 3840 px et plusieurs Mo) seulement pour les très grands écrans.
+ */
+export const heroSize = (): "w1280" | "original" => (window.innerWidth * (window.devicePixelRatio || 1) > 1920 ? "original" : "w1280");
+
 export function genresOf(t: Title): string[] {
   return (t.genres ?? "").split(",").filter(Boolean);
 }

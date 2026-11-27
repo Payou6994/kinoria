@@ -123,7 +123,7 @@ func TestHubBacklogKeepsWholePackets(t *testing.T) {
 	b.mu.Lock()
 	n := len(b.backlog)
 	b.mu.Unlock()
-	if n == 0 || n > hubBacklog {
+	if n == 0 || n > 2*hubBacklog {
 		t.Fatalf("mémoire tampon : %d octets", n)
 	}
 }

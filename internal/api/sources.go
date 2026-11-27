@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"kinoria/internal/catalog"
 	"kinoria/internal/source"
@@ -16,9 +15,6 @@ import (
 
 // Un même film est souvent publié plusieurs fois par le fournisseur (catégorie « 4K DOLBY VISION », catégories de genre…).
 // Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; chaque version est un flux à part.
-
-// sourcesTTL : durée de validité des versions en cache ; les fiches techniques (appel au fournisseur) restent valables.
-const sourcesTTL = 7 * 24 * time.Hour
 
 // maxSourceTech : nombre maximal de fiches techniques demandées par film (une par source).
 const maxSourceTech = 6

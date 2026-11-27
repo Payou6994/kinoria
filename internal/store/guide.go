@@ -75,6 +75,27 @@ func (s *Store) SetGuideAt(ctx context.Context, at time.Time) error {
 	return err
 }
 
+// ChannelNowNext renvoie l'émission en cours et la suivante d'une seule chaîne, avec leurs résumés.
+func (s *Store) ChannelNowNext(ctx context.Context, key string, at time.Time) ([]Programme, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, description, category FROM programmes
+		WHERE epg_id = ? AND stop > ? ORDER BY start LIMIT 2`, key, at.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Programme
+	for rows.Next() {
+		var p Programme
+		var start, stop int64
+		if err := rows.Scan(&p.EPGID, &start, &stop, &p.Title, &p.Description, &p.Category); err != nil {
+			return nil, err
+		}
+		p.Start, p.Stop = time.Unix(start, 0), time.Unix(stop, 0)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // GuideAt renvoie la date du dernier import du guide (zéro s'il n'y en a jamais eu).
 func (s *Store) GuideAt(ctx context.Context) time.Time {
 	var v string
@@ -88,11 +109,13 @@ func (s *Store) GuideAt(ctx context.Context) time.Time {
 	return time.Unix(n, 0)
 }
 
-// NowNext renvoie, pour chaque identifiant de guide, l'émission en cours à at et la suivante (au plus deux, dans l'ordre).
+// NowNext renvoie, pour chaque identifiant de guide, l'émission en cours à at et la suivante (au plus deux, dans
+// l'ordre), sans leurs résumés (liste des chaînes : réponse légère). Seules les émissions des 6 h à venir sont lues.
 func (s *Store) NowNext(ctx context.Context, at time.Time) (map[string][]Programme, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, description, category FROM (
-		SELECT *, row_number() OVER (PARTITION BY epg_id ORDER BY start) AS n FROM programmes WHERE stop > ?
-	) WHERE n <= 2 ORDER BY epg_id, start`, at.Unix())
+	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, '', category FROM (
+		SELECT epg_id, start, stop, title, category, row_number() OVER (PARTITION BY epg_id ORDER BY start) AS n
+		FROM programmes WHERE stop > ? AND start < ?
+	) WHERE n <= 2 ORDER BY epg_id, start`, at.Unix(), at.Add(6*time.Hour).Unix())
 	if err != nil {
 		return nil, err
 	}

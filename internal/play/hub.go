@@ -146,10 +146,13 @@ func (b *broadcast) publish(p []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.backlog = append(b.backlog, chunk...)
-	if over := len(b.backlog) - hubBacklog; over > 0 {
+	// Mémoire tampon taillée d'un coup quand elle atteint le double de sa taille (et non à chaque morceau : recopier
+	// 3 Mo à chaque lecture du flux coûtait des centaines de Mo/s de copies sur le NAS).
+	if len(b.backlog) >= 2*hubBacklog {
+		over := len(b.backlog) - hubBacklog
 		// On retire des paquets TS entiers : le flux gardé commence toujours au début d'un paquet.
 		over += (tsPacket - over%tsPacket) % tsPacket
-		b.backlog = append(b.backlog[:0:0], b.backlog[min(over, len(b.backlog)):]...)
+		b.backlog = append(make([]byte, 0, 2*hubBacklog), b.backlog[min(over, len(b.backlog)):]...)
 	}
 	for s := range b.subs {
 		select {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"kinoria/internal/source"
@@ -111,12 +112,12 @@ func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{}
 	at := time.Now()
-	guide, err := s.st.NowNext(r.Context(), at)
+	progs, err := s.st.ChannelNowNext(r.Context(), store.GuideKey(c), at)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	now, next := nowNext(guide[store.GuideKey(c)], at)
+	now, next := nowNext(progs, at)
 	if now != nil {
 		out["now"] = now
 	}
@@ -143,19 +144,91 @@ func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if e, ok := s.logos.get(c.Logo); ok {
+		if e.data == nil {
+			http.Error(w, "logo indisponible", http.StatusBadGateway)
+			return
+		}
+		imageHeaders(w, e.ct)
+		_, _ = w.Write(e.data)
+		return
+	}
 	resp, err := src.Image(r.Context(), c.Logo)
 	if err != nil {
+		if r.Context().Err() == nil {
+			s.logos.put(c.Logo, logoEntry{}) // échec gardé un moment : pas de nouvel essai à chaque affichage
+		}
 		http.Error(w, "logo indisponible", http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
 	ct := resp.Header.Get("Content-Type")
-	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "image/") {
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxLogo+1))
+	if err != nil || resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "image/") || len(data) > maxLogo {
+		s.logos.put(c.Logo, logoEntry{})
 		http.Error(w, "logo indisponible", http.StatusBadGateway)
 		return
 	}
+	s.logos.put(c.Logo, logoEntry{ct: ct, data: data})
 	imageHeaders(w, ct)
-	_, _ = io.Copy(w, io.LimitReader(resp.Body, 2<<20))
+	_, _ = w.Write(data)
+}
+
+// Logos des chaînes gardés en mémoire : ils viennent de sites tiers, et chaque appareil en demande des centaines.
+const (
+	maxLogo      = 512 << 10 // logo plus lourd : refusé
+	logoCacheMax = 32 << 20  // mémoire totale des logos gardés
+	logoTTL      = 24 * time.Hour
+	logoFailTTL  = time.Hour
+)
+
+type logoEntry struct {
+	ct   string
+	data []byte // nil : échec
+	at   time.Time
+}
+
+type logoCache struct {
+	mu   sync.Mutex
+	m    map[string]logoEntry
+	size int
+}
+
+func (c *logoCache) get(url string) (logoEntry, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[url]
+	if !ok {
+		return e, false
+	}
+	ttl := logoTTL
+	if e.data == nil {
+		ttl = logoFailTTL
+	}
+	if time.Since(e.at) > ttl {
+		c.size -= len(e.data)
+		delete(c.m, url)
+		return e, false
+	}
+	return e, true
+}
+
+func (c *logoCache) put(url string, e logoEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]logoEntry{}
+	}
+	if c.size+len(e.data) > logoCacheMax {
+		// Plein : on repart de zéro (les logos reviennent vite, et la mémoire reste bornée sans comptabilité fine).
+		c.m, c.size = map[string]logoEntry{}, 0
+	}
+	if old, ok := c.m[url]; ok {
+		c.size -= len(old.data)
+	}
+	e.at = time.Now()
+	c.m[url] = e
+	c.size += len(e.data)
 }
 
 // imageHeaders prépare la réponse d'une image relayée depuis la source. L'image vient d'un tiers : une SVG pourrait

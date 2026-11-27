@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -121,7 +120,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.cache = map[string]cached{}
+	s.cache, s.featuredIDs = map[string]cached{}, nil
 	s.mu.Unlock()
 	writeJSON(w, view(s.app.Settings()))
 }
@@ -222,14 +221,6 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 		return out
 	}
 	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series), "live": withCounts("live", live)})
-}
-
-func formatCount(n int, word string) string {
-	s := strconv.Itoa(n) + " " + word
-	if n > 1 {
-		s += "s"
-	}
-	return s
 }
 
 func (s *Server) testTMDB(w http.ResponseWriter, r *http.Request) {

@@ -167,10 +167,14 @@ type App struct {
 
 	mu       sync.RWMutex
 	settings Settings
-	src      source.Source
-	tm       *tmdb.Client
-	trend    TaskStatus
-	acc      accountCache
+
+	enrichMu                   sync.Mutex // comptes de l'enrichissement TMDb, gardés quelques secondes
+	enrichTotal, enrichPending int
+	enrichAt                   time.Time
+	src                        source.Source
+	tm                         *tmdb.Client
+	trend                      TaskStatus
+	acc                        accountCache
 
 	wakeSync  chan struct{}
 	wakeTrend chan struct{}
@@ -436,8 +440,16 @@ type EnrichStatus struct {
 }
 
 func (a *App) EnrichStatus(ctx context.Context) EnrichStatus {
-	total, pending, _ := a.st.EnrichCounts(ctx)
-	return EnrichStatus{Running: a.enriching.Load(), Total: total, Pending: pending}
+	// Les comptes parcourent tout le catalogue (un quart de seconde sur le NAS) : gardés quelques secondes, l'accueil
+	// s'en sert à chaque affichage.
+	a.enrichMu.Lock()
+	defer a.enrichMu.Unlock()
+	if time.Since(a.enrichAt) > 15*time.Second {
+		if total, pending, err := a.st.EnrichCounts(ctx); err == nil {
+			a.enrichTotal, a.enrichPending, a.enrichAt = total, pending, time.Now()
+		}
+	}
+	return EnrichStatus{Running: a.enriching.Load(), Total: a.enrichTotal, Pending: a.enrichPending}
 }
 
 // Reload relit la configuration en base (après une restauration) et relance synchronisation et tâches de fond.

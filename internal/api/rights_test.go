@@ -50,7 +50,7 @@ func TestRestrictedAccount(t *testing.T) {
 	c := newClient(t, srv)
 	c.do("POST", "/api/login", `{"username":"enfant","password":"motdepasse1"}`)
 	code, body = c.do("GET", "/api/me", "")
-	if !strings.Contains(body, `"noSeries":true`) {
+	if code != http.StatusOK || !strings.Contains(body, `"noSeries":true`) {
 		t.Fatalf("droits absents de /api/me : %s", body)
 	}
 	code, body = c.do("GET", "/api/search?q=test", "")
@@ -71,7 +71,7 @@ func TestRestrictedAccount(t *testing.T) {
 	code, _ = c.do("GET", fmt.Sprintf("/api/titles/%d/stream", film), "")
 	expect(t, "lecture interdite", code, http.StatusNotFound, "")
 	code, body = c.do("GET", "/api/search?q=test", "")
-	if strings.Contains(body, "Film Test") || !strings.Contains(body, "Série Test") {
+	if code != http.StatusOK || strings.Contains(body, "Film Test") || !strings.Contains(body, "Série Test") {
 		t.Fatalf("recherche après interdiction : %s", body)
 	}
 

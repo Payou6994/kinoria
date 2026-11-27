@@ -438,3 +438,5 @@
 .history-head h3 { margin: 0; }
 .backup-restore-title { margin-top: 1.4rem; }
 .backup-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+/* Lignes du guide hors de l'écran : ni mise en page ni dessin tant qu'on n'y arrive pas (~1 000 chaînes). */
+.guide-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
