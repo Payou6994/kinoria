@@ -251,7 +251,8 @@ func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float
 	if err != nil {
 		return false, ErrNoFFmpeg
 	}
-	cmd := exec.CommandContext(r.Context(), bin, args...)
+	// Arguments construits par Kinoria (RemuxArgs, TranscodeArgs), sans shell ; l'entrée est l'adresse du relais local.
+	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
 	stderr := &stderrCapture{onHead: onHead}
 	cmd.Stderr = stderr
 	out, err := cmd.StdoutPipe()

@@ -131,7 +131,7 @@ func (p *Player) Cues(sid, owner string, track, from int) (cues []Cue, ended, ok
 	if !ok {
 		return nil, false, false
 	}
-	data, err := os.ReadFile(file)
+	data, err := os.ReadFile(file) // #nosec G304 -- chemin fixé par beginSubs (dossier temporaire + identifiant validé)
 	if err != nil {
 		return []Cue{}, ended, true // fichier pas encore créé
 	}

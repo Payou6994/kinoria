@@ -28,7 +28,7 @@ func DetectHW(ctx context.Context, device string) HW {
 		hw.Message = fmt.Sprintf("%s absent : ajoutez « devices: [/dev/dri:/dev/dri] » au conteneur", device)
 		return hw
 	}
-	if f, err := os.OpenFile(device, os.O_RDWR, 0); err != nil {
+	if f, err := os.OpenFile(device, os.O_RDWR, 0); err != nil { // #nosec G304 -- périphérique GPU fixe (/dev/dri)
 		hw.Message = fmt.Sprintf("%s inaccessible (%v)", device, err)
 		if gid, ok := fileGID(fi); ok {
 			hw.Message += fmt.Sprintf(" : ajoutez « group_add: [\"%d\"] » au conteneur", gid)
@@ -45,7 +45,7 @@ func DetectHW(ctx context.Context, device string) HW {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin",
+	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- essai ffmpeg aux arguments fixes
 		"-init_hw_device", "vaapi=va:"+device, "-filter_hw_device", "va",
 		"-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-frames:v", "24",
 		"-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-")

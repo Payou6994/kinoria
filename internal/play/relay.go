@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kinoria/internal/source"
 )
@@ -43,7 +44,9 @@ func (rl *relay) start() error {
 			return
 		}
 		rl.base = "http://" + ln.Addr().String() + "/"
-		go func() { _ = http.Serve(ln, rl) }()
+		// Pas de délai d'écriture : un flux de film dure des heures ; délai sur les en-têtes contre les connexions lentes.
+		srv := &http.Server{Handler: rl, ReadHeaderTimeout: 10 * time.Second}
+		go func() { _ = srv.Serve(ln) }()
 	})
 	return rl.err
 }

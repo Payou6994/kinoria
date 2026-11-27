@@ -1,0 +1,75 @@
+name: securite
+
+# Vérifications de sécurité : à chaque pull request, à chaque fusion sur main et chaque lundi (nouvelles failles
+# publiées sur des dépendances inchangées).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: securite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go (govulncheck, gosec)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Le binaire embarque web/dist : un dossier vide suffit pour compiler.
+      - run: mkdir -p web/dist && touch web/dist/index.html
+      - name: Failles connues dans le code et les dépendances (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - name: Analyse statique de sécurité (gosec)
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          # G104 (erreur ignorée, gravité faible) exclu : il s'agit de fermetures de réponses et de requêtes, sans risque.
+          gosec -quiet -exclude-generated -exclude-dir=web -exclude=G104 ./...
+
+  web:
+    name: Front (npm audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Failles des dépendances embarquées dans le front
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tout l'historique : un secret effacé depuis reste exposé
+      - name: Recherche de secrets dans le code et l'historique
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact --no-banner -v
+
+  image:
+    name: Image Docker (Trivy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction de l'image (sans publication)
+        run: docker build -t kinoria:scan .
+      - name: Failles corrigées connues dans l'image (graves et critiques)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kinoria:scan

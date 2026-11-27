@@ -1,0 +1,36 @@
+# Dependabot : mises à jour des dépendances par pull request, chaque semaine, regroupées par écosystème.
+# Les correctifs de sécurité arrivent en plus, dès qu'une faille est publiée.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      go: { patterns: ["*"] }
+    commit-message: { prefix: "deps(go)" }
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly, day: monday }
+    groups:
+      web: { patterns: ["*"], update-types: ["minor", "patch"] }
+    commit-message: { prefix: "deps(web)" }
+
+  - package-ecosystem: gradle
+    directory: /tv
+    schedule: { interval: weekly, day: monday }
+    groups:
+      tv: { patterns: ["*"], update-types: ["minor", "patch"] }
+    commit-message: { prefix: "deps(tv)" }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    commit-message: { prefix: "deps(docker)" }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }
+    commit-message: { prefix: "deps(ci)" }
