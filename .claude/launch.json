@@ -27,7 +27,7 @@
       "runtimeArgs": [
         "-NoProfile",
         "-Command",
-        "Set-Location web; $env:KINORIA_API = 'http://127.0.0.1:8081'; npx vite --port 5173 --strictPort"
+        "$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); Set-Location web; $env:KINORIA_API = 'http://127.0.0.1:8081'; npx vite --port 5173 --strictPort"
       ],
       "port": 5173
     }
