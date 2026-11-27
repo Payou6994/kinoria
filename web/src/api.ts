@@ -285,6 +285,31 @@ export interface Playing {
   since: string;
 }
 
+/** Lecture terminée (historique). */
+export interface HistoryEntry {
+  id: number;
+  userId?: number;
+  user: string;
+  kind: "movie" | "series" | "live";
+  titleId?: number;
+  name: string;
+  detail?: string;
+  device?: string;
+  startedAt: number;
+  endedAt: number;
+  seconds: number;
+}
+
+/** Titre ou chaîne parmi les plus regardés. */
+export interface TopItem {
+  kind: "movie" | "series" | "live";
+  titleId?: number;
+  name: string;
+  plays: number;
+  viewers: number;
+  seconds: number;
+}
+
 /** Invitation vue par l'administrateur (le jeton n'est donné qu'à la création). */
 export interface Invite {
   id: number;
@@ -324,6 +349,8 @@ export const admin = {
   updateUser: (id: number, patch: { password?: string; isAdmin?: boolean; rights?: Rights }) => send("PUT", `/api/admin/users/${id}`, patch),
   deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
   activity: () => get<Playing[]>("/api/admin/activity"),
+  history: (user?: number) => get<HistoryEntry[]>("/api/admin/history", { user: user ? String(user) : undefined }),
+  top: (days: number) => get<TopItem[]>("/api/admin/top", { days: String(days) }),
   stopActivity: (id: string) => send("DELETE", `/api/admin/activity/${encodeURIComponent(id)}`),
   invites: () => get<Invite[]>("/api/admin/invites"),
   createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),

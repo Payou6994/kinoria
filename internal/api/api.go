@@ -47,6 +47,7 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
+	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
@@ -69,6 +70,8 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("PUT /api/admin/users/{uid}", s.updateUser)
 	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
 	mux.HandleFunc("GET /api/admin/activity", s.activityList)
+	mux.HandleFunc("GET /api/admin/history", s.historyList)
+	mux.HandleFunc("GET /api/admin/top", s.topWatched)
 	mux.HandleFunc("DELETE /api/admin/activity/{id}", s.activityStop)
 	mux.HandleFunc("GET /api/admin/invites", s.invites)
 	mux.HandleFunc("POST /api/admin/invites", s.createInvite)

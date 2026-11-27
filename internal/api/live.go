@@ -234,7 +234,8 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
 		return
 	}
-	r, done, ok := s.track(w, r, fmt.Sprintf("%d:live:%d", userID(r), c.Key), "la chaîne "+c.Name)
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:live:%d", userID(r), c.Key), "la chaîne "+c.Name,
+		store.HistoryEntry{Kind: "live", TitleID: c.Key, Name: c.Name})
 	if !ok {
 		return
 	}

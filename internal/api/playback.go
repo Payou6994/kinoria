@@ -145,7 +145,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := fmt.Sprintf("le film « %s »", t.Name)
-	r, done, ok := s.track(w, r, fmt.Sprintf("%d:movie:%d", userID(r), t.ID), label)
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:movie:%d", userID(r), t.ID), label, store.HistoryEntry{Kind: "movie", TitleID: t.ID, Name: t.Name})
 	if !ok {
 		return
 	}

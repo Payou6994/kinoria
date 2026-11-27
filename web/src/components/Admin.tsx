@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type Invite, type Playing, type Rights, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -7,6 +7,7 @@ const sections = [
   ["/admin", "Tableau de bord"],
   ["/admin/serveur", "Serveur"],
   ["/admin/comptes", "Comptes"],
+  ["/admin/historique", "Historique"],
 ] as const;
 
 export function AdminPage({ path, me }: { path: string; me: User }) {
@@ -17,6 +18,9 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
       break;
     case "/admin/comptes":
       body = <UsersPage me={me} />;
+      break;
+    case "/admin/historique":
+      body = <HistoryPage />;
       break;
     default:
       body = <Dashboard />;
@@ -113,6 +117,131 @@ function sinceText(iso: string) {
   if (min < 1) return "moins d'une minute";
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
+const kindLabel = { movie: "Film", series: "Série", live: "TV" } as const;
+
+/** Durée lisible (« 1 h 05 », « 12 min »). */
+function duration(sec: number) {
+  const min = Math.round(sec / 60);
+  if (min < 1) return "< 1 min";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
+/** Historique des lectures (filtrable par compte) et titres les plus regardés. */
+function HistoryPage() {
+  const [users, setUsers] = useState<User[]>([]);
+  const [user, setUser] = useState(0);
+  const [list, setList] = useState<HistoryEntry[] | null>(null);
+  const [days, setDays] = useState(30);
+  const [top, setTop] = useState<TopItem[] | null>(null);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    admin.users().then(setUsers).catch(() => {});
+  }, []);
+  useEffect(() => {
+    setList(null);
+    admin
+      .history(user)
+      .then(setList)
+      .catch((e) => setError(String(e)));
+  }, [user]);
+  useEffect(() => {
+    setTop(null);
+    admin
+      .top(days)
+      .then(setTop)
+      .catch((e) => setError(String(e)));
+  }, [days]);
+
+  return (
+    <>
+      <h2 className="admin-title">Historique</h2>
+      {error && <p className="error">{error}</p>}
+      <div className="panel">
+        <div className="history-head">
+          <h3>Les plus regardés</h3>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
+            <option value={7}>7 derniers jours</option>
+            <option value={30}>30 derniers jours</option>
+            <option value={365}>12 derniers mois</option>
+            <option value={0}>Depuis toujours</option>
+          </select>
+        </div>
+        {top?.length === 0 && <p className="muted">Rien encore sur cette période.</p>}
+        {top && top.length > 0 && (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Titre</th>
+                <th>Type</th>
+                <th>Temps regardé</th>
+                <th>Lectures</th>
+                <th>Comptes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {top.map((t, i) => (
+                <tr key={`${t.kind}:${t.titleId}:${t.name}`}>
+                  <td>{i + 1}</td>
+                  <td>{t.name}</td>
+                  <td>{kindLabel[t.kind] ?? t.kind}</td>
+                  <td>{duration(t.seconds)}</td>
+                  <td>{t.plays}</td>
+                  <td>{t.viewers}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="panel">
+        <div className="history-head">
+          <h3>Dernières lectures</h3>
+          <select value={user} onChange={(e) => setUser(Number(e.target.value))} aria-label="Compte">
+            <option value={0}>Tous les comptes</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.username}
+              </option>
+            ))}
+          </select>
+        </div>
+        {list?.length === 0 && <p className="muted">Aucune lecture enregistrée.</p>}
+        {list && list.length > 0 && (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Quand</th>
+                <th>Qui</th>
+                <th>Quoi</th>
+                <th>Appareil</th>
+                <th>Durée</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((e) => (
+                <tr key={e.id}>
+                  <td>{dateTime.format(e.startedAt * 1000)}</td>
+                  <td>{e.user}</td>
+                  <td>
+                    {e.name}
+                    {e.detail ? <span className="muted"> · {e.detail}</span> : null}
+                    <div className="muted rights-summary">{kindLabel[e.kind] ?? e.kind}</div>
+                  </td>
+                  <td>{e.device}</td>
+                  <td>{duration(e.seconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
 }
 
 function Dashboard() {

@@ -434,3 +434,5 @@
 .rights-max { min-width: 220px; }
 .rights-editor .panel { margin: 0 0 1rem; padding: 0; background: none; box-shadow: none; }
 .rights-editor > .btn { margin-right: 0.5rem; }
+.history-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.history-head h3 { margin: 0; }

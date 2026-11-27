@@ -194,6 +194,9 @@ func migrate(db *sql.DB) error {
 		favoritesSchema,
 		guideSchema,
 		invitesSchema,
+		historySchema,
+		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
+		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
 	} {
 		if _, err := db.Exec(q); err != nil {
