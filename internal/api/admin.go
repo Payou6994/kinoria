@@ -307,8 +307,9 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Password *string `json:"password"`
-		IsAdmin  *bool   `json:"isAdmin"`
+		Password *string       `json:"password"`
+		IsAdmin  *bool         `json:"isAdmin"`
+		Rights   *store.Rights `json:"rights"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -318,6 +319,23 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Password != nil && userError(w, s.st.SetPassword(r.Context(), id, *in.Password)) {
 		return
+	}
+	if in.Rights != nil {
+		rt := *in.Rights
+		if rt.MaxStreams < 0 || rt.MaxStreams > 20 {
+			http.Error(w, "lectures simultanées : entre 0 (sans limite propre) et 20", http.StatusBadRequest)
+			return
+		}
+		var cats []string
+		for _, c := range rt.DeniedCategories {
+			if c = strings.TrimSpace(c); c != "" {
+				cats = append(cats, c)
+			}
+		}
+		rt.DeniedCategories = cats
+		if userError(w, s.st.SetRights(r.Context(), id, rt)) {
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -172,6 +172,16 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
+	// Droits par compte (phase 4.2) : JSON, vide = tout autorisé.
+	var hasRights int
+	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('users') WHERE name = 'rights'`).Scan(&hasRights); err != nil {
+		return err
+	}
+	if hasRights == 0 {
+		if _, err := db.Exec(`ALTER TABLE users ADD COLUMN rights TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
 	for _, q := range []string{
 		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
@@ -183,6 +193,10 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
 		favoritesSchema,
 		guideSchema,
+		invitesSchema,
+		historySchema,
+		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
+		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
 	} {
 		if _, err := db.Exec(q); err != nil {

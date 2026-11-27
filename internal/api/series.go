@@ -185,7 +185,14 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
-	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID), fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep)))
+	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep))
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:series:%d", userID(r), t.ID), label,
+		store.HistoryEntry{Kind: "series", TitleID: t.ID, Name: t.Name, Detail: episodeLabel(ep)})
+	if !ok {
+		return
+	}
+	defer done()
+	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID), label)
 	if !ok {
 		return
 	}

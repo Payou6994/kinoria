@@ -151,6 +151,16 @@ export interface User {
   isAdmin: boolean;
   createdAt: number;
   profiles?: number;
+  rights?: Rights;
+}
+
+/** Droits d'un compte (sans effet pour un administrateur). */
+export interface Rights {
+  noMovies?: boolean;
+  noSeries?: boolean;
+  noLive?: boolean;
+  maxStreams?: number;
+  deniedCategories?: string[];
 }
 
 /** Catégorie du fournisseur et nombre de titres importés à la dernière synchronisation. */
@@ -265,7 +275,55 @@ export interface TestResult {
 
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
+/** Lecture en cours (tableau de bord). */
+export interface Playing {
+  id: string;
+  user: string;
+  what: string;
+  device: string;
+  address: string;
+  since: string;
+}
+
+/** Lecture terminée (historique). */
+export interface HistoryEntry {
+  id: number;
+  userId?: number;
+  user: string;
+  kind: "movie" | "series" | "live";
+  titleId?: number;
+  name: string;
+  detail?: string;
+  device?: string;
+  startedAt: number;
+  endedAt: number;
+  seconds: number;
+}
+
+/** Titre ou chaîne parmi les plus regardés. */
+export interface TopItem {
+  kind: "movie" | "series" | "live";
+  titleId?: number;
+  name: string;
+  plays: number;
+  viewers: number;
+  seconds: number;
+}
+
+/** Invitation vue par l'administrateur (le jeton n'est donné qu'à la création). */
+export interface Invite {
+  id: number;
+  note?: string;
+  createdAt: number;
+  expiresAt: number;
+  usedAt?: number;
+  usedBy?: string;
+}
+
 export const auth = {
+  inviteStatus: (token: string) => get<{ valid: boolean; expiresAt: number }>(`/api/invite/${encodeURIComponent(token)}`),
+  redeemInvite: (token: string, username: string, password: string) =>
+    json<User>(send("POST", `/api/invite/${encodeURIComponent(token)}`, { username, password })),
   setupNeeded: () => get<{ needed: boolean }>("/api/setup"),
   setup: (username: string, password: string) => json<User>(send("POST", "/api/setup", { username, password })),
   login: (username: string, password: string) => json<User>(send("POST", "/api/login", { username, password })),
@@ -288,8 +346,15 @@ export const admin = {
   users: () => get<User[]>("/api/admin/users"),
   createUser: (username: string, password: string, isAdmin: boolean) =>
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
-  updateUser: (id: number, patch: { password?: string; isAdmin?: boolean }) => send("PUT", `/api/admin/users/${id}`, patch),
+  updateUser: (id: number, patch: { password?: string; isAdmin?: boolean; rights?: Rights }) => send("PUT", `/api/admin/users/${id}`, patch),
   deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
+  activity: () => get<Playing[]>("/api/admin/activity"),
+  history: (user?: number) => get<HistoryEntry[]>("/api/admin/history", { user: user ? String(user) : undefined }),
+  top: (days: number) => get<TopItem[]>("/api/admin/top", { days: String(days) }),
+  stopActivity: (id: string) => send("DELETE", `/api/admin/activity/${encodeURIComponent(id)}`),
+  invites: () => get<Invite[]>("/api/admin/invites"),
+  createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),
+  deleteInvite: (id: number) => send("DELETE", `/api/admin/invites/${id}`),
 };
 
 export const api = {

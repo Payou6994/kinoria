@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -71,9 +72,13 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	v := s.viewer(r)
 	groups := []channelGroup{}
 	index := map[string]int{}
 	for _, c := range chs {
+		if !v.allowsChannel(c) {
+			continue
+		}
 		i, ok := index[c.Category]
 		if !ok {
 			i = len(groups)
@@ -216,7 +221,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !found {
+	if !found || !s.viewer(r).allowsChannel(c) {
 		http.NotFound(w, r)
 		return
 	}
@@ -229,6 +234,12 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cette source ne propose pas la TV en direct", http.StatusNotImplemented)
 		return
 	}
+	r, done, ok := s.track(w, r, fmt.Sprintf("%d:live:%d", userID(r), c.Key), "la chaîne "+c.Name,
+		store.HistoryEntry{Kind: "live", TitleID: c.Key, Name: c.Name})
+	if !ok {
+		return
+	}
+	defer done()
 	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
 	open := func() (io.ReadCloser, func(), error) {
 		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)
@@ -294,6 +305,14 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	v := s.viewer(r)
+	allowed := chs[:0:0]
+	for _, c := range chs {
+		if v.allowsChannel(c) {
+			allowed = append(allowed, c)
+		}
+	}
+	chs = allowed
 	var pick []store.Channel
 	if q.Get("all") == "1" {
 		pick = chs // déjà dans l'ordre des numéros du fournisseur

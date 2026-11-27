@@ -26,7 +26,9 @@ type Server struct {
 	play  *play.Player
 	hw    atomic.Pointer[play.HW]
 
-	streams streamLeases // lectures en cours, pour la limite de flux simultanés
+	streams  streamLeases // lectures en cours, pour la limite de flux simultanés
+	hidden   hiddenCache  // titres masqués par catégories interdites (droits des comptes)
+	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
 
 	mu    sync.Mutex
 	cache map[string]cached
@@ -45,6 +47,7 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
+	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
@@ -66,6 +69,17 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/admin/users", s.createUser)
 	mux.HandleFunc("PUT /api/admin/users/{uid}", s.updateUser)
 	mux.HandleFunc("DELETE /api/admin/users/{uid}", s.deleteUser)
+	mux.HandleFunc("GET /api/admin/backup", s.backup)
+	mux.HandleFunc("POST /api/admin/restore", s.restore)
+	mux.HandleFunc("GET /api/admin/activity", s.activityList)
+	mux.HandleFunc("GET /api/admin/history", s.historyList)
+	mux.HandleFunc("GET /api/admin/top", s.topWatched)
+	mux.HandleFunc("DELETE /api/admin/activity/{id}", s.activityStop)
+	mux.HandleFunc("GET /api/admin/invites", s.invites)
+	mux.HandleFunc("POST /api/admin/invites", s.createInvite)
+	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.deleteInvite)
+	mux.HandleFunc("GET /api/invite/{token}", s.inviteStatus)
+	mux.HandleFunc("POST /api/invite/{token}", s.redeemInvite)
 	mux.HandleFunc("GET /api/home", s.home)
 	mux.HandleFunc("GET /api/genres", s.genres)
 	mux.HandleFunc("GET /api/browse", s.browse)
@@ -180,6 +194,27 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 	if featured != nil {
 		s.markNew(ctx, []store.Title{*featured})
+	}
+	// Compte restreint : rangées filtrées (le cache est commun à tous les comptes), rangées trop courtes retirées.
+	if v := s.viewer(r); v.rights.Restricted() {
+		kept := make([]row, 0, len(rows))
+		for _, rw := range rows {
+			if items := v.filter(rw.Items); len(items) >= 4 {
+				rw.Items = items
+				kept = append(kept, rw)
+			}
+		}
+		rows = kept
+		if !v.allows(featured) {
+			featured = nil
+			for _, rw := range rows {
+				if rw.Type != "top10" && len(rw.Items) > 0 {
+					f := rw.Items[0]
+					featured = &f
+					break
+				}
+			}
+		}
 	}
 	if rows == nil {
 		rows = []row{}
@@ -314,8 +349,10 @@ func (s *Server) getTitle(w http.ResponseWriter, r *http.Request) *store.Title {
 		fail(w, err)
 		return nil
 	}
-	if t == nil {
+	if t == nil || !s.viewer(r).allows(t) {
+		// Titre inconnu ou interdit à ce compte : même réponse, sans révéler son existence.
 		http.NotFound(w, r)
+		return nil
 	}
 	return t
 }
@@ -414,6 +451,7 @@ func (s *Server) titlesJSON(w http.ResponseWriter, r *http.Request, items []stor
 		fail(w, err)
 		return
 	}
+	items = s.viewer(r).filter(items)
 	s.markNew(r.Context(), items)
 	writeJSON(w, items)
 }

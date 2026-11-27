@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -7,6 +7,7 @@ const sections = [
   ["/admin", "Tableau de bord"],
   ["/admin/serveur", "Serveur"],
   ["/admin/comptes", "Comptes"],
+  ["/admin/historique", "Historique"],
 ] as const;
 
 export function AdminPage({ path, me }: { path: string; me: User }) {
@@ -17,6 +18,9 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
       break;
     case "/admin/comptes":
       body = <UsersPage me={me} />;
+      break;
+    case "/admin/historique":
+      body = <HistoryPage />;
       break;
     default:
       body = <Dashboard />;
@@ -41,6 +45,204 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
 const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
 const when = (iso?: string) => (iso && !iso.startsWith("0001") ? dateFmt.format(new Date(iso)) : "—");
 const num = new Intl.NumberFormat("fr-FR");
+
+/** Lectures en cours : qui regarde quoi, sur quel appareil ; l'administrateur peut en arrêter une. */
+function ActivityPanel() {
+  const [list, setList] = useState<Playing[] | null>(null);
+  const [error, setError] = useState<string>();
+  const load = useCallback(() => {
+    admin
+      .activity()
+      .then((l) => (setList(l), setError(undefined)))
+      .catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => window.clearInterval(t);
+  }, [load]);
+
+  const stop = async (p: Playing) => {
+    try {
+      await admin.stopActivity(p.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    load();
+  };
+
+  return (
+    <div className="panel">
+      <h3>Lectures en cours{list && list.length > 0 ? ` (${list.length})` : ""}</h3>
+      {error && <p className="error">{error}</p>}
+      {list?.length === 0 && <p className="muted">Personne ne regarde en ce moment.</p>}
+      {list && list.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Qui</th>
+              <th>Quoi</th>
+              <th>Appareil</th>
+              <th>Depuis</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <tr key={p.id}>
+                <td>{p.user}</td>
+                <td>{p.what}</td>
+                <td>
+                  {p.device}
+                  <div className="muted rights-summary">{p.address}</div>
+                </td>
+                <td>{sinceText(p.since)}</td>
+                <td className="row-actions">
+                  <button type="button" className="link danger" onClick={() => void stop(p)}>
+                    Arrêter
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+/** Durée écoulée depuis une date (« 3 min », « 1 h 20 »). */
+function sinceText(iso: string) {
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (min < 1) return "moins d'une minute";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
+const kindLabel = { movie: "Film", series: "Série", live: "TV" } as const;
+
+/** Durée lisible (« 1 h 05 », « 12 min »). */
+function duration(sec: number) {
+  const min = Math.round(sec / 60);
+  if (min < 1) return "< 1 min";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
+/** Historique des lectures (filtrable par compte) et titres les plus regardés. */
+function HistoryPage() {
+  const [users, setUsers] = useState<User[]>([]);
+  const [user, setUser] = useState(0);
+  const [list, setList] = useState<HistoryEntry[] | null>(null);
+  const [days, setDays] = useState(30);
+  const [top, setTop] = useState<TopItem[] | null>(null);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    admin.users().then(setUsers).catch(() => {});
+  }, []);
+  useEffect(() => {
+    setList(null);
+    admin
+      .history(user)
+      .then(setList)
+      .catch((e) => setError(String(e)));
+  }, [user]);
+  useEffect(() => {
+    setTop(null);
+    admin
+      .top(days)
+      .then(setTop)
+      .catch((e) => setError(String(e)));
+  }, [days]);
+
+  return (
+    <>
+      <h2 className="admin-title">Historique</h2>
+      {error && <p className="error">{error}</p>}
+      <div className="panel">
+        <div className="history-head">
+          <h3>Les plus regardés</h3>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
+            <option value={7}>7 derniers jours</option>
+            <option value={30}>30 derniers jours</option>
+            <option value={365}>12 derniers mois</option>
+            <option value={0}>Depuis toujours</option>
+          </select>
+        </div>
+        {top?.length === 0 && <p className="muted">Rien encore sur cette période.</p>}
+        {top && top.length > 0 && (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Titre</th>
+                <th>Type</th>
+                <th>Temps regardé</th>
+                <th>Lectures</th>
+                <th>Comptes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {top.map((t, i) => (
+                <tr key={`${t.kind}:${t.titleId}:${t.name}`}>
+                  <td>{i + 1}</td>
+                  <td>{t.name}</td>
+                  <td>{kindLabel[t.kind] ?? t.kind}</td>
+                  <td>{duration(t.seconds)}</td>
+                  <td>{t.plays}</td>
+                  <td>{t.viewers}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="panel">
+        <div className="history-head">
+          <h3>Dernières lectures</h3>
+          <select value={user} onChange={(e) => setUser(Number(e.target.value))} aria-label="Compte">
+            <option value={0}>Tous les comptes</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.username}
+              </option>
+            ))}
+          </select>
+        </div>
+        {list?.length === 0 && <p className="muted">Aucune lecture enregistrée.</p>}
+        {list && list.length > 0 && (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Quand</th>
+                <th>Qui</th>
+                <th>Quoi</th>
+                <th>Appareil</th>
+                <th>Durée</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((e) => (
+                <tr key={e.id}>
+                  <td>{dateTime.format(e.startedAt * 1000)}</td>
+                  <td>{e.user}</td>
+                  <td>
+                    {e.name}
+                    {e.detail ? <span className="muted"> · {e.detail}</span> : null}
+                    <div className="muted rights-summary">{kindLabel[e.kind] ?? e.kind}</div>
+                  </td>
+                  <td>{e.device}</td>
+                  <td>{duration(e.seconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
 
 function Dashboard() {
   const [s, setS] = useState<AdminStatus | null>(null);
@@ -70,6 +272,7 @@ function Dashboard() {
   return (
     <>
       <h2 className="admin-title">Tableau de bord</h2>
+      <ActivityPanel />
       {(!s.sourceReady || !s.tmdbReady) && (
         <div className="notice">
           {!s.sourceReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
@@ -286,6 +489,7 @@ function ServerSettingsPage() {
 
   if (!saved) return <p className="muted">Chargement…</p>;
   return (
+    <>
     <form onSubmit={save}>
       <h2 className="admin-title">Serveur</h2>
 
@@ -429,6 +633,70 @@ function ServerSettingsPage() {
         </button>
       )}
     </form>
+    <BackupPanel />
+    </>
+  );
+}
+
+/** Sauvegarde de toute la base et restauration (remplace toutes les données). */
+function BackupPanel() {
+  const [file, setFile] = useState<File | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+
+  const restore = async () => {
+    if (!file) return;
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const r = await fetch("/api/admin/restore", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+      if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
+      setMsg({ ok: true, text: "Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger." });
+      window.setTimeout(() => location.assign("/"), 2500);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  return (
+    <div className="panel">
+      <h3>Sauvegarde</h3>
+      <p className="muted">
+        Une copie complète du serveur : comptes, profils, Ma liste, reprises de lecture, favoris, historique et réglages. Elle contient les
+        identifiants du fournisseur et la clé TMDb : gardez-la en lieu sûr.
+      </p>
+      <a className="btn btn-more" href="/api/admin/backup" download>
+        Télécharger une sauvegarde
+      </a>
+      <h3 className="backup-restore-title">Restaurer</h3>
+      <p className="muted">
+        Remplace toutes les données de ce serveur par celles de la sauvegarde (une installation neuve aussi : créez d'abord un administrateur
+        provisoire). Vous serez déconnecté : reconnectez-vous ensuite avec un compte de la sauvegarde.
+      </p>
+      <div className="backup-restore">
+        <input type="file" accept=".db,application/octet-stream" onChange={(e) => (setFile(e.target.files?.[0] ?? null), setConfirm(false))} />
+        {file && !confirm && (
+          <button type="button" className="btn btn-more" onClick={() => setConfirm(true)}>
+            Restaurer {file.name}
+          </button>
+        )}
+        {file && confirm && (
+          <>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void restore()}>
+              {busy ? "Restauration…" : "Confirmer : remplacer toutes les données"}
+            </button>
+            <button type="button" className="btn btn-more" disabled={busy} onClick={() => setConfirm(false)}>
+              Annuler
+            </button>
+          </>
+        )}
+      </div>
+      {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
+    </div>
   );
 }
 
@@ -450,11 +718,15 @@ export function CategoriesPanel({
   setExcluded,
   load: loadCategories = admin.categories,
   showCounts = true,
+  title = "Catégories importées",
+  intro,
 }: {
   excluded: string[];
   setExcluded: (v: string[]) => void;
   load?: () => Promise<Categories>;
   showCounts?: boolean;
+  title?: string;
+  intro?: string;
 }) {
   const [state, setState] = useState<CatState>({ kind: "idle" });
   const [tab, setTab] = useState<"movies" | "series" | "live">("movies");
@@ -476,7 +748,7 @@ export function CategoriesPanel({
   if (state.kind !== "ready") {
     return (
       <div className="panel">
-        <h3>Catégories importées</h3>
+        <h3>{title}</h3>
         {state.kind === "error" ? (
           <>
             <p className="error">{state.message}</p>
@@ -507,8 +779,9 @@ export function CategoriesPanel({
 
   return (
     <div className="panel">
-      <h3>Catégories importées</h3>
-      {showCounts && (
+      <h3>{title}</h3>
+      {intro && <p className="muted">{intro}</p>}
+      {showCounts && !intro && (
         <p className="muted">
           Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le
           nombre de titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
@@ -586,6 +859,197 @@ export function CategoriesPanel({
   );
 }
 
+/** Résumé des restrictions d'un compte (vide s'il n'en a pas). */
+function rightsSummary(r?: Rights): string {
+  if (!r) return "";
+  const parts: string[] = [];
+  const no = [r.noMovies && "films", r.noSeries && "séries", r.noLive && "TV en direct"].filter(Boolean);
+  if (no.length) parts.push(`sans ${no.join(", ")}`);
+  if (r.deniedCategories?.length) parts.push(`${r.deniedCategories.length} catégorie(s) interdite(s)`);
+  if (r.maxStreams) parts.push(`${r.maxStreams} lecture(s) à la fois`);
+  return parts.join(" · ");
+}
+
+/** Droits d'un compte : types autorisés, catégories interdites, lectures simultanées. */
+function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => void; onSaved: () => void }) {
+  const r = user.rights ?? {};
+  const [movies, setMovies] = useState(!r.noMovies);
+  const [series, setSeries] = useState(!r.noSeries);
+  const [live, setLive] = useState(!r.noLive);
+  const [max, setMax] = useState(r.maxStreams ?? 0);
+  const [denied, setDenied] = useState<string[]>(r.deniedCategories ?? []);
+  const [error, setError] = useState<string>();
+
+  const save = async () => {
+    setError(undefined);
+    try {
+      await admin.updateUser(user.id, {
+        rights: { noMovies: !movies, noSeries: !series, noLive: !live, maxStreams: max, deniedCategories: denied },
+      });
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <div className="panel rights-editor">
+      <h3>Droits de {user.username}</h3>
+      <div className="rights-kinds">
+        <label className="check">
+          <input type="checkbox" checked={movies} onChange={(e) => setMovies(e.target.checked)} /> Films
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={series} onChange={(e) => setSeries(e.target.checked)} /> Séries
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> TV en direct
+        </label>
+        <label className="field rights-max">
+          <span>Lectures simultanées</span>
+          <input type="number" min={0} max={20} value={max} onChange={(e) => setMax(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} />
+          <small className="muted">0 : pas de limite propre (celle du serveur s'applique).</small>
+        </label>
+      </div>
+      <CategoriesPanel
+        excluded={denied}
+        setExcluded={setDenied}
+        title="Catégories autorisées"
+        intro="Décochez les catégories du fournisseur que ce compte ne doit pas voir. Un titre reste visible s'il a au moins une version dans une catégorie autorisée."
+      />
+      {error && <p className="error">{error}</p>}
+      <button className="btn btn-play" onClick={() => void save()}>
+        Enregistrer les droits
+      </button>
+      <button className="btn btn-more" onClick={onClose}>
+        Annuler
+      </button>
+    </div>
+  );
+}
+
+const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Invitations : un lien à envoyer, qui permet de créer un compte une seule fois avant son expiration. */
+function InvitesPanel({ onUsed }: { onUsed: () => void }) {
+  const [list, setList] = useState<Invite[]>([]);
+  const [note, setNote] = useState("");
+  const [days, setDays] = useState(7);
+  const [link, setLink] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(() => {
+    admin
+      .invites()
+      .then((l) => {
+        setList(l);
+        if (l.some((i) => i.usedAt)) onUsed();
+      })
+      .catch((e) => setError(String(e)));
+  }, [onUsed]);
+  useEffect(load, [load]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(undefined);
+    setCopied(false);
+    try {
+      const r = await admin.createInvite(note, days);
+      setLink(`${location.origin}/invitation/${r.token}`);
+      setNote("");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const copy = async (input: HTMLInputElement | null) => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      // Presse-papiers indisponible (page en HTTP) : le lien est sélectionné, à copier soi-même.
+      input?.select();
+    }
+  };
+
+  const now = Date.now() / 1000;
+  return (
+    <form className="panel" onSubmit={create}>
+      <h3>Inviter quelqu'un</h3>
+      <p className="muted">
+        Créez un lien et envoyez-le : la personne y choisit son identifiant et son mot de passe. Le lien ne sert qu'une fois et expire.
+      </p>
+      <div className="form-grid">
+        <label className="field">
+          <span>Pour qui (facultatif)</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Ex. : Maman" />
+        </label>
+        <label className="field">
+          <span>Valable</span>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={1}>1 jour</option>
+            <option value={3}>3 jours</option>
+            <option value={7}>7 jours</option>
+            <option value={30}>30 jours</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn btn-play" type="submit">
+        Créer un lien d'invitation
+      </button>
+      {link && (
+        <div className="invite-link">
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} ref={(el) => void (el && el.select())} />
+          <button type="button" className="btn btn-more" onClick={(e) => void copy(e.currentTarget.previousElementSibling as HTMLInputElement)}>
+            {copied ? "Copié" : "Copier"}
+          </button>
+          <small className="muted">Ce lien n'est affiché qu'une fois : copiez-le maintenant.</small>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+      {list.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Pour</th>
+              <th>Créée le</th>
+              <th>État</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((i) => (
+              <tr key={i.id}>
+                <td>{i.note || <span className="muted">—</span>}</td>
+                <td>{dateTime.format(i.createdAt * 1000)}</td>
+                <td>
+                  {i.usedAt ? (
+                    <>Utilisée par {i.usedBy || "un compte supprimé"}</>
+                  ) : i.expiresAt <= now ? (
+                    <span className="muted">Expirée</span>
+                  ) : (
+                    <>En attente, jusqu'au {dateTime.format(i.expiresAt * 1000)}</>
+                  )}
+                </td>
+                <td className="row-actions">
+                  {!i.usedAt && i.expiresAt > now && (
+                    <button type="button" className="link danger" onClick={() => void admin.deleteInvite(i.id).then(load)}>
+                      Annuler
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </form>
+  );
+}
+
 function UsersPage({ me }: { me: User }) {
   const [users, setUsers] = useState<User[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -595,6 +1059,7 @@ function UsersPage({ me }: { me: User }) {
   const [resetFor, setResetFor] = useState<number | null>(null);
   const [resetPwd, setResetPwd] = useState("");
   const [deleteFor, setDeleteFor] = useState<User | null>(null);
+  const [rightsFor, setRightsFor] = useState<User | null>(null);
 
   const load = useCallback(() => admin.users().then(setUsers).catch((e) => setMsg({ ok: false, text: String(e) })), []);
   useEffect(() => {
@@ -643,13 +1108,21 @@ function UsersPage({ me }: { me: User }) {
                   {u.username}
                   {u.id === me.id && <span className="muted"> (vous)</span>}
                 </td>
-                <td>{u.isAdmin ? <span className="chip">Administrateur</span> : "Utilisateur"}</td>
+                <td>
+                  {u.isAdmin ? <span className="chip">Administrateur</span> : "Utilisateur"}
+                  {!u.isAdmin && rightsSummary(u.rights) && <div className="muted rights-summary">{rightsSummary(u.rights)}</div>}
+                </td>
                 <td>{u.profiles ?? 0}</td>
                 <td>{new Date(u.createdAt * 1000).toLocaleDateString("fr-FR")}</td>
                 <td className="row-actions">
                   {u.id !== me.id && (
                     <button className="link" onClick={() => run(() => admin.updateUser(u.id, { isAdmin: !u.isAdmin }), "Rôle modifié.")}>
                       {u.isAdmin ? "Retirer admin" : "Rendre admin"}
+                    </button>
+                  )}
+                  {!u.isAdmin && (
+                    <button className="link" onClick={() => setRightsFor(u)}>
+                      Droits
                     </button>
                   )}
                   <button className="link" onClick={() => (setResetFor(u.id), setResetPwd(""))}>
@@ -714,6 +1187,21 @@ function UsersPage({ me }: { me: User }) {
           </div>
         )}
       </div>
+
+      {rightsFor && (
+        <RightsEditor
+          key={rightsFor.id}
+          user={rightsFor}
+          onClose={() => setRightsFor(null)}
+          onSaved={() => {
+            setRightsFor(null);
+            void load();
+            setMsg({ ok: true, text: `Droits de ${rightsFor.username} enregistrés.` });
+          }}
+        />
+      )}
+
+      <InvitesPanel onUsed={load} />
 
       <form className="panel" onSubmit={create}>
         <h3>Ajouter un compte</h3>

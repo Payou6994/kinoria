@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { auth } from "../api";
 import { signedIn } from "../session";
 
@@ -64,6 +64,66 @@ export function SetupPage() {
         {error && <p className="error">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
           Créer le compte administrateur
+        </button>
+      </form>
+    </Shell>
+  );
+}
+
+/** Page d'un lien d'invitation : la personne invitée choisit son identifiant et son mot de passe. */
+export function InvitePage({ token }: { token: string }) {
+  const [state, setState] = useState<"checking" | "valid" | "invalid">("checking");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    auth
+      .inviteStatus(token)
+      .then(() => setState("valid"))
+      .catch(() => setState("invalid"));
+  }, [token]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(undefined);
+    if (password !== confirm) {
+      setError("Les deux mots de passe ne correspondent pas.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const u = await auth.redeemInvite(token, username, password);
+      history.replaceState(null, "", "/"); // le lien ne sert plus
+      signedIn(u);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (state === "checking") return <div className="auth" />;
+  if (state === "invalid") {
+    return (
+      <Shell title="Invitation" subtitle="Ce lien d'invitation n'est plus valable : il a déjà servi ou a expiré. Demandez-en un nouveau.">
+        <a className="btn btn-more btn-block" href="/">
+          Se connecter
+        </a>
+      </Shell>
+    );
+  }
+  return (
+    <Shell title="Bienvenue sur Kinoria" subtitle="Vous êtes invité : choisissez votre identifiant et votre mot de passe.">
+      <form className="auth-form" onSubmit={submit}>
+        <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
+        <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <Field label="Confirmer le mot de passe" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+        {error && <p className="error">{error}</p>}
+        <button className="btn btn-play btn-block" type="submit" disabled={busy}>
+          Créer mon compte
         </button>
       </form>
     </Shell>

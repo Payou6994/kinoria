@@ -183,6 +183,8 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         onTimeUpdate={() => setWaiting(false)} // « waiting » n'est pas toujours suivi de « playing »
         onWaiting={() => setWaiting(true)}
         onError={() => video.current?.getAttribute("src") && void onError()}
+        // Un direct ne se termine pas : une fin de flux est une coupure (lecture arrêtée, panne), on l'explique.
+        onEnded={() => video.current?.getAttribute("src") && void onError()}
       />
       {waiting && !error && <div className="player-spinner" aria-label="Chargement" />}
       {error && (
