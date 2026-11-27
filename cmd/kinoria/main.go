@@ -54,6 +54,8 @@ func run() error {
 		Addr:              cfg.Addr,
 		Handler:           api.New(st, a, dist),
 		ReadHeaderTimeout: 10 * time.Second,
+		// Connexions inactives fermées ; pas de délai d'écriture global : un flux de film dure des heures.
+		IdleTimeout: 2 * time.Minute,
 	}
 	go func() {
 		<-ctx.Done()

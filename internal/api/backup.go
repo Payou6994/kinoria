@@ -85,7 +85,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.cache = map[string]cached{}
+	s.cache, s.featuredIDs = map[string]cached{}, nil
 	s.mu.Unlock()
 	s.hidden.mu.Lock()
 	s.hidden.m = nil

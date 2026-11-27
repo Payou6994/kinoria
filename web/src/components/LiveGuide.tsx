@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Programme, type ScheduleRow } from "../api";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES } from "../paths";
@@ -20,7 +20,7 @@ function slotStart(t = Date.now() / 1000) {
 export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; onPlay: (id: number) => void }) {
   const [from, setFrom] = useState(slotStart);
   const [rows, setRows] = useState<ScheduleRow[] | null>(null);
-  const [focus, setFocus] = useState<{ channel: string; p: Programme } | null>(null);
+  const [focus, setFocus] = useState<Focused | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
   const to = from + HOURS * 3600;
 
@@ -38,6 +38,11 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
       .catch(() => !ac.signal.aborted && setRows([]));
     return () => ac.abort();
   }, [list, pid, from]);
+
+  // Lignes mémorisées : sélectionner une émission (focus) ne redessine que le bandeau, pas les ~1 000 chaînes.
+  const playRef = useRef(onPlay);
+  playRef.current = onPlay;
+  const play = useCallback((id: number) => playRef.current(id), []);
 
   const ticks = useMemo(() => Array.from({ length: (HOURS * 3600) / STEP }, (_, i) => from + i * STEP), [from]);
   const pct = (t: number) => ((Math.min(Math.max(t, from), to) - from) / (to - from)) * 100;
@@ -88,43 +93,67 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
         {rows === null && <p className="muted">Chargement du guide…</p>}
         {rows?.length === 0 && <p className="muted">Aucune chaîne dans cette liste.</p>}
         {rows?.map((row) => (
-          <div key={row.id} className="guide-row" data-nav-row>
-            <button className="guide-channel" data-nav-item onClick={() => onPlay(row.id)} title={`Regarder ${row.name}`}>
-              <span className="guide-logo">
-                <ChannelLogo channel={row} />
-              </span>
-              <span className="guide-name">
-                {row.num ? <span className="channel-num">{row.num}</span> : null}
-                {row.name}
-              </span>
-            </button>
-            <span className="guide-track">
-              {now >= from && now < to && <span className="guide-now" style={{ left: `${pct(now)}%` }} />}
-              {row.programmes.length === 0 && <span className="guide-empty muted">Pas de programme</span>}
-              {row.programmes.map((p) => {
-                const start = Date.parse(p.start) / 1000;
-                const stop = Date.parse(p.stop) / 1000;
-                const live = start <= now && stop > now;
-                return (
-                  <button
-                    key={p.start}
-                    className={`guide-prog${live ? " live" : ""}${stop <= now ? " past" : ""}`}
-                    style={{ left: `${pct(start)}%`, width: `${pct(stop) - pct(start)}%` }}
-                    data-nav-item
-                    onClick={() => onPlay(row.id)}
-                    onFocus={() => setFocus({ channel: row.name, p })}
-                    onMouseEnter={() => setFocus({ channel: row.name, p })}
-                    title={`${clock(p.start)} – ${clock(p.stop)} · ${p.title}`}
-                  >
-                    <span className="guide-prog-title">{p.title}</span>
-                    <span className="guide-prog-time">{clock(p.start)}</span>
-                  </button>
-                );
-              })}
-            </span>
-          </div>
+          <GuideRow key={row.id} row={row} from={from} to={to} now={now} onPlay={play} onFocusProgramme={setFocus} />
         ))}
       </div>
     </div>
   );
 }
+
+type Focused = { channel: string; p: Programme };
+
+/** Ligne d'une chaîne : redessinée seulement si ses émissions, la période ou l'heure changent. */
+const GuideRow = memo(function GuideRow({
+  row,
+  from,
+  to,
+  now,
+  onPlay,
+  onFocusProgramme,
+}: {
+  row: ScheduleRow;
+  from: number;
+  to: number;
+  now: number;
+  onPlay: (id: number) => void;
+  onFocusProgramme: (f: Focused) => void;
+}) {
+  const pct = (t: number) => ((Math.min(Math.max(t, from), to) - from) / (to - from)) * 100;
+  return (
+    <div className="guide-row" data-nav-row>
+      <button className="guide-channel" data-nav-item onClick={() => onPlay(row.id)} title={`Regarder ${row.name}`}>
+        <span className="guide-logo">
+          <ChannelLogo channel={row} />
+        </span>
+        <span className="guide-name">
+          {row.num ? <span className="channel-num">{row.num}</span> : null}
+          {row.name}
+        </span>
+      </button>
+      <span className="guide-track">
+        {now >= from && now < to && <span className="guide-now" style={{ left: `${pct(now)}%` }} />}
+        {row.programmes.length === 0 && <span className="guide-empty muted">Pas de programme</span>}
+        {row.programmes.map((p) => {
+          const start = Date.parse(p.start) / 1000;
+          const stop = Date.parse(p.stop) / 1000;
+          const live = start <= now && stop > now;
+          return (
+            <button
+              key={p.start}
+              className={`guide-prog${live ? " live" : ""}${stop <= now ? " past" : ""}`}
+              style={{ left: `${pct(start)}%`, width: `${pct(stop) - pct(start)}%` }}
+              data-nav-item
+              onClick={() => onPlay(row.id)}
+              onFocus={() => onFocusProgramme({ channel: row.name, p })}
+              onMouseEnter={() => onFocusProgramme({ channel: row.name, p })}
+              title={`${clock(p.start)} – ${clock(p.stop)} · ${p.title}`}
+            >
+              <span className="guide-prog-title">{p.title}</span>
+              <span className="guide-prog-time">{clock(p.start)}</span>
+            </button>
+          );
+        })}
+      </span>
+    </div>
+  );
+});

@@ -106,7 +106,21 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migration: %w", err)
 	}
-	return &Store{db: db}, nil
+	st := &Store{db: db}
+	// Statistiques des index au démarrage (en fond : quelques secondes sur un gros catalogue).
+	go func() { _ = st.Optimize(context.Background()) }()
+	return st, nil
+}
+
+// Optimize met à jour les statistiques qui guident SQLite dans le choix des index. Sans elles, il croit sélectif
+// l'index sur kind (deux valeurs) et parcourt des dizaines de milliers de lignes au hasard au lieu de lire la table :
+// les requêtes du catalogue sont alors trois à quatre fois plus lentes. Appelée au démarrage et après chaque synchro.
+func (s *Store) Optimize(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `PRAGMA analysis_limit = 1000`); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `PRAGMA optimize = 0x10002`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -392,14 +406,29 @@ func (s *Store) counts(ctx context.Context, q string, args ...any) ([]Count, err
 	return out, rows.Err()
 }
 
-func (s *Store) Featured(ctx context.Context, f Filter) (*Title, error) {
+// FeaturedIDs renvoie les titres dignes de la bannière (image, résumé, bien notés), ceux qui ont un logo d'abord :
+// la bannière en tire un au hasard sans retrier la table à chaque affichage de l'accueil.
+func (s *Store) FeaturedIDs(ctx context.Context, f Filter) (withLogo, others []int64, err error) {
 	w, args := f.where()
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND tmdb_rating >= 7
-AND votes >= 200 ORDER BY (logo <> '') DESC, random() LIMIT 1`, args...)
-	if err != nil || len(ts) == 0 {
-		return nil, err
+	rows, err := s.db.QueryContext(ctx, `SELECT id, logo <> '' FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND tmdb_rating >= 7
+AND votes >= 200`, args...) // #nosec G202 -- clause construite par Filter.where (valeurs en paramètres)
+	if err != nil {
+		return nil, nil, err
 	}
-	return &ts[0], nil
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var logo bool
+		if err := rows.Scan(&id, &logo); err != nil {
+			return nil, nil, err
+		}
+		if logo {
+			withLogo = append(withLogo, id)
+		} else {
+			others = append(others, id)
+		}
+	}
+	return withLogo, others, rows.Err()
 }
 
 func (s *Store) GetMany(ctx context.Context, ids []int64) ([]Title, error) {

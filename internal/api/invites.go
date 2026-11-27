@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -67,11 +66,7 @@ func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request) {
 
 // clientKey identifie l'appareil qui essaie des jetons d'invitation (limite des essais).
 func clientKey(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	return "invite:" + host
+	return "invite:" + clientIP(r)
 }
 
 // inviteStatus : GET /api/invite/{token} — public : l'invitation est-elle encore valable ?

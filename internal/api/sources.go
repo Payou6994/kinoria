@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"kinoria/internal/catalog"
 	"kinoria/internal/source"
@@ -16,9 +15,6 @@ import (
 
 // Un même film est souvent publié plusieurs fois par le fournisseur (catégorie « 4K DOLBY VISION », catégories de genre…).
 // Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; chaque version est un flux à part.
-
-// sourcesTTL : durée de validité des versions en cache ; les fiches techniques (appel au fournisseur) restent valables.
-const sourcesTTL = 7 * 24 * time.Hour
 
 // maxSourceTech : nombre maximal de fiches techniques demandées par film (une par source).
 const maxSourceTech = 6
@@ -190,6 +186,7 @@ func wantsBest(r *http.Request) bool { return r.URL.Query().Get("best") == "1" }
 // ok est faux si les sources sont inconnues.
 func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
 	srcs, err := s.loadSources(r.Context(), t, src)
+	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
 	if err != nil || len(srcs) == 0 {
 		return movieSource{}, false
 	}
@@ -222,6 +219,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srcs, err := s.loadSources(r.Context(), t, src)
+	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
 	if err != nil {
 		fail(w, err)
 		return

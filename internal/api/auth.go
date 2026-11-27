@@ -129,17 +129,31 @@ func (l *limiter) blocked(key string) time.Duration {
 	return time.Until(a.until)
 }
 
-func (l *limiter) failed(key string) {
+// loginSlots : vérifications de mot de passe simultanées au plus.
+var loginSlots = make(chan struct{}, 2)
+
+func (l *limiter) failed(key string) { l.failedN(key, 5) }
+
+// failedN compte un échec ; au-delà de limit échecs, blocage croissant (30 s de plus par échec, 15 min au plus).
+func (l *limiter) failedN(key string, limit int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if len(l.fail) > 10000 {
+		// Beaucoup d'identifiants essayés : on oublie ceux qui ne sont plus bloqués.
+		for k, a := range l.fail {
+			if time.Now().After(a.until) {
+				delete(l.fail, k)
+			}
+		}
+	}
 	a := l.fail[key]
 	if a == nil {
 		a = &attempts{}
 		l.fail[key] = a
 	}
 	a.n++
-	if a.n >= 5 {
-		a.until = time.Now().Add(time.Duration(min(a.n-4, 30)) * 30 * time.Second)
+	if a.n >= limit {
+		a.until = time.Now().Add(time.Duration(min(a.n-limit+1, 30)) * 30 * time.Second)
 	}
 }
 
@@ -193,15 +207,26 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	key := strings.ToLower(strings.TrimSpace(in.Username))
-	if d := s.limit.blocked(key); d > 0 {
+	// Blocage par appareil et identifiant : un inconnu ne peut pas bloquer le compte de l'administrateur depuis
+	// ailleurs ; un appareil qui essaie beaucoup d'identifiants est freiné à part.
+	ip := clientIP(r)
+	key := ip + "|" + strings.ToLower(strings.TrimSpace(in.Username))
+	if d := max(s.limit.blocked(key), s.limit.blocked("ip:"+ip)); d > 0 {
 		w.Header().Set("Retry-After", d.Round(time.Second).String())
 		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
+		return
+	}
+	// Vérifications de mot de passe (bcrypt, coûteuses) limitées en parallèle : un afflux d'essais ne sature pas le NAS.
+	select {
+	case loginSlots <- struct{}{}:
+		defer func() { <-loginSlots }()
+	case <-r.Context().Done():
 		return
 	}
 	u, err := s.st.Authenticate(r.Context(), in.Username, in.Password)
 	if errors.Is(err, store.ErrBadCredential) {
 		s.limit.failed(key)
+		s.limit.failedN("ip:"+ip, 20)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}

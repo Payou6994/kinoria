@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -28,11 +29,13 @@ type Server struct {
 
 	streams  streamLeases // lectures en cours, pour la limite de flux simultanés
 	hidden   hiddenCache  // titres masqués par catégories interdites (droits des comptes)
+	logos    logoCache    // logos des chaînes (sites tiers)
 	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
 
-	mu    sync.Mutex
-	cache map[string]cached
-	start int64
+	mu          sync.Mutex
+	cache       map[string]cached
+	featuredIDs map[string]featuredSet // candidats à la bannière, par page
+	start       int64
 }
 
 type cached struct {
@@ -126,7 +129,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /kinoria-tv.apk", s.tvApp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return s.withAuth(mux)
+	return securityHeaders(compress(s.withAuth(mux)))
 }
 
 type row struct {
@@ -187,7 +190,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 		s.storeRows(key, rows)
 	}
-	featured, err := s.st.Featured(ctx, store.Filter{Kind: kind, Genre: genre})
+	featured, err := s.featured(ctx, kind, genre)
 	if err != nil {
 		fail(w, err)
 		return
@@ -404,6 +407,42 @@ func spa(web fs.FS) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, web, "index.html")
 	})
+}
+
+// featuredSet : titres candidats à la bannière d'une page, gardés comme les rangées.
+type featuredSet struct {
+	withLogo, others []int64
+	at               time.Time
+}
+
+// featured tire au hasard le titre de la bannière (un titre avec logo de préférence) parmi des candidats gardés en
+// mémoire, au lieu de trier la table au hasard à chaque affichage de l'accueil.
+func (s *Server) featured(ctx context.Context, kind, genre string) (*store.Title, error) {
+	key := kind + "|" + genre
+	s.mu.Lock()
+	set, ok := s.featuredIDs[key]
+	s.mu.Unlock()
+	if !ok || time.Since(set.at) > cacheTTL {
+		withLogo, others, err := s.st.FeaturedIDs(ctx, store.Filter{Kind: kind, Genre: genre})
+		if err != nil {
+			return nil, err
+		}
+		set = featuredSet{withLogo: withLogo, others: others, at: time.Now()}
+		s.mu.Lock()
+		if s.featuredIDs == nil {
+			s.featuredIDs = map[string]featuredSet{}
+		}
+		s.featuredIDs[key] = set
+		s.mu.Unlock()
+	}
+	pool := set.withLogo
+	if len(pool) == 0 {
+		pool = set.others
+	}
+	if len(pool) == 0 {
+		return nil, nil
+	}
+	return s.st.Get(ctx, pool[rand.IntN(len(pool))]) // #nosec G404 -- tirage d'affichage, sans enjeu de sécurité
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

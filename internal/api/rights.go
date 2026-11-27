@@ -88,6 +88,20 @@ func (v viewer) filter(items []store.Title) []store.Title {
 	return out
 }
 
+// filterSources retire les versions publiées dans une catégorie interdite au compte.
+func (v viewer) filterSources(srcs []movieSource) []movieSource {
+	if len(v.denied) == 0 {
+		return srcs
+	}
+	out := srcs[:0:0]
+	for _, s := range srcs {
+		if !v.denied[s.Category] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // allowsChannel indique si le compte peut voir et regarder cette chaîne.
 func (v viewer) allowsChannel(c store.Channel) bool {
 	return !v.rights.NoLive && !v.denied[c.Category]

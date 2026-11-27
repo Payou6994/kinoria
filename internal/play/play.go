@@ -262,6 +262,8 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	stderr := &stderrCapture{onHead: onHead}
 	cmd.Stderr = stderr
 	cmd.Stdin = stdin
+	// Fin de ffmpeg : ne pas attendre indéfiniment la copie de l'entrée (flux en direct bloqué chez le fournisseur).
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return false, err

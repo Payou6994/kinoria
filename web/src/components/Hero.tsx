@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { genresOf, img, type Title } from "../api";
+import { genresOf, heroSize, img, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
 import { titlePath } from "../paths";
@@ -52,7 +52,7 @@ export function Hero({ title }: { title: Title }) {
   const genres = genresOf(title).slice(0, 3);
   return (
     <section className="hero" ref={ref} data-nav-row>
-      <img className="hero-img fade" src={img(title.backdrop || title.poster, "original")} alt="" onLoad={(e) => e.currentTarget.classList.add("loaded")} />
+      <img className="hero-img fade" src={img(title.backdrop || title.poster, heroSize())} alt="" onLoad={(e) => e.currentTarget.classList.add("loaded")} />
       {trailer}
       <div className="hero-vignette" />
       <div className="hero-info">

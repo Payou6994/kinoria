@@ -10,8 +10,20 @@ function items(row: Element): HTMLElement[] {
   );
 }
 
+/**
+ * Rangées de la page, sans les mesurer : seules celles dont on a besoin le sont ensuite (le guide des programmes en a
+ * ~1 000, les mesurer toutes à chaque touche forçait une mise en page complète).
+ */
 function rows(): Element[] {
-  return Array.from(document.querySelectorAll(ROW)).filter((r) => items(r).length > 0);
+  return Array.from(document.querySelectorAll(ROW));
+}
+
+/** Prochaine rangée utilisable (avec un élément sélectionnable) à partir de l'indice i, dans le sens step. */
+function nextRow(all: Element[], i: number, step: number): Element | undefined {
+  for (; i >= 0 && i < all.length; i += step) {
+    if (items(all[i]).length > 0) return all[i];
+  }
+  return undefined;
 }
 
 function centerX(el: Element) {
@@ -92,7 +104,8 @@ function spatial(key: string) {
 
 function move(key: string) {
   const all = rows();
-  if (all.length === 0) {
+  // Aucune rangée utilisable (lecteur, commandes masquées) : ←/→ restent au lecteur. nextRow s'arrête à la première.
+  if (!nextRow(all, 0, 1)) {
     // Lecteur : sans rangée (commandes masquées), ←/→ restent au lecteur.
     if (!document.querySelector("[data-nav-seek]")) spatial(key);
     return;
@@ -109,7 +122,9 @@ function move(key: string) {
       spatial(key);
       return;
     }
-    const first = all.find((r) => !r.closest("header")) ?? all[0];
+    const body = all.filter((r) => !r.closest("header"));
+    const first = nextRow(body, 0, 1) ?? nextRow(all, 0, 1);
+    if (!first) return;
     const it = items(first)[0];
     if (it) focus(it, first);
     return;
@@ -139,7 +154,7 @@ function move(key: string) {
     return;
   }
 
-  const target = all[ri + (down ? 1 : -1)];
+  const target = nextRow(all, ri + (down ? 1 : -1), down ? 1 : -1);
   if (!target) {
     spatial(key); // plus de rangée dans cette direction : bouton isolé en dessous ou au-dessus
     return;

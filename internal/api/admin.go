@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +15,8 @@ import (
 )
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	// Corps lu en 15 s au plus : une connexion lente ne garde pas le serveur occupé (routes publiques comprises).
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Second))
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
 		http.Error(w, "JSON invalide", http.StatusBadRequest)
 		return false
@@ -98,6 +99,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.XtreamPassword != nil {
 		next.XtreamPassword = *in.XtreamPassword
+	} else if cur.XtreamPassword != "" && !app.SameXtreamHost(in.XtreamURL, cur.XtreamURL) {
+		// Autre serveur : le mot de passe enregistré n'y part pas sans être saisi à nouveau.
+		http.Error(w, app.ErrPasswordForOtherHost.Error(), http.StatusBadRequest)
+		return
 	}
 	if in.VersionRules != nil {
 		next.VersionRules = *in.VersionRules
@@ -115,7 +120,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.cache = map[string]cached{}
+	s.cache, s.featuredIDs = map[string]cached{}, nil
 	s.mu.Unlock()
 	writeJSON(w, view(s.app.Settings()))
 }
@@ -216,14 +221,6 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 		return out
 	}
 	writeJSON(w, map[string]any{"movies": withCounts("movie", movies), "series": withCounts("series", series), "live": withCounts("live", live)})
-}
-
-func formatCount(n int, word string) string {
-	s := strconv.Itoa(n) + " " + word
-	if n > 1 {
-		s += "s"
-	}
-	return s
 }
 
 func (s *Server) testTMDB(w http.ResponseWriter, r *http.Request) {

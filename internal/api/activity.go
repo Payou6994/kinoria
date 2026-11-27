@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
-	"net"
 	"net/http"
 	"sort"
 	"strconv"
@@ -193,16 +192,7 @@ func (s *Server) activityStop(w http.ResponseWriter, r *http.Request) {
 }
 
 // clientAddr : adresse de l'appareil (celle transmise par le proxy inverse s'il y en a un).
-func clientAddr(r *http.Request) string {
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		return strings.TrimSpace(strings.Split(f, ",")[0])
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
+func clientAddr(r *http.Request) string { return clientIP(r) }
 
 // deviceName résume l'appareil d'après le User-Agent (« Kinoria TV », « Chrome · Windows »…).
 func deviceName(ua string) string {

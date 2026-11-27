@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, episodeCode, genresOf, img, type Title } from "../api";
+import { api, episodeCode, genresOf, heroSize, img, type Title } from "../api";
 import { tvTrailer } from "../device";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
@@ -98,7 +98,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   return (
     <article className="title-page">
       <section className="hero title-hero" ref={ref} data-nav-row>
-        <img className="hero-img fade" src={img(title.backdrop || title.poster, "original")} alt="" onLoad={(e) => e.currentTarget.classList.add("loaded")} />
+        <img className="hero-img fade" src={img(title.backdrop || title.poster, heroSize())} alt="" onLoad={(e) => e.currentTarget.classList.add("loaded")} />
         {trailer}
         <div className="hero-vignette" />
         <div className="hero-info">
