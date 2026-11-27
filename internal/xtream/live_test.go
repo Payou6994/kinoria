@@ -30,3 +30,10 @@ func TestChannels(t *testing.T) {
 		t.Errorf("catégorie inconnue : %q", chs[4].Category)
 	}
 }
+
+func TestLiveStreamURL(t *testing.T) {
+	c := New(Config{URL: "http://p.example", Username: "u", Password: "p"})
+	if got := c.StreamURL("live", 5001, "ts"); got != "http://p.example/live/u/p/5001.ts" {
+		t.Errorf("adresse : %s", got)
+	}
+}

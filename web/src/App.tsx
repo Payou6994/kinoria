@@ -6,6 +6,7 @@ import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
 import { LivePage } from "./components/Live";
+import { LivePlayer } from "./components/LivePlayer";
 import { Player } from "./components/Player";
 import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
@@ -13,6 +14,7 @@ import { SetupWizard } from "./components/Setup";
 import { installKeyboardNav } from "./nav";
 import { Browse, CatalogPage, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
+import { livePagePath } from "./paths";
 import { navigate, useLocation } from "./router";
 import { useSession } from "./session";
 
@@ -62,6 +64,19 @@ function SignedIn({ user }: { user: User }) {
   }
   // Administration et compte restent accessibles sans choisir de profil.
   if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
+  const live = path.match(/^\/direct\/(\d+)$/);
+  if (live && profile) {
+    // Pas de clé sur l'adresse : le zapping la remplace sans recréer le lecteur.
+    return (
+      <LivePlayer
+        id={Number(live[1])}
+        list={new URLSearchParams(location.search).get("liste") ?? ""}
+        onExit={() =>
+          history.length > 1 ? history.back() : navigate(livePagePath(new URLSearchParams(location.search).get("liste") ?? ""), { replace: true })
+        }
+      />
+    );
+  }
   const play = path.match(/^\/lecture\/(\d+)(?:\/episode\/(\d+))?$/);
   if (play && profile) {
     return (

@@ -222,12 +222,16 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        // Touches multimédia traduites en raccourcis du lecteur : lecture/pause = k, avance rapide = l, retour rapide = j
+        // Touches multimédia traduites en raccourcis du lecteur : lecture/pause = k, avance rapide = l, retour rapide = j,
+        // chaîne + / − = Page précédente / suivante
         // (sans effet sur le bouton sélectionné). OK reste géré par la WebView : Entrée sur un bouton, clavier sur un champ.
         val mapped = when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_K
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_L
             KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_J
+            // TV en direct : chaîne + / − = page suivante / précédente (zapping dans le lecteur de la page).
+            KeyEvent.KEYCODE_CHANNEL_UP -> KeyEvent.KEYCODE_PAGE_UP
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
             else -> null
         }
         if (mapped != null) {

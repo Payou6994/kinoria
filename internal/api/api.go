@@ -103,6 +103,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("DELETE /api/profiles/{pid}/watched/{id}", s.setWatched(false))
 	mux.HandleFunc("GET /api/live", s.live)
 	mux.HandleFunc("GET /api/live/{id}/logo", s.channelLogo)
+	mux.HandleFunc("GET /api/live/{id}/stream", s.liveStream)
 	mux.HandleFunc("GET /api/profiles/{pid}/channels/favorites", s.channelFavorites)
 	mux.HandleFunc("PUT /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(false))
