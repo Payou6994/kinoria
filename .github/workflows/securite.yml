@@ -22,8 +22,8 @@ jobs:
     name: Go (govulncheck, gosec)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       # Le binaire embarque web/dist : un dossier vide suffit pour compiler.
@@ -42,8 +42,8 @@ jobs:
     name: Front (npm audit)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -56,7 +56,7 @@ jobs:
     name: Secrets (gitleaks)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # tout l'historique : un secret effacé depuis reste exposé
       - name: Recherche de secrets dans le code et l'historique
@@ -67,7 +67,7 @@ jobs:
     name: Image Docker (Trivy)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Construction de l'image (sans publication)
         run: docker build -t kinoria:scan .
       - name: Failles corrigées connues dans l'image (graves et critiques)
