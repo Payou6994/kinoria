@@ -180,6 +180,9 @@ class MainActivity : Activity() {
     }
 
     /** Appelé par la page (fil JavaScript) : ouvre le lecteur natif. */
+    /** Applications YouTube des téléviseurs (Fire TV, Android TV), dans l'ordre de préférence. */
+    private val YOUTUBE_APPS = listOf("com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube")
+
     inner class Bridge {
         @JavascriptInterface
         fun play(json: String) {
@@ -196,10 +199,12 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun openTrailer(id: String): Boolean {
             if (!Regex("[A-Za-z0-9_-]{6,20}").matches(id)) return false
-            val candidates = listOf(
-                Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")),
-                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id")),
-            )
+            val url = Uri.parse("https://www.youtube.com/watch?v=$id")
+            // L'application YouTube de la TV d'abord, désignée directement (sinon Android demande quelle application
+            // utiliser) : Fire TV, puis Android TV ; en dernier recours, le choix d'Android.
+            val candidates = YOUTUBE_APPS.map { Intent(Intent.ACTION_VIEW, url).setPackage(it) } +
+                Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")) +
+                Intent(Intent.ACTION_VIEW, url)
             val intent = candidates.firstOrNull { it.resolveActivity(packageManager) != null } ?: return false
             runOnUiThread {
                 try {
