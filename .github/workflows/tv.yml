@@ -32,7 +32,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.7"
+          gradle-version: "9.6.0" # minimum requis par AGP 9
 
       # Clé de signature fixe (secrets du dépôt) : sans elle, une mise à jour ne s'installerait pas par-dessus.
       - name: Clé de signature
