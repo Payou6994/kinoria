@@ -75,7 +75,8 @@ Appuyer sur Accueil pendant un film enregistre la position et libère la connexi
 Installation sur Fire TV avec l'application **Downloader** (Appstore Amazon) :
 
 1. Paramètres › Ma Fire TV › Options pour les développeurs › Applications de sources inconnues : autoriser Downloader.
-2. Dans Downloader : `https://github.com/Payou6994/kinoria/releases/download/tv/kinoria-tv.apk`, puis Installer.
+2. Dans Downloader : l'adresse de l'APK. Tant que le dépôt GitHub est privé, le lien de la version « tv » n'est
+   accessible qu'avec un compte autorisé ; le serveur Kinoria le servira lui-même (ticket #31).
 3. Au premier lancement, saisir l'adresse du serveur (par exemple `http://192.168.1.10:8085`) ; la touche Menu ≡
    permet de la changer plus tard.
 
