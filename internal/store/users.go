@@ -119,12 +119,21 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().Unix()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
+	u, err := createUserTx(ctx, tx, username, hash, admin)
+	if err != nil {
+		return nil, err
+	}
+	return u, tx.Commit()
+}
+
+// createUserTx crée un compte (identifiant validé, mot de passe déjà haché) et son premier profil.
+func createUserTx(ctx context.Context, tx *sql.Tx, username, hash string, admin bool) (*User, error) {
+	now := time.Now().Unix()
 	r, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING`,
 		username, hash, admin, now)
 	if err != nil {
@@ -137,7 +146,7 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 	if err := defaultProfile(ctx, tx, id, username, now); err != nil {
 		return nil, err
 	}
-	return &User{ID: id, Username: username, IsAdmin: admin, CreatedAt: now}, tx.Commit()
+	return &User{ID: id, Username: username, IsAdmin: admin, CreatedAt: now}, nil
 }
 
 // defaultProfile donne au compte un premier profil à son nom s'il n'en a aucun (« Nom 2 », « Nom 3 »… si le nom est pris).

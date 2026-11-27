@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type Invite, type ServerSettings, type TestResult, type User } from "../api";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
@@ -586,6 +586,128 @@ export function CategoriesPanel({
   );
 }
 
+const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** Invitations : un lien à envoyer, qui permet de créer un compte une seule fois avant son expiration. */
+function InvitesPanel({ onUsed }: { onUsed: () => void }) {
+  const [list, setList] = useState<Invite[]>([]);
+  const [note, setNote] = useState("");
+  const [days, setDays] = useState(7);
+  const [link, setLink] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const load = useCallback(() => {
+    admin
+      .invites()
+      .then((l) => {
+        setList(l);
+        if (l.some((i) => i.usedAt)) onUsed();
+      })
+      .catch((e) => setError(String(e)));
+  }, [onUsed]);
+  useEffect(load, [load]);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(undefined);
+    setCopied(false);
+    try {
+      const r = await admin.createInvite(note, days);
+      setLink(`${location.origin}/invitation/${r.token}`);
+      setNote("");
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const copy = async (input: HTMLInputElement | null) => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      // Presse-papiers indisponible (page en HTTP) : le lien est sélectionné, à copier soi-même.
+      input?.select();
+    }
+  };
+
+  const now = Date.now() / 1000;
+  return (
+    <form className="panel" onSubmit={create}>
+      <h3>Inviter quelqu'un</h3>
+      <p className="muted">
+        Créez un lien et envoyez-le : la personne y choisit son identifiant et son mot de passe. Le lien ne sert qu'une fois et expire.
+      </p>
+      <div className="form-grid">
+        <label className="field">
+          <span>Pour qui (facultatif)</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Ex. : Maman" />
+        </label>
+        <label className="field">
+          <span>Valable</span>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={1}>1 jour</option>
+            <option value={3}>3 jours</option>
+            <option value={7}>7 jours</option>
+            <option value={30}>30 jours</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn btn-play" type="submit">
+        Créer un lien d'invitation
+      </button>
+      {link && (
+        <div className="invite-link">
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} ref={(el) => void (el && el.select())} />
+          <button type="button" className="btn btn-more" onClick={(e) => void copy(e.currentTarget.previousElementSibling as HTMLInputElement)}>
+            {copied ? "Copié" : "Copier"}
+          </button>
+          <small className="muted">Ce lien n'est affiché qu'une fois : copiez-le maintenant.</small>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+      {list.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Pour</th>
+              <th>Créée le</th>
+              <th>État</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((i) => (
+              <tr key={i.id}>
+                <td>{i.note || <span className="muted">—</span>}</td>
+                <td>{dateTime.format(i.createdAt * 1000)}</td>
+                <td>
+                  {i.usedAt ? (
+                    <>Utilisée par {i.usedBy || "un compte supprimé"}</>
+                  ) : i.expiresAt <= now ? (
+                    <span className="muted">Expirée</span>
+                  ) : (
+                    <>En attente, jusqu'au {dateTime.format(i.expiresAt * 1000)}</>
+                  )}
+                </td>
+                <td className="row-actions">
+                  {!i.usedAt && i.expiresAt > now && (
+                    <button type="button" className="link danger" onClick={() => void admin.deleteInvite(i.id).then(load)}>
+                      Annuler
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </form>
+  );
+}
+
 function UsersPage({ me }: { me: User }) {
   const [users, setUsers] = useState<User[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
@@ -714,6 +836,8 @@ function UsersPage({ me }: { me: User }) {
           </div>
         )}
       </div>
+
+      <InvitesPanel onUsed={load} />
 
       <form className="panel" onSubmit={create}>
         <h3>Ajouter un compte</h3>

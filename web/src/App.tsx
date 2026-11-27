@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { admin, api, type Title, type User } from "./api";
 import { AdminPage } from "./components/Admin";
-import { AccountPage, LoginPage, SetupPage } from "./components/Auth";
+import { AccountPage, InvitePage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
 import { Header } from "./components/Header";
@@ -23,7 +23,11 @@ export default function App() {
   if (session.state === "loading") return <div className="auth" />;
   if (session.state === "error") return <p className="error pad">Serveur injoignable : {session.message}</p>;
   if (session.state === "setup") return <SetupPage />;
-  if (session.state === "login") return <LoginPage />;
+  if (session.state === "login") {
+    // Lien d'invitation : création du compte (sans session).
+    const invite = location.pathname.match(/^\/invitation\/([\w-]{20,})$/);
+    return invite ? <InvitePage token={invite[1]} /> : <LoginPage />;
+  }
   return <SignedIn user={session.user} />;
 }
 

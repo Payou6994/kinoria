@@ -183,6 +183,7 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
 		favoritesSchema,
 		guideSchema,
+		invitesSchema,
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
 	} {
 		if _, err := db.Exec(q); err != nil {

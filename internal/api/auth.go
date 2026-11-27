@@ -31,7 +31,8 @@ func publicAPI(r *http.Request) bool {
 	case "/api/setup", "/api/login", "/api/health":
 		return true
 	}
-	return false
+	// Lien d'invitation : ouvert par une personne qui n'a pas encore de compte.
+	return strings.HasPrefix(r.URL.Path, "/api/invite/")
 }
 
 // withAuth exige une session pour /api/* (sauf routes publiques) et un administrateur pour /api/admin/*.

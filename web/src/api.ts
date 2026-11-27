@@ -265,7 +265,20 @@ export interface TestResult {
 
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
+/** Invitation vue par l'administrateur (le jeton n'est donné qu'à la création). */
+export interface Invite {
+  id: number;
+  note?: string;
+  createdAt: number;
+  expiresAt: number;
+  usedAt?: number;
+  usedBy?: string;
+}
+
 export const auth = {
+  inviteStatus: (token: string) => get<{ valid: boolean; expiresAt: number }>(`/api/invite/${encodeURIComponent(token)}`),
+  redeemInvite: (token: string, username: string, password: string) =>
+    json<User>(send("POST", `/api/invite/${encodeURIComponent(token)}`, { username, password })),
   setupNeeded: () => get<{ needed: boolean }>("/api/setup"),
   setup: (username: string, password: string) => json<User>(send("POST", "/api/setup", { username, password })),
   login: (username: string, password: string) => json<User>(send("POST", "/api/login", { username, password })),
@@ -290,6 +303,9 @@ export const admin = {
     json<User>(send("POST", "/api/admin/users", { username, password, isAdmin })),
   updateUser: (id: number, patch: { password?: string; isAdmin?: boolean }) => send("PUT", `/api/admin/users/${id}`, patch),
   deleteUser: (id: number) => send("DELETE", `/api/admin/users/${id}`),
+  invites: () => get<Invite[]>("/api/admin/invites"),
+  createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),
+  deleteInvite: (id: number) => send("DELETE", `/api/admin/invites/${id}`),
 };
 
 export const api = {
