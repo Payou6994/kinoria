@@ -123,8 +123,10 @@ func (s *Store) Schedule(ctx context.Context, keys []string, from, to time.Time)
 		args = append(args, k)
 	}
 	args = append(args, to.Unix(), from.Unix())
-	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, description, category FROM programmes
-		WHERE epg_id IN (`+strings.Join(marks, ",")+`) AND start < ? AND stop > ? ORDER BY epg_id, start`, args...)
+	// Seuls des « ? » sont ajoutés à la requête ; les valeurs passent en paramètres.
+	query := `SELECT epg_id, start, stop, title, description, category FROM programmes
+		WHERE epg_id IN (` + strings.Join(marks, ",") + `) AND start < ? AND stop > ? ORDER BY epg_id, start` // #nosec G202 -- marqueurs « ? » uniquement
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
