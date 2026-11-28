@@ -1,6 +1,14 @@
 // Navigation au clavier ou à la télécommande : flèches entre vignettes et rangées, Entrée pour ouvrir, Retour pour revenir.
 // Une rangée porte data-nav-row, ses éléments focusables data-nav-item.
 
+import { tvApp } from "./device";
+
+/**
+ * Défilement : immédiat sur la TV. Un défilement animé à chaque appui (touche maintenue : une dizaine par seconde)
+ * s'empile et fait ramer le navigateur de la télévision.
+ */
+const SCROLL: ScrollBehavior = tvApp ? "auto" : "smooth";
+
 const ROW = "[data-nav-row]";
 const ITEM = "[data-nav-item]";
 
@@ -34,7 +42,7 @@ function centerX(el: Element) {
 function focus(el: HTMLElement, row: Element) {
   el.focus({ preventScroll: true });
   if (row.closest("header")) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: SCROLL });
     return;
   }
   const r = el.getBoundingClientRect();
@@ -44,7 +52,7 @@ function focus(el: HTMLElement, row: Element) {
   // Marge en bas : la vignette sélectionnée (agrandie) ne doit pas toucher le bord de l'écran.
   if (r.top < top || r.bottom > window.innerHeight - 40) {
     const at = sticky > 0 ? sticky + 12 : window.innerHeight * 0.25;
-    window.scrollTo({ top: window.scrollY + r.top - at, behavior: "smooth" });
+    window.scrollTo({ top: window.scrollY + r.top - at, behavior: SCROLL });
   }
 }
 
