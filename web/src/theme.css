@@ -450,3 +450,17 @@
 .btn-icon:hover .btn-label, .btn-icon:focus-visible .btn-label { max-width: 14rem; margin-left: 0.5rem; opacity: 1; }
 .btn-icon.is-on { color: var(--accent); }
 @media (max-width: 799px) { .title-hero .hero-actions { flex-wrap: wrap; } }
+
+/* ---------- Mode TV (application Kinoria TV) ----------
+   Le navigateur des téléviseurs a un processeur graphique modeste : pas d'ombres floues ni de filtres sur les
+   vignettes (repeintes à chaque déplacement), pas de flou d'arrière-plan, animations courtes et limitées à la
+   transformation (calculée par le processeur graphique). */
+.tv .card, .tv .card:hover { box-shadow: none; transition: none; }
+.tv .card:focus-visible { box-shadow: none; outline: 3px solid var(--accent); transition: transform 0.12s; }
+.tv .card-logo, .tv .title-logo { filter: none; }
+.tv img.is-poster { filter: none; }
+.tv .btn-more { backdrop-filter: none; background: rgba(60, 44, 54, 0.92); }
+.tv img.fade { transition: none; }
+.tv .row-track { transition-duration: 0.35s; }
+.tv .channel-art { transition: border-color 0.1s; }
+.tv .channel:focus-visible .channel-art { transform: none; }
