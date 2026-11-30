@@ -482,3 +482,10 @@
   .tabbar a.active { color: var(--accent); }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 }
+
+/* Démarrage refusé par le navigateur (iPhone, iPad) : un toucher lance la lecture. */
+.player-start {
+  position: absolute; top: 50%; left: 50%; z-index: 4; transform: translate(-50%, -50%); display: grid; place-items: center;
+  width: 96px; height: 96px; border-radius: 50%; background: var(--warm-grad); color: #140d12; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+.player-start:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
