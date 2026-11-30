@@ -31,6 +31,12 @@ func publicAPI(r *http.Request) bool {
 	case "/api/setup", "/api/login", "/api/health", "/api/openapi.yaml":
 		return true
 	}
+	// Segments HLS : le lecteur vidéo d'iOS les demande lui-même, sans toujours joindre les cookies du navigateur.
+	// L'identifiant de session (128 bits aléatoires, remis au seul compte qui l'a ouverte, valable le temps de la
+	// lecture) tient lieu d'autorisation ; voir hlsFile.
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/hls/") {
+		return true
+	}
 	// Lien d'invitation : ouvert par une personne qui n'a pas encore de compte.
 	return strings.HasPrefix(r.URL.Path, "/api/invite/")
 }

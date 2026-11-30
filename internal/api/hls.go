@@ -265,11 +265,12 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	writeJSON(w, map[string]string{"id": sess.id, "url": "/api/hls/" + sess.id + "/" + play.HLSPlaylist})
 }
 
-// hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session du compte.
+// hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session. Sans cookie exigé (lecteur
+// vidéo d'iOS) : l'identifiant de session, impossible à deviner, suffit ; un autre compte connecté n'y a pas accès.
 func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 	sess := s.hls.get(r.PathValue("sid"))
 	name := r.PathValue("file")
-	if sess == nil || sess.uid != userID(r) || !play.HLSFile(name) {
+	if sess == nil || !play.HLSFile(name) || (userID(r) != 0 && sess.uid != userID(r)) {
 		http.NotFound(w, r)
 		return
 	}

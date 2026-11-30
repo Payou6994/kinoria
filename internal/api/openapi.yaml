@@ -2021,7 +2021,10 @@ paths:
       summary: Fichier d'une session HLS
       description: |
         Liste de lecture (`index.m3u8`), segment d'initialisation (`init.mp4`) ou segment (`seg00042.m4s`) d'une session
-        ouverte par une demande de flux avec `hls=1`. Réservé au compte qui a ouvert la session.
+        ouverte par une demande de flux avec `hls=1`. Sans cookie exigé : le lecteur vidéo d'iOS demande ces fichiers
+        lui-même ; l'identifiant de session (aléatoire, remis au seul compte qui l'a ouverte) tient lieu d'autorisation.
+        Un autre compte connecté reçoit 404.
+      security: []
       parameters:
         - $ref: "#/components/parameters/HLSSessionID"
         - name: file
