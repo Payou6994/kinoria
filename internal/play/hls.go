@@ -1,6 +1,8 @@
 package play
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -21,14 +23,18 @@ const HLSPlaylist = "index.m3u8"
 // live : fenêtre glissante de quelques segments (TV en direct). Sinon, liste complète (type EVENT) et lecture de
 // l'entrée au rythme de la vidéo après une avance d'une minute : le fournisseur n'est pas vidé à pleine vitesse et le
 // dossier temporaire grossit au rythme du film, les segments déjà vus étant supprimés au fil de la lecture.
-func HLSArgs(live bool) []string {
+func HLSArgs(live bool, videoTag string) []string {
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostats", "-nostdin"}
 	if !live {
 		args = append(args, "-readrate", "1.25", "-readrate_initial_burst", "60")
 	}
 	args = append(args,
 		"-i", "pipe:0",
-		"-map", "0", "-c", "copy",
+		"-map", "0", "-c", "copy")
+	if videoTag != "" {
+		args = append(args, "-tag:v", videoTag)
+	}
+	args = append(args,
 		"-f", "hls", "-hls_time", "4", "-hls_segment_type", "fmp4",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_segment_filename", "seg%05d.m4s")
@@ -46,9 +52,12 @@ func Segment(ctx context.Context, in io.Reader, dir string, live bool) error {
 	if err != nil {
 		return ErrNoFFmpeg
 	}
-	cmd := exec.CommandContext(ctx, bin, HLSArgs(live)...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
+	// En-tête du MP4 fragmenté (description des pistes, au tout début) : marquage de la vidéo à corriger pour Apple.
+	br := bufio.NewReaderSize(in, hlsPeek)
+	head, _ := br.Peek(hlsPeek)
+	cmd := exec.CommandContext(ctx, bin, HLSArgs(live, appleVideoTag(head))...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
 	cmd.Dir = dir
-	cmd.Stdin = in
+	cmd.Stdin = br
 	stderr := &stderrCapture{}
 	cmd.Stderr = stderr
 	cmd.WaitDelay = 2 * time.Second
@@ -56,6 +65,26 @@ func Segment(ctx context.Context, in io.Reader, dir string, live bool) error {
 		return fmt.Errorf("découpage HLS : %w %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// hlsPeek : octets lus d'avance pour trouver la description des pistes (quelques Ko en tête du MP4 fragmenté).
+const hlsPeek = 256 << 10
+
+// appleVideoTag renvoie le marquage vidéo attendu par Apple quand ffmpeg en a écrit un autre. Une vidéo HEVC
+// recopiée d'un MKV est marquée « hev1 » (« dvhe » en Dolby Vision) : Safari et iOS ne lisent que « hvc1 » (« dvh1 »).
+// head : début du flux, où se trouve la description des pistes ; vide si rien à corriger.
+func appleVideoTag(head []byte) string {
+	// Seulement la description des pistes, avant le premier fragment : pas de faux positif dans les images.
+	if i := bytes.Index(head, []byte("moof")); i >= 0 {
+		head = head[:i]
+	}
+	switch {
+	case bytes.Contains(head, []byte("dvhe")):
+		return "dvh1"
+	case bytes.Contains(head, []byte("hev1")):
+		return "hvc1"
+	}
+	return ""
 }
 
 // HLSFile indique si name est un fichier qu'une session HLS peut servir (liste, segment d'initialisation, segments).
