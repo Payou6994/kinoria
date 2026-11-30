@@ -2434,6 +2434,12 @@ components:
           type: string
           description: Adresse de la liste de lecture, à donner au lecteur vidéo.
           example: /api/hls/0123456789abcdef0123456789abcdef/index.m3u8
+        audio:
+          type: string
+          enum: [aac, copy, surround, ""]
+          description: |
+            Traitement du son : `aac` (converti en AAC stéréo), `copy` (son d'origine AC3/E-AC3 recopié),
+            `surround` (son multicanal converti en E-AC3 5.1) ; vide pour la TV en direct.
     Error:
       type: string
       description: Message d'erreur en texte brut (français).

@@ -21,6 +21,7 @@ export function needsHLS(): boolean {
 interface Session {
   id: string;
   url: string;
+  audio?: string; // traitement du son : aac (converti), copy (d'origine), surround (converti en 5.1)
 }
 
 async function open(src: string, signal: AbortSignal): Promise<Session> {
@@ -38,8 +39,8 @@ function close(id: string) {
  * Adresse à donner à la vidéo pour lire src : src lui-même, ou la liste HLS d'une session ouverte pour lui (enabled).
  * Une nouvelle adresse (saut, piste, chaîne) ou un nouveau reload ferme la session précédente et en ouvre une autre.
  */
-export function useHLS(src: string | undefined, enabled: boolean, reload = 0): { url?: string; error?: string } {
-  const [state, setState] = useState<{ for?: string; url?: string; error?: string }>({});
+export function useHLS(src: string | undefined, enabled: boolean, reload = 0): { url?: string; error?: string; audio?: string } {
+  const [state, setState] = useState<{ for?: string; url?: string; error?: string; audio?: string }>({});
   const key = src && enabled ? `${src}#${reload}` : undefined;
   useEffect(() => {
     if (!key || !src) return;
@@ -50,7 +51,7 @@ export function useHLS(src: string | undefined, enabled: boolean, reload = 0): {
       .then((s) => {
         id = s.id;
         if (ac.signal.aborted) close(s.id);
-        else setState({ for: key, url: s.url });
+        else setState({ for: key, url: s.url, audio: s.audio });
       })
       .catch((e) => !ac.signal.aborted && setState({ for: key, error: e instanceof Error ? e.message : String(e) }));
     return () => {
@@ -60,5 +61,5 @@ export function useHLS(src: string | undefined, enabled: boolean, reload = 0): {
   }, [key, src]);
   if (!enabled) return { url: src };
   // Résultat d'une session précédente : pas encore celle de cette adresse.
-  return state.for === key ? { url: state.url, error: state.error } : {};
+  return state.for === key ? { url: state.url, error: state.error, audio: state.audio } : {};
 }

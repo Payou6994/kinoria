@@ -96,7 +96,9 @@ AltStore et votre identifiant Apple (signature valable 7 jours, à renouveler). 
 l'adresse du serveur ; un appui long à trois doigts permet de la changer.
 
 Safari et l'application iOS ne lisent pas les flux convertis envoyés d'un seul tenant : pour eux, Kinoria découpe les
-conversions et la TV en direct en segments **HLS** (sans réencodage), servis le temps de la lecture.
+conversions et la TV en direct en segments **HLS** (sans réencodage), servis le temps de la lecture. Ils gardent le son
+d'origine quand l'appareil le lit (Dolby Digital, Dolby Digital Plus et Atmos) et reçoivent le reste du son multicanal
+en Dolby Digital Plus 5.1 ; les autres navigateurs reçoivent du son AAC stéréo.
 
 ### 7. API
 

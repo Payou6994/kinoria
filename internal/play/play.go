@@ -108,32 +108,77 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	return err
 }
 
-// RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son AAC stéréo, MP4 fragmenté sur la sortie standard.
+// RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son selon out (AAC stéréo par
+// défaut), MP4 fragmenté sur la sortie standard.
 // L'entrée est l'adresse du relais local (relay.go), qui accepte toujours les requêtes partielles (Range).
 // audio est l'index de la piste audio voulue (0 : la première). Le niveau de journal « info » fait décrire
 // les pistes du fichier au démarrage (voir tracks.go), sans barre de progression (-nostats).
-func RemuxArgs(input string, start float64, audio int) []string {
+func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
-	return append(args,
+	args = append(args,
 		"-i", input,
 		"-map", "0:v:0", "-map", audioMap(audio),
-		"-c:v", "copy",
-		"-c:a", "aac", "-ac", "2", "-b:a", "192k",
+		"-c:v", "copy")
+	args = append(args, out.args()...)
+	return append(args,
 		"-sn", "-dn", "-map_chapters", "-1", // chapitres du MKV : en MP4, une piste texte de plus
-		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
+		"-movflags", out.movflags(),
 		"-f", "mp4", "pipe:1")
 }
 
 // TranscodeOpts décrit la vidéo source pour le transcodage (fiche technique du film).
 type TranscodeOpts struct {
 	Width, Height int
-	HDR           bool // source HDR (HDR10, HLG…) : conversion en SDR
-	Tonemap       bool // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
-	Audio         int  // index de la piste audio (0 : la première)
+	HDR           bool     // source HDR (HDR10, HLG…) : conversion en SDR
+	Tonemap       bool     // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
+	Audio         int      // index de la piste audio (0 : la première)
+	AudioOut      AudioOut // traitement du son (AAC stéréo par défaut)
+}
+
+// AudioOut est le traitement du son d'une conversion.
+type AudioOut int
+
+const (
+	// AudioAAC : AAC stéréo, lu par tous les navigateurs (défaut).
+	AudioAAC AudioOut = iota
+	// AudioCopy : piste recopiée telle quelle (AC3, E-AC3 et son Atmos : lus par Safari et iOS).
+	AudioCopy
+	// AudioSurround : E-AC3 5.1 (son multicanal que Safari et iOS ne lisent pas tel quel : DTS, TrueHD…).
+	AudioSurround
+)
+
+// String nomme le traitement du son (en-tête Kinoria-Audio, libellé du lecteur) : aac, copy ou surround.
+func (a AudioOut) String() string {
+	switch a {
+	case AudioCopy:
+		return "copy"
+	case AudioSurround:
+		return "surround"
+	}
+	return "aac"
+}
+
+// movflags : MP4 fragmenté lisible au fil de l'eau. Son recopié (AC3, E-AC3) : en-tête écrit après le premier
+// fragment (delay_moov), ffmpeg devant lire les premières trames pour décrire la piste.
+func (a AudioOut) movflags() string {
+	if a == AudioCopy {
+		return "frag_keyframe+empty_moov+delay_moov+default_base_moof"
+	}
+	return "frag_keyframe+empty_moov+default_base_moof"
+}
+
+func (a AudioOut) args() []string {
+	switch a {
+	case AudioCopy:
+		return []string{"-c:a", "copy"}
+	case AudioSurround:
+		return []string{"-c:a", "eac3", "-ac", "6", "-b:a", "640k"}
+	}
+	return []string{"-c:a", "aac", "-ac", "2", "-b:a", "192k"}
 }
 
 // audioMap sélectionne la piste audio voulue ; « ? » : pas d'erreur pour un fichier sans son.
@@ -191,10 +236,10 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 	if o.HDR {
 		args = append(args, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")
 	}
+	args = append(args, o.AudioOut.args()...)
 	return append(args,
-		"-c:a", "aac", "-ac", "2", "-b:a", "192k",
 		"-sn", "-dn", "-map_chapters", "-1", // chapitres du MKV : en MP4, une piste texte de plus
-		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
+		"-movflags", o.AudioOut.movflags(),
 		"-f", "mp4", "pipe:1")
 }
 
@@ -203,7 +248,7 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 type Subs struct{ SID, Owner string }
 
 // ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion chez le fournisseur.
-func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, subs Subs) error {
+func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, out AudioOut, subs Subs) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
 		return err
@@ -211,7 +256,7 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 	defer done()
 	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
 	defer end()
-	_, err = runFFmpeg(w, r, "remux", start, append(RemuxArgs(input, start, audio), extra...), p.remember(t))
+	_, err = runFFmpeg(w, r, "remux", start, append(RemuxArgs(input, start, audio, out), extra...), p.remember(t))
 	return err
 }
 

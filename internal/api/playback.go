@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"kinoria/internal/play"
 	"kinoria/internal/source"
@@ -161,10 +162,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	case play.Direct:
 		err = play.ServeDirect(w, r, src, target)
 	case play.Transcode:
+		audio := s.audioParam(r, target)
+		out := s.appleAudio(r, target, audio, tc)
+		w.Header().Set("Kinoria-Audio", out.String())
 		err = s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: s.audioParam(r, target)}, subsParam(r, t.ID, 0))
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out}, subsParam(r, t.ID, 0))
 	default:
-		err = s.play.ServeRemux(w, r, src, target, start, s.audioParam(r, target), subsParam(r, t.ID, 0))
+		audio := s.audioParam(r, target)
+		out := s.appleAudio(r, target, audio, tc)
+		w.Header().Set("Kinoria-Audio", out.String()) // traitement du son, repris par la session HLS (libellé)
+		err = s.play.ServeRemux(w, r, src, target, start, audio, out, subsParam(r, t.ID, 0))
 	}
 	if err != nil {
 		playError(w, err)
@@ -271,4 +278,40 @@ func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Duration", strconv.Itoa(d))
 	}
 	writeJSON(w, s.tracksOf(target))
+}
+
+// appleAudio choisit le son d'une conversion destinée à Safari ou à l'application iOS (session HLS, hlsaudio=1) :
+// AC3 et E-AC3 recopiés (5.1 et Atmos gardés), autre son multicanal (DTS, TrueHD…) en E-AC3 5.1, sinon AAC stéréo.
+// Les autres navigateurs ne lisent que l'AAC : AAC stéréo. La piste est décrite par les pistes connues du fichier,
+// à défaut par sa fiche technique (première piste).
+func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc source.Tech) play.AudioOut {
+	if r.URL.Query().Get("hlsaudio") != "1" {
+		return play.AudioAAC
+	}
+	codec, multi := "", false
+	for _, t := range s.play.Tracks(target) {
+		if t.Kind == "audio" && t.Index == index {
+			codec, multi = t.Codec, multichannel(t.Channels)
+		}
+	}
+	if codec == "" && index == 0 {
+		codec, multi = tc.AudioCodec, tc.Channels > 2
+	}
+	switch {
+	case codec == "ac3" || codec == "eac3":
+		return play.AudioCopy
+	case multi:
+		return play.AudioSurround
+	}
+	return play.AudioAAC
+}
+
+// multichannel indique si une disposition de canaux décrite par ffmpeg (« 5.1(side) », « stereo », « 6 channels »)
+// compte plus de deux canaux.
+func multichannel(layout string) bool {
+	switch {
+	case layout == "", layout == "mono", layout == "stereo", strings.HasPrefix(layout, "1 "), strings.HasPrefix(layout, "2 "):
+		return false
+	}
+	return true
 }

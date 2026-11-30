@@ -292,7 +292,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		err = play.ServeDirect(w, r, src, episodeTarget(ep))
 	} else {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		err = s.play.ServeRemux(w, r, src, episodeTarget(ep), max(start, 0), s.audioParam(r, episodeTarget(ep)), subsParam(r, t.ID, ep.ID))
+		target := episodeTarget(ep)
+		audio := s.audioParam(r, target)
+		out := s.appleAudio(r, target, audio, source.Tech{})
+		w.Header().Set("Kinoria-Audio", out.String())
+		err = s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
 	}
 	if err != nil {
 		playError(w, err)

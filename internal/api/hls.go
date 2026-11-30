@@ -178,6 +178,11 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	in := r.Clone(ctx)
 	q := in.URL.Query()
 	q.Del("hls")
+	if !live {
+		q.Set("hlsaudio", "1") // son d'origine gardé quand Safari et iOS le lisent (voir appleAudio)
+	} else {
+		q.Del("hlsaudio")
+	}
 	in.URL.RawQuery = q.Encode()
 	in.RequestURI = in.URL.RequestURI()
 	in.Header.Del("Range")
@@ -267,7 +272,8 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 		}
 	}
 	sess.touch()
-	writeJSON(w, map[string]string{"id": sess.id, "url": "/api/hls/" + sess.id + "/" + play.HLSPlaylist})
+	// audio : traitement du son (aac, copy, surround), pour le libellé du lecteur ; vide pour la TV en direct.
+	writeJSON(w, map[string]string{"id": sess.id, "url": "/api/hls/" + sess.id + "/" + play.HLSPlaylist, "audio": rw.header.Get("Kinoria-Audio")})
 }
 
 // hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session. Sans cookie exigé (lecteur
