@@ -1,0 +1,62 @@
+name: ios
+
+# Application Kinoria pour iPhone et iPad : construite sur un Mac de GitHub à chaque changement de ios/, puis publiée
+# dans la version GitHub « ios ». Sans compte Apple Developer configuré (secrets ci-dessous), l'application n'est pas
+# signée : elle s'installe avec un outil de chargement (Sideloadly, AltStore) et un identifiant Apple, qui la signe
+# pour 7 jours. Les minutes macOS comptent dix fois dans le quota GitHub d'un dépôt privé : construction limitée à ios/.
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Projet Xcode (XcodeGen)
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Construction (non signée)
+        run: |
+          cd ios
+          xcodebuild -project Kinoria.xcodeproj -scheme Kinoria -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/Kinoria.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive | tail -n 40
+          mkdir -p build/Payload
+          cp -R build/Kinoria.xcarchive/Products/Applications/Kinoria.app build/Payload/
+          (cd build && zip -qry ../../kinoria-ios.ipa Payload)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kinoria-ios
+          path: kinoria-ios.ipa
+
+      - name: Publication (version « ios »)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Kinoria pour iPhone et iPad, construction ${{ github.run_number }} ($(git rev-parse --short HEAD)). Non signée : à installer avec Sideloadly ou AltStore."
+          if gh release view ios >/dev/null 2>&1; then
+            gh release upload ios kinoria-ios.ipa --clobber
+            gh release edit ios --notes "$notes"
+          else
+            gh release create ios kinoria-ios.ipa --title "Kinoria iOS" --notes "$notes" --prerelease
+          fi

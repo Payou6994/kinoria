@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { needsHLS, useHLS } from "../hls";
 import { api, type Channel, type ChannelGroup, type Programme } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
@@ -99,19 +100,28 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   // Nouvelle chaîne : on repart d'un lecteur vide. L'ancien flux est coupé explicitement (sinon le navigateur peut
   // garder sa requête ouverte un moment, et avec elle la connexion chez le fournisseur).
   const src = `/api/live/${playingId}/stream`;
+  // Safari, iPhone, iPad : la chaîne passe par une session HLS (voir hls.ts).
+  const hls = useHLS(src, needsHLS());
+  useEffect(() => {
+    if (hls.error) {
+      setWaiting(false);
+      setError(hls.error);
+    }
+  }, [hls.error]);
+  const playable = hls.url;
   useEffect(() => {
     setWaiting(true);
     setError(undefined);
     const v = video.current;
-    if (!v) return;
-    v.src = src;
+    if (!v || !playable) return;
+    v.src = playable;
     void v.play().catch(() => {});
     return () => {
       v.pause();
       v.removeAttribute("src");
       v.load();
     };
-  }, [src]);
+  }, [playable]);
   const onError = useCallback(async () => {
     setWaiting(false);
     // Le lecteur ne donne pas le message du serveur : on le relit (refus immédiat, sans flux, s'il y en a un).

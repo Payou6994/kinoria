@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"math/rand/v2"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,6 +32,7 @@ type Server struct {
 	hidden   hiddenCache  // titres masqués par catégories interdites (droits des comptes)
 	logos    logoCache    // logos des chaînes (sites tiers)
 	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
+	hls      hlsManager   // sessions HLS (Safari, application iOS)
 
 	mu          sync.Mutex
 	cache       map[string]cached
@@ -54,6 +56,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	go s.detectHardware()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/openapi.yaml", openapi)
 	mux.HandleFunc("GET /api/setup", s.setupStatus)
 	mux.HandleFunc("POST /api/setup", s.setup)
 	mux.HandleFunc("POST /api/login", s.login)
@@ -92,10 +95,10 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles/{id}/similar", s.similar)
 	mux.HandleFunc("GET /api/titles/{id}/play", s.playInfo)
 	mux.HandleFunc("GET /api/titles/{id}/tech", s.tech)
-	mux.HandleFunc("GET /api/titles/{id}/stream", s.stream)
+	mux.HandleFunc("GET /api/titles/{id}/stream", s.hlsable(s.stream, false))
 	mux.HandleFunc("GET /api/titles/{id}/episodes", s.episodes)
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/play", s.episodePlay)
-	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/stream", s.episodeStream)
+	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/stream", s.hlsable(s.episodeStream, false))
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/image", s.episodeImage)
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/tracks", s.episodeTracks)
 	mux.HandleFunc("GET /api/titles/{id}/tracks", s.movieTracks)
@@ -121,7 +124,9 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/live", s.live)
 	mux.HandleFunc("GET /api/live/schedule", s.schedule)
 	mux.HandleFunc("GET /api/live/{id}/logo", s.channelLogo)
-	mux.HandleFunc("GET /api/live/{id}/stream", s.liveStream)
+	mux.HandleFunc("GET /api/live/{id}/stream", s.hlsable(s.liveStream, true))
+	mux.HandleFunc("GET /api/hls/{sid}/{file}", s.hlsFile)
+	mux.HandleFunc("DELETE /api/hls/{sid}", s.hlsStop)
 	mux.HandleFunc("GET /api/live/{id}/guide", s.channelGuide)
 	mux.HandleFunc("GET /api/profiles/{pid}/channels/favorites", s.channelFavorites)
 	mux.HandleFunc("PUT /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(true))
@@ -129,7 +134,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /kinoria-tv.apk", s.tvApp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return securityHeaders(compress(s.withAuth(mux)))
+	return securityHeaders(versioned(compress(s.withAuth(mux))))
 }
 
 type row struct {
@@ -392,6 +397,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 // spa sert le front embarqué et renvoie index.html pour les routes côté client.
 func spa(web fs.FS) http.Handler {
+	// Manifeste de l'application installable : type absent de la table de Go et de l'image Alpine.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := strings.TrimPrefix(r.URL.Path, "/")

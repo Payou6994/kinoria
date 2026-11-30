@@ -91,7 +91,7 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
             ? "transcodage HEVC → H.264 par le serveur"
             : tech.mode === "direct"
               ? "directe dans le navigateur"
-              : "conversion à la volée par le serveur",
+              : "vidéo d'origine, son converti par le serveur",
         ],
         ["Vidéo", [codec(tech.videoCodec), tech.width && tech.height ? `${tech.width}×${tech.height}` : undefined, tech.resolution].filter(Boolean).join(" · ") || undefined],
         ["HDR", tech.hdr],

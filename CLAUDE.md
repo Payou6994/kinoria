@@ -21,6 +21,14 @@ Réponses, commentaires de code et documentation en français ; messages de comm
   `window.kinoriaBack`), évènements `kinoria-hide` / `kinoria-show` à la mise en arrière-plan. APK signé construit par
   `.github/workflows/tv.yml` (secrets KINORIA_TV_KEYSTORE / KINORIA_TV_PASSWORD), publié dans la version GitHub « tv ».
   Navigation à la télécommande côté web : `web/src/nav.ts` (rangées `data-nav-row` / `data-nav-item`, sinon repli géométrique).
+- `ios/` : application Kinoria pour iPhone et iPad (SwiftUI, une vue web plein écran, identifiant « KinoriaiOS »),
+  projet généré par XcodeGen (`ios/project.yml`), IPA non signée construite par `.github/workflows/ios.yml` (macOS)
+  et publiée dans la version GitHub « ios ».
+- Lecture HLS (`internal/api/hls.go`, `internal/play/hls.go`, `web/src/hls.ts`) : Safari et l'application iOS
+  reçoivent les conversions et la TV en direct en segments HLS (?hls=1 ouvre une session qui rejoue la lecture
+  habituelle et la découpe sans réencodage ; DELETE /api/hls/{sid} la ferme).
+- API documentée : `internal/api/openapi.yaml` (servie à /api/openapi.yaml) ; `TestOpenAPICoversRoutes` exige une
+  entrée par route déclarée dans `api.go`.
 - `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Ciné-club » dans `src/theme.css` (fond prune, ambre, titres Plus Jakarta Sans, texte Inter).
 
 ## Règles
