@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, episodeCode, genresOf, heroSize, img, type Title } from "../api";
+import { api, episodeCode, genresOf, heroSize, img, saveProgress, type Title } from "../api";
 import { tvTrailer } from "../device";
 import { Icon } from "../icons";
+import { appleMobile, infuseReturn, openInInfuse } from "../infuse";
 import { useMyList } from "../mylist";
-import { personPath, playPath, startAt } from "../paths";
+import { personPath, playPath, startAt, titlePath } from "../paths";
 import { useProfile } from "../profile";
 import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
 import { reloadWatched, useWatched } from "../watched";
@@ -94,6 +95,19 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [sourceId, setSourceId] = useState<number>();
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
+  const [infuseError, setInfuseError] = useState<string>();
+
+  // Retour d'Infuse (?infuse=1&position=…) : position atteinte enregistrée, puis adresse de la fiche nettoyée.
+  useEffect(() => {
+    const ret = infuseReturn();
+    if (!ret || !pid) return;
+    const key = ret.episode ? String(ret.episode) : undefined;
+    const known = progress.find((p) => (p.episode ?? undefined) === key);
+    saveProgress(pid, title.id, { episode: ret.episode, position: ret.position, duration: known?.duration || 0 });
+    navigate(titlePath(title.id), { replace: true });
+    setTimeout(reloadProgress, 500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- une seule fois, au retour d'Infuse
+  }, [pid, title.id]);
 
   return (
     <article className="title-page">
@@ -118,6 +132,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             )}
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
+          {infuseError && <p className="error">{infuseError}</p>}
           {trailerError && <p className="error">Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).</p>}
           <div className="hero-actions">
             <button
@@ -130,6 +145,26 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <Icon name="play" size={24} /> {resuming ? "Reprendre" : "Lecture"}
               {playEp ? ` ${episodeCode(playEp)}` : ""}
             </button>
+            {appleMobile && canPlay && (
+              <button
+                className="btn btn-more btn-icon"
+                title="Ouvrir dans Infuse : fichier d'origine, Dolby Vision et son sans perte"
+                aria-label="Ouvrir dans Infuse"
+                onClick={() =>
+                  openInInfuse({
+                    id: title.id,
+                    episode: playEp?.id,
+                    source: choice?.id,
+                    start: resuming ? resumeAt(row) : 0,
+                    name: `${title.name}${playEp ? ` ${episodeCode(playEp)}` : ""}`,
+                  }).catch((e) => setInfuseError(e instanceof Error ? e.message : String(e)))
+                }
+                data-nav-item
+              >
+                <Icon name="fullscreen" size={24} />
+                <span className="btn-label">Infuse</span>
+              </button>
+            )}
             {title.trailer && tvTrailer() && (
               <button
                 className="btn btn-more"

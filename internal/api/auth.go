@@ -62,6 +62,14 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
 			}
 		}
+		// Lecteur natif de l'application iOS : jeton de lecture à la place du cookie (voir playtoken.go).
+		if t := r.URL.Query().Get("t"); t != "" && currentUser(r) == nil && r.Method == http.MethodGet {
+			if uid, ok := s.tokens.check(t, r.URL.Path); ok {
+				if u, err := s.st.User(r.Context(), uid); err == nil && u != nil {
+					r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+				}
+			}
+		}
 		if publicAPI(r) {
 			next.ServeHTTP(w, r)
 			return

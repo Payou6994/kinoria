@@ -1,6 +1,13 @@
 # Kinoria — notes pour Claude Code
 
 Interface de streaming auto-hébergée « façon Netflix » pour les films et séries d'un compte Xtream Codes.
+
+**But global : un serveur multimédia IPTV de haute fidélité, image et son.** 4K, HDR10, HLG, Dolby Vision ; son
+d'origine sans perte (TrueHD, DTS-HD MA, Atmos) ; et une interface à la hauteur, soignée et cohérente avec le style
+« Ciné-club » sur chaque support (web, TV, iPhone, lecteurs natifs compris). Chaque choix (catalogue, serveur, clients, interface) se juge
+d'abord là-dessus : préférer recopier que réencoder ; les applications natives (Kinoria TV, iOS) lisent le fichier
+d'origine, la conversion est réservée au navigateur.
+
 Réponses, commentaires de code et documentation en français ; messages de commit en anglais.
 
 ## Architecture

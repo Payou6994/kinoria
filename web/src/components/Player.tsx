@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
-import { nativePlayer, type NativeResult } from "../device";
+import { iosApp, nativePlayer, type NativeResult } from "../device";
 import { useHLS, needsHLS } from "../hls";
 import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
@@ -178,9 +178,17 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     if (!native || !info || resume === undefined || nativeStarted.current) return;
     nativeStarted.current = true;
     const q = [source ? `source=${source}` : "", best ? "best=1" : "", "direct=1"].filter(Boolean).join("&");
+    // Application iOS : son lecteur (VLC) ne joint pas le cookie de session, il reçoit un jeton de lecture.
+    const token = iosApp
+      ? fetch(`/api/play-token?path=${encodeURIComponent(`${base}/stream`)}`)
+          .then((r) => (r.ok ? (r.json() as Promise<{ token: string }>) : { token: "" }))
+          .then((r) => (r.token ? `&t=${r.token}` : ""))
+          .catch(() => "")
+      : Promise.resolve("");
+    void token.then((t) =>
     native.play(
       JSON.stringify({
-        url: `${location.origin}${base}/stream?${q}`,
+        url: `${location.origin}${base}/stream?${q}${t}`,
         title: info.title.name,
         subtitle: info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
         startMs: Math.round(resume * 1000),
@@ -190,6 +198,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         audioLang: preferredAudioLang() ?? "",
         subtitleLang: preferredSubtitleLang() ?? "",
       }),
+    ),
     );
   }, [native, info, resume, base, source, best, pid, id, episode]);
 

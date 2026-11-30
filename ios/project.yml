@@ -4,18 +4,27 @@ name: Kinoria
 options:
   bundleIdPrefix: app.kinoria
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "18.0" # AetherEngine (lecteur natif) demande iOS 18
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
+# Lecteur natif : AetherEngine (LGPL-3.0 avec exception App Store), FFmpeg en frameworks dynamiques embarqués.
+# Les composants optionnels (traits TrueHD/DTS:X objet) ne sont pas activés : XcodeGen ne sait pas les exprimer.
+packages:
+  AetherEngine:
+    url: https://github.com/superuser404notfound/AetherEngine
+    from: "7.78.0"
 targets:
   Kinoria:
     type: application
     platform: iOS
     sources: [Kinoria]
+    dependencies:
+      - package: AetherEngine
+        product: AetherEngine
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kinoria.ios
@@ -53,3 +62,8 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Kinoria se connecte à votre serveur Kinoria sur le réseau local.
+        # Retour d'Infuse (x-success) : kinoria://infuse?title=…&position=…
+        CFBundleURLTypes:
+          - CFBundleURLName: app.kinoria.ios
+            CFBundleURLSchemes: [kinoria]
+        LSApplicationQueriesSchemes: [infuse]
