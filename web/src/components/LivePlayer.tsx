@@ -21,6 +21,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   const [playingId, setPlayingId] = useState(id); // chaîne lue (après la pause de zapping)
   const [banner, setBanner] = useState(true);
   const [waiting, setWaiting] = useState(true);
+  const [blocked, setBlocked] = useState(false); // démarrage automatique refusé (iPhone, iPad)
   const [error, setError] = useState<string>();
   const video = useRef<HTMLVideoElement>(null);
   const zapTimer = useRef<number>(undefined);
@@ -115,7 +116,13 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     const v = video.current;
     if (!v || !playable) return;
     v.src = playable;
-    void v.play().catch(() => {});
+    setBlocked(false);
+    v.play().catch((err: unknown) => {
+      if (err instanceof DOMException && err.name === "NotAllowedError") {
+        setBlocked(true);
+        setWaiting(false);
+      }
+    });
     return () => {
       v.pause();
       v.removeAttribute("src");
@@ -189,14 +196,22 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         ref={video}
         autoPlay
         playsInline
-        onPlaying={() => setWaiting(false)}
+        onPlaying={() => {
+          setWaiting(false);
+          setBlocked(false);
+        }}
         onTimeUpdate={() => setWaiting(false)} // « waiting » n'est pas toujours suivi de « playing »
         onWaiting={() => setWaiting(true)}
         onError={() => video.current?.getAttribute("src") && void onError()}
         // Un direct ne se termine pas : une fin de flux est une coupure (lecture arrêtée, panne), on l'explique.
         onEnded={() => video.current?.getAttribute("src") && void onError()}
       />
-      {waiting && !error && <div className="player-spinner" aria-label="Chargement" />}
+      {waiting && !error && !blocked && <div className="player-spinner" aria-label="Chargement" />}
+      {blocked && !error && (
+        <button className="player-start" onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
+          <Icon name="play" size={44} />
+        </button>
+      )}
       {error && (
         <div className="player-error" role="alert">
           <p>{error}</p>

@@ -78,6 +78,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
+  // Démarrage automatique refusé par le navigateur (iPhone, iPad : vidéo avec son lancée sans toucher récent).
+  const [blocked, setBlocked] = useState(false);
   const [muted, setMuted] = useState(false);
   const [ui, setUi] = useState(true);
   const hideTimer = useRef<number>(undefined);
@@ -547,7 +549,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           playsInline
           onClick={toggle}
           onDoubleClick={fullscreen}
-          onPlay={() => setPlaying(true)}
+          onPlay={() => {
+            setPlaying(true);
+            setBlocked(false);
+          }}
           onPause={() => {
             setPlaying(false);
             setUi(true);
@@ -561,6 +566,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
+            v.play().catch((err: unknown) => {
+              if (err instanceof DOMException && err.name === "NotAllowedError") {
+                setBlocked(true);
+                setWaiting(false);
+              }
+            });
             if (!remux && isFinite(v.duration)) setDuration(v.duration);
             // HLS d'une conversion en cours : la liste grandit, certains lecteurs partent près de sa fin comme pour
             // un direct. Le flux commence à la position demandée : on le reprend au début.
@@ -620,7 +631,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         )}
       </div>
 
-      {(waiting || !info) && !error && <div className="player-spinner" aria-label="Chargement" />}
+      {(waiting || !info) && !error && !blocked && <div className="player-spinner" aria-label="Chargement" />}
+      {blocked && !error && (
+        <button className="player-start" data-nav-item onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
+          <Icon name="play" size={44} />
+        </button>
+      )}
 
       {error && (
         <div className="player-error">
