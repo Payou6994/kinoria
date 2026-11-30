@@ -100,11 +100,13 @@ func (s *Store) SetTrending(ctx context.Context, kind string, tmdbIDs []string) 
 	return tx.Commit()
 }
 
-// Trending renvoie les titres du catalogue présents dans la tendance TMDb, dans l'ordre, sans doublon de version.
+// Trending renvoie les titres du catalogue présents dans la tendance TMDb, dans l'ordre, sans doublon de version
+// (la plus ancienne fiche d'un même titre TMDb, trouvée par l'index titles_tmdb).
 func (s *Store) Trending(ctx context.Context, f Filter, limit int) ([]Title, error) {
 	w, args := f.where()
-	q := `SELECT ` + cols + ` FROM titles JOIN trending ON tr_kind = kind AND tr_tmdb = tmdb_id
-WHERE ` + w + ` AND id IN (SELECT MIN(id) FROM titles WHERE tmdb_id <> '' GROUP BY kind, tmdb_id)
+	// Les conditions « tmdb_id <> '' » rendent l'index partiel titles_tmdb utilisable (sinon : une recherche par titre).
+	q := `SELECT ` + cols + ` FROM trending JOIN titles ON tr_kind = kind AND tr_tmdb = tmdb_id AND tmdb_id <> ''
+WHERE ` + w + ` AND NOT EXISTS (SELECT 1 FROM titles o WHERE o.kind = titles.kind AND o.tmdb_id = titles.tmdb_id AND o.tmdb_id <> '' AND o.id < titles.id)
 ORDER BY tr_rank LIMIT ?`
 	return s.query(ctx, q, append(args, limit)...)
 }

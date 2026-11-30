@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS titles (
 	seen_at     INTEGER NOT NULL,
 	UNIQUE (kind, source_id)
 );
-CREATE INDEX IF NOT EXISTS titles_kind_added ON titles (kind, added_at DESC);
+-- Index des derniers ajouts : créé dans migrate() (titles_added).
 
 CREATE TABLE IF NOT EXISTS profiles (
 	id         INTEGER PRIMARY KEY,
@@ -200,6 +200,18 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS titles_ident ON titles (kind, ident) WHERE ident <> ''`,
+		// Derniers ajouts : parcouru à l'envers, l'index donne directement l'ordre « added_at DESC, id DESC »
+		// (l'ancien index en DESC laissait trier tous les titres sur id).
+		`CREATE INDEX IF NOT EXISTS titles_added ON titles (kind, added_at)`,
+		`DROP INDEX IF EXISTS titles_kind_added`,
+		// Rangées de l'accueil : le tri par note (listQuery) parcourt cet index dans l'ordre et s'arrête aux 40
+		// premiers titres retenus, au lieu de lire et trier toute la table (lignes lourdes : épisodes, sources).
+		`CREATE INDEX IF NOT EXISTS titles_rating ON titles (kind, (backdrop <> ''), ` + weightedRating + `, year)`,
+		// Tendance (une version par titre TMDb) et genres les plus fournis : lus dans l'index seul.
+		`CREATE INDEX IF NOT EXISTS titles_tmdb ON titles (kind, tmdb_id) WHERE tmdb_id <> ''`,
+		`CREATE INDEX IF NOT EXISTS titles_genres ON titles (kind, genres)`,
+		// Bannière : seulement les titres éligibles (mêmes conditions que FeaturedIDs, à garder identiques).
+		`CREATE INDEX IF NOT EXISTS titles_featured ON titles (kind, logo <> '') WHERE ` + featuredWhere,
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
 		pendingSchema,
@@ -406,12 +418,14 @@ func (s *Store) counts(ctx context.Context, q string, args ...any) ([]Count, err
 	return out, rows.Err()
 }
 
+// featuredWhere : titres dignes de la bannière (condition de l'index partiel titles_featured).
+const featuredWhere = "backdrop <> '' AND description <> '' AND tmdb_rating >= 7 AND votes >= 200"
+
 // FeaturedIDs renvoie les titres dignes de la bannière (image, résumé, bien notés), ceux qui ont un logo d'abord :
 // la bannière en tire un au hasard sans retrier la table à chaque affichage de l'accueil.
 func (s *Store) FeaturedIDs(ctx context.Context, f Filter) (withLogo, others []int64, err error) {
 	w, args := f.where()
-	rows, err := s.db.QueryContext(ctx, `SELECT id, logo <> '' FROM titles WHERE `+w+` AND backdrop <> '' AND description <> '' AND tmdb_rating >= 7
-AND votes >= 200`, args...) // #nosec G202 -- clause construite par Filter.where (valeurs en paramètres)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, logo <> '' FROM titles WHERE `+w+` AND `+featuredWhere, args...) // #nosec G202 -- clause construite par Filter.where (valeurs en paramètres)
 	if err != nil {
 		return nil, nil, err
 	}
