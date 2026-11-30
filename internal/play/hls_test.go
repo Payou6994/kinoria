@@ -2,6 +2,7 @@ package play
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -32,7 +33,7 @@ func TestHLSArgs(t *testing.T) {
 	if slices.Contains(vod, "-tag:v") || !slices.Contains(live, "hvc1") {
 		t.Errorf("marquage vidéo : %v / %v", vod, live)
 	}
-	if vod[len(vod)-1] != HLSPlaylist || !slices.Contains(vod, "seg%05d.m4s") {
+	if vod[len(vod)-1] != HLSMedia || !slices.Contains(vod, "seg%05d.m4s") {
 		t.Errorf("noms de fichiers : %v", vod)
 	}
 }
@@ -41,7 +42,7 @@ func TestHLSArgs(t *testing.T) {
 func TestAppleVideoTag(t *testing.T) {
 	for head, want := range map[string]string{
 		"....stsd....hev1....hvcC": "hvc1",
-		"....stsd....dvhe....dvcC": "dvh1",
+		"....stsd....dvhe....dvcC": "hvc1", // profil illisible : image de base
 		"....stsd....hvc1....hvcC": "",
 		"....stsd....avc1....avcC": "",
 		"....avc1....moof..hev1..": "",
@@ -50,5 +51,40 @@ func TestAppleVideoTag(t *testing.T) {
 		if got := appleVideoTag([]byte(head)); got != want {
 			t.Errorf("appleVideoTag(%q) = %q, attendu %q", head, got, want)
 		}
+	}
+}
+
+// Nom de codec HEVC (RFC 6381) et liste maître : Main 10 niveau 5.1, HDR10 (PQ) ; rien pour une vidéo H.264.
+func TestHLSMaster(t *testing.T) {
+	hvcc := []byte{1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153}
+	if got := hevcCodec(hvcc); got != "hvc1.2.4.L153.B0" {
+		t.Errorf("hevcCodec = %q", got)
+	}
+	mk := func(typ string, body []byte) []byte {
+		b := []byte{0, 0, 0, byte(8 + len(body))}
+		return append(append(b, typ...), body...)
+	}
+	head := append(mk("hvcC", hvcc), mk("colr", []byte{'n', 'c', 'l', 'x', 0, 9, 0, 16, 0, 9, 0})...)
+	head = append(head, "mp4a"...)
+	m := hlsMaster(head)
+	if !strings.Contains(m, `CODECS="hvc1.2.4.L153.B0,mp4a.40.2"`) || !strings.Contains(m, "VIDEO-RANGE=PQ") || !strings.HasSuffix(m, HLSMedia+"\n") {
+		t.Errorf("liste maître : %q", m)
+	}
+	if hlsMaster([]byte("....avc1....avcC....mp4a")) != "" {
+		t.Error("H.264 : pas de liste maître attendue")
+	}
+}
+
+// Dolby Vision : profil 8 (image HDR10 de base) en « hvc1 », profil 5 en « dvh1 ».
+func TestAppleVideoTagDolby(t *testing.T) {
+	dv := func(profile byte) []byte {
+		head := []byte("....stsd....dvhe")
+		return append(head, 0, 0, 0, 16, 'd', 'v', 'c', 'C', 1, 0, profile<<1, 0x30, 0, 0, 0, 0)
+	}
+	if got := appleVideoTag(dv(8)); got != "hvc1" {
+		t.Errorf("profil 8 : %q", got)
+	}
+	if got := appleVideoTag(dv(5)); got != "dvh1" {
+		t.Errorf("profil 5 : %q", got)
 	}
 }

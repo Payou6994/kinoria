@@ -4,9 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"io"
+	"math/bits"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -15,8 +19,14 @@ import (
 // partielles (conversions, TV en direct). Pour eux, le MP4 fragmenté produit par Kinoria est découpé en segments HLS
 // de quelques secondes, sans réencodage (simple recopie), dans un dossier temporaire servi par l'API.
 
-// HLSPlaylist est le nom de la liste de lecture d'une session HLS.
-const HLSPlaylist = "index.m3u8"
+// Listes d'une session HLS : HLSPlaylist est l'adresse donnée au lecteur. Pour une vidéo HEVC, c'est une liste maître
+// (HLSMaster, écrite par Segment) qui annonce le codec et la plage dynamique et renvoie à la liste des segments
+// (HLSMedia, écrite par ffmpeg) ; sans elle, iOS refuse la vidéo HDR. Sinon, HLSPlaylist sert directement HLSMedia.
+const (
+	HLSPlaylist = "index.m3u8"
+	HLSMedia    = "media.m3u8"
+	HLSMaster   = "master.m3u8"
+)
 
 // HLSArgs construit la commande ffmpeg qui découpe le MP4 fragmenté lu sur l'entrée standard en segments HLS (fMP4),
 // lancée dans le dossier de la session : noms relatifs (ffmpeg écrit le segment d'initialisation dans son dossier courant).
@@ -30,7 +40,8 @@ func HLSArgs(live bool, videoTag string) []string {
 	}
 	args = append(args,
 		"-i", "pipe:0",
-		"-map", "0", "-c", "copy")
+		// Vidéo et son seulement : une piste texte (chapitres du fichier d'origine) ferait échouer le découpage.
+		"-map", "0:v:0", "-map", "0:a?", "-map_chapters", "-1", "-c", "copy")
 	if videoTag != "" {
 		args = append(args, "-tag:v", videoTag)
 	}
@@ -43,7 +54,7 @@ func HLSArgs(live bool, videoTag string) []string {
 	} else {
 		args = append(args, "-hls_list_size", "0", "-hls_playlist_type", "event", "-hls_flags", "independent_segments")
 	}
-	return append(args, HLSPlaylist)
+	return append(args, HLSMedia)
 }
 
 // Segment découpe in en segments HLS dans dir jusqu'à la fin du flux ou l'annulation de ctx.
@@ -55,6 +66,11 @@ func Segment(ctx context.Context, in io.Reader, dir string, live bool) error {
 	// En-tête du MP4 fragmenté (description des pistes, au tout début) : marquage de la vidéo à corriger pour Apple.
 	br := bufio.NewReaderSize(in, hlsPeek)
 	head, _ := br.Peek(hlsPeek)
+	if master := hlsMaster(head); master != "" {
+		if err := os.WriteFile(filepath.Join(dir, HLSMaster), []byte(master), 0o600); err != nil {
+			return err
+		}
+	}
 	cmd := exec.CommandContext(ctx, bin, HLSArgs(live, appleVideoTag(head))...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
 	cmd.Dir = dir
 	cmd.Stdin = br
@@ -75,21 +91,140 @@ const hlsPeek = 256 << 10
 // head : début du flux, où se trouve la description des pistes ; vide si rien à corriger.
 func appleVideoTag(head []byte) string {
 	// Seulement la description des pistes, avant le premier fragment : pas de faux positif dans les images.
-	if i := bytes.Index(head, []byte("moof")); i >= 0 {
-		head = head[:i]
-	}
+	head = trackHeader(head)
 	switch {
 	case bytes.Contains(head, []byte("dvhe")):
-		return "dvh1"
+		// Dolby Vision : les profils 7 et 8 portent une image HDR10 de base, lue partout en « hvc1 » (iOS ne lit
+		// pas toujours le profil 8 en Dolby Vision) ; le profil 5 n'existe qu'en Dolby Vision.
+		if dvProfile(head) == 5 {
+			return "dvh1"
+		}
+		return "hvc1"
 	case bytes.Contains(head, []byte("hev1")):
 		return "hvc1"
 	}
 	return ""
 }
 
+// dvProfile renvoie le profil Dolby Vision (boîte dvcC ou dvvC), 0 sans Dolby Vision.
+func dvProfile(head []byte) int {
+	for _, typ := range []string{"dvcC", "dvvC"} {
+		if c := box(head, typ); len(c) >= 4 {
+			return int(c[2]>>1) & 0x7f
+		}
+	}
+	return 0
+}
+
+// trackHeader renvoie la description des pistes : le début du flux, avant le premier fragment.
+func trackHeader(head []byte) []byte {
+	if i := bytes.Index(head, []byte("moof")); i >= 0 {
+		return head[:i]
+	}
+	return head
+}
+
+// box renvoie le contenu de la première boîte MP4 de ce type (sans son en-tête de 8 octets), nil si absente.
+func box(data []byte, typ string) []byte {
+	i := bytes.Index(data, []byte(typ))
+	if i < 4 {
+		return nil
+	}
+	size := int(binary.BigEndian.Uint32(data[i-4 : i]))
+	if size < 8 || i-4+size > len(data) {
+		return nil
+	}
+	return data[i+4 : i-4+size]
+}
+
+// hlsMaster construit la liste maître d'une vidéo HEVC (Dolby Vision compris) : codec exact (RFC 6381) et plage
+// dynamique (PQ, HLG ou SDR) lus dans la description des pistes. Vide pour une autre vidéo (H.264 : inutile).
+func hlsMaster(head []byte) string {
+	head = trackHeader(head)
+	codec := hevcCodec(box(head, "hvcC"))
+	if codec == "" {
+		return ""
+	}
+	if appleVideoTag(head) == "dvh1" {
+		for _, typ := range []string{"dvcC", "dvvC"} {
+			if dv := box(head, typ); len(dv) >= 4 {
+				codec = fmt.Sprintf("dvh1.%02d.%02d", (dv[2]>>1)&0x7f, (dv[2]&1)<<5|dv[3]>>3)
+				break
+			}
+		}
+	}
+	codecs := codec
+	if bytes.Contains(head, []byte("mp4a")) {
+		codecs += ",mp4a.40.2" // son toujours converti en AAC-LC
+	}
+	vrange := "SDR"
+	if c := box(head, "colr"); len(c) >= 8 && string(c[:4]) == "nclx" {
+		switch binary.BigEndian.Uint16(c[6:8]) { // caractéristiques de transfert
+		case 16:
+			vrange = "PQ"
+		case 18:
+			vrange = "HLG"
+		}
+	}
+	// Résolution (sans elle, iOS écarte la 4K) et débit annoncé plausible pour cette définition.
+	w, h := videoSize(head)
+	rate, res := 8000000, ""
+	if w > 0 && h > 0 {
+		res = fmt.Sprintf(",RESOLUTION=%dx%d", w, h)
+		switch {
+		case h >= 1600 || w >= 3000:
+			rate = 20000000
+		case h <= 800:
+			rate = 4000000
+		}
+	}
+	return fmt.Sprintf("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n"+
+		"#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=\"%s\"%s,VIDEO-RANGE=%s\n%s\n", rate, codecs, res, vrange, HLSMedia)
+}
+
+// videoSize lit la largeur et la hauteur dans la description de la piste vidéo HEVC (entrée hvc1, hev1, dvh1, dvhe).
+func videoSize(head []byte) (int, int) {
+	for _, typ := range []string{"hvc1", "hev1", "dvh1", "dvhe"} {
+		if e := box(head, typ); len(e) >= 28 {
+			return int(binary.BigEndian.Uint16(e[24:26])), int(binary.BigEndian.Uint16(e[26:28]))
+		}
+	}
+	return 0, 0
+}
+
+// hevcCodec traduit l'enregistrement de configuration HEVC (boîte hvcC) en nom de codec RFC 6381, par exemple
+// « hvc1.2.4.L153.B0 » (Main 10, niveau 5.1). Vide si la boîte est absente ou trop courte.
+func hevcCodec(c []byte) string {
+	if len(c) < 13 {
+		return ""
+	}
+	space, tier, profile := c[1]>>6, (c[1]>>5)&1, c[1]&0x1f
+	compat := bits.Reverse32(binary.BigEndian.Uint32(c[2:6]))
+	var b strings.Builder
+	b.WriteString("hvc1.")
+	if space > 0 {
+		b.WriteByte('A' + space - 1)
+	}
+	fmt.Fprintf(&b, "%d.%X.", profile, compat)
+	if tier == 1 {
+		b.WriteByte('H')
+	} else {
+		b.WriteByte('L')
+	}
+	fmt.Fprintf(&b, "%d", c[12])
+	constraints := c[6:12]
+	for len(constraints) > 0 && constraints[len(constraints)-1] == 0 {
+		constraints = constraints[:len(constraints)-1]
+	}
+	for _, x := range constraints {
+		fmt.Fprintf(&b, ".%X", x)
+	}
+	return b.String()
+}
+
 // HLSFile indique si name est un fichier qu'une session HLS peut servir (liste, segment d'initialisation, segments).
 func HLSFile(name string) bool {
-	if name == HLSPlaylist || name == "init.mp4" {
+	if name == HLSPlaylist || name == HLSMedia || name == "init.mp4" {
 		return true
 	}
 	_, ok := HLSSegment(name)
