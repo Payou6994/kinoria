@@ -28,7 +28,7 @@ func currentUser(r *http.Request) *store.User {
 // publicAPI liste les routes accessibles sans session.
 func publicAPI(r *http.Request) bool {
 	switch r.URL.Path {
-	case "/api/setup", "/api/login", "/api/health":
+	case "/api/setup", "/api/login", "/api/health", "/api/openapi.yaml":
 		return true
 	}
 	// Lien d'invitation : ouvert par une personne qui n'a pas encore de compte.

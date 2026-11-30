@@ -20,6 +20,11 @@ const paths = {
   audio: "M4 5h16v11H9l-5 4V5ZM8 9h8M8 12h5",
   star: "M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9L12 3.5Z",
   eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  home: "M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4v-9.5Z",
+  film: "M4 5h16v14H4V5ZM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4",
+  series: "M4 7h16v12H4V7ZM9 3l3 4 3-4",
+  tv: "M3.5 6h17v11h-17V6ZM8 21h8M12 17v4",
+  list: "M5 6h14M5 12h14M5 18h9",
 } as const;
 
 export type IconName = keyof typeof paths;

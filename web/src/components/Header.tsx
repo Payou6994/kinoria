@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "../api";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
 import { signOut } from "../session";
@@ -14,6 +14,21 @@ const links = [
   ["/nouveautes", "Nouveautés"],
   ["/ma-liste", "Ma liste"],
 ] as const;
+
+/** Onglets du bas de l'écran sur téléphone (la barre du haut n'a pas la place pour tous les liens). */
+const tabs: [string, string, IconName][] = [
+  ["/", "Accueil", "home"],
+  ["/series", "Séries", "series"],
+  ["/films", "Films", "film"],
+  ["/direct", "Direct", "tv"],
+  ["/ma-liste", "Ma liste", "list"],
+];
+
+/** Liens autorisés au compte (droits : pas de films, de séries ou de TV en direct). */
+function allowed(user: User, to: string) {
+  const r = user.isAdmin ? undefined : user.rights;
+  return !((to === "/films" && r?.noMovies) || (to === "/series" && r?.noSeries) || (to === "/direct" && r?.noLive));
+}
 
 export function Header({ user }: { user: User }) {
   const { path, params } = useLocation();
@@ -51,10 +66,7 @@ export function Header({ user }: { user: User }) {
       </a>
       <nav className="nav">
         {links
-          .filter(([to]) => {
-            const r = user.isAdmin ? undefined : user.rights;
-            return !((to === "/films" && r?.noMovies) || (to === "/series" && r?.noSeries) || (to === "/direct" && r?.noLive));
-          })
+          .filter(([to]) => allowed(user, to))
           .map(([to, label]) => (
           <a
             key={to}
@@ -92,6 +104,16 @@ export function Header({ user }: { user: User }) {
         </div>
         <AccountMenu user={user} />
       </div>
+      <nav className="tabbar" aria-label="Navigation principale">
+        {tabs
+          .filter(([to]) => allowed(user, to))
+          .map(([to, label, icon]) => (
+            <a key={to} href={to} className={path === to ? "active" : ""} onClick={(e) => (e.preventDefault(), navigate(to))}>
+              <Icon name={icon} size={22} />
+              <span>{label}</span>
+            </a>
+          ))}
+      </nav>
     </header>
   );
 }

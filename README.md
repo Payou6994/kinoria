@@ -83,6 +83,26 @@ Installation sur Fire TV avec l'application **Downloader** (Appstore Amazon) :
 Les mises à jour s'installent par-dessus de la même façon. Le code est dans `tv/`, construit par
 `.github/workflows/tv.yml` ; chaque nouvelle version relance la construction de l'image Docker, qui l'embarque.
 
+### 6. Sur téléphone et tablette
+
+**Application web installable** (Android, iPhone, iPad, ordinateur) : ouvrez Kinoria dans le navigateur, puis
+« Installer l'application » (Chrome, Edge) ou, sur iPhone et iPad, Partager › « Sur l'écran d'accueil ». Kinoria
+s'ouvre alors en plein écran avec son icône ; sur téléphone, les rubriques passent en onglets en bas de l'écran.
+
+**Application iOS** (iPhone, iPad) : le code est dans `ios/` (SwiftUI, vue web plein écran), construit par
+`.github/workflows/ios.yml` sur un Mac de GitHub et publié dans la version GitHub « ios » (`kinoria-ios.ipa`). Sans
+compte Apple Developer, l'application n'est pas signée : installez-la avec [Sideloadly](https://sideloadly.io) ou
+AltStore et votre identifiant Apple (signature valable 7 jours, à renouveler). Au premier lancement, saisissez
+l'adresse du serveur ; un appui long à trois doigts permet de la changer.
+
+Safari et l'application iOS ne lisent pas les flux convertis envoyés d'un seul tenant : pour eux, Kinoria découpe les
+conversions et la TV en direct en segments **HLS** (sans réencodage), servis le temps de la lecture.
+
+### 7. API
+
+L'API est décrite en OpenAPI 3.1 : `http://<serveur>:8085/api/openapi.yaml` (sans connexion). Chaque réponse porte
+l'en-tête `Kinoria-API-Version`. Authentification par cookie de session (`POST /api/login`).
+
 ### Mise à jour
 
 ```sh
@@ -122,5 +142,5 @@ Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && n
 2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
 3. TV en direct : chaînes, guide des programmes.
 4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
-5. Clients : application installable (PWA), transcodage matériel étendu, Android TV.
+5. Clients : application installable (PWA), application iOS, transcodage matériel, Android TV, API documentée.
 6. Publication : image multi-architecture, interface en anglais.

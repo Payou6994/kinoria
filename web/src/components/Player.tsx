@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { nativePlayer, type NativeResult } from "../device";
+import { useHLS, needsHLS } from "../hls";
 import { hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
@@ -163,6 +164,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Application TV : la lecture est confiée au lecteur natif (fichier d'origine), la page ne lit rien elle-même.
   const native = nativePlayer();
   const src = info && ready && !native ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
+  // Safari, iPhone, iPad : les conversions passent par une session HLS (voir hls.ts).
+  const viaHLS = remux && needsHLS();
+  const hls = useHLS(src, viaHLS, reload);
+  useEffect(() => {
+    if (hls.error) setError(hls.error);
+  }, [hls.error]);
 
   const nativeStarted = useRef(false);
   useEffect(() => {
@@ -531,11 +538,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   return (
     <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
       {t?.backdrop && waiting && !error && <img className="player-backdrop" src={img(t.backdrop, "w1280")} alt="" />}
-      {src && !error && (
+      {src && hls.url && !error && (
         <video
           key={`${src}#${reload}`}
           ref={video}
-          src={src}
+          src={hls.url}
           autoPlay
           playsInline
           onClick={toggle}
@@ -555,6 +562,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             if (!remux && isFinite(v.duration)) setDuration(v.duration);
+            // HLS d'une conversion en cours : la liste grandit, certains lecteurs partent près de sa fin comme pour
+            // un direct. Le flux commence à la position demandée : on le reprend au début.
+            if (viaHLS && v.currentTime > 0.5 && v.seekable.length > 0) v.currentTime = v.seekable.start(0);
             if (pendingSeek.current > 0) {
               v.currentTime = pendingSeek.current;
               pendingSeek.current = 0;
@@ -597,15 +607,15 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             className="player-format"
             title={
               info.mode === "transcode"
-                ? "Transcodé en H.264 par le GPU du serveur"
+                ? "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC) ; son converti en stéréo AAC"
                 : remux
-                  ? "Converti à la volée par le serveur"
-                  : "Lu tel quel par le navigateur"
+                  ? "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
+                  : "Fichier lu tel quel par le navigateur"
             }
           >
             {info.container.toUpperCase()}
             {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
-            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "conversion" : "lecture directe"}
+            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "vidéo d'origine · son converti" : "lecture directe"}
           </span>
         )}
       </div>

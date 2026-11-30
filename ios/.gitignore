@@ -1,0 +1,4 @@
+# Généré par XcodeGen et xcodebuild
+*.xcodeproj/
+build/
+Kinoria/Info.plist
