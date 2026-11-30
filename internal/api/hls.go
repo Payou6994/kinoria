@@ -184,6 +184,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	in.Header.Del("Accept-Encoding")
 
 	segDone := make(chan struct{}) // découpage terminé (fin du flux ou erreur)
+	var segErr error               // erreur du découpage, lisible après segDone
 	pr, pw := io.Pipe()
 	rw := &pipeResponse{header: http.Header{}, pw: pw, ready: make(chan struct{})}
 	var wg sync.WaitGroup
@@ -198,6 +199,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 		defer wg.Done()
 		if err := play.Segment(ctx, pr, dir, live); err != nil {
 			slog.Warn("hls", "err", err)
+			segErr = err
 		}
 		close(segDone)
 		_ = pr.Close() // découpage arrêté : la lecture interne échoue à l'écriture et libère sa connexion
@@ -247,6 +249,9 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 			msg := "La conversion s'est arrêtée avant le premier segment."
 			if b := rw.errBody(); len(b) > 0 {
 				msg = string(b)
+			} else if segErr != nil && isAdmin(r) {
+				// Détail technique pour l'administrateur (message de ffmpeg, sans adresse : l'entrée est un tube).
+				msg += " " + segErr.Error()
 			}
 			http.Error(w, msg, http.StatusBadGateway)
 			return
