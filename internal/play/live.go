@@ -27,7 +27,7 @@ func LiveArgs(joining bool) []string {
 		"-map", "0:v:0?", "-map", "0:a:0?",
 		"-c:v", "copy",
 		"-c:a", "aac", "-ac", "2", "-b:a", "160k",
-		"-sn", "-dn",
+		"-sn", "-dn", "-map_chapters", "-1",
 		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4", "pipe:1"}
 }

@@ -49,7 +49,7 @@ func (s *hlsSession) touch() { s.last.Store(time.Now().UnixNano()) }
 // playlist lit la liste de lecture. ffmpeg la réécrit sur place à chaque segment : une lecture qui tombe pendant
 // l'écriture donne une liste tronquée, remplacée alors par la dernière version complète.
 func (s *hlsSession) playlist() []byte {
-	data, err := os.ReadFile(filepath.Join(s.dir, play.HLSPlaylist)) // #nosec G304 -- dossier temporaire de la session
+	data, err := os.ReadFile(filepath.Join(s.dir, play.HLSMedia)) // #nosec G304 -- dossier temporaire de la session
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil && bytes.HasPrefix(data, []byte("#EXTM3U\n")) && bytes.HasSuffix(data, []byte("\n")) && bytes.Contains(data, []byte("#EXTINF")) {
@@ -184,6 +184,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	in.Header.Del("Accept-Encoding")
 
 	segDone := make(chan struct{}) // découpage terminé (fin du flux ou erreur)
+	var segErr error               // erreur du découpage, lisible après segDone
 	pr, pw := io.Pipe()
 	rw := &pipeResponse{header: http.Header{}, pw: pw, ready: make(chan struct{})}
 	var wg sync.WaitGroup
@@ -198,6 +199,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 		defer wg.Done()
 		if err := play.Segment(ctx, pr, dir, live); err != nil {
 			slog.Warn("hls", "err", err)
+			segErr = err
 		}
 		close(segDone)
 		_ = pr.Close() // découpage arrêté : la lecture interne échoue à l'écriture et libère sa connexion
@@ -235,18 +237,21 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	// Premier segment : la liste est lisible dès qu'elle en décrit un.
 	deadline := time.Now().Add(hlsStartMax)
 	for {
-		if data, err := os.ReadFile(filepath.Join(dir, play.HLSPlaylist)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
+		if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
 			break
 		}
 		select {
 		case <-segDone:
-			if data, err := os.ReadFile(filepath.Join(dir, play.HLSPlaylist)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
+			if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
 				continue
 			}
 			cancel()
 			msg := "La conversion s'est arrêtée avant le premier segment."
 			if b := rw.errBody(); len(b) > 0 {
 				msg = string(b)
+			} else if segErr != nil && isAdmin(r) {
+				// Détail technique pour l'administrateur (message de ffmpeg, sans adresse : l'entrée est un tube).
+				msg += " " + segErr.Error()
 			}
 			http.Error(w, msg, http.StatusBadGateway)
 			return
@@ -265,19 +270,27 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	writeJSON(w, map[string]string{"id": sess.id, "url": "/api/hls/" + sess.id + "/" + play.HLSPlaylist})
 }
 
-// hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session du compte.
+// hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session. Sans cookie exigé (lecteur
+// vidéo d'iOS) : l'identifiant de session, impossible à deviner, suffit ; un autre compte connecté n'y a pas accès.
 func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 	sess := s.hls.get(r.PathValue("sid"))
 	name := r.PathValue("file")
-	if sess == nil || sess.uid != userID(r) || !play.HLSFile(name) {
+	if sess == nil || !play.HLSFile(name) || (userID(r) != 0 && sess.uid != userID(r)) {
 		http.NotFound(w, r)
 		return
 	}
 	sess.touch()
 	switch {
-	case name == play.HLSPlaylist:
+	case name == play.HLSPlaylist || name == play.HLSMedia:
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.Header().Set("Cache-Control", "no-store")
+		// Vidéo HEVC : la liste maître (codec, HDR) d'abord ; le lecteur demande ensuite la liste des segments.
+		if name == play.HLSPlaylist {
+			if master, err := os.ReadFile(filepath.Join(sess.dir, play.HLSMaster)); err == nil { // #nosec G304 -- dossier temporaire de la session
+				_, _ = w.Write(master)
+				return
+			}
+		}
 		data := sess.playlist()
 		if data == nil {
 			http.NotFound(w, r)
