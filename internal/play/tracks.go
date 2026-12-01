@@ -19,6 +19,7 @@ type Track struct {
 	Lang     string `json:"lang,omitempty"` // code ISO 639-2 (fre, eng…) tel que déclaré dans le fichier
 	Codec    string `json:"codec,omitempty"`
 	Channels string `json:"channels,omitempty"` // « 5.1(side) », « stereo »…
+	Profile  string `json:"profile,omitempty"`  // « DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…
 	Title    string `json:"title,omitempty"`
 	Default  bool   `json:"default,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
@@ -52,6 +53,12 @@ func parseTracks(stderr string) []Track {
 			t.Default = strings.Contains(rest, "(default)")
 			t.Forced = strings.Contains(rest, "(forced)")
 			if kind == "audio" {
+				// « (DTS-HD MA), 48000 Hz, 7.1, s32p (24 bit) » : le profil suit le codec entre parenthèses.
+				if p, ok := strings.CutPrefix(rest, " ("); ok {
+					if end := strings.Index(p, ")"); end > 0 && !strings.Contains(p[:end], " / ") {
+						t.Profile = p[:end]
+					}
+				}
 				// « , 48000 Hz, 5.1(side), fltp, 640 kb/s »
 				parts := strings.Split(rest, ",")
 				if len(parts) > 2 {

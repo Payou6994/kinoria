@@ -40,6 +40,7 @@ type details struct {
 	VoteAverage  float64 `json:"vote_average"`
 	VoteCount    int     `json:"vote_count"`
 	Popularity   float64 `json:"popularity"`
+	Runtime      int     `json:"runtime"` // minutes (films)
 	PosterPath   string  `json:"poster_path"`
 	BackdropPath string  `json:"backdrop_path"`
 	Genres       []struct {
@@ -197,7 +198,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		e := &store.Enrichment{
 			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
 			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
-			Lang: d.OriginalLang,
+			Lang: d.OriginalLang, Runtime: d.Runtime,
 		}
 		if l := d.pickLogo(); l != "" {
 			e.Logo = imgBase + "w500" + l

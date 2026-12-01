@@ -60,6 +60,9 @@ export interface Tech {
   frameRate?: string;
   audioCodec?: string;
   channels?: number;
+  audioProfile?: string;
+  /** Toutes les pistes son déclarées par le fournisseur (la première est aussi décrite par audioCodec…). */
+  audio?: { codec?: string; profile?: string; channels?: number; lang?: string; title?: string }[];
   bitrate?: number;
   duration?: number;
   resolution?: string;
@@ -370,7 +373,8 @@ export const api = {
   titles: (ids: number[], signal?: AbortSignal) => get<Title[]>("/api/titles", { ids: ids.join(",") }, signal),
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
-  tech: (id: number, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech`, {}, signal),
+  /** Fiche technique ; query : source=… (version choisie), best=1 ou caps=… (version par défaut de l'appareil). */
+  tech: (id: number, query: string, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech${query ? `?${query}` : ""}`, {}, signal),
   /** Versions d'un film ; query : best=1 (lecteur natif) ou caps=… (navigateur, voir capsParam). */
   sources: (id: number, query: string, signal?: AbortSignal) =>
     get<{ sources: Source[] }>(`/api/titles/${id}/sources${query ? `?${query}` : ""}`, {}, signal),

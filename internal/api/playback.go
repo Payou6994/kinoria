@@ -253,6 +253,16 @@ func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Fiche de la version lue : celle précisée (?source=), sinon celle que l'appareil lit par défaut (?best=1, ?caps=).
+	if ver, ok := s.pickSource(r, t, src); ok && ver.ID != t.SourceID {
+		tc := ver.Tech.Clean()
+		if !ver.HasTech || tc.Container == "" {
+			// Pas de fiche pour cette version : son format seulement, plutôt que la fiche d'une autre version.
+			tc = source.Tech{Container: ver.Container}
+		}
+		writeJSON(w, s.techView(tc))
+		return
+	}
 	if tc, ok := s.loadTech(r.Context(), t, src, true); ok {
 		writeJSON(w, s.techView(tc))
 		return

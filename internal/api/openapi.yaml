@@ -1105,9 +1105,12 @@ paths:
       tags: [Lecture]
       operationId: tech
       summary: Fiche technique d'un film
-      description: En cache, sinon demandée une fois au fournisseur puis enregistrée.
+      description: "Fiche de la version choisie (`source`), sinon de celle que l'appareil lit par défaut (`best`, `caps`). En cache, sinon demandée une fois au fournisseur puis enregistrée. Une version sans fiche ne renvoie que son format."
       parameters:
         - $ref: "#/components/parameters/TitleID"
+        - $ref: "#/components/parameters/SourceVersion"
+        - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           description: Fiche technique.
@@ -2711,6 +2714,9 @@ components:
         channels:
           type: string
           description: Disposition des canaux (« 5.1(side) », « stereo »…).
+        profile:
+          type: string
+          description: Profil du son annoncé par ffmpeg (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
         title:
           type: string
         default:
@@ -2797,8 +2803,28 @@ components:
           type: string
         audioCodec:
           type: string
+        audioProfile:
+          type: string
+          description: Profil du son (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
         channels:
           type: integer
+        audio:
+          type: array
+          description: Toutes les pistes son déclarées par le fournisseur.
+          items:
+            type: object
+            properties:
+              codec:
+                type: string
+              profile:
+                type: string
+              channels:
+                type: integer
+              lang:
+                type: string
+                description: Code ISO 639-2.
+              title:
+                type: string
         bitrate:
           type: integer
         duration:

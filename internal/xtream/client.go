@@ -354,6 +354,10 @@ type rawStreamInfo struct {
 	CodecTag      String            `json:"codec_tag_string"`
 	Channels      Int               `json:"channels"`
 	SideData      List[rawSideData] `json:"side_data_list"`
+	Tags          struct {
+		Language String `json:"language"`
+		Title    String `json:"title"`
+	} `json:"tags"`
 }
 
 // rawSideData : donnée annexe d'une piste (ffprobe) ; « DOVI configuration record » signale le Dolby Vision.
@@ -473,6 +477,16 @@ func techOf(container string, bitrate, duration int, video, audio []rawStreamInf
 		t.AudioCodec = strings.ToLower(string(audio[0].CodecName))
 		t.Channels = int(audio[0].Channels)
 		t.AudioProfile = strings.TrimSpace(string(audio[0].Profile))
+	}
+	for _, a := range audio {
+		lang := strings.ToLower(strings.TrimSpace(string(a.Tags.Language)))
+		if lang == "und" {
+			lang = ""
+		}
+		t.Audio = append(t.Audio, source.AudioTrack{
+			Codec: strings.ToLower(string(a.CodecName)), Profile: strings.TrimSpace(string(a.Profile)), Channels: int(a.Channels),
+			Lang: lang, Title: strings.TrimSpace(string(a.Tags.Title)),
+		})
 	}
 	return t
 }

@@ -38,7 +38,9 @@ type sourceView struct {
 	Bitrate    int      `json:"bitrate,omitempty"` // kb/s
 	Default    bool     `json:"default,omitempty"`
 
-	res, hdr, sound, channels int // rangs de classement (plus grand = plus fidèle)
+	res, hdr, sound, channels int  // rangs de classement (plus grand = plus fidèle)
+	duration                  int  // secondes, d'après la fiche (0 si inconnue)
+	off                       bool // durée très différente de celle du film : sans doute un autre film ou une version coupée
 }
 
 // loadSources renvoie les versions d'un film avec leur fiche technique.
@@ -135,7 +137,7 @@ func channelsName(n int) string {
 
 // describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
 func describe(ver movieSource, rules []catalog.Rule) sourceView {
-	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate}
+	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration}
 	tc := ver.Tech.Clean()
 	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
 	v.Resolution = resolution(tc.Width, tc.Height)
@@ -220,7 +222,11 @@ func same(a, b sourceView) bool {
 }
 
 // better dit si a est plus fidèle que b : définition, puis HDR, puis débit (écart de plus de 5 %), puis son.
+// Une version dont la durée ne correspond pas au film passe après les autres.
 func better(a, b sourceView) bool {
+	if a.off != b.off {
+		return b.off
+	}
 	if a.res != b.res {
 		return a.res > b.res
 	}
@@ -238,12 +244,17 @@ func better(a, b sourceView) bool {
 
 // sourceViews regroupe les sources identiques (souvent le même fichier publié dans plusieurs catégories),
 // les classe de la plus fidèle à la moins fidèle et marque la version lue par défaut : la plus fidèle que
-// l'appareil sait lire (voir deviceCaps).
-func sourceViews(srcs []movieSource, rules []catalog.Rule, caps deviceCaps) []sourceView {
+// l'appareil sait lire (voir deviceCaps). runtime est la durée du film chez TMDb en secondes (0 si inconnue) : le
+// fournisseur publie parfois sous le même nom un autre film ou une version coupée, reconnaissable à sa durée.
+func sourceViews(srcs []movieSource, rules []catalog.Rule, caps deviceCaps, runtime int) []sourceView {
 	var out []sourceView
 next:
 	for _, ver := range srcs {
 		v := describe(ver, rules)
+		v.off = runtime > 0 && v.duration > 0 && (v.duration*10 < runtime*9 || v.duration*10 > runtime*11)
+		if v.off {
+			v.Label += " · " + durationLabel(v.duration)
+		}
 		for i := range out {
 			if same(out[i], v) {
 				// Même fichier : on garde la source la mieux décrite (débit connu).
@@ -278,6 +289,18 @@ next:
 		out[caps.pick(out)].Default = true
 	}
 	return out
+}
+
+// durationLabel : « 1 h 30 », « 52 min ».
+func durationLabel(s int) string {
+	h, m := s/3600, (s%3600+30)/60
+	if m == 60 {
+		h, m = h+1, 0
+	}
+	if h == 0 {
+		return strconv.Itoa(m) + " min"
+	}
+	return strconv.Itoa(h) + " h " + strconv.Itoa(m/10) + strconv.Itoa(m%10)
 }
 
 // distinguish complète les libellés identiques par le son quand il diffère, puis par le débit, pour que le choix
@@ -336,8 +359,13 @@ func (c deviceCaps) allows(v sourceView) bool {
 }
 
 // pick rend l'index de la version par défaut parmi des versions déjà classées : la première que l'appareil lit,
-// à défaut la plus fidèle.
+// à défaut la plus fidèle (les versions de durée suspecte, classées en dernier, ne sont prises qu'en dernier recours).
 func (c deviceCaps) pick(views []sourceView) int {
+	for i, v := range views {
+		if c.allows(v) && !v.off {
+			return i
+		}
+	}
 	for i, v := range views {
 		if c.allows(v) {
 			return i
@@ -356,7 +384,8 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 	}
 	want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64)
 	if want == 0 {
-		for _, v := range sourceViews(srcs, s.versionRules(), capsOf(r)) {
+		runtime, _ := s.st.Runtime(r.Context(), t.ID)
+		for _, v := range sourceViews(srcs, s.versionRules(), capsOf(r), runtime) {
 			if v.Default {
 				want = v.ID
 			}
@@ -388,7 +417,8 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	views := sourceViews(srcs, s.versionRules(), capsOf(r))
+	runtime, _ := s.st.Runtime(r.Context(), t.ID)
+	views := sourceViews(srcs, s.versionRules(), capsOf(r), runtime)
 	if views == nil {
 		views = []sourceView{}
 	}

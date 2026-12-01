@@ -12,7 +12,9 @@ import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
-import { TechBadges, TechButton, useTech } from "./TechInfo";
+import { AudioBadge, TechBadges, TechButton, useTech } from "./TechInfo";
+import { nativePlayer } from "../device";
+import { capsParam } from "../hevc";
 
 
 function People({ label, names }: { label: string; names?: string[] }) {
@@ -66,7 +68,6 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const { ref, trailer, soundButton } = useHeroTrailer(title);
   const genres = genresOf(title);
   const series = title.kind === "series";
-  const tech = useTech(title.id, !series);
   const episodes = useEpisodes(title.id, series);
   const [progressRows, reloadProgress] = useProgress(title.id);
   const progress = progressRows ?? [];
@@ -94,6 +95,8 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [sourceId, setSourceId] = useState<number>();
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
+  // Fiche de la version choisie ; sans choix, celle que l'appareil lit par défaut.
+  const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? "best=1" : capsParam());
 
   return (
     <article className="title-page">
@@ -112,6 +115,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <>
                 {choice.resolution && <span className={`badge badge-res${choice.resolution === "4K" ? " uhd" : ""}`}>{choice.resolution}</span>}
                 {choice.hdr && <span className="badge badge-res">{choice.hdr}</span>}
+                <AudioBadge audio={choice.audio} />
               </>
             ) : (
               <TechBadges tech={tech} />

@@ -5,6 +5,8 @@ export interface Track {
   lang?: string;
   codec?: string;
   channels?: string;
+  /** Profil annoncé par ffmpeg : « DTS-HD MA », « Dolby TrueHD + Dolby Atmos »… */
+  profile?: string;
   title?: string;
   default?: boolean;
   forced?: boolean;
@@ -32,7 +34,25 @@ export function languageName(code?: string): string {
   return n && n !== c ? n.charAt(0).toUpperCase() + n.slice(1) : code.toUpperCase();
 }
 
-const codecs: Record<string, string> = { ac3: "Dolby Digital", eac3: "Dolby Digital+", truehd: "TrueHD", dts: "DTS", aac: "AAC", mp3: "MP3", opus: "Opus", flac: "FLAC" };
+const codecs: Record<string, string> = { ac3: "Dolby Digital", eac3: "Dolby Digital Plus", truehd: "Dolby TrueHD", dts: "DTS", aac: "AAC", mp3: "MP3", opus: "Opus", flac: "FLAC" };
+
+/** Nom du son d'après le codec et son profil : « Dolby TrueHD Atmos », « DTS-HD MA », « DTS:X »… */
+export function audioName(codec?: string, profile?: string): string {
+  if (!codec) return "";
+  const p = (profile ?? "").toLowerCase();
+  let name = codecs[codec] ?? codec.toUpperCase();
+  if (codec === "dts") {
+    if (p.includes("dts:x") || p.includes("dts-x")) name = "DTS:X";
+    else if (p.includes("ma")) name = "DTS-HD MA";
+    else if (p.includes("hd")) name = "DTS-HD";
+  }
+  return p.includes("atmos") ? `${name} Atmos` : name;
+}
+
+/** Son haut de gamme, signalé par un badge : Atmos, DTS:X, TrueHD, DTS-HD MA. */
+export function premiumAudio(name?: string): boolean {
+  return !!name && /Atmos|DTS:X|TrueHD|DTS-HD MA/.test(name);
+}
 
 function channels(c?: string) {
   if (!c) return "";
@@ -45,7 +65,7 @@ function channels(c?: string) {
 
 /** « Français · VFF · Dolby Digital 5.1 » */
 export function trackLabel(t: Track): string {
-  const tech = [t.codec ? (codecs[t.codec] ?? t.codec.toUpperCase()) : "", channels(t.channels)].filter(Boolean).join(" ");
+  const tech = [audioName(t.codec, t.profile), channels(t.channels)].filter(Boolean).join(" ");
   const lang = languageName(t.lang);
   return [lang, trackTitle(t, lang), tech].filter(Boolean).join(" · ");
 }

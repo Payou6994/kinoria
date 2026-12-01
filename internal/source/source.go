@@ -139,9 +139,20 @@ type Tech struct {
 	AudioCodec string `json:"audioCodec,omitempty"`
 	// AudioProfile : profil du son relevé par la source (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
 	AudioProfile string `json:"audioProfile,omitempty"`
-	Channels     int    `json:"channels,omitempty"`
-	Bitrate      int    `json:"bitrate,omitempty"`
-	Duration     int    `json:"duration,omitempty"`
+	// Audio : toutes les pistes son déclarées par la source (AudioCodec, AudioProfile et Channels décrivent la première).
+	Audio    []AudioTrack `json:"audio,omitempty"`
+	Channels int          `json:"channels,omitempty"`
+	Bitrate  int          `json:"bitrate,omitempty"`
+	Duration int          `json:"duration,omitempty"`
+}
+
+// AudioTrack est une piste son de la fiche technique.
+type AudioTrack struct {
+	Codec    string `json:"codec,omitempty"`
+	Profile  string `json:"profile,omitempty"` // « DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…
+	Channels int    `json:"channels,omitempty"`
+	Lang     string `json:"lang,omitempty"` // code ISO 639-2 déclaré dans le fichier
+	Title    string `json:"title,omitempty"`
 }
 
 // CoverCodecs : codecs d'image fixe. Certains fournisseurs relèvent la jaquette du fichier au lieu de la vidéo.
