@@ -16,7 +16,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/kinoria ./cmd/kino
 # ffmpeg sert à remuxer à la volée les fichiers que le navigateur ne lit pas (MKV, TS, son AC3…)
 # et à transcoder le HEVC en H.264 avec le GPU Intel (VAAPI : pilotes iHD et i965).
 FROM alpine:3.24
-RUN apk add --no-cache ffmpeg intel-media-driver libva-intel-driver ca-certificates tzdata && adduser -D -H -u 65532 kinoria
+# apk upgrade : correctifs de sécurité publiés depuis l'image alpine de base (OpenSSL…), sans attendre une nouvelle image.
+RUN apk upgrade --no-cache && apk add --no-cache ffmpeg intel-media-driver libva-intel-driver ca-certificates tzdata && adduser -D -H -u 65532 kinoria
 COPY --from=build /out/kinoria /kinoria
 # Application Kinoria TV (APK signé), servie sans connexion à /kinoria-tv.apk ; dossier vide hors construction GitHub.
 COPY dist-tv/ /tv/
