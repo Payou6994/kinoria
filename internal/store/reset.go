@@ -142,3 +142,64 @@ func fold(s string) string {
 
 // Fold réduit un nom à ses lettres et chiffres, en minuscules et sans accents (rapprochement de noms).
 func Fold(s string) string { return fold(s) }
+
+// searchFold prépare un nom pour la recherche : minuscules, sans accents, lettres et chiffres séparés par une seule
+// espace (« Les Évadés » → « les evades »). Même règle pour la colonne search_name et pour ce que l'on cherche.
+func searchFold(s string) string {
+	s = foldAccents.Replace(strings.ToLower(s))
+	var b strings.Builder
+	space := false
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteRune(r)
+			space = false
+		} else {
+			space = true
+		}
+	}
+	return b.String()
+}
+
+// fillSearchNames remplit search_name pour les titres qui ne l'ont pas (migration ; la synchro le tient à jour).
+func fillSearchNames(db *sql.DB) error {
+	rows, err := db.Query(`SELECT id, name FROM titles WHERE search_name = '' AND name <> ''`)
+	if err != nil {
+		return err
+	}
+	type pair struct {
+		id   int64
+		name string
+	}
+	var todo []pair
+	for rows.Next() {
+		var p pair
+		if err := rows.Scan(&p.id, &p.name); err != nil {
+			rows.Close()
+			return err
+		}
+		todo = append(todo, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(todo) == 0 {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // sans effet après Commit
+	st, err := tx.Prepare(`UPDATE titles SET search_name = ? WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	for _, p := range todo {
+		if _, err := st.Exec(searchFold(p.name), p.id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

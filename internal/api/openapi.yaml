@@ -1280,6 +1280,25 @@ paths:
         "503":
           $ref: "#/components/responses/NoSource"
 
+  /api/titles/{id}/poster:
+    get:
+      tags: [Catalogue]
+      operationId: poster
+      summary: Affiche du fournisseur
+      description: Affiche du fournisseur relayée par le serveur, quand TMDb n'en donne pas (son adresse ne va jamais au navigateur).
+      parameters:
+        - $ref: "#/components/parameters/TitleID"
+      responses:
+        "200":
+          $ref: "#/components/responses/Image"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/titles/{id}/episodes/{eid}/image:
     get:
       tags: [Catalogue]
