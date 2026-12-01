@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bannière de l'écran d'accueil TV (320 × 180) : « kinoria » ambre sur fond prune. -->
+<!-- Bannière de l'écran d'accueil TV (320 × 180), style « Avant-première » : « k. » ivoire et vermillon sur noir neutre. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
     <path android:fillColor="#070708" android:pathData="M0,0h320v180h-320z" />
-    <path android:fillColor="#2a1622" android:pathData="M0,130h320v50h-320z" />
-    <!-- « k » stylisé -->
-    <path android:fillColor="#ff5a36" android:pathData="M40,52h14v38l22,-22h18l-24,24 26,30h-18l-18,-21 -6,6v15h-14z" />
-    <!-- Barre ambre (lecture) -->
-    <path android:fillColor="#ff5a36" android:pathData="M112,96h168v6h-168z" />
+    <path android:fillColor="#f5f2e9" android:pathData="M115.76,47.23 L134.8,47.23 L134.8,132.19 L115.76,132.19z M133.34,91.17 L167.03,67.73 L188.27,67.73 L157.51,91.17 L188.27,132.19 L166.3,132.19 L143.59,102.89 L133.34,109.92z" />
+    <path android:fillColor="#ff5a36" android:pathData="M194.13,119.74 L206.58,119.74 L206.58,132.19 L194.13,132.19z" />
 </vector>
