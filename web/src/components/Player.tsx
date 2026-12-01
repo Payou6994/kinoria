@@ -65,10 +65,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Les épisodes n'ont pas de fiche technique : pas de transcodage ni de badge pour eux pour l'instant.
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
   // Version choisie sur la page du film (?source=), transmise à chaque appel ; sinon le serveur prend celle par défaut.
-  const source = episode ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
+  // Séries : version choisie pour toute la série, l'épisode est lu dans cette publication.
+  const source = new URLSearchParams(window.location.search).get("source") ?? "";
   // Lecteur natif : version par défaut = la meilleure (4K, Dolby Vision), que la TV décode elle-même.
-  const best = !episode && !source && !!nativePlayer();
-  const caps = !episode && !source && !best ? capsParam() : "";
+  const best = !source && !!nativePlayer();
+  const caps = !source && !best ? capsParam() : "";
   const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -155,7 +156,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   }, [info, resume, ready]);
 
   const next = info?.next;
-  const playNext = useCallback(() => next && navigate(playPath(id, next.id), { replace: true }), [id, next]);
+  const playNext = useCallback(() => next && navigate(playPath(id, next.id, Number(source) || undefined), { replace: true }), [id, next, source]);
 
   // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
   const remux = info?.mode === "remux" || info?.mode === "transcode";
@@ -255,7 +256,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const discoverRef = useRef<(t: Track[]) => void>(() => {});
   discoverRef.current = (t: Track[]) => {
     const wantAudio = pickAudio(t);
-    const wantSub = pickSubtitle(t);
+    const wantSub = pickSubtitle(t, wantAudio);
     if (wantAudio === audio && wantSub < 0) return;
     setAudio(wantAudio);
     setSub(wantSub);
@@ -267,6 +268,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Première conversion de ce fichier : ffmpeg décrit ses pistes et sa durée au démarrage, on les récupère quelques
   // secondes après (la durée sert quand la source ne la déclare pas).
   const audioTracks = tracks.filter((t) => t.kind === "audio");
+  // Traitement du son : annoncé par la session HLS (Safari, iOS), sinon déduit de la piste écoutée (le serveur
+  // convertit un son multicanal en AAC 5.1 pour les autres navigateurs).
+  const listened = audioTracks.find((t) => t.index === audio);
+  const soundOut = hls.audio ?? (listened?.channels && !/^(mono|stereo|[12] channels?)$/.test(listened.channels) ? "aac51" : "aac");
   const known = tracks.length > 0 && duration > 0;
   useEffect(() => {
     if (!remux || known || playing === false) return;
@@ -631,11 +636,13 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               info.mode === "transcode"
                 ? "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC) ; son converti en stéréo AAC"
                 : remux
-                  ? hls.audio === "copy"
+                  ? soundOut === "copy"
                     ? "Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)"
-                    : hls.audio === "surround"
+                    : soundOut === "surround"
                       ? "Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1"
-                      : "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
+                      : soundOut === "aac51"
+                        ? "Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4"
+                        : "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
                   : "Fichier lu tel quel par le navigateur"
             }
           >
@@ -644,9 +651,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode"
               ? "transcodage"
               : remux
-                ? hls.audio === "copy"
+                ? soundOut === "copy"
                   ? "vidéo et son d'origine"
-                  : hls.audio === "surround"
+                  : soundOut === "surround" || soundOut === "aac51"
                     ? "vidéo d'origine · son 5.1 converti"
                     : "vidéo d'origine · son converti"
                 : "lecture directe"}

@@ -34,6 +34,9 @@ type Title struct {
 	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
 	New         bool     `json:"new,omitempty"`
 	Quality     []string `json:"quality,omitempty"` // « 4k », « dv », « hdr », « atmos » (voir catalog.StreamQuality)
+	// ProviderPoster : affiche du fournisseur, quand TMDb n'en donne pas. Son adresse ne va jamais au navigateur :
+	// Poster vaut alors le relais de Kinoria (/api/titles/{id}/poster).
+	ProviderPoster string `json:"-"`
 }
 
 type Store struct{ db *sql.DB }
@@ -162,8 +165,9 @@ func migrate(db *sql.DB) error {
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
-		{"runtime", "INTEGER NOT NULL DEFAULT 0"}, // durée du film chez TMDb, en minutes
-		{"quality", "TEXT NOT NULL DEFAULT ''"},   // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
+		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // durée du film chez TMDb, en minutes
+		{"quality", "TEXT NOT NULL DEFAULT ''"},     // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
+		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // nom sans casse ni accents pour la recherche (searchFold)
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -178,6 +182,10 @@ func migrate(db *sql.DB) error {
 				return err
 			}
 		}
+	}
+	// Recherche sans accents : nom normalisé des titres qui ne l'ont pas encore (colonne neuve).
+	if err := fillSearchNames(db); err != nil {
+		return err
 	}
 	// Profils rattachés à un compte (les profils créés avant les comptes reviennent au premier administrateur).
 	var hasUser int
@@ -217,6 +225,9 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS titles_featured ON titles (kind, logo <> '') WHERE ` + featuredWhere,
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
+		// Séries : épisodes de chaque publication en cache (choix de version, voir api/series.go).
+		`ALTER TABLE streams ADD COLUMN episodes TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
 		pendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
@@ -229,6 +240,9 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
 	} {
 		if _, err := db.Exec(q); err != nil {
+			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
+				continue // colonne déjà ajoutée
+			}
 			return err
 		}
 	}
@@ -243,10 +257,10 @@ func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) erro
 	}
 	defer tx.Rollback()
 	st, err := tx.PrepareContext(ctx, `
-INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at, search_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, source_id) DO UPDATE SET
-	uuid = excluded.uuid, name = excluded.name, year = excluded.year,
+	uuid = excluded.uuid, name = excluded.name, year = excluded.year, search_name = excluded.search_name,
 	description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE titles.description END,
 	genres      = CASE WHEN excluded.genres <> '' THEN excluded.genres ELSE titles.genres END,
 	rating      = CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE titles.rating END,
@@ -260,7 +274,7 @@ ON CONFLICT (kind, source_id) DO UPDATE SET
 	defer st.Close()
 	ts := seen.Unix()
 	for _, t := range titles {
-		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, t.Duration, ts, ts); err != nil {
+		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, t.Duration, ts, ts, searchFold(t.Name)); err != nil {
 			return fmt.Errorf("upsert %s %d: %w", t.Kind, t.SourceID, err)
 		}
 	}
@@ -295,9 +309,12 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		if quality != "" {
 			t.Quality = strings.Split(quality, ",")
 		}
-		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours.
-		if tmdbPoster != "" {
+		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours, relayée par Kinoria.
+		switch {
+		case tmdbPoster != "":
 			t.Poster = tmdbPoster
+		case t.Poster != "" && !strings.HasPrefix(t.Poster, "https://image.tmdb.org/"):
+			t.ProviderPoster, t.Poster = t.Poster, fmt.Sprintf("/api/titles/%d/poster", t.ID)
 		}
 		t.Cast, t.Directors = splitNames(cast), splitNames(dirs)
 		out = append(out, t)
@@ -539,9 +556,15 @@ func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error
 	if q == "" {
 		return []Title{}, nil
 	}
-	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE name LIKE ? ESCAPE '\' ORDER BY (name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
-		"%"+esc+"%", esc+"%", limit)
+	// Sans casse ni accents : « evades » et « ÉVADÉS » trouvent « Les Évadés » (colonne search_name).
+	f := searchFold(q)
+	if f == "" {
+		return []Title{}, nil
+	}
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f)
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE search_name LIKE ? ESCAPE '\'
+ORDER BY (search_name LIKE ? ESCAPE '\') DESC, (' ' || search_name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
+		"%"+esc+"%", esc+"%", "% "+esc+"%", limit)
 }
 
 // CatalogStart renvoie la date du premier import : les titres de ce lot ne sont pas « nouveaux ».

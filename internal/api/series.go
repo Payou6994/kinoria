@@ -41,6 +41,74 @@ func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Tit
 	return t, src, true
 }
 
+// cachedEpisodeTech : fiche technique du premier épisode décrit d'une publication, d'après les épisodes en cache.
+func (s *Server) cachedEpisodeTech(ctx context.Context, t *store.Title, key int64) (source.Tech, bool) {
+	var raw string
+	if key == t.SourceID {
+		raw, _, _ = s.st.Episodes(ctx, t.ID)
+	} else {
+		raw, _, _ = s.st.StreamEpisodes(ctx, key)
+	}
+	var eps []source.Episode
+	if raw == "" || json.Unmarshal([]byte(raw), &eps) != nil {
+		return source.Tech{}, false
+	}
+	for _, e := range eps {
+		if e.Tech != nil {
+			return *e.Tech, true
+		}
+	}
+	return source.Tech{}, false
+}
+
+// versionEpisodes renvoie les épisodes d'une autre publication de la série (version choisie) : en cache s'il est
+// récent, sinon demandés au fournisseur. Leurs identifiants ne servent qu'à la lecture : la liste affichée, la
+// progression et « vu » restent ceux de la publication principale (voir episodeOf).
+func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Source) ([]source.Episode, error) {
+	var cached []source.Episode
+	raw, at, err := s.st.StreamEpisodes(ctx, key)
+	if err == nil && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cached)
+	}
+	if !at.IsZero() && time.Since(at) < episodesTTL && len(cached) > 0 {
+		return cached, nil
+	}
+	eps, err := src.Episodes(ctx, key)
+	if err != nil {
+		if len(cached) > 0 {
+			return cached, nil
+		}
+		return nil, err
+	}
+	if b, err := json.Marshal(eps); err == nil && len(eps) > 0 {
+		_ = s.st.SetStreamEpisodes(ctx, key, string(b), time.Now())
+	}
+	return eps, nil
+}
+
+// seriesVersion renvoie la publication à lire : celle demandée (?source=), sinon la plus fidèle que l'appareil lit
+// (?best=1, ?caps=). 0 : la publication principale.
+func (s *Server) seriesVersion(r *http.Request, t *store.Title, src source.Source) int64 {
+	srcs, err := s.loadSources(r.Context(), t, src)
+	srcs = s.viewer(r).filterSources(srcs)
+	if err != nil || len(srcs) < 2 {
+		return 0
+	}
+	if want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64); want != 0 {
+		for _, v := range srcs {
+			if v.ID == want {
+				return want
+			}
+		}
+	}
+	for _, v := range sourceViews(srcs, s.versionRules(), capsOf(r), 0) {
+		if v.Default {
+			return v.ID
+		}
+	}
+	return 0
+}
+
 // loadEpisodes renvoie les épisodes d'une série : depuis le cache s'il est récent, sinon redemandés au fournisseur
 // (appel lancé par l'ouverture de la série). En cas d'échec, l'ancien cache est servi s'il existe.
 func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.Source) ([]source.Episode, error) {
@@ -224,11 +292,36 @@ func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title
 			if i+1 < len(eps) {
 				next = &eps[i+1]
 			}
-			return t, src, &eps[i], next, true
+			ep := eps[i]
+			return t, src, &ep, next, true
 		}
 	}
 	http.Error(w, "épisode introuvable", http.StatusNotFound)
 	return nil, nil, nil, nil, false
+}
+
+// useVersion fait lire l'épisode dans la version choisie : même saison et même numéro dans l'autre publication.
+// L'épisode garde son identifiant (progression, « vu ») ; seuls le flux, le format et la fiche changent. Sans
+// correspondance, la publication principale est lue.
+func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) {
+	key := s.seriesVersion(r, t, src)
+	if key == 0 || key == t.SourceID || ep.Season <= 0 || ep.Number <= 0 {
+		return
+	}
+	eps, err := s.versionEpisodes(r.Context(), key, src)
+	if err != nil {
+		slog.Warn("série : version indisponible", "titre", t.Name, "err", err)
+		return
+	}
+	for _, v := range eps {
+		if v.Season == ep.Season && v.Number == ep.Number {
+			ep.UUID, ep.Container, ep.Tech = v.UUID, v.Container, v.Tech
+			if v.Duration > 0 {
+				ep.Duration = v.Duration
+			}
+			return
+		}
+	}
 }
 
 func episodeMode(ep *source.Episode) play.Mode {
@@ -240,27 +333,34 @@ func episodeMode(ep *source.Episode) play.Mode {
 
 // episodePlay : GET /api/titles/{id}/episodes/{eid}/play
 func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
-	t, _, ep, next, ok := s.episodeOf(w, r)
+	t, src, ep, next, ok := s.episodeOf(w, r)
 	if !ok {
 		return
 	}
+	s.useVersion(r, t, src, ep)
 	var nextView *source.Episode
 	if next != nil {
 		n := episodeView(t, *next)
 		nextView = &n
 	}
-	writeJSON(w, map[string]any{
+	out := map[string]any{
 		"mode": episodeMode(ep), "container": ep.Container, "duration": max(ep.Duration, s.play.Duration(episodeTarget(ep))),
 		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf(episodeTarget(ep)),
-	})
+	}
+	// Qualité de l'épisode lu, d'après la fiche jointe à la liste des épisodes.
+	if ep.Tech != nil {
+		out["resolution"], out["hdr"] = resolution(ep.Tech.Width, ep.Tech.Height), ep.Tech.HDR
+	}
+	writeJSON(w, out)
 }
 
 // episodeTracks : GET /api/titles/{id}/episodes/{eid}/tracks
 func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
-	_, _, ep, _, ok := s.episodeOf(w, r)
+	t, src, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return
 	}
+	s.useVersion(r, t, src, ep)
 	if d := s.play.Duration(episodeTarget(ep)); d > 0 {
 		w.Header().Set("X-Duration", strconv.Itoa(d))
 	}
@@ -274,6 +374,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.useVersion(r, t, src, ep)
 	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
 	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep))
 	r, done, ok := s.track(w, r, fmt.Sprintf("%d:series:%d", userID(r), t.ID), label,
@@ -295,7 +396,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 		target := episodeTarget(ep)
 		audio := s.audioParam(r, target)
-		out := s.appleAudio(r, target, audio, source.Tech{})
+		var tc source.Tech
+		if ep.Tech != nil {
+			tc = *ep.Tech
+		}
+		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
 		err = s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
 	}

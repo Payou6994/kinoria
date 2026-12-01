@@ -15,8 +15,14 @@ export function browserPlaysHEVC(): boolean {
   return cached;
 }
 
-/** Paramètre à ajouter aux adresses de lecture quand le navigateur ne lit pas le HEVC. */
-export const hevcParam = () => (browserPlaysHEVC() ? "" : "hevc=0");
+/** Le navigateur lit-il le son Dolby (AC3, E-AC3) dans un MP4 ? Safari et Edge oui ; Chrome et Firefox non. */
+export function browserPlaysDolby(): boolean {
+  const v = document.createElement("video");
+  return v.canPlayType('audio/mp4; codecs="ac-3"') !== "" && v.canPlayType('audio/mp4; codecs="ec-3"') !== "";
+}
+
+/** Paramètres à ajouter aux adresses de lecture : le navigateur ne lit pas le HEVC (hevc=0), ni le son Dolby (ac3=0). */
+export const hevcParam = () => [browserPlaysHEVC() ? "" : "hevc=0", browserPlaysDolby() ? "" : "ac3=0"].filter(Boolean).join("&");
 
 /**
  * Capacités annoncées au serveur pour choisir la version par défaut d'un film (?caps=4k,dv) :

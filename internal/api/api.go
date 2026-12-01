@@ -53,6 +53,7 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
+	s.play.OnFile = s.fileSeen // fiche technique corrigée d'après le fichier converti
 	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()
@@ -101,6 +102,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/play", s.episodePlay)
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/stream", s.hlsable(s.episodeStream, false))
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/image", s.episodeImage)
+	mux.HandleFunc("GET /api/titles/{id}/poster", s.poster)
 	mux.HandleFunc("GET /api/titles/{id}/episodes/{eid}/tracks", s.episodeTracks)
 	mux.HandleFunc("GET /api/titles/{id}/tracks", s.movieTracks)
 	mux.HandleFunc("GET /api/titles/{id}/subtitles", s.subtitles)

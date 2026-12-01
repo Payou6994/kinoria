@@ -118,10 +118,14 @@ func (c *Client) Episodes(ctx context.Context, seriesKey int64) ([]source.Episod
 	}
 	out := make([]source.Episode, 0, len(info.Episodes))
 	for _, e := range info.Episodes {
-		out = append(out, source.Episode{
+		ep := source.Episode{
 			ID: e.ID, UUID: strconv.FormatInt(e.ID, 10), Season: e.Season, Number: e.Number, Name: e.Title, Plot: e.Plot,
 			Duration: e.Duration, Image: e.Image, AirDate: e.AirDate, Rating: e.Rating, Container: e.Container,
-		})
+		}
+		if tc := e.Tech.Clean(); tc.VideoCodec != "" || tc.AudioCodec != "" {
+			ep.Tech = &tc
+		}
+		out = append(out, ep)
 	}
 	return out, nil
 }

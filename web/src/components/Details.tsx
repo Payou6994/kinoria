@@ -91,7 +91,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const resuming = series ? !!target?.resume : resumeAt(row) > 0;
   const canPlay = !series || !!playEp;
   const left = resuming && row?.duration ? Math.max(1, Math.round((row.duration - row.position) / 60)) : 0;
-  const sources = useSources(title.id, !series);
+  const sources = useSources(title.id, true);
   const [sourceId, setSourceId] = useState<number>();
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
@@ -204,7 +204,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-side">{soundButton}</div>
       </section>
       <div className="rows over-hero">
-        {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} />}
+        {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} source={sourceId} />}
         {similar.length > 0 && <Row row={{ id: "similar", title: "Titres similaires", items: similar }} />}
       </div>
     </article>
