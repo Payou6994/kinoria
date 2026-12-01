@@ -138,18 +138,24 @@ export function setPreferredSubtitle(lang: string) {
   }
 }
 
-/** Piste de sous-titres à activer d'office (-1 : aucune) : la langue choisie la dernière fois, sans les pistes « forcées ». */
-export function pickSubtitle(tracks: Track[]): number {
+/** Piste de sous-titres à activer d'office (-1 : aucune) : la langue choisie la dernière fois, sans les pistes
+ * « forcées » ; sinon les sous-titres forcés (passages en langue étrangère) dans la langue du son écouté. */
+export function pickSubtitle(tracks: Track[], audioIndex = pickAudio(tracks)): number {
   let pref: string | null = null;
   try {
     pref = localStorage.getItem(SUB_PREF);
   } catch {
     pref = null;
   }
-  if (!pref || pref === "off") return -1;
-  const same = (a?: string) => !!a && (iso2[a] ?? a) === (iso2[pref] ?? pref);
+  const sameLang = (a?: string, b?: string | null) => !!a && !!b && (iso2[a] ?? a) === (iso2[b] ?? b);
   const subs = tracks.filter(isTextSubtitle);
-  return (subs.find((t) => same(t.lang) && !t.forced) ?? subs.find((t) => same(t.lang)))?.index ?? -1;
+  if (pref && pref !== "off") {
+    const chosen = subs.find((t) => sameLang(t.lang, pref) && !t.forced) ?? subs.find((t) => sameLang(t.lang, pref));
+    if (chosen) return chosen.index;
+  }
+  const lang = tracks.find((t) => t.kind === "audio" && t.index === audioIndex)?.lang;
+  const forced = subs.filter((t) => t.forced);
+  return (forced.find((t) => sameLang(t.lang, lang)) ?? (lang ? undefined : forced[0]))?.index ?? -1;
 }
 
 /** Identifiant de session de sous-titres (une par flux converti). */
