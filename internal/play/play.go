@@ -125,6 +125,8 @@ const (
 	AudioCopy
 	// AudioSurround : E-AC3 5.1 (son multicanal que Safari et iOS ne lisent pas tel quel : DTS, TrueHD…).
 	AudioSurround
+	// AudioAAC51 : AAC 5.1, lu par tous les navigateurs (Chrome, Firefox) quand le son d'origine est multicanal.
+	AudioAAC51
 )
 
 // String nomme le traitement du son (en-tête Kinoria-Audio, libellé du lecteur) : aac, copy ou surround.
@@ -134,6 +136,8 @@ func (a AudioOut) String() string {
 		return "copy"
 	case AudioSurround:
 		return "surround"
+	case AudioAAC51:
+		return "aac51"
 	}
 	return "aac"
 }
@@ -153,6 +157,8 @@ func (a AudioOut) args() []string {
 		return []string{"-c:a", "copy"}
 	case AudioSurround:
 		return []string{"-c:a", "eac3", "-ac", "6", "-b:a", "640k"}
+	case AudioAAC51:
+		return []string{"-c:a", "aac", "-ac", "6", "-b:a", "448k"}
 	}
 	return []string{"-c:a", "aac", "-ac", "2", "-b:a", "192k"}
 }

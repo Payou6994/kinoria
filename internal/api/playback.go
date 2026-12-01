@@ -84,6 +84,9 @@ func (e errNoTranscode) Error() string {
 	return msg + " Essayez Safari, Edge ou Chrome sous Windows."
 }
 
+// browserAudio : sons que tous les navigateurs lisent dans un MP4.
+var browserAudio = map[string]bool{"aac": true, "mp3": true, "opus": true, "flac": true}
+
 // plan choisit le mode de lecture : direct ou remux selon le conteneur, transcodage si le navigateur a signalé
 // (?hevc=0) qu'il ne lit pas le HEVC et que la vidéo du film en est.
 // La source (version) vient de ?source= ou du choix par défaut (sources.go).
@@ -117,6 +120,16 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 			if !known {
 				tc = gen
 			}
+		}
+	}
+	if info.Mode == play.Direct && r.URL.Query().Get("ac3") == "0" {
+		// Le navigateur ne lit pas le son Dolby (Chrome, Firefox) : un MP4 au son AC3, E-AC3, DTS ou TrueHD lu tel quel
+		// montrerait l'image sans le son. On le convertit (vidéo recopiée, son en AAC).
+		if tc.AudioCodec == "" {
+			tc, _ = s.loadTech(r.Context(), t, src, true)
+		}
+		if !browserAudio[tc.AudioCodec] && tc.AudioCodec != "" {
+			info.Mode = play.Remux
 		}
 	}
 	if r.URL.Query().Get("hevc") == "0" {
@@ -320,14 +333,11 @@ func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.tracksOf(target))
 }
 
-// appleAudio choisit le son d'une conversion destinée à Safari ou à l'application iOS (session HLS, hlsaudio=1) :
-// AC3 et E-AC3 recopiés (5.1 et Atmos gardés), autre son multicanal (DTS, TrueHD…) en E-AC3 5.1, sinon AAC stéréo.
-// Les autres navigateurs ne lisent que l'AAC : AAC stéréo. La piste est décrite par les pistes connues du fichier,
-// à défaut par sa fiche technique (première piste).
+// appleAudio choisit le son d'une conversion. Safari et l'application iOS (session HLS, hlsaudio=1) : AC3 et E-AC3
+// recopiés (5.1 et Atmos gardés), autre son multicanal (DTS, TrueHD…) en E-AC3 5.1. Les autres navigateurs ne lisent
+// que l'AAC : AAC 5.1 pour un son multicanal (tous le lisent), sinon AAC stéréo. La piste est décrite par les pistes
+// connues du fichier, à défaut par sa fiche technique (première piste).
 func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc source.Tech) play.AudioOut {
-	if r.URL.Query().Get("hlsaudio") != "1" {
-		return play.AudioAAC
-	}
 	codec, multi := "", false
 	for _, t := range s.play.Tracks(target) {
 		if t.Kind == "audio" && t.Index == index {
@@ -336,6 +346,12 @@ func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc so
 	}
 	if codec == "" && index == 0 {
 		codec, multi = tc.AudioCodec, tc.Channels > 2
+	}
+	if r.URL.Query().Get("hlsaudio") != "1" {
+		if multi {
+			return play.AudioAAC51
+		}
+		return play.AudioAAC
 	}
 	switch {
 	case codec == "ac3" || codec == "eac3":

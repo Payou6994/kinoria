@@ -162,3 +162,10 @@ func TestAudioOut(t *testing.T) {
 		}
 	}
 }
+
+// AAC 5.1 : son multicanal pour les navigateurs qui ne lisent que l'AAC.
+func TestAudioAAC51(t *testing.T) {
+	if got := strings.Join(AudioAAC51.args(), " "); got != "-c:a aac -ac 6 -b:a 448k" || AudioAAC51.String() != "aac51" {
+		t.Fatalf("AAC 5.1 : %q %s", got, AudioAAC51)
+	}
+}

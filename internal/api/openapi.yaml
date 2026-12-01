@@ -1088,6 +1088,7 @@ paths:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
         - $ref: "#/components/parameters/Hevc"
+        - $ref: "#/components/parameters/Ac3"
         - $ref: "#/components/parameters/Direct"
         - $ref: "#/components/parameters/Best"
         - $ref: "#/components/parameters/Caps"
@@ -1156,6 +1157,7 @@ paths:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
         - $ref: "#/components/parameters/Hevc"
+        - $ref: "#/components/parameters/Ac3"
         - $ref: "#/components/parameters/Direct"
         - $ref: "#/components/parameters/Best"
         - $ref: "#/components/parameters/Caps"
@@ -2243,6 +2245,13 @@ components:
       schema:
         type: string
         enum: ["0", "1"]
+    Ac3:
+      name: ac3
+      in: query
+      description: "`0` : le navigateur ne lit pas le son Dolby (AC3, E-AC3) ; un MP4 dont le son n'est ni AAC, ni MP3, ni Opus, ni FLAC est converti au lieu d'être lu tel quel."
+      schema:
+        type: string
+        enum: ["0"]
     Direct:
       name: direct
       in: query
