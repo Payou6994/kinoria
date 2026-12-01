@@ -59,7 +59,7 @@ export function ProfileGate() {
           <h1>Ajouter un profil</h1>
           <p className="muted">Chaque profil a sa propre liste et son propre suivi.</p>
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom" maxLength={30} />
-          {error && <p className="error">{error}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
           <div className="gate-actions">
             <button className="btn btn-play" type="submit" disabled={!name.trim()}>
               Continuer
@@ -109,7 +109,7 @@ export function ProfileGate() {
           </li>
         )}
       </ul>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {profiles && profiles.length > 0 && (
         <button className="btn btn-outline" onClick={() => setManage((m) => !m)}>
           {manage ? "Terminé" : "Gérer les profils"}

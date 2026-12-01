@@ -74,7 +74,7 @@ function ActivityPanel() {
   return (
     <div className="panel">
       <h3>Lectures en cours{list && list.length > 0 ? ` (${list.length})` : ""}</h3>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {list?.length === 0 && <p className="muted">Personne ne regarde en ce moment.</p>}
       {list && list.length > 0 && (
         <table className="table">
@@ -159,7 +159,7 @@ function HistoryPage() {
   return (
     <>
       <h2 className="admin-title">Historique</h2>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="panel">
         <div className="history-head">
           <h3>Les plus regardés</h3>
@@ -316,7 +316,7 @@ function Dashboard() {
       <div className="panel">
         <h3>Compte du fournisseur</h3>
         {s.account?.error ? (
-          <p className="error">{s.account.error}</p>
+          <p className="error" role="alert">{s.account.error}</p>
         ) : s.account?.summary ? (
           <p>{s.account.summary.charAt(0).toUpperCase() + s.account.summary.slice(1)}</p>
         ) : (
@@ -751,7 +751,7 @@ export function CategoriesPanel({
         <h3>{title}</h3>
         {state.kind === "error" ? (
           <>
-            <p className="error">{state.message}</p>
+            <p className="error" role="alert">{state.message}</p>
             <button type="button" className="btn btn-more" onClick={load}>
               Réessayer
             </button>
@@ -917,7 +917,7 @@ function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => v
         title="Catégories autorisées"
         intro="Décochez les catégories du fournisseur que ce compte ne doit pas voir. Un titre reste visible s'il a au moins une version dans une catégorie autorisée."
       />
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <button className="btn btn-play" onClick={() => void save()}>
         Enregistrer les droits
       </button>
@@ -1009,7 +1009,7 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
           <small className="muted">Ce lien n'est affiché qu'une fois : copiez-le maintenant.</small>
         </div>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       {list.length > 0 && (
         <table className="table">
           <thead>

@@ -243,7 +243,7 @@ final class FallbackControls: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        let accent = UIColor(red: 1, green: 0xB5 / 255, blue: 0x47 / 255, alpha: 1)
+        let accent = UIColor(red: 1, green: 0x5A / 255, blue: 0x36 / 255, alpha: 1)
         func button(_ symbol: String, _ action: @escaping () -> Void) -> UIButton {
             let b = UIButton(type: .system, primaryAction: UIAction { _ in action() })
             b.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .semibold)), for: .normal)
@@ -259,7 +259,7 @@ final class FallbackControls: UIView {
         let back = button("gobackward.10") { [weak self] in self?.onSkip(-10) }
         let fwd = button("goforward.10") { [weak self] in self?.onSkip(10) }
         playButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 34, weight: .bold)), for: .normal)
-        playButton.tintColor = UIColor(red: 0x14 / 255, green: 0x0D / 255, blue: 0x12 / 255, alpha: 1)
+        playButton.tintColor = UIColor(red: 0x07 / 255, green: 0x07 / 255, blue: 0x08 / 255, alpha: 1)
         playButton.backgroundColor = accent
         playButton.layer.cornerRadius = 40
         playButton.translatesAutoresizingMaskIntoConstraints = false

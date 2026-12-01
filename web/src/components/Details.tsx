@@ -12,7 +12,7 @@ import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
-import { AudioBadge, TechBadges, TechButton, useTech } from "./TechInfo";
+import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
 import { capsParam } from "../hevc";
 
@@ -114,7 +114,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             {choice ? (
               <>
                 {choice.resolution && <span className={`badge badge-res${choice.resolution === "4K" ? " uhd" : ""}`}>{choice.resolution}</span>}
-                {choice.hdr && <span className="badge badge-res">{choice.hdr}</span>}
+                {choice.hdr && <span className={`badge badge-res${hdrClass(choice.hdr)}`}>{choice.hdr}</span>}
                 <AudioBadge audio={choice.audio} />
               </>
             ) : (
@@ -122,7 +122,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             )}
           </p>
           <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
-          {trailerError && <p className="error">Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).</p>}
+          {trailerError && <p className="error" role="alert">Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).</p>}
           <div className="hero-actions">
             <button
               className="btn btn-play"

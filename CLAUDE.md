@@ -4,7 +4,7 @@ Interface de streaming auto-hébergée « façon Netflix » pour les films et s�
 
 **But global : un serveur multimédia IPTV de haute fidélité, image et son.** 4K, HDR10, HLG, Dolby Vision ; son
 d'origine sans perte (TrueHD, DTS-HD MA, Atmos) ; et une interface à la hauteur, soignée et cohérente avec le style
-« Ciné-club » sur chaque support (web, TV, iPhone, lecteurs natifs compris). Chaque choix (catalogue, serveur, clients, interface) se juge
+« Avant-première » sur chaque support (web, TV, iPhone, lecteurs natifs compris). Chaque choix (catalogue, serveur, clients, interface) se juge
 d'abord là-dessus : préférer recopier que réencoder ; les applications natives (Kinoria TV, iOS) lisent le fichier
 d'origine, la conversion est réservée au navigateur.
 
@@ -36,7 +36,7 @@ Réponses, commentaires de code et documentation en français ; messages de comm
   habituelle et la découpe sans réencodage ; DELETE /api/hls/{sid} la ferme).
 - API documentée : `internal/api/openapi.yaml` (servie à /api/openapi.yaml) ; `TestOpenAPICoversRoutes` exige une
   entrée par route déclarée dans `api.go`.
-- `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Ciné-club » dans `src/theme.css` (fond prune, ambre, titres Plus Jakarta Sans, texte Inter).
+- `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Avant-première » dans `src/theme.css` (noir neutre, ivoire, vermillon en aplats seulement, Archivo, résumés en Source Serif 4, angles vifs, focus blanc « projecteur ») ; mêmes couleurs dans `tv/` et `ios/`.
 
 ## Règles
 
