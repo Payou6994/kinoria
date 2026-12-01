@@ -21,6 +21,7 @@ import (
 )
 
 type Server struct {
+	memos map[string]memoEntry // réponses gardées par memo (sous mu)
 	st    *store.Store
 	app   *app.App
 	web   fs.FS
@@ -44,6 +45,12 @@ type Server struct {
 type cached struct {
 	rows []row
 	at   time.Time
+}
+
+// memoEntry : réponse gardée par memo (genres, filtres des pages Films et Séries).
+type memoEntry struct {
+	v  any
+	at time.Time
 }
 
 const (
@@ -194,6 +201,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(items) >= 4 {
+				light(items)
 				s.markNew(ctx, items)
 				rows = append(rows, row{ID: d.id, Title: d.title, Type: typ, Items: items})
 			}
@@ -307,6 +315,40 @@ func (s *Server) rowDefs(ctx context.Context, view, kind, genre string) ([]rowDe
 	return defs, nil
 }
 
+// memo garde une réponse calculée par fn (genres, filtres) le temps de cacheTTL, ou jusqu'à la synchro suivante :
+// la clé comprend l'heure de fin de la dernière synchro, qui renouvelle ainsi toutes les réponses gardées.
+func (s *Server) memo(key string, fn func() (any, error)) (any, error) {
+	key = strconv.FormatInt(s.app.Syncer.Status().Finished.Unix(), 10) + "|" + key
+	s.mu.Lock()
+	if s.memos == nil {
+		s.memos = map[string]memoEntry{}
+	}
+	if e, ok := s.memos[key]; ok && time.Since(e.at) < cacheTTL {
+		s.mu.Unlock()
+		return e.v, nil
+	}
+	s.mu.Unlock()
+	v, err := fn()
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if len(s.memos) > 200 { // anciennes synchros, filtres rares : on repart de zéro
+		s.memos = map[string]memoEntry{}
+	}
+	s.memos[key] = memoEntry{v: v, at: time.Now()}
+	s.mu.Unlock()
+	return v, nil
+}
+
+// light allège les titres d'une rangée ou d'une grille : ni distribution, ni réalisateurs, ni résumé (inutiles aux
+// vignettes et à l'aperçu au survol ; la fiche les recharge).
+func light(items []store.Title) {
+	for i := range items {
+		items[i].Cast, items[i].Directors, items[i].Description = nil, nil, ""
+	}
+}
+
 func (s *Server) cachedRows(key string) ([]row, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -329,7 +371,7 @@ func (s *Server) genres(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "kind=movie|series requis", http.StatusBadRequest)
 		return
 	}
-	gs, err := s.st.TopGenres(r.Context(), kind, 40)
+	gs, err := s.memo("genres|"+kind, func() (any, error) { return s.st.TopGenres(r.Context(), kind, 40) })
 	if err != nil {
 		fail(w, err)
 		return

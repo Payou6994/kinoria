@@ -49,6 +49,7 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	}
 	next := offset + len(items)
 	items = s.viewer(r).filter(items) // compte restreint : page filtrée (total approché)
+	light(items)
 	s.markNew(r.Context(), items)
 	writeJSON(w, map[string]any{"items": items, "total": total, "next": next})
 }
@@ -60,10 +61,14 @@ func (s *Server) facets(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "kind=movie|series requis", http.StatusBadRequest)
 		return
 	}
-	langs, decades, quality, err := s.st.Facets(r.Context(), kind, r.URL.Query().Get("genre"), catalog.Qualities)
+	genre := r.URL.Query().Get("genre")
+	v, err := s.memo("facets|"+kind+"|"+genre, func() (any, error) {
+		langs, decades, quality, err := s.st.Facets(r.Context(), kind, genre, catalog.Qualities)
+		return map[string]any{"languages": langs, "decades": decades, "qualities": quality}, err
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"languages": langs, "decades": decades, "qualities": quality})
+	writeJSON(w, v)
 }

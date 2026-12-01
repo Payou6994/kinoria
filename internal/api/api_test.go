@@ -142,3 +142,12 @@ func TestAuthFlow(t *testing.T) {
 	code, body = admin.do("GET", "/api/me", "")
 	expect(t, "après déconnexion", code, 401, body)
 }
+
+// Titres des rangées et des grilles allégés : ni distribution, ni réalisateurs, ni résumé.
+func TestLightTitles(t *testing.T) {
+	items := []store.Title{{Name: "A", Description: "résumé", Cast: []string{"X"}, Directors: []string{"Y"}, Trailer: "abc", Genres: "Drame"}}
+	light(items)
+	if items[0].Description != "" || items[0].Cast != nil || items[0].Directors != nil || items[0].Trailer != "abc" || items[0].Genres != "Drame" {
+		t.Fatalf("titre allégé : %+v", items[0])
+	}
+}
