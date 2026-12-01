@@ -165,8 +165,9 @@ func migrate(db *sql.DB) error {
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
-		{"runtime", "INTEGER NOT NULL DEFAULT 0"}, // durée du film chez TMDb, en minutes
-		{"quality", "TEXT NOT NULL DEFAULT ''"},   // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
+		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // durée du film chez TMDb, en minutes
+		{"quality", "TEXT NOT NULL DEFAULT ''"},     // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
+		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // nom sans casse ni accents pour la recherche (searchFold)
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -181,6 +182,10 @@ func migrate(db *sql.DB) error {
 				return err
 			}
 		}
+	}
+	// Recherche sans accents : nom normalisé des titres qui ne l'ont pas encore (colonne neuve).
+	if err := fillSearchNames(db); err != nil {
+		return err
 	}
 	// Profils rattachés à un compte (les profils créés avant les comptes reviennent au premier administrateur).
 	var hasUser int
@@ -246,10 +251,10 @@ func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) erro
 	}
 	defer tx.Rollback()
 	st, err := tx.PrepareContext(ctx, `
-INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO titles (kind, source_id, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at, search_name)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, source_id) DO UPDATE SET
-	uuid = excluded.uuid, name = excluded.name, year = excluded.year,
+	uuid = excluded.uuid, name = excluded.name, year = excluded.year, search_name = excluded.search_name,
 	description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE titles.description END,
 	genres      = CASE WHEN excluded.genres <> '' THEN excluded.genres ELSE titles.genres END,
 	rating      = CASE WHEN excluded.rating > 0 THEN excluded.rating ELSE titles.rating END,
@@ -263,7 +268,7 @@ ON CONFLICT (kind, source_id) DO UPDATE SET
 	defer st.Close()
 	ts := seen.Unix()
 	for _, t := range titles {
-		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, t.Duration, ts, ts); err != nil {
+		if _, err := st.ExecContext(ctx, t.Kind, t.SourceID, t.UUID, t.Name, t.Year, t.Description, t.Genres, t.Rating, t.Poster, t.TMDBID, t.Duration, ts, ts, searchFold(t.Name)); err != nil {
 			return fmt.Errorf("upsert %s %d: %w", t.Kind, t.SourceID, err)
 		}
 	}
@@ -545,9 +550,15 @@ func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error
 	if q == "" {
 		return []Title{}, nil
 	}
-	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE name LIKE ? ESCAPE '\' ORDER BY (name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
-		"%"+esc+"%", esc+"%", limit)
+	// Sans casse ni accents : « evades » et « ÉVADÉS » trouvent « Les Évadés » (colonne search_name).
+	f := searchFold(q)
+	if f == "" {
+		return []Title{}, nil
+	}
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f)
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE search_name LIKE ? ESCAPE '\'
+ORDER BY (search_name LIKE ? ESCAPE '\') DESC, (' ' || search_name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
+		"%"+esc+"%", esc+"%", "% "+esc+"%", limit)
 }
 
 // CatalogStart renvoie la date du premier import : les titres de ce lot ne sont pas « nouveaux ».
