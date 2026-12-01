@@ -14,7 +14,7 @@ import (
 )
 
 // ServeDirect relaie le fichier tel quel, avec l'en-tête Range pour les sauts.
-// Les lecteurs natifs (AetherEngine, Infuse) demandent des plages fermées « bytes=A-B » et vérifient la réponse :
+// Les lecteurs natifs (AetherEngine) demandent des plages fermées « bytes=A-B » et vérifient la réponse :
 // Kinoria renvoie exactement la plage demandée, même quand le fournisseur ignore la fin, répond depuis un autre
 // octet ou en 200, et annonce toujours « Accept-Ranges: bytes » (le fournisseur y met « 0-TAILLE »).
 func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref) error {

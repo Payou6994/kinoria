@@ -6,8 +6,6 @@ import WebKit
 /// dans Safari ; une page d'authentification devant le serveur (proxy d'accès) reste dans l'application.
 struct WebView: UIViewRepresentable {
     let server: URL
-    /// Page à ouvrir (retour d'Infuse), chargée une fois.
-    let pending: URL?
     let onFailure: (String) -> Void
     let onChangeServer: () -> Void
 
@@ -56,17 +54,12 @@ struct WebView: UIViewRepresentable {
 
     func updateUIView(_ web: WKWebView, context: Context) {
         context.coordinator.parent = self
-        if let pending, pending != context.coordinator.loadedPending {
-            context.coordinator.loadedPending = pending
-            web.load(URLRequest(url: pending))
-        }
     }
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var parent: WebView
         weak var web: WKWebView?
-        var loadedPending: URL?
 
         init(_ parent: WebView) { self.parent = parent }
 

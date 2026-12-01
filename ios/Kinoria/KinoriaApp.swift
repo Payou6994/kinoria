@@ -27,25 +27,6 @@ final class ServerSettings: ObservableObject {
 
     @Published var server: URL? = UserDefaults.standard.url(forKey: ServerSettings.key)
     @Published var error: String?
-    /// Page à ouvrir dans la vue web (retour d'Infuse).
-    @Published var pending: URL?
-
-    /// Retour d'Infuse : kinoria://infuse?title=42&ep=7&position=1234 → fiche du titre avec la position atteinte,
-    /// que la page enregistre (voir web/src/infuse.ts).
-    func handle(_ url: URL) {
-        guard url.scheme == "kinoria", url.host == "infuse", let server,
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              let title = items.first(where: { $0.name == "title" })?.value, Int(title) != nil
-        else { return }
-        var page = URLComponents(url: server.appendingPathComponent("titre/\(title)"), resolvingAgainstBaseURL: false)
-        var query = [URLQueryItem(name: "infuse", value: "1")]
-        for name in ["ep", "position"] {
-            if let v = items.first(where: { $0.name == name })?.value { query.append(URLQueryItem(name: name, value: v)) }
-        }
-        page?.queryItems = query
-        pending = page?.url
-    }
-
     func save(_ url: URL) {
         UserDefaults.standard.set(url, forKey: ServerSettings.key)
         error = nil
@@ -76,12 +57,11 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if let server = settings.server {
-                WebView(server: server, pending: settings.pending, onFailure: { settings.reset($0) }, onChangeServer: { settings.reset() })
+                WebView(server: server, onFailure: { settings.reset($0) }, onChangeServer: { settings.reset() })
                     .ignoresSafeArea(.container, edges: .bottom)
             } else {
                 SetupView(settings: settings)
             }
         }
-        .onOpenURL { settings.handle($0) }
     }
 }

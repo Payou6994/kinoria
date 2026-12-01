@@ -62,8 +62,3 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: Kinoria se connecte à votre serveur Kinoria sur le réseau local.
-        # Retour d'Infuse (x-success) : kinoria://infuse?title=…&position=…
-        CFBundleURLTypes:
-          - CFBundleURLName: app.kinoria.ios
-            CFBundleURLSchemes: [kinoria]
-        LSApplicationQueriesSchemes: [infuse]
