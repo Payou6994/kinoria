@@ -47,6 +47,14 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 - Aucune configuration par variable d'environnement (hors `KINORIA_ADDR` et `KINORIA_DB`) : tout se règle dans l'interface.
 - Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
 
+## Interface
+
+- La maquette du style « Avant-première » est la référence de tout choix visuel (web, TV, iOS) :
+  `docs/maquette-avant-premiere.html`, publiée sur https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT.
+- Un élément absent de la maquette (écran, icône, couleur, état) y est d'abord ajouté, la maquette republiée et la
+  copie de `docs/` mise à jour, puis seulement codé.
+- Icônes : `scripts/make_icons.py` (PNG du web et d'iOS) ; vecteurs TV dans `tv/app/src/main/res/drawable`.
+
 ## Pull requests
 
 - Toute modification passe par une branche (`type/sujet`, ex. `fix/recherche-tv`) et une pull request vers `main` ;
