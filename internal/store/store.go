@@ -225,6 +225,9 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS titles_featured ON titles (kind, logo <> '') WHERE ` + featuredWhere,
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
+		// Séries : épisodes de chaque publication en cache (choix de version, voir api/series.go).
+		`ALTER TABLE streams ADD COLUMN episodes TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
 		pendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
@@ -237,6 +240,9 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
 	} {
 		if _, err := db.Exec(q); err != nil {
+			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
+				continue // colonne déjà ajoutée
+			}
 			return err
 		}
 	}

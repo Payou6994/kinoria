@@ -126,6 +126,7 @@ type Episode struct {
 	AirDate   string  `json:"airDate,omitempty"`
 	Rating    float64 `json:"rating,omitempty"`
 	Container string  `json:"container"`
+	Tech      *Tech   `json:"tech,omitempty"` // fiche technique déclarée par la source avec la liste des épisodes
 }
 
 // Tech regroupe les caractéristiques techniques d'un film telles que le fournisseur les déclare.

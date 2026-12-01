@@ -29,10 +29,13 @@ export function Episodes({
   episodes,
   progress = [],
   onWatched,
+  source,
 }: {
   title: Title;
   episodes: Episode[] | null | "error";
   progress?: Progress[];
+  /** Version de la série choisie sur la fiche (sinon la version par défaut de l'appareil). */
+  source?: number;
   onWatched?: (on: boolean, part: { episode?: number; season?: number }) => void;
 }) {
   const seasons = useMemo(
@@ -86,7 +89,7 @@ export function Episodes({
           const seen = watched(progress.find((p) => p.episode === String(e.id)));
           return (
             <li key={e.id} className={done(e) ? "seen" : undefined}>
-              <button className="episode" onClick={() => navigate(playPath(title.id, e.id))} data-nav-item>
+              <button className="episode" onClick={() => navigate(playPath(title.id, e.id, source))} data-nav-item>
                 <span className="episode-num">{e.number}</span>
                 <span className="episode-thumb">
                   {e.image || title.backdrop ? (

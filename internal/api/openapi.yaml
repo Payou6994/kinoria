@@ -1227,6 +1227,9 @@ paths:
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
+        - $ref: "#/components/parameters/SourceVersion"
+        - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           description: Informations de lecture.
@@ -1257,6 +1260,9 @@ paths:
         - $ref: "#/components/parameters/HLS"
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
+        - $ref: "#/components/parameters/SourceVersion"
+        - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
         - $ref: "#/components/parameters/Direct"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/Audio"
@@ -1331,6 +1337,9 @@ paths:
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
+        - $ref: "#/components/parameters/SourceVersion"
+        - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           $ref: "#/components/responses/Tracks"
@@ -1421,7 +1430,7 @@ paths:
     get:
       tags: [Lecture]
       operationId: sources
-      summary: Versions d'un film
+      summary: Versions d'un film ou d'une série
       description: "Versions disponibles, de la plus fidèle à la moins fidèle (définition, puis HDR : Dolby Vision > HDR10+ > HDR10 > HLG > SDR, puis débit, puis son), avec celle lue par défaut : la plus fidèle que l'appareil lit. Les publications identiques (même image, même son, débit à 5 % près) sont regroupées."
       parameters:
         - $ref: "#/components/parameters/TitleID"
@@ -2253,7 +2262,7 @@ components:
     SourceVersion:
       name: source
       in: query
-      description: Version choisie (`Version.id`) ; absente, la version par défaut.
+      description: "Version choisie (`Version.id`) ; absente, la version par défaut. Pour un épisode : la publication de la série où le lire (même saison, même numéro), l'épisode garde son identifiant."
       schema:
         type: integer
         format: int64

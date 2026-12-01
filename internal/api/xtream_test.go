@@ -26,14 +26,16 @@ func fakeXtream(t *testing.T, activeCons ...string) *httptest.Server {
 		"get_vod_streams":       `[{"stream_id":"101","name":"FR | Film Test (2020)","category_id":"1","container_extension":"mp4","tmdb":"777","stream_icon":"p.jpg","added":"1700000000"},{"stream_id":102,"name":"FR | Film Test 4K (2020)","category_id":"2","container_extension":"mp4","tmdb":"777","added":"1700000100"}]`,
 		"get_vod_info:101":      `{"info":{"duration_secs":5400,"video":{"codec_name":"h264","width":1920,"height":800},"audio":{"codec_name":"aac","channels":2},"bitrate":4000},"movie_data":{"stream_id":101,"container_extension":"mp4"}}`,
 		"get_vod_info:102":      `{"info":{"duration_secs":5400,"video":{"codec_name":"hevc","width":3840,"height":1600,"color_transfer":"smpte2084"},"audio":{"codec_name":"eac3","channels":6},"bitrate":16000},"movie_data":{"stream_id":102,"container_extension":"mp4"}}`,
-		"get_series_categories": `[{"category_id":"9","category_name":"FR | SÉRIES"}]`,
-		"get_series":            `[{"series_id":500,"name":"FR | Série Test","category_id":"9","cover":"c.jpg","releaseDate":"2010-01-01","last_modified":"1700000000"}]`,
+		"get_series_categories": `[{"category_id":"9","category_name":"FR | SÉRIES"},{"category_id":"10","category_name":"FR | SÉRIES 4K"}]`,
+		"get_series":            `[{"series_id":500,"name":"FR | Série Test","category_id":"9","cover":"c.jpg","releaseDate":"2010-01-01","last_modified":"1700000000"},{"series_id":501,"name":"FR | Série Test","category_id":"10","cover":"c.jpg","releaseDate":"2010-01-01","last_modified":"1700000000"}]`,
+		"get_series_info:501":   `{"info":{"name":"Série Test"},"episodes":{"1":[{"id":"9101","episode_num":1,"title":"Pilote","container_extension":"mkv","info":{"video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084"}}}]}}`,
 		"get_series_info:500":   `{"info":{"name":"Série Test"},"episodes":{"1":[{"id":"9001","episode_num":1,"title":"Pilote","container_extension":"mp4","info":{"duration_secs":1500,"movie_image":"https://img.test/e1.jpg"}},{"id":"9002","episode_num":2,"title":"Suite","container_extension":"mp4"}]}}`,
 	}
 	files := map[string][]byte{
 		"/movie/u/p/101.mp4":   []byte("MOVIE101"),
 		"/movie/u/p/102.mp4":   []byte("MOVIE102"),
 		"/series/u/p/9001.mp4": []byte("EPISODE1"),
+		"/series/u/p/9101.mkv": []byte("EPISODE1-4K"),
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/player_api.php" {
@@ -156,6 +158,20 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 	}
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/stream", series), ""); code != 200 || body != "EPISODE1" {
 		t.Fatalf("épisode : %d %q", code, body)
+	}
+	// Versions de la série : la publication 4K se choisit au niveau de la série, et l'épisode garde son identifiant.
+	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/sources", series), ""); code != 200 || !strings.Contains(body, `"id":501,"label":"4K"`) ||
+		!strings.Contains(body, `"id":500`) {
+		t.Fatalf("versions de la série : %d %s", code, body)
+	}
+	for q, want := range map[string]string{"?source=501&direct=1": "EPISODE1-4K", "?best=1&direct=1": "EPISODE1-4K", "?source=500": "EPISODE1"} {
+		if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/stream%s", series, q), ""); code != 200 || body != want {
+			t.Fatalf("épisode %s : %d %q", q, code, body)
+		}
+	}
+	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/play?source=501", series), ""); code != 200 ||
+		!strings.Contains(body, `"resolution":"4K"`) || !strings.Contains(body, `"id":9001`) {
+		t.Fatalf("épisode 4K : %d %s", code, body)
 	}
 	// Les identifiants du fournisseur ne sortent jamais vers le navigateur.
 	for _, path := range []string{fmt.Sprintf("/api/titles/%d/play", movie), fmt.Sprintf("/api/titles/%d/episodes/9001/play", series)} {
