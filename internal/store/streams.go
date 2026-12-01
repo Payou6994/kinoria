@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -150,6 +152,16 @@ FROM streams WHERE title_id = ? ORDER BY stream_key`, titleID)
 		out = append(out, st)
 	}
 	return out, rows.Err()
+}
+
+// StreamTech renvoie le titre d'une publication et sa fiche technique en cache (JSON, vide si inconnue).
+// ok est faux si la publication est inconnue.
+func (s *Store) StreamTech(ctx context.Context, kind string, key int64) (titleID int64, tech string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT title_id, tech FROM streams WHERE kind = ? AND stream_key = ?`, kind, key).Scan(&titleID, &tech)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	return titleID, tech, err == nil, err
 }
 
 // SetStreamTech met en cache la fiche technique d'un flux.

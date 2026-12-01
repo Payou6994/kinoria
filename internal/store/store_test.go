@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,8 +34,8 @@ func TestUpsertKeepsEnrichment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Poster != "p.jpg" {
-		t.Fatalf("sans affiche TMDb, l'affiche fournisseur doit rester : %q", got.Poster)
+	if got.ProviderPoster != "p.jpg" || got.Poster != fmt.Sprintf("/api/titles/%d/poster", got.ID) {
+		t.Fatalf("sans affiche TMDb, l'affiche fournisseur doit rester (relayée) : %q %q", got.Poster, got.ProviderPoster)
 	}
 	if err := st.SetEnriched(ctx, got.ID, &Enrichment{Poster: "tmdb.jpg", Rating: 7.8, Votes: 500}); err != nil {
 		t.Fatal(err)
