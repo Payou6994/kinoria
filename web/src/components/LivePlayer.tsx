@@ -213,11 +213,16 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         </button>
       )}
       {error && (
-        <div className="player-error" role="alert">
+        <div className="player-error" role="alert" data-nav-row>
           <p>{error}</p>
-          <button className="btn btn-play" onClick={onExit} autoFocus>
-            Retour aux chaînes
-          </button>
+          <div className="player-error-actions">
+            <button className="btn btn-play" onClick={() => location.reload()} autoFocus data-nav-item>
+              Réessayer
+            </button>
+            <button className="btn btn-more" onClick={onExit} data-nav-item>
+              Retour aux chaînes
+            </button>
+          </div>
         </div>
       )}
       <div className="player-top">

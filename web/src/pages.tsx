@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type BrowseQuery, type Facet, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
 import { languageName } from "./tracks";
 import { Card, ResumeCard } from "./components/Card";
+import { EmptyState } from "./components/EmptyState";
+import { appVersion, nativePlayer } from "./device";
 import { Hero } from "./components/Hero";
 import { Row, RowSkeleton } from "./components/Row";
 import { useMyList } from "./mylist";
@@ -290,7 +292,12 @@ export function SearchPage({ q }: { q: string }) {
   return (
     <section className="page">
       {items && items.length === 0 && q.trim().length >= 2 ? (
-        <p className="muted">Aucun résultat pour « {q.trim()} ». Essayez un autre titre.</p>
+        <EmptyState
+          kicker="Recherche"
+          title={`Aucun résultat pour « ${q.trim()} »`}
+          text="Essayez un autre mot, un acteur ou un réalisateur."
+          actions={[{ label: "Effacer la recherche", onClick: () => navigate("/recherche") }]}
+        />
       ) : (
         <Grid items={items ?? []} />
       )}
@@ -341,7 +348,12 @@ export function MyListPage() {
     <section className="page">
       <h1 className="page-title">Ma liste</h1>
       {items && items.length === 0 ? (
-        <p className="muted">Ajoutez des films et des séries avec le bouton + pour les retrouver ici.</p>
+        <EmptyState
+          kicker="Ma liste"
+          title="Votre liste est vide"
+          text="Ajoutez des films et des séries avec le bouton « + » de leur fiche."
+          actions={[{ label: "Parcourir les films", onClick: () => navigate("/films") }]}
+        />
       ) : (
         <Grid items={items ?? []} />
       )}
@@ -366,6 +378,55 @@ export function PersonPage({ name }: { name: string }) {
         {name}
       </h1>
       {items && items.length === 0 ? <p className="muted">Aucun titre du catalogue.</p> : <Grid items={items ?? []} />}
+    </section>
+  );
+}
+/** Page « À propos » (maquette, rubrique « À propos ») : version du serveur et de l'application, adresse, lecture. */
+export function AboutPage() {
+  const [about, setAbout] = useState<{ version: string; built?: string } | null>(null);
+  useEffect(() => {
+    const ac = new AbortController();
+    api.about(ac.signal).then(setAbout).catch(() => setAbout({ version: "inconnue" }));
+    return () => ac.abort();
+  }, []);
+  const app = appVersion();
+  const built = about?.built ? new Date(about.built) : undefined;
+  return (
+    <section className="page narrow">
+      <div className="about">
+        <img src="/icons/icon-192.png" width={72} height={72} alt="" />
+        <div>
+          <span className="brand">kinoria</span>
+          <dl className="facts">
+            <div className="facts-row">
+              <dt>Serveur</dt>
+              <dd>
+                {about ? about.version : "…"}
+                {built && !isNaN(built.getTime()) ? ` · ${built.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}
+              </dd>
+            </div>
+            {app && (
+              <div className="facts-row">
+                <dt>Application</dt>
+                <dd>{app}</dd>
+              </div>
+            )}
+            <div className="facts-row">
+              <dt>Adresse</dt>
+              <dd>{location.origin}</dd>
+            </div>
+            <div className="facts-row">
+              <dt>Lecture</dt>
+              <dd>{nativePlayer() ? "Fichier d'origine (lecteur natif)" : "Dans le navigateur, conversion par le serveur si besoin"}</dd>
+            </div>
+          </dl>
+          <div className="empty-actions">
+            <a className="btn btn-more" href="/api/openapi.yaml" target="_blank" rel="noreferrer" data-nav-item>
+              Documentation de l'API
+            </a>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

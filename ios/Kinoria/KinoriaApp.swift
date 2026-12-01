@@ -3,7 +3,7 @@ import SwiftUI
 /// Kinoria pour iPhone et iPad : l'interface du serveur Kinoria en plein écran.
 ///
 /// - Au premier lancement, on saisit l'adresse du serveur (gardée ensuite). Elle se change depuis l'écran d'erreur
-///   (serveur injoignable) ou par un appui long à trois doigts.
+///   (serveur injoignable) ou par « Changer de serveur » dans le menu du compte de la page.
 /// - La page détecte l'application (« KinoriaiOS » dans l'identifiant du navigateur) et lit les conversions et la TV
 ///   en direct en HLS, que la vidéo d'iOS lit nativement (plein écran, image dans l'image, AirPlay).
 @main
@@ -16,7 +16,7 @@ struct KinoriaApp: App {
     }
 }
 
-/// Couleurs de l'interface (fond prune, ambre), reprises du thème web.
+/// Couleurs de l'interface, reprises du thème web.
 enum Theme {
     // Style « Avant-première » : noir neutre, vermillon en aplats seulement (voir web/src/theme.css).
     static let background = Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x08 / 255)
@@ -53,16 +53,25 @@ final class ServerSettings: ObservableObject {
 
 struct RootView: View {
     @StateObject private var settings = ServerSettings()
+    /// Première page du serveur chargée : jusque-là, l'écran « Connexion… » reste par-dessus.
+    @State private var loaded = false
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             if let server = settings.server {
-                WebView(server: server, onFailure: { settings.reset($0) }, onChangeServer: { settings.reset() })
+                WebView(server: server, onFailure: { settings.reset($0) }, onChangeServer: { settings.reset() }, onLoaded: { loaded = true })
                     .ignoresSafeArea(.container, edges: .bottom)
+                if !loaded {
+                    ZStack {
+                        Theme.background.ignoresSafeArea()
+                        ConnectingView(server: server)
+                    }
+                }
             } else {
                 SetupView(settings: settings)
             }
         }
+        .onChange(of: settings.server) { loaded = false }
     }
 }

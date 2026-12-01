@@ -11,7 +11,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/kinoria ./cmd/kinoria
+# Version (commit) et date de construction, affichées dans « À propos ».
+ARG VERSION=dev
+ARG BUILT=
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X kinoria/internal/api.Version=${VERSION} -X kinoria/internal/api.Built=${BUILT}" -o /out/kinoria ./cmd/kinoria
 
 # ffmpeg sert à remuxer à la volée les fichiers que le navigateur ne lit pas (MKV, TS, son AC3…)
 # et à transcoder le HEVC en H.264 avec le GPU Intel (VAAPI : pilotes iHD et i965).

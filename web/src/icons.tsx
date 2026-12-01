@@ -25,6 +25,7 @@ const paths = {
   series: "M4 7h16v12H4V7ZM9 3l3 4 3-4",
   tv: "M3.5 6h17v11h-17V6ZM8 21h8M12 17v4",
   list: "M5 6h14M5 12h14M5 18h9",
+  warning: "M12 3.5 2.5 20h19L12 3.5ZM12 10v4.5M12 17.3v.01",
 } as const;
 
 export type IconName = keyof typeof paths;
