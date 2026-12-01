@@ -183,3 +183,12 @@ func TestFFmpegReason(t *testing.T) {
 		t.Fatalf("raison : %q", got)
 	}
 }
+
+// Lignes de ffmpeg sur le GPU gardées où qu'elles soient : la raison d'un repli en décodage logiciel.
+func TestStderrCaptureKeepsGPULines(t *testing.T) {
+	c := &stderrCapture{}
+	c.Write([]byte("Input #0, matroska\n[hevc @ 0x1] Failed setup for format vaapi: hwaccel initialisation returned error.\n[AVHWDeviceContext @ 0x2] libva: va_openDriver() returns 0\nStream mapping:\n"))
+	if len(c.gpu) != 2 || !strings.Contains(c.gpu[0], "hwaccel initialisation") {
+		t.Fatalf("lignes GPU : %q", c.gpu)
+	}
+}

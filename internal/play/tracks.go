@@ -92,6 +92,13 @@ type stderrCapture struct {
 	tail   []byte
 	done   bool
 	onHead func(string)
+	gpu    []string // lignes sur le décodage ou l'encodage par le GPU (hwaccel, VAAPI), où qu'elles soient
+}
+
+// gpuLine reconnaît une ligne de ffmpeg sur l'accélération matérielle (raison d'un repli en décodage logiciel).
+func gpuLine(l string) bool {
+	low := strings.ToLower(l)
+	return strings.Contains(low, "hwaccel") || strings.Contains(low, "libva") || strings.Contains(low, "vaapi") && (strings.Contains(low, "fail") || strings.Contains(low, "error") || strings.Contains(low, "not supported") || strings.Contains(low, "unsupported"))
 }
 
 const (
@@ -100,6 +107,13 @@ const (
 )
 
 func (c *stderrCapture) Write(p []byte) (int, error) {
+	if len(c.gpu) < 6 {
+		for _, l := range strings.Split(string(p), "\n") {
+			if l = strings.TrimSpace(l); l != "" && len(l) < 300 && gpuLine(l) && !strings.Contains(l, "http://") {
+				c.gpu = append(c.gpu, l)
+			}
+		}
+	}
 	if !c.done {
 		c.head.Write(p)
 		s := c.head.String()

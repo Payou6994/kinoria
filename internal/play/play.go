@@ -323,8 +323,13 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 		if strings.Contains(msg, "429") || strings.Contains(msg, "503") {
 			return n > 0, source.ErrBusy
 		}
-		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg)
-		return n > 0, &FFmpegError{Err: waitErr, Reason: ffmpegReason(msg)}
+		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg, "gpu", strings.Join(stderr.gpu, " | "))
+		reason := ffmpegReason(msg)
+		if len(stderr.gpu) > 0 {
+			// La cause d'un repli du GPU en décodage logiciel est plus haut dans la sortie : elle passe en premier.
+			reason = strings.Join(stderr.gpu, " · ") + " · " + reason
+		}
+		return n > 0, &FFmpegError{Err: waitErr, Reason: reason}
 	}
 	return n > 0, copyErr
 }
