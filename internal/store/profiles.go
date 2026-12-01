@@ -19,7 +19,9 @@ var (
 	ErrConflict = errors.New("déjà existant")
 )
 
-var palette = []string{"#f5a524", "#e5484d", "#3e9b4f", "#3b82f6", "#a855f7", "#14b8a6"}
+// palette : couleurs des profils, dans le style « Avant-première » (ivoire d'abord ; pas d'orange ni de rouge, qui se
+// confondraient avec le vermillon des actions et le rose des erreurs).
+var palette = []string{"#f5f2e9", "#a98bff", "#5fd4ff", "#ffc857", "#8fd694", "#c9b8a0"}
 
 func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM profiles WHERE user_id = ? ORDER BY id`, userID)

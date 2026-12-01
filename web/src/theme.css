@@ -94,8 +94,8 @@ body { font-family: var(--ui); }
 .field input:focus, .field select:focus { border-color: var(--fg); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.18); }
 .field input::placeholder { color: #7d6f6e; }
 .btn-block { justify-content: center; width: 100%; padding: 0.85rem; margin-top: 0.4rem; }
-.success { color: #7fd89a; }
-.error { color: #ff8a7a; }
+.success { color: var(--ok); }
+.error { color: var(--error); }
 
 /* ---------- Administration ---------- */
 .admin { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 3vw; padding: 100px var(--gutter) 5rem; min-height: 100vh; }
@@ -133,7 +133,7 @@ body { font-family: var(--ui); }
 .row-actions { display: flex; gap: 1rem; justify-content: flex-end; flex-wrap: wrap; }
 .link { color: var(--fg); font-size: 0.9rem; }
 .link:hover { text-decoration: underline; }
-.link.danger { color: #ff8a7a; }
+.link.danger { color: var(--error); }
 .chip { padding: 0.15rem 0.6rem; border-radius: 0; font-size: 0.8rem; background: rgba(255, 90, 54, 0.15); color: var(--fg); }
 .inline-form { display: flex; align-items: flex-end; gap: 0.8rem; flex-wrap: wrap; margin-top: 1.2rem; padding-top: 1.2rem; border-top: 1px solid rgba(245, 242, 233, 0.08); }
 .inline-form p { margin: 0; flex-basis: 100%; }
