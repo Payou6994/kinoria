@@ -43,6 +43,9 @@ Ouvrez http://adresse-du-serveur:8085 :
 5. **Synchronisation** : Kinoria lit le catalogue (une à deux minutes pour quelques dizaines de milliers de titres).
    Les fiches TMDb se complètent ensuite en arrière-plan, en commençant par ce qui s'affiche à l'accueil.
 
+> **Sécurité** : tant qu'aucun administrateur n'existe, le premier qui ouvre Kinoria le crée (assistant ouvert à tous).
+> Faites ce premier démarrage aussitôt le conteneur lancé, sur votre réseau, avant de l'exposer à l'extérieur.
+
 Tout reste modifiable dans **Administration › Serveur** : compte, catégories, étiquettes de versions, lectures
 simultanées, fréquence de synchronisation, langue TMDb. Les autres membres du foyer se créent dans
 **Administration › Utilisateurs**.
@@ -78,7 +81,7 @@ Installation sur Fire TV avec l'application **Downloader** (Appstore Amazon) :
 2. Dans Downloader : `http://<adresse-du-serveur>:8085/kinoria-tv.apk`, puis Installer. Le serveur Kinoria sert
    lui-même l'application (sans connexion) ; l'adresse exacte est affichée dans Administration › Tableau de bord.
 3. Au premier lancement, saisir l'adresse du serveur (par exemple `http://192.168.1.10:8085`) ; la touche Menu ≡
-   permet de la changer plus tard.
+   (ou le menu du compte › « Changer de serveur ») permet de la changer plus tard.
 
 Les mises à jour s'installent par-dessus de la même façon. Le code est dans `tv/`, construit par
 `.github/workflows/tv.yml` ; chaque nouvelle version relance la construction de l'image Docker, qui l'embarque.
@@ -93,12 +96,12 @@ s'ouvre alors en plein écran avec son icône ; sur téléphone, les rubriques p
 `.github/workflows/ios.yml` sur un Mac de GitHub et publié dans la version GitHub « ios » (`kinoria-ios.ipa`). Sans
 compte Apple Developer, l'application n'est pas signée : installez-la avec [Sideloadly](https://sideloadly.io) ou
 AltStore et votre identifiant Apple (signature valable 7 jours, à renouveler). Au premier lancement, saisissez
-l'adresse du serveur ; un appui long à trois doigts permet de la changer.
+l'adresse du serveur ; elle se change ensuite dans le menu du compte › « Changer de serveur ».
 
 Safari et l'application iOS ne lisent pas les flux convertis envoyés d'un seul tenant : pour eux, Kinoria découpe les
 conversions et la TV en direct en segments **HLS** (sans réencodage), servis le temps de la lecture. Ils gardent le son
 d'origine quand l'appareil le lit (Dolby Digital, Dolby Digital Plus et Atmos) et reçoivent le reste du son multicanal
-en Dolby Digital Plus 5.1 ; les autres navigateurs reçoivent du son AAC stéréo.
+en Dolby Digital Plus 5.1 ; les autres navigateurs reçoivent de l'AAC 5.1 (ou stéréo pour un son d'origine stéréo).
 
 ### 7. API
 
