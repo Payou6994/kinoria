@@ -31,7 +31,7 @@ struct SetupView: View {
             if let message = settings.error ?? (invalid ? "Adresse invalide (http://hôte:port)." : nil) {
                 Text(message)
                     .font(.footnote)
-                    .foregroundColor(Color(red: 1, green: 0.54, blue: 0.5))
+                    .foregroundColor(Color(red: 1, green: 0x8F / 255, blue: 0xA3 / 255))
             }
             Button(action: connect) {
                 Text("Se connecter")
