@@ -228,10 +228,19 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String()) // traitement du son, repris par la session HLS (libellé)
+		setBitrate(w, tc.Bitrate)
 		err = s.play.ServeRemux(w, r, src, target, start, audio, out, subsParam(r, t.ID, 0))
 	}
 	if err != nil {
 		playError(w, err)
+	}
+}
+
+// setBitrate annonce le débit du fichier (kb/s, fiche technique) à la session HLS, qui en tire le BANDWIDTH de sa
+// liste maître ; rien si le débit est inconnu.
+func setBitrate(w http.ResponseWriter, kbps int) {
+	if kbps > 0 {
+		w.Header().Set("Kinoria-Bitrate", strconv.Itoa(kbps))
 	}
 }
 

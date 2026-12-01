@@ -58,7 +58,8 @@ func HLSArgs(live bool, videoTag string) []string {
 }
 
 // Segment découpe in en segments HLS dans dir jusqu'à la fin du flux ou l'annulation de ctx.
-func Segment(ctx context.Context, in io.Reader, dir string, live bool) error {
+// bitrate donne le débit du fichier en bit/s (0 : inconnu), lu une fois les premiers octets arrivés.
+func Segment(ctx context.Context, in io.Reader, dir string, live bool, bitrate func() int) error {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return ErrNoFFmpeg
@@ -66,7 +67,11 @@ func Segment(ctx context.Context, in io.Reader, dir string, live bool) error {
 	// En-tête du MP4 fragmenté (description des pistes, au tout début) : marquage de la vidéo à corriger pour Apple.
 	br := bufio.NewReaderSize(in, hlsPeek)
 	head, _ := br.Peek(hlsPeek)
-	if master := hlsMaster(head); master != "" {
+	bw := 0
+	if bitrate != nil {
+		bw = bitrate()
+	}
+	if master := hlsMaster(head, bw); master != "" {
 		if err := os.WriteFile(filepath.Join(dir, HLSMaster), []byte(master), 0o600); err != nil {
 			return err
 		}
@@ -152,7 +157,7 @@ func box(data []byte, typ string) []byte {
 
 // hlsMaster construit la liste maître d'une vidéo HEVC (Dolby Vision compris) : codec exact (RFC 6381) et plage
 // dynamique (PQ, HLG ou SDR) lus dans la description des pistes. Vide pour une autre vidéo (H.264 : inutile).
-func hlsMaster(head []byte) string {
+func hlsMaster(head []byte, bandwidth int) string {
 	head = trackHeader(head)
 	audio := audioCodec(head)
 	codec := hevcCodec(box(head, "hvcC"))
@@ -196,7 +201,8 @@ func hlsMaster(head []byte) string {
 	if tag == "dvh1" {
 		vrange = "PQ" // Dolby Vision 5 : souvent sans « colr », c'est pourtant du PQ
 	}
-	// Résolution (sans elle, iOS écarte la 4K) et débit annoncé plausible pour cette définition.
+	// Résolution (sans elle, iOS écarte la 4K) et débit : celui du fichier (+10 % pour le conteneur) s'il est connu,
+	// sinon un débit plausible pour cette définition.
 	w, h := videoSize(head)
 	rate, res := 8000000, ""
 	if w > 0 && h > 0 {
@@ -207,6 +213,9 @@ func hlsMaster(head []byte) string {
 		case h <= 800:
 			rate = 4000000
 		}
+	}
+	if bandwidth > 0 {
+		rate = bandwidth + bandwidth/10
 	}
 	return fmt.Sprintf("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n"+
 		"#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=\"%s\"%s%s,VIDEO-RANGE=%s\n%s\n", rate, codecs, supplemental, res, vrange, HLSMedia)

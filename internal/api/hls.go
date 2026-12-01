@@ -202,7 +202,12 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	}()
 	go func() {
 		defer wg.Done()
-		if err := play.Segment(ctx, pr, dir, live); err != nil {
+		// Débit du fichier annoncé par la lecture interne (en-tête écrit avant les premiers octets lus ici).
+		bitrate := func() int {
+			n, _ := strconv.Atoi(rw.header.Get("Kinoria-Bitrate"))
+			return n * 1000
+		}
+		if err := play.Segment(ctx, pr, dir, live, bitrate); err != nil {
 			slog.Warn("hls", "err", err)
 			segErr = err
 		}
