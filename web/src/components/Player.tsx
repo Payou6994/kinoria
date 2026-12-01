@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { iosApp, nativePlayer, type NativeResult } from "../device";
 import { useHLS, needsHLS } from "../hls";
-import { hevcParam } from "../hevc";
+import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
@@ -68,7 +68,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const source = episode ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
   // Lecteur natif : version par défaut = la meilleure (4K, Dolby Vision), que la TV décode elle-même.
   const best = !episode && !source && !!nativePlayer();
-  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : ""].filter(Boolean).join("&");
+  const caps = !episode && !source && !best ? capsParam() : "";
+  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);

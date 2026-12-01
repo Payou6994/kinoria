@@ -2,6 +2,7 @@ package xtream
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -257,5 +258,22 @@ func TestRedactHidesStreamToken(t *testing.T) {
 	}
 	if !strings.Contains(got, `12.mkv?***"`) {
 		t.Fatalf("adresse méconnaissable : %s", got)
+	}
+}
+
+func TestTechOfDolbyVisionAndAudioProfile(t *testing.T) {
+	var info struct {
+		Video List[rawStreamInfo] `json:"video"`
+		Audio List[rawStreamInfo] `json:"audio"`
+	}
+	raw := `{"video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084","codec_tag_string":"[0][0][0][0]",
+		"side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8}]},
+		"audio":{"codec_name":"dts","profile":"DTS-HD MA","channels":8}}`
+	if err := json.Unmarshal([]byte(raw), &info); err != nil {
+		t.Fatal(err)
+	}
+	tc := techOf("mkv", 60000, 0, info.Video, info.Audio)
+	if tc.HDR != "Dolby Vision" || tc.AudioProfile != "DTS-HD MA" || tc.Channels != 8 {
+		t.Fatalf("fiche : %+v", tc)
 	}
 }

@@ -17,3 +17,17 @@ export function browserPlaysHEVC(): boolean {
 
 /** Paramètre à ajouter aux adresses de lecture quand le navigateur ne lit pas le HEVC. */
 export const hevcParam = () => (browserPlaysHEVC() ? "" : "hevc=0");
+
+/**
+ * Capacités annoncées au serveur pour choisir la version par défaut d'un film (?caps=4k,dv) :
+ * 4k quand le navigateur lit le HEVC sur un écran d'au moins 2160 lignes, dv quand il décode le Dolby Vision.
+ * Sans elles, le serveur propose au plus du 1080p sans Dolby Vision.
+ */
+export function capsParam(): string {
+  const caps: string[] = [];
+  const long = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1);
+  if (browserPlaysHEVC() && long >= 3200) caps.push("4k");
+  const v = document.createElement("video");
+  if (v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== "") caps.push("dv");
+  return caps.length ? `caps=${caps.join(",")}` : "";
+}

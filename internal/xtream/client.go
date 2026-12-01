@@ -345,14 +345,20 @@ type MovieInfo struct {
 }
 
 type rawStreamInfo struct {
-	CodecName     String `json:"codec_name"`
-	Width         Int    `json:"width"`
-	Height        Int    `json:"height"`
-	ColorTransfer String `json:"color_transfer"`
-	RFrameRate    String `json:"r_frame_rate"`
-	Profile       String `json:"profile"`
-	CodecTag      String `json:"codec_tag_string"`
-	Channels      Int    `json:"channels"`
+	CodecName     String            `json:"codec_name"`
+	Width         Int               `json:"width"`
+	Height        Int               `json:"height"`
+	ColorTransfer String            `json:"color_transfer"`
+	RFrameRate    String            `json:"r_frame_rate"`
+	Profile       String            `json:"profile"`
+	CodecTag      String            `json:"codec_tag_string"`
+	Channels      Int               `json:"channels"`
+	SideData      List[rawSideData] `json:"side_data_list"`
+}
+
+// rawSideData : donnée annexe d'une piste (ffprobe) ; « DOVI configuration record » signale le Dolby Vision.
+type rawSideData struct {
+	Type String `json:"side_data_type"`
 }
 
 type rawVODInfoFields struct {
@@ -448,6 +454,14 @@ func techOf(container string, bitrate, duration int, video, audio []rawStreamInf
 		case "arib-std-b67":
 			t.HDR = "HLG"
 		}
+		for _, sd := range v.SideData {
+			switch kind := strings.ToLower(string(sd.Type)); {
+			case strings.Contains(kind, "dovi"):
+				t.HDR = "Dolby Vision"
+			case strings.Contains(kind, "2094-40") && t.HDR != "Dolby Vision":
+				t.HDR = "HDR10+"
+			}
+		}
 		if strings.Contains(strings.ToLower(string(v.CodecTag)+string(v.Profile)), "dolby") ||
 			strings.Contains(strings.ToLower(string(v.CodecTag)), "dvh") {
 			t.HDR = "Dolby Vision"
@@ -458,6 +472,7 @@ func techOf(container string, bitrate, duration int, video, audio []rawStreamInf
 	if len(audio) > 0 {
 		t.AudioCodec = strings.ToLower(string(audio[0].CodecName))
 		t.Channels = int(audio[0].Channels)
+		t.AudioProfile = strings.TrimSpace(string(audio[0].Profile))
 	}
 	return t
 }
