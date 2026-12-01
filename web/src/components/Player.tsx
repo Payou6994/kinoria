@@ -661,7 +661,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         )}
       </div>
 
-      {(waiting || !info) && !error && !blocked && <div className="player-spinner" aria-label="Chargement" />}
+      {(waiting || !info) && !error && !blocked && <div className="player-spinner" role="status" aria-label="Chargement" />}
       {blocked && !error && (
         <button className="player-start" data-nav-item onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
           <Icon name="play" size={44} />

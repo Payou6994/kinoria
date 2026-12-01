@@ -148,7 +148,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
               load={() => admin.previewCategories(url, user, password, "")}
               showCounts={false}
             />
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error" role="alert">{error}</p>}
             <div className="setup-actions">
               <button className="btn btn-play" onClick={finish} disabled={busy}>
                 Enregistrer et lancer la synchronisation
@@ -204,7 +204,7 @@ function SetupSync({ onDone }: { onDone: () => void }) {
               l'accueil.
             </p>
           )}
-          {s!.sync.error && <p className="error">{s!.sync.error}</p>}
+          {s!.sync.error && <p className="error" role="alert">{s!.sync.error}</p>}
         </>
       )}
       <div className="setup-actions">

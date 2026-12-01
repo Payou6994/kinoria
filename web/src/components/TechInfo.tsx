@@ -72,10 +72,16 @@ export function useTech(id: number, enabled: boolean, query = ""): Tech | null |
   return tech;
 }
 
+/** Couleur de pastille par format (style « Avant-première ») : Dolby Vision violet, HDR jaune, son immersif cyan. */
+export function hdrClass(hdr?: string): string {
+  if (!hdr) return "";
+  return hdr === "Dolby Vision" ? " q-dv" : " q-hdr";
+}
+
 /** Badge du son quand il est haut de gamme (Atmos, DTS:X, TrueHD, DTS-HD MA). */
 export function AudioBadge({ audio }: { audio?: string }) {
   if (!premiumAudio(audio)) return null;
-  return <span className="badge badge-res">{audio!.replace(/ (7\.1|5\.1|stéréo|mono|\d+ canaux)$/, "")}</span>;
+  return <span className="badge badge-res q-atmos">{audio!.replace(/ (7\.1|5\.1|stéréo|mono|\d+ canaux)$/, "")}</span>;
 }
 
 /** Badges courts : définition, HDR et son haut de gamme. */
@@ -84,7 +90,7 @@ export function TechBadges({ tech }: { tech: Tech | null | "error" }) {
   return (
     <>
       {tech.resolution && <span className={`badge badge-res${tech.resolution === "4K" ? " uhd" : ""}`}>{tech.resolution}</span>}
-      {tech.hdr && <span className="badge badge-res">{tech.hdr}</span>}
+      {tech.hdr && <span className={`badge badge-res${hdrClass(tech.hdr)}`}>{tech.hdr}</span>}
       <AudioBadge audio={techAudio(tech)} />
     </>
   );

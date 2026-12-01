@@ -18,8 +18,9 @@ struct KinoriaApp: App {
 
 /// Couleurs de l'interface (fond prune, ambre), reprises du thème web.
 enum Theme {
-    static let background = Color(red: 0x14 / 255, green: 0x0D / 255, blue: 0x12 / 255)
-    static let accent = Color(red: 0xFF / 255, green: 0xB5 / 255, blue: 0x47 / 255)
+    // Style « Avant-première » : noir neutre, vermillon en aplats seulement (voir web/src/theme.css).
+    static let background = Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x08 / 255)
+    static let accent = Color(red: 0xFF / 255, green: 0x5A / 255, blue: 0x36 / 255)
 }
 
 final class ServerSettings: ObservableObject {

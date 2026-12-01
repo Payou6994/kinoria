@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#140d12")) }
+        root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#070708")) }
         setContentView(root)
         val server = prefs.getString("server", null)
         if (server.isNullOrBlank()) showSetup(null) else open(server)
@@ -57,7 +57,7 @@ class MainActivity : Activity() {
         setup?.let { root.removeView(it) }
         setup = null
         val w = web ?: WebView(this).also { w ->
-            w.setBackgroundColor(Color.parseColor("#140d12"))
+            w.setBackgroundColor(Color.parseColor("#070708"))
             w.isFocusable = true
             w.isFocusableInTouchMode = true
             with(w.settings) {
@@ -118,7 +118,7 @@ class MainActivity : Activity() {
         box.addView(TextView(this).apply {
             text = "kinoria"
             textSize = 40f
-            setTextColor(Color.parseColor("#f5a524"))
+            setTextColor(Color.parseColor("#ff5a36"))
         })
         box.addView(TextView(this).apply {
             text = "Adresse du serveur Kinoria"

@@ -11,7 +11,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("kinoria")
                 .font(.system(size: 44, weight: .heavy, design: .rounded))
-                .foregroundStyle(LinearGradient(colors: [Theme.accent, Color(red: 1, green: 0x7A / 255, blue: 0x45 / 255)], startPoint: .leading, endPoint: .trailing))
+                .foregroundStyle(Theme.accent)
             Text("Adresse du serveur Kinoria")
                 .font(.headline)
                 .foregroundColor(.white)

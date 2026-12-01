@@ -5,10 +5,10 @@
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
-    <path android:fillColor="#140d12" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#070708" android:pathData="M0,0h320v180h-320z" />
     <path android:fillColor="#2a1622" android:pathData="M0,130h320v50h-320z" />
     <!-- « k » stylisé -->
-    <path android:fillColor="#f5a524" android:pathData="M40,52h14v38l22,-22h18l-24,24 26,30h-18l-18,-21 -6,6v15h-14z" />
+    <path android:fillColor="#ff5a36" android:pathData="M40,52h14v38l22,-22h18l-24,24 26,30h-18l-18,-21 -6,6v15h-14z" />
     <!-- Barre ambre (lecture) -->
-    <path android:fillColor="#f5a524" android:pathData="M112,96h168v6h-168z" />
+    <path android:fillColor="#ff5a36" android:pathData="M112,96h168v6h-168z" />
 </vector>

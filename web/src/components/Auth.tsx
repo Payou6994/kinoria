@@ -61,7 +61,7 @@ export function SetupPage() {
         <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
         <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
         <Field label="Confirmer le mot de passe" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
           Créer le compte administrateur
         </button>
@@ -121,7 +121,7 @@ export function InvitePage({ token }: { token: string }) {
         <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
         <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
         <Field label="Confirmer le mot de passe" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
           Créer mon compte
         </button>
@@ -154,7 +154,7 @@ export function LoginPage() {
       <form className="auth-form" onSubmit={submit}>
         <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
         <Field label="Mot de passe" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
           Se connecter
         </button>

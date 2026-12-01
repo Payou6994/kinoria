@@ -206,7 +206,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         // Un direct ne se termine pas : une fin de flux est une coupure (lecture arrêtée, panne), on l'explique.
         onEnded={() => video.current?.getAttribute("src") && void onError()}
       />
-      {waiting && !error && !blocked && <div className="player-spinner" aria-label="Chargement" />}
+      {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label="Chargement" />}
       {blocked && !error && (
         <button className="player-start" onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
           <Icon name="play" size={44} />
