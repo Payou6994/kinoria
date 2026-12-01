@@ -58,6 +58,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	go s.detectHardware()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/about", s.about)
 	mux.HandleFunc("GET /api/openapi.yaml", openapi)
 	mux.HandleFunc("GET /api/setup", s.setupStatus)
 	mux.HandleFunc("POST /api/setup", s.setup)
@@ -389,6 +390,22 @@ func (s *Server) similar(w http.ResponseWriter, r *http.Request) {
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	items, err := s.st.Search(r.Context(), r.URL.Query().Get("q"), 60)
 	s.titlesJSON(w, r, items, err)
+}
+
+// Version et Built : version du serveur (commit) et date de construction, fixées à la construction de l'image
+// (-ldflags "-X kinoria/internal/api.Version=… -X kinoria/internal/api.Built=…") ; « dev » en local.
+var (
+	Version = "dev"
+	Built   = ""
+)
+
+// about : GET /api/about — version du serveur, pour la page « À propos ».
+func (s *Server) about(w http.ResponseWriter, r *http.Request) {
+	v := Version
+	if len(v) > 7 {
+		v = v[:7] // commit court
+	}
+	writeJSON(w, map[string]string{"version": v, "built": Built})
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

@@ -47,6 +47,26 @@ export function tvTrailer(): ((id: string) => boolean) | undefined {
   return tvApp && typeof open === "function" ? (id: string) => !!open.call(b, id) : undefined;
 }
 
+/**
+ * « Changer de serveur » (menu du compte) : l'application TV ou iOS revient à son écran de réglage. undefined dans un
+ * navigateur (le serveur y est l'adresse de la page) ou avec une application trop ancienne.
+ */
+export function changeServer(): (() => void) | undefined {
+  const w = window as unknown as { KinoriaTV?: { changeServer?: () => void }; KinoriaApp?: { changeServer?: () => void } };
+  const b = tvApp ? w.KinoriaTV : iosApp ? w.KinoriaApp : undefined;
+  const f = b?.changeServer;
+  return typeof f === "function" ? () => f.call(b) : undefined;
+}
+
+/** Application et version, lues dans l'identifiant du navigateur (« KinoriaiOS/1.0 », « KinoriaTV/1.4 »). */
+export function appVersion(): string | undefined {
+  const m = navigator.userAgent.match(/Kinoria(iOS|TV)\/([\w.]+)/);
+  if (m) return `${m[1] === "iOS" ? "iPhone, iPad" : "TV"} ${m[2]}`;
+  if (iosApp) return "iPhone, iPad";
+  if (/KinoriaTV/.test(navigator.userAgent)) return "TV";
+  return undefined;
+}
+
 /** Ce que le lecteur natif renvoie à la fermeture. */
 export interface NativeResult {
   ended?: boolean;

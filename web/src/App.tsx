@@ -12,7 +12,7 @@ import { Preview, type PreviewState } from "./components/Preview";
 import { ProfileGate } from "./components/Profiles";
 import { SetupWizard } from "./components/Setup";
 import { installKeyboardNav } from "./nav";
-import { Browse, CatalogPage, MyListPage, PersonPage, SearchPage } from "./pages";
+import { AboutPage, Browse, CatalogPage, MyListPage, PersonPage, SearchPage } from "./pages";
 import { setProfile, useProfile } from "./profile";
 import { livePagePath } from "./paths";
 import { navigate, useLocation } from "./router";
@@ -159,6 +159,9 @@ function Shell({ user }: { user: User }) {
       break;
     case "/compte":
       page = <AccountPage username={user.username} />;
+      break;
+    case "/a-propos":
+      page = <AboutPage />;
       break;
     case "/personne": {
       const name = params.get("nom") ?? "";

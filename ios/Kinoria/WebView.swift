@@ -8,6 +8,7 @@ struct WebView: UIViewRepresentable {
     let server: URL
     let onFailure: (String) -> Void
     let onChangeServer: () -> Void
+    let onLoaded: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -19,11 +20,16 @@ struct WebView: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.websiteDataStore = .default() // cookies de session gardés entre deux lancements
         // Identifiant ajouté au navigateur : la page sait qu'elle est dans l'application (lecture HLS).
-        config.applicationNameForUserAgent = "KinoriaiOS/1.0 Mobile/15E148 Safari/604.1"
-        // Lecteur natif : la page appelle window.KinoriaApp.play(json), comme le pont KinoriaTV de la TV.
-        let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); } };"
+        // Version de l'application, affichée par la page « À propos » (web/src/device.ts).
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        config.applicationNameForUserAgent = "KinoriaiOS/\(version) Mobile/15E148 Safari/604.1"
+        // Lecteur natif : la page appelle window.KinoriaApp.play(json), comme le pont KinoriaTV de la TV ;
+        // changeServer() (menu du compte) revient à l'écran de réglage.
+        let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
+            "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); } };"
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "kinoriaPlay")
+        config.userContentController.add(context.coordinator, name: "kinoriaServer")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -34,16 +40,9 @@ struct WebView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
 
-        // Appui long à trois doigts : changer de serveur.
-        let press = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.changeServer(_:)))
-        press.numberOfTouchesRequired = 3
-        press.minimumPressDuration = 1.0
-        press.cancelsTouchesInView = false
-        web.addGestureRecognizer(press)
-
         // Tirer vers le bas : recharger la page.
         let refresh = UIRefreshControl()
-        refresh.tintColor = UIColor(Theme.accent)
+        refresh.tintColor = UIColor(Style.ivory)
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.reload(_:)), for: .valueChanged)
         web.scrollView.refreshControl = refresh
 
@@ -65,6 +64,10 @@ struct WebView: UIViewRepresentable {
 
         /// La page confie une lecture au lecteur natif (fichier d'origine, voir NativePlayer.swift).
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "kinoriaServer" {
+                parent.onChangeServer()
+                return
+            }
             guard message.name == "kinoriaPlay", let json = message.body as? String, let web,
                   let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
             // Cookie de session de la page, pour enregistrer la position depuis le lecteur.
@@ -84,10 +87,6 @@ struct WebView: UIViewRepresentable {
                     top?.present(player, animated: true)
                 }
             }
-        }
-
-        @objc func changeServer(_ g: UILongPressGestureRecognizer) {
-            if g.state == .began { parent.onChangeServer() }
         }
 
         @objc func reload(_ sender: UIRefreshControl) {
@@ -128,7 +127,11 @@ struct WebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             let e = error as NSError
             if e.code == NSURLErrorCancelled { return }
-            parent.onFailure("Serveur injoignable (\(e.localizedDescription)). Vérifiez l'adresse.")
+            parent.onFailure("Serveur injoignable : vérifiez l'adresse et le port.")
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            parent.onLoaded()
         }
 
         /// Processus de la page arrêté par iOS (mémoire) : on la recharge.

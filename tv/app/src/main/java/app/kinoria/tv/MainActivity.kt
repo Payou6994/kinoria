@@ -4,6 +4,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -24,6 +30,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import org.json.JSONObject
 
@@ -40,6 +47,8 @@ class MainActivity : Activity() {
     private var web: WebView? = null
     private var setup: View? = null
     private var customView: View? = null
+    /** Page en cours de chargement après « Se connecter » : l'écran de réglage reste affiché jusqu'au bout. */
+    private var connecting = false
 
     private val prefs by lazy { getSharedPreferences("kinoria", MODE_PRIVATE) }
 
@@ -54,8 +63,6 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open(server: String) {
-        setup?.let { root.removeView(it) }
-        setup = null
         val w = web ?: WebView(this).also { w ->
             w.setBackgroundColor(Color.parseColor("#070708"))
             w.isFocusable = true
@@ -66,7 +73,8 @@ class MainActivity : Activity() {
                 mediaPlaybackRequiresUserGesture = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
-                userAgentString = "$userAgentString KinoriaTV"
+                // Version de l'application, affichée par la page « À propos » (web/src/device.ts).
+                userAgentString = "$userAgentString KinoriaTV/${appVersion()}"
             }
             CookieManager.getInstance().setAcceptCookie(true)
             // Lecteur natif : la page lui confie la lecture (voir PlayerActivity et web/src/device.ts).
@@ -79,7 +87,19 @@ class MainActivity : Activity() {
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
-                        showSetup("Serveur injoignable (${error.description}). Vérifiez l'adresse.")
+                        connecting = false
+                        showSetup("Serveur injoignable : vérifiez l'adresse et le port.")
+                    }
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    // Page chargée : l'écran de réglage (« Connexion… ») laisse la place à Kinoria.
+                    if (connecting) {
+                        connecting = false
+                        setup?.let { root.removeView(it) }
+                        setup = null
+                        view.visibility = View.VISIBLE
+                        view.requestFocus()
                     }
                 }
             }
@@ -98,77 +118,171 @@ class MainActivity : Activity() {
             root.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             web = w
         }
-        w.visibility = View.VISIBLE
+        if (setup == null) {
+            w.visibility = View.VISIBLE
+            w.requestFocus()
+        } else {
+            connecting = true
+            setup?.bringToFront()
+        }
         w.loadUrl(server)
-        w.requestFocus()
     }
+
+    private fun appVersion(): String =
+        try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
 
     private fun currentServer() = prefs.getString("server", "") ?: ""
 
-    /** Écran de réglage : adresse du serveur Kinoria (ex. http://192.168.1.1:8085). */
-    private fun showSetup(message: String?) {
-        web?.visibility = View.GONE
+    // Couleurs du style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique « Réglage du serveur »).
+    private val bg = Color.parseColor("#070708")
+    private val panel = Color.parseColor("#121214")
+    private val ivory = Color.parseColor("#f5f2e9")
+    private val muted = Color.parseColor("#a9a598")
+    private val vermillon = Color.parseColor("#ff5a36")
+    private val onVermillon = Color.parseColor("#140603")
+    private val errorPink = Color.parseColor("#ff8fa3")
+    private val line = Color.parseColor("#3df5f2e9")
+    private val narrow by lazy { Typeface.create("sans-serif-condensed", Typeface.BOLD) }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** Fond à angles vifs : aplat, bordure ; une bordure blanche plus épaisse quand l'élément est sélectionné. */
+    private fun square(fill: Int, stroke: Int, strokeDp: Int, focusStroke: Int = Color.WHITE, focusDp: Int = 3): StateListDrawable {
+        fun shape(c: Int, w: Int) = GradientDrawable().apply {
+            setColor(fill)
+            if (w > 0) setStroke(dp(w), c)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), shape(focusStroke, focusDp))
+            addState(intArrayOf(), shape(stroke, strokeDp))
+        }
+    }
+
+    private fun button(label: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
+        text = label.uppercase()
+        isAllCaps = false
+        typeface = narrow
+        letterSpacing = 0.08f
+        textSize = 16f
+        setTextColor(if (primary) onVermillon else ivory)
+        background = if (primary) square(vermillon, vermillon, 0) else square(Color.TRANSPARENT, ivory, 2)
+        stateListAnimator = null
+        setPadding(dp(22), dp(12), dp(22), dp(12))
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * Écran de réglage : adresse du serveur Kinoria (ex. http://192.168.1.1:8085), au style « Avant-première ».
+     * message : erreur à afficher (serveur injoignable) ; connectingTo : connexion en cours vers cette adresse.
+     */
+    private fun showSetup(message: String?, connectingTo: String? = null) {
+        if (connectingTo == null) web?.visibility = View.GONE
         setup?.let { root.removeView(it) }
-        val pad = (32 * resources.displayMetrics.density).toInt()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(pad * 3, pad, pad * 3, pad)
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(bg)
+            setPadding(dp(120), dp(32), dp(120), dp(32))
         }
         box.addView(TextView(this).apply {
-            text = "kinoria"
+            text = SpannableString("kinoria.").apply {
+                setSpan(ForegroundColorSpan(vermillon), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             textSize = 40f
-            setTextColor(Color.parseColor("#ff5a36"))
+            letterSpacing = -0.03f
+            setTextColor(ivory)
+            setPadding(0, 0, 0, dp(16))
         })
         box.addView(TextView(this).apply {
-            text = "Adresse du serveur Kinoria"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setPadding(0, pad / 2, 0, pad / 4)
+            text = "ADRESSE DU SERVEUR"
+            typeface = narrow
+            letterSpacing = 0.14f
+            textSize = 14f
+            setTextColor(muted)
+            setPadding(0, 0, 0, dp(6))
         })
         val input = EditText(this).apply {
-            setText(currentServer().ifBlank { "http://" })
+            setText(connectingTo ?: currentServer().ifBlank { "http://" })
             setSelection(text.length)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_DONE
             setSingleLine()
             textSize = 20f
-            setTextColor(Color.WHITE)
+            setTextColor(ivory)
+            background = square(panel, if (message != null) errorPink else line, if (message != null) 2 else 1)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isEnabled = connectingTo == null
         }
         box.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (message != null) {
-            box.addView(TextView(this).apply {
-                text = message
-                textSize = 16f
-                setTextColor(Color.parseColor("#ff8a80"))
-                setPadding(0, pad / 4, 0, 0)
-            })
+
+        fun note(text: String, color: Int) = TextView(this).apply {
+            this.text = text
+            textSize = 16f
+            setTextColor(color)
+            setPadding(0, dp(10), 0, 0)
         }
-        val save = Button(this).apply {
-            text = "Se connecter"
-            textSize = 18f
-            setOnClickListener {
-                val url = normalize(input.text.toString())
-                if (url != null) {
-                    prefs.edit().putString("server", url).apply()
-                    open(url)
-                } else {
-                    input.error = "Adresse invalide (http://hôte:port)"
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(18), 0, 0)
+        }
+        val connect = {
+            val url = normalize(input.text.toString())
+            if (url != null) {
+                prefs.edit().putString("server", url).apply()
+                showSetup(null, url)
+                open(url)
+            } else {
+                input.error = "Adresse invalide (http://hôte:port)"
+            }
+        }
+        var first: View = input
+        when {
+            connectingTo != null -> {
+                // Connexion en cours : indicateur ivoire, l'écran reste jusqu'au chargement de la page.
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(16), 0, 0)
                 }
+                row.addView(ProgressBar(this).apply {
+                    isIndeterminate = true
+                    indeterminateTintList = android.content.res.ColorStateList.valueOf(ivory)
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+                row.addView(note("Connexion à ${Uri.parse(connectingTo).host}…", ivory).apply { setPadding(dp(12), 0, 0, 0) })
+                box.addView(row)
+            }
+            message != null -> {
+                box.addView(note("⚠  $message", errorPink))
+                val retry = button("Réessayer", true) { connect() }
+                buttons.addView(retry)
+                buttons.addView(button("Modifier l'adresse", false) { input.requestFocus() },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(12) })
+                box.addView(buttons)
+                first = retry
+            }
+            else -> {
+                box.addView(note("L'adresse de Kinoria sur votre réseau, avec son port. Flèches et OK de la télécommande.", muted))
+                buttons.addView(button("Se connecter", true) { connect() })
+                box.addView(buttons)
             }
         }
         input.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) {
-                save.requestFocus()
+                (buttons.getChildAt(0) ?: input).requestFocus()
                 true
             } else {
                 false
             }
         }
-        box.addView(save)
         root.addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setup = box
-        input.requestFocus()
+        first.requestFocus()
     }
 
     private fun normalize(raw: String): String? {
@@ -184,6 +298,12 @@ class MainActivity : Activity() {
     private val YOUTUBE_APPS = listOf("com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube")
 
     inner class Bridge {
+        /** « Changer de serveur » (menu du compte de la page) : retour à l'écran de réglage. */
+        @JavascriptInterface
+        fun changeServer() {
+            runOnUiThread { showSetup(null) }
+        }
+
         @JavascriptInterface
         fun play(json: String) {
             runOnUiThread {
@@ -227,6 +347,16 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val w = web
+        // Écran de réglage ouvert depuis Kinoria (« Changer de serveur », Menu) : Retour y revient sans rien changer.
+        if (setup != null && !connecting && event.keyCode == KeyEvent.KEYCODE_BACK && w != null && currentServer().isNotBlank()) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                setup?.let { root.removeView(it) }
+                setup = null
+                w.visibility = View.VISIBLE
+                w.requestFocus()
+            }
+            return true
+        }
         if (setup != null || w == null || w.visibility != View.VISIBLE) return super.dispatchKeyEvent(event)
         when (event.keyCode) {
             KeyEvent.KEYCODE_MENU -> {

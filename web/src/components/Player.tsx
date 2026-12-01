@@ -518,6 +518,19 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   };
   const positionRef = useRef(0);
   positionRef.current = current;
+  // Réessayer après une erreur : même position, flux rouvert (nouvelle conversion si besoin).
+  const retry = () => {
+    const at = positionRef.current;
+    setError(undefined);
+    if (remux) {
+      setTime(0);
+      setOffset(at);
+      if (hasSubs) setSid(newSubtitleSession());
+    } else {
+      pendingSeek.current = at;
+    }
+    setReload((n) => n + 1);
+  };
   useEffect(() => {
     const hide = () => {
       const v = video.current;
@@ -669,11 +682,16 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       )}
 
       {error && (
-        <div className="player-error">
+        <div className="player-error" role="alert" data-nav-row>
           <p>{error}</p>
-          <button className="btn btn-play" onClick={onExit}>
-            Retour
-          </button>
+          <div className="player-error-actions">
+            <button className="btn btn-play" onClick={retry} autoFocus data-nav-item>
+              Réessayer
+            </button>
+            <button className="btn btn-more" onClick={onExit} data-nav-item>
+              Retour
+            </button>
+          </div>
         </div>
       )}
 

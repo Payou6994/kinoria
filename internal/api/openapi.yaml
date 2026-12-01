@@ -38,6 +38,29 @@ tags:
     description: Santé du serveur et application TV.
 
 paths:
+  /api/about:
+    get:
+      tags: [Compte]
+      operationId: about
+      summary: Version du serveur
+      description: Version (commit court) et date de construction du serveur, pour la page « À propos ».
+      responses:
+        "200":
+          description: Version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version:
+                    type: string
+                    description: Commit court, « dev » hors image construite par GitHub.
+                  built:
+                    type: string
+                    description: Date de construction (ISO 8601), vide si inconnue.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/health:
     get:
       tags: [Système]

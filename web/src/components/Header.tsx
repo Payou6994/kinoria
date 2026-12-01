@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "../api";
+import { changeServer } from "../device";
 import { Icon, type IconName } from "../icons";
 import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
@@ -139,10 +140,13 @@ function AccountMenu({ user }: { user: User }) {
     };
   }, [open]);
 
+  const switchServer = changeServer();
   const items: [string, () => void][] = [
     ["Changer de profil", () => setProfile(null)],
     ["Mon compte", () => navigate("/compte")],
     ...(user.isAdmin ? ([["Administration", () => navigate("/admin")]] as [string, () => void][]) : []),
+    ...(switchServer ? ([["Changer de serveur", switchServer]] as [string, () => void][]) : []),
+    ["À propos", () => navigate("/a-propos")],
     ["Se déconnecter", () => void signOut()],
   ];
 

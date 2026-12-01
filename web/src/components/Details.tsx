@@ -8,6 +8,7 @@ import { useProfile } from "../profile";
 import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
 import { reloadWatched, useWatched } from "../watched";
 import { navigate } from "../router";
+import { EmptyState } from "./EmptyState";
 import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
@@ -58,7 +59,17 @@ export function TitlePage({ id }: { id: number }) {
     };
   }, [id]);
 
-  if (error) return <p className="pad muted">Titre introuvable.</p>;
+  if (error)
+    return (
+      <div className="pad">
+        <EmptyState
+          kicker="Introuvable"
+          title="Ce titre n'est plus disponible"
+          text="Le fournisseur l'a retiré du catalogue, ou votre compte n'y a pas accès."
+          actions={[{ label: "Retour à l'accueil", onClick: () => navigate("/"), primary: true }]}
+        />
+      </div>
+    );
   if (!title) return <div className="hero hero-skeleton" />;
   return <TitleView title={title} similar={similar} />;
 }
