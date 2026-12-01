@@ -630,13 +630,25 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               info.mode === "transcode"
                 ? "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC) ; son converti en stéréo AAC"
                 : remux
-                  ? "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
+                  ? hls.audio === "copy"
+                    ? "Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)"
+                    : hls.audio === "surround"
+                      ? "Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1"
+                      : "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
                   : "Fichier lu tel quel par le navigateur"
             }
           >
             {info.container.toUpperCase()}
             {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
-            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode" ? "transcodage" : remux ? "vidéo d'origine · son converti" : "lecture directe"}
+            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode"
+              ? "transcodage"
+              : remux
+                ? hls.audio === "copy"
+                  ? "vidéo et son d'origine"
+                  : hls.audio === "surround"
+                    ? "vidéo d'origine · son 5.1 converti"
+                    : "vidéo d'origine · son converti"
+                : "lecture directe"}
           </span>
         )}
       </div>

@@ -82,7 +82,7 @@ func TestBusyAndRemuxDecision(t *testing.T) {
 }
 
 func TestRemuxArgs(t *testing.T) {
-	args := RemuxArgs("http://127.0.0.1:1/k", 754.5, 1)
+	args := RemuxArgs("http://127.0.0.1:1/k", 754.5, 1, AudioAAC)
 	joined := strings.Join(args, " ")
 	i := slices.Index(args, "-ss")
 	if i < 0 || args[i+1] != "754.500" || i > slices.Index(args, "-i") {
@@ -96,13 +96,13 @@ func TestRemuxArgs(t *testing.T) {
 			t.Fatalf("argument manquant %q : %s", want, joined)
 		}
 	}
-	if a := RemuxArgs("u", 0, 0); slices.Contains(a, "-ss") {
+	if a := RemuxArgs("u", 0, 0, AudioAAC); slices.Contains(a, "-ss") {
 		t.Fatal("pas de -ss au dÃ©but du film")
 	}
 }
 
 func TestRemuxArgsHasNoToken(t *testing.T) {
-	if strings.Contains(strings.Join(RemuxArgs("http://127.0.0.1:1/k", 0, 0), " "), "Authorization") {
+	if strings.Contains(strings.Join(RemuxArgs("http://127.0.0.1:1/k", 0, 0, AudioAAC), " "), "Authorization") {
 		t.Fatal("aucun en-tÃªte d'authentification ne doit Ãªtre passÃ© Ã  ffmpeg")
 	}
 }
@@ -147,5 +147,18 @@ func TestLiveArgs(t *testing.T) {
 	}
 	if strings.Contains(args, "-ss") {
 		t.Errorf("pas de saut en direct : %s", args)
+	}
+}
+
+// Son pour Safari et iOS : AC3/E-AC3 recopiés, multicanal converti en E-AC3 5.1, sinon AAC stéréo.
+func TestAudioOut(t *testing.T) {
+	for out, want := range map[AudioOut]string{
+		AudioAAC:      "-c:a aac -ac 2",
+		AudioCopy:     "-c:a copy",
+		AudioSurround: "-c:a eac3 -ac 6",
+	} {
+		if got := strings.Join(RemuxArgs("u", 0, 0, out), " "); !strings.Contains(got, want) {
+			t.Errorf("%d : %s", out, got)
+		}
 	}
 }

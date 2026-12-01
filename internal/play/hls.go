@@ -141,9 +141,15 @@ func box(data []byte, typ string) []byte {
 // dynamique (PQ, HLG ou SDR) lus dans la description des pistes. Vide pour une autre vidéo (H.264 : inutile).
 func hlsMaster(head []byte) string {
 	head = trackHeader(head)
+	audio := audioCodec(head)
 	codec := hevcCodec(box(head, "hvcC"))
 	if codec == "" {
-		return ""
+		// H.264 : liste maître seulement pour annoncer un son autre que l'AAC (AC3, E-AC3 recopiés).
+		a := box(head, "avcC")
+		if len(a) < 4 || audio == "" || audio == "mp4a.40.2" {
+			return ""
+		}
+		codec = fmt.Sprintf("avc1.%02X%02X%02X", a[1], a[2], a[3])
 	}
 	if appleVideoTag(head) == "dvh1" {
 		for _, typ := range []string{"dvcC", "dvvC"} {
@@ -154,8 +160,8 @@ func hlsMaster(head []byte) string {
 		}
 	}
 	codecs := codec
-	if bytes.Contains(head, []byte("mp4a")) {
-		codecs += ",mp4a.40.2" // son toujours converti en AAC-LC
+	if audio != "" {
+		codecs += "," + audio
 	}
 	vrange := "SDR"
 	if c := box(head, "colr"); len(c) >= 8 && string(c[:4]) == "nclx" {
@@ -182,14 +188,27 @@ func hlsMaster(head []byte) string {
 		"#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=\"%s\"%s,VIDEO-RANGE=%s\n%s\n", rate, codecs, res, vrange, HLSMedia)
 }
 
-// videoSize lit la largeur et la hauteur dans la description de la piste vidéo HEVC (entrée hvc1, hev1, dvh1, dvhe).
+// videoSize lit la largeur et la hauteur dans la description de la piste vidéo (entrée hvc1, hev1, dvh1, dvhe, avc1).
 func videoSize(head []byte) (int, int) {
-	for _, typ := range []string{"hvc1", "hev1", "dvh1", "dvhe"} {
+	for _, typ := range []string{"hvc1", "hev1", "dvh1", "dvhe", "avc1", "avc3"} {
 		if e := box(head, typ); len(e) >= 28 {
 			return int(binary.BigEndian.Uint16(e[24:26])), int(binary.BigEndian.Uint16(e[26:28]))
 		}
 	}
 	return 0, 0
+}
+
+// audioCodec renvoie le nom (RFC 6381) du son décrit dans l'en-tête : AC3, E-AC3 (recopiés pour Apple) ou AAC-LC.
+func audioCodec(head []byte) string {
+	switch {
+	case bytes.Contains(head, []byte("ec-3")):
+		return "ec-3"
+	case bytes.Contains(head, []byte("ac-3")):
+		return "ac-3"
+	case bytes.Contains(head, []byte("mp4a")):
+		return "mp4a.40.2"
+	}
+	return ""
 }
 
 // hevcCodec traduit l'enregistrement de configuration HEVC (boîte hvcC) en nom de codec RFC 6381, par exemple

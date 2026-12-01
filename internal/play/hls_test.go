@@ -88,3 +88,14 @@ func TestAppleVideoTagDolby(t *testing.T) {
 		t.Errorf("profil 5 : %q", got)
 	}
 }
+
+// Son recopié pour Apple : annoncé dans la liste maître, y compris pour une vidéo H.264.
+func TestHLSMasterAudio(t *testing.T) {
+	avc := []byte{0, 0, 0, 12, 'a', 'v', 'c', 'C', 1, 0x64, 0, 0x28}
+	if m := hlsMaster(append(avc, "ec-3"...)); !strings.Contains(m, `CODECS="avc1.640028,ec-3"`) {
+		t.Errorf("H.264 + E-AC3 : %q", m)
+	}
+	if m := hlsMaster(append(avc, "mp4a"...)); m != "" {
+		t.Errorf("H.264 + AAC : liste maître inutile, %q", m)
+	}
+}
