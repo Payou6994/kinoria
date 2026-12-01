@@ -20,6 +20,10 @@ struct WebView: UIViewRepresentable {
         config.websiteDataStore = .default() // cookies de session gardés entre deux lancements
         // Identifiant ajouté au navigateur : la page sait qu'elle est dans l'application (lecture HLS).
         config.applicationNameForUserAgent = "KinoriaiOS/1.0 Mobile/15E148 Safari/604.1"
+        // Lecteur natif : la page appelle window.KinoriaApp.play(json), comme le pont KinoriaTV de la TV.
+        let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); } };"
+        config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.add(context.coordinator, name: "kinoriaPlay")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -52,11 +56,35 @@ struct WebView: UIViewRepresentable {
         context.coordinator.parent = self
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var parent: WebView
         weak var web: WKWebView?
 
         init(_ parent: WebView) { self.parent = parent }
+
+        /// La page confie une lecture au lecteur natif (fichier d'origine, voir NativePlayer.swift).
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "kinoriaPlay", let json = message.body as? String, let web,
+                  let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
+            // Cookie de session de la page, pour enregistrer la position depuis le lecteur.
+            web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                let host = URL(string: request.url)?.host ?? ""
+                let header = cookies.filter { host.hasSuffix($0.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) }
+                    .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+                Task { @MainActor in
+                    let player = NativePlayerController(request: request, cookie: header.isEmpty ? nil : header) { [weak web] result in
+                        let literal = (try? JSONSerialization.data(withJSONObject: [result], options: .fragmentsAllowed))
+                            .flatMap { String(data: $0, encoding: .utf8) }
+                            .map { String($0.dropFirst().dropLast()) } ?? "\"{}\""
+                        web?.evaluateJavaScript("window.kinoriaPlayerDone && window.kinoriaPlayerDone(\(literal))")
+                    }
+                    var top = web.window?.rootViewController
+                    while let next = top?.presentedViewController { top = next }
+                    top?.present(player, animated: true)
+                }
+            }
+        }
 
         @objc func changeServer(_ g: UILongPressGestureRecognizer) {
             if g.state == .began { parent.onChangeServer() }

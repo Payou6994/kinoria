@@ -27,7 +27,6 @@ final class ServerSettings: ObservableObject {
 
     @Published var server: URL? = UserDefaults.standard.url(forKey: ServerSettings.key)
     @Published var error: String?
-
     func save(_ url: URL) {
         UserDefaults.standard.set(url, forKey: ServerSettings.key)
         error = nil

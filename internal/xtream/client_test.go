@@ -248,3 +248,14 @@ func TestAdapterEach(t *testing.T) {
 		t.Error("une source Xtream n'est pas regroupée")
 	}
 }
+
+func TestRedactHidesStreamToken(t *testing.T) {
+	c := New(Config{URL: "http://exemple.test", Username: "jean", Password: "secret"})
+	got := c.redact(`Get "http://vod.exemple.test:80/movie/jean/secret/12.mkv?token=ABC123": context canceled`)
+	if strings.Contains(got, "ABC123") || strings.Contains(got, "secret") || strings.Contains(got, "jean") {
+		t.Fatalf("secret visible : %s", got)
+	}
+	if !strings.Contains(got, `12.mkv?***"`) {
+		t.Fatalf("adresse méconnaissable : %s", got)
+	}
+}
