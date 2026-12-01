@@ -17,6 +17,8 @@ export interface Title {
   trailer?: string;
   tmdbId?: string;
   new?: boolean;
+  /** Qualités repérées parmi les versions : « 4k », « dv », « hdr », « atmos ». */
+  quality?: string[];
 }
 
 export interface Episode {
@@ -104,6 +106,7 @@ export interface BrowseQuery {
   genre?: string;
   lang?: string;
   decade?: string;
+  quality?: string;
   sort?: string;
 }
 
@@ -368,7 +371,7 @@ export const api = {
   browse: (q: BrowseQuery, offset: number, signal?: AbortSignal) =>
     get<{ items: Title[]; total: number; next: number }>("/api/browse", { ...q, offset: String(offset) }, signal),
   facets: (kind: Kind, genre: string | undefined, signal?: AbortSignal) =>
-    get<{ languages: Facet[]; decades: Facet[] }>("/api/facets", { kind, genre }, signal),
+    get<{ languages: Facet[]; decades: Facet[]; qualities: Facet[] }>("/api/facets", { kind, genre }, signal),
   title: (id: number, signal?: AbortSignal) => get<Title>(`/api/titles/${id}`, {}, signal),
   titles: (ids: number[], signal?: AbortSignal) => get<Title[]>("/api/titles", { ids: ids.join(",") }, signal),
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),

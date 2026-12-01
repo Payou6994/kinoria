@@ -446,6 +446,7 @@ func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.S
 				ver.Tech, ver.HasTech = tc, true
 				if b, err := json.Marshal(tc); err == nil {
 					_ = s.st.SetStreamTech(ctx, st.Kind, st.Key, string(b))
+					_ = s.st.RefreshQuality(ctx, t.ID, catalog.StreamQuality)
 				}
 			}
 		}

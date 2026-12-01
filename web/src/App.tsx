@@ -104,6 +104,7 @@ function Shell({ user }: { user: User }) {
     genre,
     lang: params.get("langue") ?? undefined,
     decade: params.get("periode") ?? undefined,
+    quality: params.get("qualite") ?? undefined,
     sort: params.get("tri") ?? undefined,
   };
 

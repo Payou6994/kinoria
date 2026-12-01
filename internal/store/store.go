@@ -33,6 +33,7 @@ type Title struct {
 	AddedAt     int64    `json:"-"`
 	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
 	New         bool     `json:"new,omitempty"`
+	Quality     []string `json:"quality,omitempty"` // « 4k », « dv », « hdr », « atmos » (voir catalog.StreamQuality)
 }
 
 type Store struct{ db *sql.DB }
@@ -162,6 +163,7 @@ func migrate(db *sql.DB) error {
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
 		{"runtime", "INTEGER NOT NULL DEFAULT 0"}, // durée du film chez TMDb, en minutes
+		{"quality", "TEXT NOT NULL DEFAULT ''"},   // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -274,7 +276,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration, quality`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -285,10 +287,13 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 	out := []Title{}
 	for rows.Next() {
 		var t Title
-		var cast, dirs, tmdbPoster string
+		var cast, dirs, tmdbPoster, quality string
 		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
-			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration); err != nil {
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration, &quality); err != nil {
 			return nil, err
+		}
+		if quality != "" {
+			t.Quality = strings.Split(quality, ",")
 		}
 		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours.
 		if tmdbPoster != "" {
@@ -315,6 +320,7 @@ type Filter struct {
 	Lang    string // langue d'origine (ISO 639-1)
 	MinYear int
 	MaxYear int
+	Quality string // « 4k », « dv », « hdr » ou « atmos »
 }
 
 func (f Filter) where() (string, []any) {
@@ -331,6 +337,10 @@ func (f Filter) where() (string, []any) {
 	if f.Lang != "" {
 		w = append(w, "orig_lang = ?")
 		args = append(args, f.Lang)
+	}
+	if f.Quality != "" {
+		w = append(w, "(',' || quality || ',') LIKE ?")
+		args = append(args, "%,"+f.Quality+",%")
 	}
 	if f.MinYear > 0 {
 		w = append(w, "year >= ?")
@@ -388,16 +398,30 @@ type Count struct {
 	Count int    `json:"count"`
 }
 
-// Facets renvoie les langues d'origine (les plus fournies d'abord) et les décennies (les plus récentes d'abord)
-// présentes parmi les titres affichables d'un type, éventuellement d'un genre.
-func (s *Store) Facets(ctx context.Context, kind, genre string) (langs, decades []Count, err error) {
+// Facets renvoie les langues d'origine (les plus fournies d'abord), les décennies (les plus récentes d'abord) et les
+// qualités (dans l'ordre de qualities, celles qui existent) présentes parmi les titres affichables d'un type,
+// éventuellement d'un genre.
+func (s *Store) Facets(ctx context.Context, kind, genre string, qualities []string) (langs, decades, quality []Count, err error) {
 	w, args := Filter{Kind: kind, Genre: genre}.where()
 	langs, err = s.counts(ctx, `SELECT orig_lang, count(*) FROM titles WHERE `+w+` AND orig_lang <> '' GROUP BY orig_lang ORDER BY count(*) DESC LIMIT 40`, args...)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	decades, err = s.counts(ctx, `SELECT (year / 10) * 10 AS d, count(*) FROM titles WHERE `+w+` AND year >= 1900 GROUP BY d ORDER BY d DESC`, args...)
-	return langs, decades, err
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	quality = []Count{}
+	for _, q := range qualities {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w+` AND (',' || quality || ',') LIKE ?`, append(args, "%,"+q+",%")...).Scan(&n); err != nil { // #nosec G202 -- clause construite par Filter.where
+			return nil, nil, nil, err
+		}
+		if n > 0 {
+			quality = append(quality, Count{Value: q, Count: n})
+		}
+	}
+	return langs, decades, quality, nil
 }
 
 func (s *Store) counts(ctx context.Context, q string, args ...any) ([]Count, error) {

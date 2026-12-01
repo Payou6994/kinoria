@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"kinoria/internal/catalog"
 	"kinoria/internal/play"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
@@ -222,6 +223,7 @@ func (s *Server) loadTech(ctx context.Context, t *store.Title, src source.Source
 	}
 	if b, err := json.Marshal(tc); err == nil {
 		_ = s.st.SetTech(ctx, t.ID, string(b))
+		_ = s.st.RefreshQuality(ctx, t.ID, catalog.StreamQuality)
 	}
 	return tc, true
 }
