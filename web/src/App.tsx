@@ -44,13 +44,16 @@ function SignedIn({ user }: { user: User }) {
       .catch(() => {});
   }, [user.isAdmin]);
 
-  // Un profil supprimé ailleurs ne doit pas rester sélectionné.
+  // Un profil supprimé ailleurs ne doit pas rester sélectionné ; un profil renommé (ou recoloré par le style) est
+  // remis à jour, le navigateur gardant sa copie du choix.
   useEffect(() => {
     if (!profile) return;
     api
       .profiles()
       .then((ps) => {
-        if (!ps.some((p) => p.id === profile.id)) setProfile(null);
+        const fresh = ps.find((p) => p.id === profile.id);
+        if (!fresh) setProfile(null);
+        else if (fresh.name !== profile.name || fresh.color !== profile.color) setProfile(fresh);
       })
       .catch(() => {});
   }, [profile]);
