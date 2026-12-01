@@ -20,14 +20,21 @@ function tvModeForced(): boolean {
   }
 }
 
-/** Pont vers le lecteur natif de Kinoria TV (Media3) : lit le fichier d'origine sans conversion. */
+/** Application Kinoria pour iPhone et iPad : sa vue web ajoute « KinoriaiOS » à l'identifiant. */
+export const iosApp = /KinoriaiOS/.test(navigator.userAgent);
+
+/**
+ * Pont vers le lecteur natif des applications (Media3 sur Kinoria TV, VLC sur l'application iOS) : lit le fichier
+ * d'origine sans conversion. Principe : le navigateur reçoit une conversion, les applications le fichier d'origine.
+ */
 interface NativeBridge {
   play(json: string): void;
 }
 
 export function nativePlayer(): NativeBridge | undefined {
-  const b = (window as unknown as { KinoriaTV?: Partial<NativeBridge> }).KinoriaTV;
-  return tvApp && typeof b?.play === "function" ? (b as NativeBridge) : undefined;
+  const w = window as unknown as { KinoriaTV?: Partial<NativeBridge>; KinoriaApp?: Partial<NativeBridge> };
+  const b = tvApp ? w.KinoriaTV : iosApp ? w.KinoriaApp : undefined;
+  return typeof b?.play === "function" ? (b as NativeBridge) : undefined;
 }
 
 /**

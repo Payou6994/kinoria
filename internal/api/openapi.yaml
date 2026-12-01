@@ -2067,6 +2067,37 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/play-token:
+    get:
+      tags: [Lecture]
+      operationId: playTokenHandler
+      summary: Jeton de lecture d'une adresse de flux
+      description: |
+        Pour un lecteur qui ne sait pas joindre le cookie de session (lecteur natif de l'application iOS) : le jeton,
+        ajouté à l'adresse du flux (`?t=`), vaut session pour cette seule adresse, pour ce compte, pendant 12 heures.
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: Adresse du flux (film, épisode ou chaîne), par exemple `/api/titles/42/stream`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Jeton.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token:
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
   /kinoria-tv.apk:
     get:
       tags: [Système]

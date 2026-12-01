@@ -84,30 +84,6 @@ func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movi
 	return info, nil
 }
 
-// ServeDirect relaie le flux tel quel, avec l'en-tête Range pour l'avance rapide.
-func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref) error {
-	resp, err := src.Stream(t).Open(r.Context(), r.Header.Get("Range"))
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	for _, h := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
-		if v := resp.Header.Get(h); v != "" {
-			w.Header().Set(h, v)
-		}
-	}
-	if w.Header().Get("Accept-Ranges") == "" && resp.Header.Get("Content-Length") != "" {
-		w.Header().Set("Accept-Ranges", "bytes")
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(resp.StatusCode)
-	_, err = io.Copy(w, resp.Body)
-	if errors.Is(err, context.Canceled) || r.Context().Err() != nil {
-		return nil
-	}
-	return err
-}
-
 // RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son selon out (AAC stéréo par
 // défaut), MP4 fragmenté sur la sortie standard.
 // L'entrée est l'adresse du relais local (relay.go), qui accepte toujours les requêtes partielles (Range).

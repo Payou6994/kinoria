@@ -21,12 +21,14 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    # AetherEngine (lecteur natif) exige Xcode 27 / Swift 6.4 : image GitHub « xcode-27 » (encore en préversion).
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
 
       - name: Projet Xcode (XcodeGen)
         run: |
+          xcodebuild -version
           brew install xcodegen
           cd ios && xcodegen generate
 

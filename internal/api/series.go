@@ -269,6 +269,7 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 
 // episodeStream : GET /api/titles/{id}/episodes/{eid}/stream
 func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
+	w = &sentWriter{ResponseWriter: w}
 	t, src, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return

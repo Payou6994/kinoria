@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,7 +33,33 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 	return t, src, true
 }
 
+// sentWriter retient si la réponse a commencé : une erreur survenue ensuite ne s'écrit plus dans le corps,
+// où elle se mêlerait aux octets du film (les lecteurs natifs y voient un fichier qui change sous leurs yeux).
+type sentWriter struct {
+	http.ResponseWriter
+	sent bool
+}
+
+func (w *sentWriter) WriteHeader(code int) {
+	w.sent = true
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *sentWriter) Write(p []byte) (int, error) {
+	w.sent = true
+	return w.ResponseWriter.Write(p)
+}
+
+// Unwrap laisse http.ResponseController atteindre la connexion (vidage, délais).
+func (w *sentWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func playError(w http.ResponseWriter, err error) {
+	if sw, ok := w.(*sentWriter); ok && sw.sent {
+		if !errors.Is(err, context.Canceled) {
+			slog.Warn("lecture interrompue après le début de la réponse", "err", err)
+		}
+		return
+	}
 	switch {
 	case errors.Is(err, source.ErrBusy):
 		http.Error(w, "Les connexions de l'abonnement sont toutes utilisées (lecture ou TV en cours). Réessayez quand l'une d'elles se libère.", http.StatusConflict)
@@ -136,6 +163,7 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	w = &sentWriter{ResponseWriter: w}
 	t, src, ok := s.playable(w, r)
 	if !ok {
 		return

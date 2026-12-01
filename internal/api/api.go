@@ -33,6 +33,7 @@ type Server struct {
 	logos    logoCache    // logos des chaînes (sites tiers)
 	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
 	hls      hlsManager   // sessions HLS (Safari, application iOS)
+	tokens   playTokens   // jetons de lecture du lecteur natif iOS
 
 	mu          sync.Mutex
 	cache       map[string]cached
@@ -126,6 +127,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/live/{id}/logo", s.channelLogo)
 	mux.HandleFunc("GET /api/live/{id}/stream", s.hlsable(s.liveStream, true))
 	mux.HandleFunc("GET /api/hls/{sid}/{file}", s.hlsFile)
+	mux.HandleFunc("GET /api/play-token", s.playTokenHandler)
 	mux.HandleFunc("DELETE /api/hls/{sid}", s.hlsStop)
 	mux.HandleFunc("GET /api/live/{id}/guide", s.channelGuide)
 	mux.HandleFunc("GET /api/profiles/{pid}/channels/favorites", s.channelFavorites)
