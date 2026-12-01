@@ -65,10 +65,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Les épisodes n'ont pas de fiche technique : pas de transcodage ni de badge pour eux pour l'instant.
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
   // Version choisie sur la page du film (?source=), transmise à chaque appel ; sinon le serveur prend celle par défaut.
-  const source = episode ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
+  // Séries : version choisie pour toute la série, l'épisode est lu dans cette publication.
+  const source = new URLSearchParams(window.location.search).get("source") ?? "";
   // Lecteur natif : version par défaut = la meilleure (4K, Dolby Vision), que la TV décode elle-même.
-  const best = !episode && !source && !!nativePlayer();
-  const caps = !episode && !source && !best ? capsParam() : "";
+  const best = !source && !!nativePlayer();
+  const caps = !source && !best ? capsParam() : "";
   const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -155,7 +156,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   }, [info, resume, ready]);
 
   const next = info?.next;
-  const playNext = useCallback(() => next && navigate(playPath(id, next.id), { replace: true }), [id, next]);
+  const playNext = useCallback(() => next && navigate(playPath(id, next.id, Number(source) || undefined), { replace: true }), [id, next, source]);
 
   // Remux et transcodage produisent un flux sans index : un saut relance la conversion à partir de la position voulue.
   const remux = info?.mode === "remux" || info?.mode === "transcode";

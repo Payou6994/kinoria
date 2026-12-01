@@ -405,9 +405,23 @@ func movieTarget(src source.Source, t *store.Title, ver movieSource, ok bool) so
 	return source.Ref{Kind: "movie", ID: ver.StreamID, Container: ver.Container}
 }
 
-// sources : GET /api/titles/{id}/sources — versions disponibles d'un film.
+// versioned : film ou série dont on peut choisir la version, avec une source configurée.
+func (s *Server) versioned(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
+	t := s.getTitle(w, r)
+	if t == nil {
+		return nil, nil, false
+	}
+	src := s.app.Source()
+	if src == nil {
+		http.Error(w, "aucune source n'est configurée", http.StatusServiceUnavailable)
+		return nil, nil, false
+	}
+	return t, src, true
+}
+
+// sources : GET /api/titles/{id}/sources — versions disponibles d'un film ou d'une série.
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
-	t, src, ok := s.playable(w, r)
+	t, src, ok := s.versioned(w, r)
 	if !ok {
 		return
 	}
@@ -438,6 +452,14 @@ func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.S
 		ver := movieSource{Version: source.Version{
 			ID: st.Key, StreamID: strconv.FormatInt(st.Key, 10), Container: st.Container, Category: st.Category, Name: st.Name,
 		}}
+		if t.Kind == "series" {
+			// Série : la fiche d'un épisode déjà en cache décrit la publication (aucun appel au fournisseur).
+			if tc, ok := s.cachedEpisodeTech(ctx, t, st.Key); ok {
+				ver.Tech, ver.HasTech = tc, true
+			}
+			out = append(out, ver)
+			continue
+		}
 		if st.Tech != "" && json.Unmarshal([]byte(st.Tech), &ver.Tech) == nil {
 			ver.HasTech = true
 		} else if len(streams) > 1 && fetched < maxSourceTech {

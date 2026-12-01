@@ -152,6 +152,23 @@ FROM streams WHERE title_id = ? ORDER BY stream_key`, titleID)
 	return out, rows.Err()
 }
 
+// StreamEpisodes renvoie les épisodes en cache (JSON) d'une publication de série et leur date d'enregistrement.
+func (s *Store) StreamEpisodes(ctx context.Context, key int64) (string, time.Time, error) {
+	var v string
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT episodes, episodes_at FROM streams WHERE kind = 'series' AND stream_key = ?`, key).Scan(&v, &at)
+	if err != nil || at == 0 {
+		return v, time.Time{}, err
+	}
+	return v, time.Unix(at, 0), nil
+}
+
+// SetStreamEpisodes met en cache les épisodes (JSON) d'une publication de série.
+func (s *Store) SetStreamEpisodes(ctx context.Context, key int64, episodes string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE streams SET episodes = ?, episodes_at = ? WHERE kind = 'series' AND stream_key = ?`, episodes, at.Unix(), key)
+	return err
+}
+
 // SetStreamTech met en cache la fiche technique d'un flux.
 func (s *Store) SetStreamTech(ctx context.Context, kind string, key int64, tech string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE streams SET tech = ? WHERE kind = ? AND stream_key = ?`, tech, kind, key)
