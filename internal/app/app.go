@@ -347,6 +347,12 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 func (a *App) Run(ctx context.Context) {
 	go a.trendingLoop(ctx)
 	go a.enrichLoop(ctx)
+	// Qualités du catalogue (pastilles, filtre) : recalculées au démarrage, puis après chaque sync.
+	go func() {
+		if err := a.st.RefreshQuality(ctx, 0, catalog.StreamQuality); err != nil {
+			slog.Warn("qualités non recalculées", "err", err)
+		}
+	}()
 	retry := time.Minute
 	startup := true
 	for {

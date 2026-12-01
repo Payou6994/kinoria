@@ -39,7 +39,22 @@ export function CardArt({ title }: { title: Title }) {
         <span className="card-title">{title.name}</span>
       )}
       {title.new && <span className="card-new">Nouveau</span>}
+      <CardQuality quality={title.quality} />
     </>
+  );
+}
+
+/** Qualité la plus haute d'un titre, en haut à gauche de la vignette : « 4K · DV · ATMOS ». Sobre (pas de couleur par format,
+ * réservée à la fiche et au lecteur) ; le HDR n'est pas répété quand le Dolby Vision est là. */
+function CardQuality({ quality }: { quality?: string[] }) {
+  if (!quality?.length) return null;
+  const has = new Set(quality);
+  const parts = [has.has("4k") && "4K", has.has("dv") ? "DV" : has.has("hdr") && "HDR", has.has("atmos") && "Atmos"].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <span className="card-quality" aria-label={`Qualité : ${parts.join(", ")}`}>
+      {parts.join(" · ")}
+    </span>
   );
 }
 

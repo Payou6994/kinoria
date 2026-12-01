@@ -90,6 +90,9 @@ func (s *Syncer) Run(ctx context.Context) bool {
 		slog.Error("sync", "err", err)
 	} else {
 		slog.Info("sync terminée", "films", res.Movies, "series", res.Series, "chaines", res.Channels, "exclus", res.Excluded, "durée", res.Finished.Sub(res.Started).Round(time.Second))
+		if err := s.st.RefreshQuality(ctx, 0, StreamQuality); err != nil {
+			slog.Warn("sync : qualités non recalculées", "err", err)
+		}
 	}
 	s.mu.Lock()
 	s.running, s.last = false, res

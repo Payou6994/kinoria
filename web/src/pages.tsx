@@ -61,13 +61,17 @@ export function Browse({ query }: { query: HomeQuery }) {
   );
 }
 
-/** Filtres des pages Films et Séries, gardés dans l'adresse (?genre=&langue=&periode=&tri=). */
+/** Filtres des pages Films et Séries, gardés dans l'adresse (?genre=&langue=&periode=&qualite=&tri=). */
 export interface CatalogFilters {
   genre?: string;
   lang?: string;
   decade?: string;
+  quality?: string;
   sort?: string;
 }
+
+/** Libellés des qualités du filtre. */
+const QUALITIES: Record<string, string> = { "4k": "4K", dv: "Dolby Vision", hdr: "HDR", atmos: "Dolby Atmos" };
 
 const SORTS = [
   ["", "Suggestions"],
@@ -83,6 +87,7 @@ function catalogUrl(base: string, f: CatalogFilters) {
   if (f.genre) q.set("genre", f.genre);
   if (f.lang) q.set("langue", f.lang);
   if (f.decade) q.set("periode", f.decade);
+  if (f.quality) q.set("qualite", f.quality);
   if (f.sort) q.set("tri", f.sort);
   const qs = q.toString();
   return qs ? `${base}?${qs}` : base;
@@ -93,7 +98,7 @@ function catalogUrl(base: string, f: CatalogFilters) {
  * est choisi, grille de tous les titres correspondants, chargée par pages au défilement.
  */
 export function CatalogPage({ kind, label, base, filters }: { kind: Kind; label: string; base: string; filters: CatalogFilters }) {
-  const grid = !!(filters.lang || filters.decade || filters.sort);
+  const grid = !!(filters.lang || filters.decade || filters.quality || filters.sort);
   return (
     <>
       <SubHeader label={label} kind={kind} base={base} filters={filters} />
@@ -104,7 +109,7 @@ export function CatalogPage({ kind, label, base, filters }: { kind: Kind; label:
 
 function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; base: string; filters: CatalogFilters }) {
   const [genres, setGenres] = useState<Genre[]>([]);
-  const [facets, setFacets] = useState<{ languages: Facet[]; decades: Facet[] }>({ languages: [], decades: [] });
+  const [facets, setFacets] = useState<{ languages: Facet[]; decades: Facet[]; qualities: Facet[] }>({ languages: [], decades: [], qualities: [] });
 
   useEffect(() => {
     const ac = new AbortController();
@@ -118,8 +123,8 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
   }, [kind, filters.genre]);
 
   const set = (patch: Partial<CatalogFilters>) => navigate(catalogUrl(base, { ...filters, ...patch }), { replace: true });
-  const any = !!(filters.genre || filters.lang || filters.decade || filters.sort);
-  const grid = !!(filters.lang || filters.decade || filters.sort);
+  const any = !!(filters.genre || filters.lang || filters.decade || filters.quality || filters.sort);
+  const grid = !!(filters.lang || filters.decade || filters.quality || filters.sort);
   // Valeur choisie absente de la liste (aucun titre pour l'instant) : gardée pour rester affichée.
   const langs = facets.languages.some((l) => l.value === filters.lang) || !filters.lang ? facets.languages : [{ value: filters.lang, count: 0 }, ...facets.languages];
 
@@ -162,9 +167,20 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
             </option>
           ))}
         </select>
+        <select className="filter" data-nav-item value={filters.quality ?? ""} onChange={(e) => set({ quality: e.target.value || undefined })} aria-label="Qualité">
+          <option value="">Toutes les qualités</option>
+          {facets.qualities.map((q) => (
+            <option key={q.value} value={q.value}>
+              {QUALITIES[q.value] ?? q.value}
+            </option>
+          ))}
+          {filters.quality && !facets.qualities.some((q) => q.value === filters.quality) && (
+            <option value={filters.quality}>{QUALITIES[filters.quality] ?? filters.quality}</option>
+          )}
+        </select>
         <select className="filter" data-nav-item value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label="Tri">
-          {/* « Suggestions » (rangées) n'a de sens que sans langue ni période. */}
-          {SORTS.filter(([v]) => v || !(filters.lang || filters.decade)).map(([v, l]) => (
+          {/* « Suggestions » (rangées) n'a de sens que sans langue, période ni qualité. */}
+          {SORTS.filter(([v]) => v || !(filters.lang || filters.decade || filters.quality)).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>

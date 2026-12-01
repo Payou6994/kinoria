@@ -927,6 +927,12 @@ paths:
           description: Décennie (1900 à 2100, multiple de 10).
           schema:
             type: integer
+        - name: quality
+          in: query
+          description: Qualité repérée parmi les versions du titre.
+          schema:
+            type: string
+            enum: [4k, dv, hdr, atmos]
         - name: sort
           in: query
           schema:
@@ -984,7 +990,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [languages, decades]
+                required: [languages, decades, qualities]
                 properties:
                   languages:
                     type: [array, "null"]
@@ -992,6 +998,11 @@ paths:
                       $ref: "#/components/schemas/Count"
                   decades:
                     type: [array, "null"]
+                    items:
+                      $ref: "#/components/schemas/Count"
+                  qualities:
+                    type: array
+                    description: Qualités présentes (4k, dv, hdr, atmos) et nombre de titres.
                     items:
                       $ref: "#/components/schemas/Count"
         "400":
@@ -2605,6 +2616,12 @@ components:
         new:
           type: boolean
           description: Ajouté depuis moins de 7 jours (hors premier import).
+        quality:
+          type: array
+          description: Qualités repérées parmi les versions (catégories, noms, fiches techniques), sans appel au fournisseur.
+          items:
+            type: string
+            enum: [4k, dv, hdr, atmos]
 
     TitleList:
       type: [array, "null"]

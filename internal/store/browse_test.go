@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,7 +50,7 @@ func TestPageAndFacets(t *testing.T) {
 	if len(ts) != 2 || ts[0].Name != "Zodiac" {
 		t.Fatalf("drames par année : %v", names(ts))
 	}
-	langs, decades, err := st.Facets(ctx, "movie", "")
+	langs, decades, _, err := st.Facets(ctx, "movie", "", nil)
 	if err != nil || len(langs) != 3 || langs[0] != (Count{"fr", 2}) {
 		t.Fatalf("langues : %+v %v", langs, err)
 	}
@@ -62,5 +63,41 @@ func TestPageAndFacets(t *testing.T) {
 	}
 	if _, total, _ := st.Page(ctx, Filter{Kind: "movie", Lang: "fr"}, "added", 10, 0); total != 2 {
 		t.Fatalf("langue gardée : %d", total)
+	}
+}
+
+func TestRefreshQualityAndFilter(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "Dune", Year: 2021, Poster: "p"},
+		{Kind: "movie", SourceID: 2, Name: "Amélie", Year: 2001, Poster: "p"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetTech(ctx, 1, "4k-dv"); err != nil {
+		t.Fatal(err)
+	}
+	fn := func(name, category, tech string) []string {
+		if tech == "4k-dv" {
+			return []string{"4k", "dv", "hdr"}
+		}
+		return nil
+	}
+	if err := st.RefreshQuality(ctx, 0, fn); err != nil {
+		t.Fatal(err)
+	}
+	ts, total, err := st.Page(ctx, Filter{Kind: "movie", Quality: "dv"}, "name", 10, 0)
+	if err != nil || total != 1 || ts[0].Name != "Dune" || strings.Join(ts[0].Quality, ",") != "4k,dv,hdr" {
+		t.Fatalf("filtre Dolby Vision : %+v %d %v", ts, total, err)
+	}
+	_, _, q, err := st.Facets(ctx, "movie", "", []string{"4k", "dv", "hdr", "atmos"})
+	if err != nil || len(q) != 3 || q[0] != (Count{"4k", 1}) {
+		t.Fatalf("qualités : %+v %v", q, err)
 	}
 }
