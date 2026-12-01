@@ -38,7 +38,8 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 // où elle se mêlerait aux octets du film (les lecteurs natifs y voient un fichier qui change sous leurs yeux).
 type sentWriter struct {
 	http.ResponseWriter
-	sent bool
+	sent  bool
+	admin bool // compte administrateur : voit la raison technique d'un échec de conversion
 }
 
 func (w *sentWriter) WriteHeader(code int) {
@@ -55,6 +56,13 @@ func (w *sentWriter) Write(p []byte) (int, error) {
 func (w *sentWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func playError(w http.ResponseWriter, err error) {
+	// Conversion arrêtée par ffmpeg : sa raison, pour un administrateur (voir sentWriter.admin).
+	var fe *play.FFmpegError
+	if sw, ok := w.(*sentWriter); ok && !sw.sent && sw.admin && errors.As(err, &fe) && fe.Reason != "" {
+		slog.Error("api", "err", err)
+		http.Error(w, "La conversion a échoué : "+fe.Reason, http.StatusInternalServerError)
+		return
+	}
 	if sw, ok := w.(*sentWriter); ok && sw.sent {
 		if !errors.Is(err, context.Canceled) {
 			slog.Warn("lecture interrompue après le début de la réponse", "err", err)
@@ -192,7 +200,7 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
-	w = &sentWriter{ResponseWriter: w}
+	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
 	t, src, ok := s.playable(w, r)
 	if !ok {
 		return

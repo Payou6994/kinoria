@@ -272,6 +272,8 @@ export interface AdminStatus {
   syncIntervalMin: number;
   account: { summary?: string; active?: number; max?: number; error?: string } | null;
   streams: { active: number; max: number };
+  /** Transcodage matériel (GPU) : disponible, pilote retenu, ou raison de l'échec. */
+  transcode?: { device?: string; available: boolean; message?: string; driver?: string };
   /** Application Kinoria TV embarquée dans l'image (null : absente). */
   tvApp: { size: number; built: string } | null;
 }

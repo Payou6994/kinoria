@@ -304,7 +304,7 @@ func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 // Une chaîne regardée par plusieurs spectateurs n'utilise qu'une connexion chez le fournisseur (play.Hub) : seule son
 // ouverture réserve une connexion, libérée quand le dernier spectateur part.
 func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
-	w = &sentWriter{ResponseWriter: w}
+	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
 	id, ok := pathID(r, "id")
 	if !ok {
 		http.NotFound(w, r)
