@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,8 +62,12 @@ func New(c Config) *Client {
 	}
 }
 
-// redact masque les identifiants dans un texte (adresse, message d'erreur).
+// queryPart : paramètres d'une adresse (jeton du serveur de diffusion, identifiants).
+var queryPart = regexp.MustCompile(`\?[^\s"']+`)
+
+// redact masque les identifiants et les paramètres d'adresse (jetons) dans un texte (adresse, message d'erreur).
 func (c *Client) redact(s string) string {
+	s = queryPart.ReplaceAllString(s, "?***")
 	for _, secret := range []string{c.pass, url.QueryEscape(c.pass), url.PathEscape(c.pass), c.user, url.QueryEscape(c.user), url.PathEscape(c.user)} {
 		if len(secret) >= 2 {
 			s = strings.ReplaceAll(s, secret, "***")
@@ -701,6 +706,9 @@ func (c *Client) openURL(ctx context.Context, u, rangeHeader string) (*http.Resp
 	}
 	resp, err := c.stream.Do(req)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err() // lecture abandonnée : rien à signaler
+		}
 		return nil, errors.New(c.redact(err.Error()))
 	}
 	switch {

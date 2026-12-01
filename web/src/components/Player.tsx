@@ -191,6 +191,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         url: `${location.origin}${base}/stream?${q}${t}`,
         title: info.title.name,
         subtitle: info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
+        quality: [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter(Boolean).join(" · "),
         startMs: Math.round(resume * 1000),
         durationMs: Math.round((info.duration || 0) * 1000),
         progressUrl: pid ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",

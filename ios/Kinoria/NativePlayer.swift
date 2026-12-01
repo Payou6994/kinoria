@@ -14,6 +14,7 @@ struct PlayRequest: Decodable {
     let url: String
     var title: String = ""
     var subtitle: String = ""
+    var quality: String = "" // « 4K · Dolby Vision » : version réellement lue
     var startMs: Double = 0
     var durationMs: Double = 0
     var progressUrl: String = ""
@@ -167,13 +168,20 @@ final class NativePlayerController: AVPlayerViewController {
 
     /// Titre affiché par « À l'écoute » et l'écran verrouillé.
     private func stageNowPlaying(_ engine: AetherEngine) {
-        let name = [request.title, request.subtitle].filter { !$0.isEmpty }.joined(separator: " · ")
-        guard !name.isEmpty else { return }
-        let item = AVMutableMetadataItem()
-        item.identifier = .commonIdentifierTitle
-        item.value = name as NSString
-        item.extendedLanguageTag = "und"
-        engine.setExternalMetadata([item])
+        // Titre en haut du lecteur ; épisode et qualité de la version lue en dessous.
+        let detail = [request.subtitle, request.quality].filter { !$0.isEmpty }.joined(separator: " · ")
+        let items = [(AVMetadataIdentifier.commonIdentifierTitle, request.title),
+                     (AVMetadataIdentifier.iTunesMetadataTrackSubTitle, detail)]
+            .filter { !$0.1.isEmpty }
+            .map { identifier, value -> AVMetadataItem in
+                let item = AVMutableMetadataItem()
+                item.identifier = identifier
+                item.value = value as NSString
+                item.extendedLanguageTag = "und"
+                return item
+            }
+        guard !items.isEmpty else { return }
+        engine.setExternalMetadata(items)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
