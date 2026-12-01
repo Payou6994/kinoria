@@ -324,9 +324,43 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 			return n > 0, source.ErrBusy
 		}
 		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg)
-		return n > 0, fmt.Errorf("conversion interrompue : %w", waitErr)
+		return n > 0, &FFmpegError{Err: waitErr, Reason: ffmpegReason(msg)}
 	}
 	return n > 0, copyErr
+}
+
+// FFmpegError : ffmpeg s'est arrêté en erreur. Reason résume sa cause (dernières lignes d'erreur), montrée aux
+// administrateurs à la place de « erreur interne ».
+type FFmpegError struct {
+	Err    error
+	Reason string
+}
+
+func (e *FFmpegError) Error() string { return "conversion interrompue : " + e.Err.Error() }
+func (e *FFmpegError) Unwrap() error { return e.Err }
+
+// ffmpegReason garde, de la sortie d'erreur de ffmpeg, les trois premières lignes qui disent pourquoi (erreur, échec,
+// fonction absente), sans les listes de formats, les lignes de fin génériques ni l'adresse du relais.
+func ffmpegReason(stderr string) string {
+	var keep []string
+	for _, l := range strings.Split(stderr, "\n") {
+		l = strings.TrimSpace(l)
+		low := strings.ToLower(l)
+		if l == "" || len(l) >= 200 || strings.Contains(l, "http://") || strings.Contains(low, "terminating thread") || strings.Contains(low, "conversion failed") {
+			continue
+		}
+		if strings.Contains(low, "error") || strings.Contains(low, "failed") || strings.Contains(low, "not implemented") || strings.Contains(low, "invalid") {
+			// Sans l'adresse mémoire de ffmpeg (« [vf#0:0 @ 0x7f31…] ») : illisible et changeante.
+			if i := strings.Index(l, "] "); strings.HasPrefix(l, "[") && i > 0 {
+				l = l[i+2:]
+			}
+			keep = append(keep, l)
+		}
+		if len(keep) == 3 {
+			break
+		}
+	}
+	return strings.Join(keep, " · ")
 }
 
 type flushWriter struct {

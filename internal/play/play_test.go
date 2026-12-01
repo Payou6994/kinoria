@@ -169,3 +169,17 @@ func TestAudioAAC51(t *testing.T) {
 		t.Fatalf("AAC 5.1 : %q %s", got, AudioAAC51)
 	}
 }
+
+// Raison d'un échec de ffmpeg : les dernières lignes d'erreur, sans les listes de formats (journal réel du NAS).
+func TestFFmpegReason(t *testing.T) {
+	stderr := "yuv420p yuyv422 rgb24 bgr24 yuv422p\n    dst: vaapi\n" +
+		"[vf#0:0 @ 0x7f3103426580] Error reinitializing filters!\n" +
+		"[vf#0:0 @ 0x7f3103426580] Task finished with error code: -38 (Function not implemented)\n" +
+		"[vost#0:0/h264_vaapi @ 0x7f31040fba80] [enc:h264_vaapi @ 0x7f3109122ec0] Could not open encoder before EOF\n" +
+		"[vost#0:0/h264_vaapi @ 0x7f31040fba80] Task finished with error code: -22 (Invalid argument)\n" +
+		"Conversion failed!\n"
+	got := ffmpegReason(stderr)
+	if !strings.Contains(got, "Error reinitializing filters!") || !strings.Contains(got, "Function not implemented") || strings.Contains(got, "yuv420p") || strings.Contains(got, "0x7f") {
+		t.Fatalf("raison : %q", got)
+	}
+}

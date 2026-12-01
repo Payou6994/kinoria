@@ -312,6 +312,18 @@ function Dashboard() {
           <span className="stat-label">Tendance TMDb</span>
           <span className="stat-small">{s.trending.error ? <span className="error">{s.trending.error}</span> : `mise à jour ${when(s.trending.at)}`}</span>
         </div>
+        {s.transcode && (
+          <div className="stat">
+            <span className="stat-label">Transcodage GPU</span>
+            <span className="stat-small">
+              {s.transcode.available ? (
+                `disponible${s.transcode.driver ? ` (pilote ${s.transcode.driver})` : ""}`
+              ) : (
+                <span className="error">{s.transcode.message ?? "indisponible"}</span>
+              )}
+            </span>
+          </div>
+        )}
       </div>
       <div className="panel">
         <h3>Compte du fournisseur</h3>
