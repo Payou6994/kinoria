@@ -48,6 +48,7 @@ type Enrichment struct {
 	Popularity  float64
 	Votes       int    // nombre de votes TMDb de la note
 	Lang        string // langue d'origine (ISO 639-1 : fr, en, ja…)
+	Runtime     int    // durée en minutes (films), 0 si inconnue
 }
 
 // EnrichCounts renvoie le nombre de titres avec un id TMDb et le nombre restant à enrichir.
@@ -75,11 +76,19 @@ UPDATE titles SET
 	backdrop    = CASE WHEN ? <> '' THEN ? ELSE backdrop END,
 	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?, tmdb_poster = ?,
 	orig_lang   = CASE WHEN ? <> '' THEN ? ELSE orig_lang END,
+	runtime     = CASE WHEN ? > 0 THEN ? ELSE runtime END,
 	enriched_at = ?
 WHERE id = ?`,
 		e.Description, e.Description, e.Genres, e.Genres, e.Votes, e.Rating, e.Votes, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
-		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, now, id)
+		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, e.Runtime, e.Runtime, now, id)
 	return err
+}
+
+// Runtime renvoie la durée d'un film chez TMDb, en secondes (0 si inconnue).
+func (s *Store) Runtime(ctx context.Context, id int64) (int, error) {
+	var min int
+	err := s.db.QueryRowContext(ctx, `SELECT runtime FROM titles WHERE id = ?`, id).Scan(&min)
+	return min * 60, err
 }
 
 // SetTrending remplace le classement « tendance » d'un type (ids TMDb dans l'ordre).

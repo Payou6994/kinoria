@@ -161,6 +161,7 @@ func migrate(db *sql.DB) error {
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
+		{"runtime", "INTEGER NOT NULL DEFAULT 0"}, // durée du film chez TMDb, en minutes
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -170,7 +171,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
-		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes" || c.name == "orig_lang") && have["enriched_at"] {
+		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes" || c.name == "orig_lang" || c.name == "runtime") && have["enriched_at"] {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}

@@ -268,12 +268,16 @@ func TestTechOfDolbyVisionAndAudioProfile(t *testing.T) {
 	}
 	raw := `{"video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084","codec_tag_string":"[0][0][0][0]",
 		"side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8}]},
-		"audio":{"codec_name":"dts","profile":"DTS-HD MA","channels":8}}`
+		"audio":[{"codec_name":"dts","profile":"DTS-HD MA","channels":8,"tags":{"language":"fre","title":"VFF"}},
+			{"codec_name":"truehd","profile":"Dolby TrueHD + Dolby Atmos","channels":8,"tags":{"language":"eng"}}]}`
 	if err := json.Unmarshal([]byte(raw), &info); err != nil {
 		t.Fatal(err)
 	}
 	tc := techOf("mkv", 60000, 0, info.Video, info.Audio)
 	if tc.HDR != "Dolby Vision" || tc.AudioProfile != "DTS-HD MA" || tc.Channels != 8 {
 		t.Fatalf("fiche : %+v", tc)
+	}
+	if len(tc.Audio) != 2 || tc.Audio[0].Lang != "fre" || tc.Audio[0].Title != "VFF" || tc.Audio[1].Profile != "Dolby TrueHD + Dolby Atmos" {
+		t.Fatalf("pistes son : %+v", tc.Audio)
 	}
 }

@@ -95,7 +95,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [menu, setMenu] = useState(false);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
-  const techState = useTech(id, !episode);
+  const techState = useTech(id, !episode, [source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&"));
   const tech = techState === "error" ? null : techState;
   const pid = useProfile()?.id ?? 0;
   // Position de départ : ?t= imposé (« Recommencer » : t=0), sinon la position enregistrée du profil.

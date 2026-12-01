@@ -11,6 +11,7 @@ const ffmpegHead = `Input #0, matroska,webm, from 'http://127.0.0.1:1/k':
       Metadata:
         title           : VFF
   Stream #0:2(eng): Audio: eac3, 48000 Hz, stereo, fltp, 224 kb/s
+  Stream #0:5(eng): Audio: dts (DTS-HD MA), 48000 Hz, 7.1, s32p (24 bit)
   Stream #0:3(fre): Subtitle: subrip (default) (forced)
       Metadata:
         title           : Forcés
@@ -26,6 +27,7 @@ func TestParseTracks(t *testing.T) {
 	want := []Track{
 		{Kind: "audio", Index: 0, Lang: "fre", Codec: "ac3", Channels: "5.1(side)", Title: "VFF", Default: true},
 		{Kind: "audio", Index: 1, Lang: "eng", Codec: "eac3", Channels: "stereo"},
+		{Kind: "audio", Index: 2, Lang: "eng", Codec: "dts", Channels: "7.1", Profile: "DTS-HD MA"},
 		{Kind: "subtitle", Index: 0, Lang: "fre", Codec: "subrip", Title: "Forcés", Default: true, Forced: true},
 		{Kind: "subtitle", Index: 1, Codec: "hdmv_pgs_subtitle"},
 	}
