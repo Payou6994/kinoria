@@ -74,14 +74,29 @@ func playError(w http.ResponseWriter, err error) {
 }
 
 // errNoTranscode : le navigateur ne lit pas le HEVC et le serveur ne peut pas le transcoder.
-type errNoTranscode struct{ reason string }
+type errNoTranscode struct{ reason, advice string }
+
+// hevcAdvice : quoi faire quand ce navigateur ne lit pas le HEVC, selon l'appareil (identifiant du navigateur).
+func hevcAdvice(ua string) string {
+	switch {
+	case strings.Contains(ua, "Firefox"):
+		return "Firefox ne lit pas le HEVC : essayez Edge, Chrome ou Safari."
+	case strings.Contains(ua, "Android"):
+		return "Essayez l'application Kinoria TV, ou un navigateur récent (Chrome à jour)."
+	case strings.Contains(ua, "Linux"):
+		return "Les navigateurs sous Linux lisent rarement le HEVC : essayez l'application Kinoria TV ou un appareil Apple."
+	case strings.Contains(ua, "Windows"):
+		return "Essayez Edge, ou Chrome à jour (avec le décodage matériel du HEVC)."
+	}
+	return "Essayez Safari, Edge ou Chrome à jour."
+}
 
 func (e errNoTranscode) Error() string {
 	msg := "Ce navigateur ne lit pas la vidéo HEVC de ce film et le transcodage matériel n'est pas disponible sur le serveur."
 	if e.reason != "" {
 		msg += " (" + e.reason + ")"
 	}
-	return msg + " Essayez Safari, Edge ou Chrome sous Windows."
+	return msg + " " + e.advice
 }
 
 // browserAudio : sons que tous les navigateurs lisent dans un MP4.
@@ -140,7 +155,7 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 		if tc.VideoCodec == "hevc" {
 			hw := s.hardware()
 			if !hw.Available {
-				return info, tc, target, errNoTranscode{hw.Message}
+				return info, tc, target, errNoTranscode{hw.Message, hevcAdvice(r.UserAgent())}
 			}
 			info.Mode = play.Transcode
 		}
