@@ -1079,6 +1079,7 @@ paths:
         - $ref: "#/components/parameters/Hevc"
         - $ref: "#/components/parameters/Direct"
         - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           description: Informations de lecture.
@@ -1143,6 +1144,7 @@ paths:
         - $ref: "#/components/parameters/Hevc"
         - $ref: "#/components/parameters/Direct"
         - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/Audio"
         - $ref: "#/components/parameters/Sid"
@@ -1318,6 +1320,7 @@ paths:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
         - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           $ref: "#/components/responses/Tracks"
@@ -1384,10 +1387,11 @@ paths:
       tags: [Lecture]
       operationId: sources
       summary: Versions d'un film
-      description: Versions disponibles (qualité, HDR, langue), de la meilleure à la moins bonne, avec celle lue par défaut.
+      description: "Versions disponibles, de la plus fidèle à la moins fidèle (définition, puis HDR : Dolby Vision > HDR10+ > HDR10 > HLG > SDR, puis débit, puis son), avec celle lue par défaut : la plus fidèle que l'appareil lit. Les publications identiques (même image, même son, débit à 5 % près) sont regroupées."
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/Best"
+        - $ref: "#/components/parameters/Caps"
       responses:
         "200":
           description: Versions.
@@ -2239,6 +2243,13 @@ components:
       schema:
         type: string
         enum: ["1"]
+    Caps:
+      name: caps
+      in: query
+      description: "Ce que lit le navigateur, séparé par des virgules : `4k` (HEVC sur un écran 2160p), `dv` (Dolby Vision). Sans ce paramètre ni `best`, la version par défaut est au plus en 1080p, sans Dolby Vision."
+      schema:
+        type: string
+        example: 4k,dv
     Start:
       name: start
       in: query
@@ -2817,11 +2828,14 @@ components:
           description: Identifiant de la version (paramètre `source`).
         label:
           type: string
-          description: Libellé (« HD 1080p · HDR · VOSTFR »…).
+          description: Libellé (« HD 1080p · HDR · VOSTFR »…), complété par le son puis le débit quand deux versions auraient le même.
         resolution:
           type: string
         hdr:
           type: string
+        audio:
+          type: string
+          description: Son (« Dolby TrueHD Atmos 7.1 », « Dolby Digital 5.1 »…), si la fiche du fournisseur le donne.
         flags:
           type: array
           items:
@@ -2834,6 +2848,7 @@ components:
           description: Catégorie chez le fournisseur.
         bitrate:
           type: integer
+          description: Débit en kb/s.
         default:
           type: boolean
           description: Version lue par défaut.

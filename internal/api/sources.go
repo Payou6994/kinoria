@@ -31,12 +31,14 @@ type sourceView struct {
 	Label      string   `json:"label"`
 	Resolution string   `json:"resolution,omitempty"`
 	HDR        string   `json:"hdr,omitempty"`
+	Audio      string   `json:"audio,omitempty"` // « Dolby TrueHD Atmos 7.1 », « Dolby Digital 5.1 »…
 	Flags      []string `json:"flags,omitempty"` // VOSTFR, MULTI…
 	Container  string   `json:"container"`
 	Category   string   `json:"category,omitempty"`
-	Bitrate    int      `json:"bitrate,omitempty"`
+	Bitrate    int      `json:"bitrate,omitempty"` // kb/s
 	Default    bool     `json:"default,omitempty"`
-	rank       int
+
+	res, hdr, sound, channels int // rangs de classement (plus grand = plus fidèle)
 }
 
 // loadSources renvoie les versions d'un film avec leur fiche technique.
@@ -60,6 +62,77 @@ func hasAny(s string, words []string) bool {
 	return false
 }
 
+// hdrRank classe la dynamique d'image : Dolby Vision > HDR10+ > HDR10 > HLG > SDR.
+func hdrRank(hdr string) int {
+	switch hdr {
+	case "Dolby Vision":
+		return 5
+	case "HDR10+":
+		return 4
+	case "HDR10", "HDR":
+		return 3
+	case "HLG":
+		return 2
+	}
+	return 0
+}
+
+// audioName décrit le son d'une version et le classe : sans perte (TrueHD, DTS-HD MA) > E-AC3 > AC3 / DTS > AAC.
+// Atmos passe devant son format de base.
+func audioName(codec, profile string) (string, int) {
+	p := strings.ToLower(profile)
+	var name string
+	var rank int
+	switch codec {
+	case "truehd":
+		name, rank = "Dolby TrueHD", 8
+	case "dts":
+		switch {
+		case strings.Contains(p, "dts:x") || strings.Contains(p, "dts-x"):
+			name, rank = "DTS:X", 9
+		case strings.Contains(p, "ma"):
+			name, rank = "DTS-HD MA", 8
+		case strings.Contains(p, "hd"):
+			name, rank = "DTS-HD", 5
+		default:
+			name, rank = "DTS", 4
+		}
+	case "flac", "alac", "pcm_s16le", "pcm_s24le", "pcm_bluray":
+		name, rank = "PCM / FLAC", 7
+	case "eac3":
+		name, rank = "Dolby Digital Plus", 5
+	case "ac3":
+		name, rank = "Dolby Digital", 4
+	case "aac":
+		name, rank = "AAC", 2
+	case "":
+		return "", 0
+	default:
+		name, rank = strings.ToUpper(codec), 1
+	}
+	if strings.Contains(p, "atmos") {
+		name, rank = name+" Atmos", rank+2
+	}
+	return name, rank
+}
+
+// channelsName : « 7.1 », « 5.1 », « stéréo »…
+func channelsName(n int) string {
+	switch {
+	case n == 8:
+		return "7.1"
+	case n == 6:
+		return "5.1"
+	case n == 2:
+		return "stéréo"
+	case n == 1:
+		return "mono"
+	case n > 0:
+		return strconv.Itoa(n) + " canaux"
+	}
+	return ""
+}
+
 // describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
 func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate}
@@ -78,24 +151,39 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	}
 	v.HDR = tc.HDR
 	switch {
+	case v.HDR == "Dolby Vision":
 	case hasAny(text, []string{"DOLBY VISION", " DV ", "DOVI"}):
 		v.HDR = "Dolby Vision"
+	case v.HDR == "" && strings.Contains(text, "HDR10+"):
+		v.HDR = "HDR10+"
 	case v.HDR == "" && strings.Contains(text, "HDR"):
 		v.HDR = "HDR"
 	}
 	v.Flags = catalog.Labels(rules, ver.Category+" "+ver.Name)
 	switch v.Resolution {
 	case "4K":
-		v.rank = 40
+		v.res = 40
 	case "1080p":
-		v.rank = 30
+		v.res = 30
 	case "720p":
-		v.rank = 20
+		v.res = 20
 	case "SD":
-		v.rank = 10
+		v.res = 10
 	default:
-		v.rank = 25 // inconnue : le plus souvent de la HD
+		v.res = 25 // inconnue : le plus souvent de la HD
 	}
+	v.hdr = hdrRank(v.HDR)
+	var name string
+	name, v.sound = audioName(tc.AudioCodec, tc.AudioProfile)
+	v.channels = tc.Channels
+	v.Audio = strings.TrimSpace(name + " " + channelsName(tc.Channels))
+	v.Label = v.baseLabel()
+	return v
+}
+
+// baseLabel : définition, HDR et étiquettes (VOSTFR…). Le son et le débit ne s'ajoutent que pour distinguer
+// deux versions qui auraient sinon le même libellé (voir distinguish).
+func (v sourceView) baseLabel() string {
 	parts := []string{}
 	switch v.Resolution {
 	case "":
@@ -111,25 +199,60 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 		parts = append(parts, v.HDR)
 	}
 	parts = append(parts, v.Flags...)
-	v.Label = strings.Join(parts, " · ")
-	return v
+	return strings.Join(parts, " · ")
 }
 
-// sourceViews regroupe les sources de même qualité (souvent le même fichier publié dans plusieurs catégories),
-// les classe de la meilleure à la moins bonne et marque la version lue par défaut (la meilleure si best).
-func sourceViews(srcs []movieSource, rules []catalog.Rule, best bool) []sourceView {
-	byLabel := map[string]int{}
+// closeBitrate : deux débits égaux à 5 % près (ou l'un inconnu).
+func closeBitrate(a, b int) bool {
+	if a == 0 || b == 0 {
+		return true
+	}
+	d := a - b
+	if d < 0 {
+		d = -d
+	}
+	return d*20 <= max(a, b)
+}
+
+// same : même fichier publié deux fois (catégorie de genre…) : même image, même son, même débit à 5 % près.
+func same(a, b sourceView) bool {
+	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.Bitrate, b.Bitrate)
+}
+
+// better dit si a est plus fidèle que b : définition, puis HDR, puis débit (écart de plus de 5 %), puis son.
+func better(a, b sourceView) bool {
+	if a.res != b.res {
+		return a.res > b.res
+	}
+	if a.hdr != b.hdr {
+		return a.hdr > b.hdr
+	}
+	if !closeBitrate(a.Bitrate, b.Bitrate) {
+		return a.Bitrate > b.Bitrate
+	}
+	if a.sound != b.sound {
+		return a.sound > b.sound
+	}
+	return a.channels > b.channels
+}
+
+// sourceViews regroupe les sources identiques (souvent le même fichier publié dans plusieurs catégories),
+// les classe de la plus fidèle à la moins fidèle et marque la version lue par défaut : la plus fidèle que
+// l'appareil sait lire (voir deviceCaps).
+func sourceViews(srcs []movieSource, rules []catalog.Rule, caps deviceCaps) []sourceView {
 	var out []sourceView
+next:
 	for _, ver := range srcs {
 		v := describe(ver, rules)
-		if i, ok := byLabel[v.Label]; ok {
-			// Même étiquette : on garde la source la mieux décrite (débit connu).
-			if out[i].Bitrate == 0 && v.Bitrate > 0 {
-				out[i] = v
+		for i := range out {
+			if same(out[i], v) {
+				// Même fichier : on garde la source la mieux décrite (débit connu).
+				if out[i].Bitrate == 0 && v.Bitrate > 0 {
+					out[i] = v
+				}
+				continue next
 			}
-			continue
 		}
-		byLabel[v.Label] = len(out)
 		out = append(out, v)
 	}
 	// Sources sans aucune indication de qualité : le plus souvent le fichier HD déjà listé, republié dans une
@@ -149,38 +272,79 @@ func sourceViews(srcs []movieSource, rules []catalog.Rule, best bool) []sourceVi
 		}
 		out = kept
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].rank > out[j].rank })
+	sort.SliceStable(out, func(i, j int) bool { return better(out[i], out[j]) })
+	distinguish(out)
 	if len(out) > 0 {
-		i := 0
-		if !best {
-			i = defaultSource(out)
-		}
-		out[i].Default = true
+		out[caps.pick(out)].Default = true
 	}
 	return out
 }
 
-// defaultSource choisit la version la plus sûre à lire dans un navigateur : la meilleure sans Dolby Vision
-// (couleurs faussées hors des appareils compatibles) et au plus en 1080p ; à défaut la meilleure disponible.
-func defaultSource(views []sourceView) int {
-	best := -1
-	for i, v := range views {
-		if v.HDR == "Dolby Vision" || v.Resolution == "4K" {
-			continue
+// distinguish complète les libellés identiques par le son quand il diffère, puis par le débit, pour que le choix
+// montre ce qui sépare les versions.
+func distinguish(views []sourceView) {
+	sounds := map[string]map[string]bool{} // libellé → sons différents parmi les versions qui le portent
+	for _, v := range views {
+		if sounds[v.Label] == nil {
+			sounds[v.Label] = map[string]bool{}
 		}
-		if best < 0 || v.rank > views[best].rank {
-			best = i
+		sounds[v.Label][v.Audio] = true
+	}
+	for i := range views {
+		if len(sounds[views[i].Label]) > 1 && views[i].Audio != "" {
+			views[i].Label += " · " + views[i].Audio
 		}
 	}
-	if best < 0 {
-		best = 0
+	n := map[string]int{}
+	for _, v := range views {
+		n[v.Label]++
 	}
-	return best
+	for i := range views {
+		if n[views[i].Label] > 1 && views[i].Bitrate > 0 {
+			views[i].Label += " · " + strings.Replace(strconv.FormatFloat(float64(views[i].Bitrate)/1000, 'f', 1, 64), ".", ",", 1) + " Mb/s"
+		}
+	}
 }
 
-// wantsBest : le client lit tout (?best=1, lecteur natif de Kinoria TV) ; la version par défaut est alors la
-// meilleure, 4K et Dolby Vision comprises.
-func wantsBest(r *http.Request) bool { return r.URL.Query().Get("best") == "1" }
+// deviceCaps : ce que l'appareil sait lire. Sans indication, un navigateur : 1080p au plus, sans Dolby Vision
+// (couleurs faussées hors des appareils compatibles). Les lecteurs natifs de Kinoria lisent tout (?best=1) ;
+// un navigateur annonce le reste par ?caps=4k,dv.
+type deviceCaps struct {
+	all, uhd, dv bool
+}
+
+func capsOf(r *http.Request) deviceCaps {
+	q := r.URL.Query()
+	if q.Get("best") == "1" {
+		return deviceCaps{all: true}
+	}
+	var c deviceCaps
+	for _, k := range strings.Split(q.Get("caps"), ",") {
+		switch strings.TrimSpace(k) {
+		case "4k":
+			c.uhd = true
+		case "dv":
+			c.dv = true
+		}
+	}
+	return c
+}
+
+// allows dit si l'appareil lit cette version.
+func (c deviceCaps) allows(v sourceView) bool {
+	return c.all || (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
+}
+
+// pick rend l'index de la version par défaut parmi des versions déjà classées : la première que l'appareil lit,
+// à défaut la plus fidèle.
+func (c deviceCaps) pick(views []sourceView) int {
+	for i, v := range views {
+		if c.allows(v) {
+			return i
+		}
+	}
+	return 0
+}
 
 // pickSource renvoie la source demandée (?source=<id de relation>) ou celle par défaut.
 // ok est faux si les sources sont inconnues.
@@ -192,7 +356,7 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 	}
 	want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64)
 	if want == 0 {
-		for _, v := range sourceViews(srcs, s.versionRules(), wantsBest(r)) {
+		for _, v := range sourceViews(srcs, s.versionRules(), capsOf(r)) {
 			if v.Default {
 				want = v.ID
 			}
@@ -224,7 +388,7 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	views := sourceViews(srcs, s.versionRules(), wantsBest(r))
+	views := sourceViews(srcs, s.versionRules(), capsOf(r))
 	if views == nil {
 		views = []sourceView{}
 	}

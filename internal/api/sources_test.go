@@ -1,6 +1,8 @@
 package api
 
 import (
+	"fmt"
+	"net/http/httptest"
 	"testing"
 
 	"kinoria/internal/app"
@@ -21,7 +23,7 @@ func TestSourceViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := sourceViews(srcs, rules, false)
+	v := sourceViews(srcs, rules, deviceCaps{})
 	if len(v) != 2 {
 		t.Fatalf("2 versions attendues (sources sans indication masquées) : %+v", v)
 	}
@@ -33,7 +35,7 @@ func TestSourceViews(t *testing.T) {
 	}
 
 	// Seulement des sources sans indication : une seule version proposée, regroupée.
-	only := sourceViews(srcs[1:3], rules, false)
+	only := sourceViews(srcs[1:3], rules, deviceCaps{})
 	if len(only) != 1 || only[0].Label != "Version standard" || !only[0].Default {
 		t.Errorf("sources inconnues : %+v", only)
 	}
@@ -50,11 +52,71 @@ func TestSourceViewsBest(t *testing.T) {
 		{Version: source.Version{ID: 1, Category: "FILMS 4K DOLBY VISION"}},
 		{Version: source.Version{ID: 2, Category: "FILMS 1080P"}},
 	}
-	v := sourceViews(srcs, nil, true)
+	v := sourceViews(srcs, nil, deviceCaps{all: true})
 	if len(v) != 2 || v[0].ID != 1 || !v[0].Default || v[1].Default {
 		t.Fatalf("best : %+v", v)
 	}
-	if v := sourceViews(srcs, nil, false); v[0].Default || !v[1].Default {
+	if v := sourceViews(srcs, nil, deviceCaps{}); v[0].Default || !v[1].Default {
 		t.Fatalf("navigateur : %+v", v)
+	}
+}
+
+// Classement : définition, puis HDR, puis débit, puis son ; versions identiques regroupées, les autres distinguées.
+func TestSourceViewsRanking(t *testing.T) {
+	tech := func(hdr string, kbps int, codec, profile string, ch int) source.Tech {
+		return source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, HDR: hdr, Bitrate: kbps, AudioCodec: codec, AudioProfile: profile, Channels: ch}
+	}
+	srcs := []movieSource{
+		{Version: source.Version{ID: 1, Container: "mkv"}, Tech: tech("", 60000, "truehd", "", 8)},
+		{Version: source.Version{ID: 2, Container: "mkv"}, Tech: tech("HDR10", 15000, "eac3", "", 6)},
+		{Version: source.Version{ID: 3, Container: "mkv"}, Tech: tech("HDR10", 60000, "aac", "", 2)},
+		{Version: source.Version{ID: 4, Container: "mkv"}, Tech: tech("HDR10", 61000, "truehd", "Dolby TrueHD + Dolby Atmos", 8)},
+		{Version: source.Version{ID: 5, Container: "mkv"}, Tech: tech("HDR10", 61500, "truehd", "Dolby TrueHD + Dolby Atmos", 8)}, // même fichier que 4
+		{Version: source.Version{ID: 6, Container: "mkv"}, Tech: tech("Dolby Vision", 20000, "eac3", "", 6)},
+	}
+	v := sourceViews(srcs, nil, deviceCaps{all: true})
+	var ids []int64
+	for _, x := range v {
+		ids = append(ids, x.ID)
+	}
+	want := []int64{6, 4, 3, 2, 1}
+	if fmt.Sprint(ids) != fmt.Sprint(want) {
+		t.Fatalf("ordre %v, attendu %v", ids, want)
+	}
+	if !v[0].Default {
+		t.Errorf("Dolby Vision par défaut pour le lecteur natif : %+v", v[0])
+	}
+	if v[1].Label != "4K · HDR10 · Dolby TrueHD Atmos 7.1" || v[2].Label != "4K · HDR10 · AAC stéréo" {
+		t.Errorf("libellés : %q, %q", v[1].Label, v[2].Label)
+	}
+	if v[0].Label != "4K · Dolby Vision" || v[4].Label != "4K" {
+		t.Errorf("libellés uniques sans son : %q, %q", v[0].Label, v[4].Label)
+	}
+	// Navigateur 4K sans Dolby Vision : la meilleure 4K HDR10.
+	if v := sourceViews(srcs, nil, deviceCaps{uhd: true}); !v[1].Default {
+		t.Errorf("caps 4k : %+v", v)
+	}
+}
+
+func TestCapsOf(t *testing.T) {
+	r := httptest.NewRequest("GET", "/api/titles/1/sources?caps=4k,dv", nil)
+	if c := capsOf(r); !c.uhd || !c.dv || c.all {
+		t.Errorf("caps : %+v", c)
+	}
+	r = httptest.NewRequest("GET", "/api/titles/1/sources?best=1", nil)
+	if c := capsOf(r); !c.all {
+		t.Errorf("best : %+v", c)
+	}
+}
+
+// Même image, même son, débits différents : le libellé montre le débit, pas le son qui ne les distingue pas.
+func TestSourceViewsBitrateLabel(t *testing.T) {
+	hd := func(id int64, kbps int) movieSource {
+		return movieSource{Version: source.Version{ID: id, Container: "mkv"},
+			Tech: source.Tech{VideoCodec: "h264", Width: 1920, Height: 1080, Bitrate: kbps, AudioCodec: "ac3", Channels: 6}}
+	}
+	v := sourceViews([]movieSource{hd(1, 4209), hd(2, 5989), hd(3, 4300)}, nil, deviceCaps{})
+	if len(v) != 2 || v[0].Label != "HD 1080p · 6,0 Mb/s" || v[1].Label != "HD 1080p · 4,2 Mb/s" || !v[0].Default {
+		t.Fatalf("versions : %+v", v)
 	}
 }

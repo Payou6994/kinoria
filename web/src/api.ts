@@ -42,6 +42,8 @@ export interface Source {
   label: string;
   resolution?: string;
   hdr?: string;
+  /** Son de la version (« Dolby TrueHD Atmos 7.1 »), si la fiche du fournisseur le donne. */
+  audio?: string;
   flags?: string[];
   container: string;
   category?: string;
@@ -369,8 +371,9 @@ export const api = {
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   tech: (id: number, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech`, {}, signal),
-  sources: (id: number, best: boolean, signal?: AbortSignal) =>
-    get<{ sources: Source[] }>(`/api/titles/${id}/sources${best ? "?best=1" : ""}`, {}, signal),
+  /** Versions d'un film ; query : best=1 (lecteur natif) ou caps=… (navigateur, voir capsParam). */
+  sources: (id: number, query: string, signal?: AbortSignal) =>
+    get<{ sources: Source[] }>(`/api/titles/${id}/sources${query ? `?${query}` : ""}`, {}, signal),
   episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
   profiles: () => get<Profile[]>("/api/profiles"),

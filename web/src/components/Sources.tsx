@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Source } from "../api";
 import { nativePlayer } from "../device";
+import { capsParam } from "../hevc";
 
 /** Charge les versions d'un film (qualités), mises en cache par le serveur. */
 export function useSources(id: number, enabled: boolean): Source[] | null {
@@ -10,8 +11,9 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
     const ac = new AbortController();
     setSources(null);
     api
-      // Lecteur natif (Kinoria TV) : la TV lit la 4K et le Dolby Vision, la meilleure version est proposée d'abord.
-      .sources(id, !!nativePlayer(), ac.signal)
+      // Lecteur natif (TV, iOS) : il lit tout, la version la plus fidèle est proposée d'abord ; un navigateur
+      // annonce ce qu'il sait lire.
+      .sources(id, nativePlayer() ? "best=1" : capsParam(), ac.signal)
       .then((r) => setSources(r.sources))
       .catch(() => !ac.signal.aborted && setSources([]));
     return () => ac.abort();
@@ -32,7 +34,7 @@ export function SourcePicker({ sources, value, onChange }: { sources: Source[]; 
           aria-checked={s.id === value}
           className={`season-tab${s.id === value ? " active" : ""}`}
           onClick={() => onChange(s.id)}
-          title={s.category ? `Catégorie du fournisseur : ${s.category}` : undefined}
+          title={sourceDetail(s)}
           data-nav-item
         >
           {s.label}
@@ -40,4 +42,14 @@ export function SourcePicker({ sources, value, onChange }: { sources: Source[]; 
       ))}
     </div>
   );
+}
+
+/** Détail d'une version au survol : son, débit et catégorie du fournisseur. */
+function sourceDetail(s: Source): string | undefined {
+  const parts = [
+    s.audio ? `Son : ${s.audio}` : "",
+    s.bitrate ? `Débit : ${(s.bitrate / 1000).toFixed(1).replace(".", ",")} Mb/s` : "",
+    s.category ? `Catégorie du fournisseur : ${s.category}` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join("\n") : undefined;
 }

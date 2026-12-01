@@ -137,9 +137,11 @@ type Tech struct {
 	HDR        string `json:"hdr,omitempty"`
 	FrameRate  string `json:"frameRate,omitempty"`
 	AudioCodec string `json:"audioCodec,omitempty"`
-	Channels   int    `json:"channels,omitempty"`
-	Bitrate    int    `json:"bitrate,omitempty"`
-	Duration   int    `json:"duration,omitempty"`
+	// AudioProfile : profil du son relevé par la source (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
+	AudioProfile string `json:"audioProfile,omitempty"`
+	Channels     int    `json:"channels,omitempty"`
+	Bitrate      int    `json:"bitrate,omitempty"`
+	Duration     int    `json:"duration,omitempty"`
 }
 
 // CoverCodecs : codecs d'image fixe. Certains fournisseurs relèvent la jaquette du fichier au lieu de la vidéo.
