@@ -700,10 +700,23 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           <div
             className="player-progress"
             role="slider"
+            tabIndex={0}
             aria-label="Position"
             aria-valuemin={0}
             aria-valuemax={Math.round(total)}
             aria-valuenow={Math.round(current)}
+            aria-valuetext={`${fmt(current)} sur ${fmt(total)}`}
+            onKeyDown={(e) => {
+              // Clavier : flèches ±10 s, Page précédente / suivante ±1 min, Début / Fin.
+              const step = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
+              let to: number | undefined = step !== undefined ? current + step : undefined;
+              if (e.key === "Home") to = 0;
+              if (e.key === "End" && total) to = total - 1;
+              if (to === undefined) return;
+              e.preventDefault();
+              e.stopPropagation();
+              seek(to);
+            }}
             onClick={(e) => {
               if (!total) return;
               const r = e.currentTarget.getBoundingClientRect();

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"kinoria/internal/app"
@@ -130,5 +131,18 @@ func TestSourceViewsRuntimeMismatch(t *testing.T) {
 	v := sourceViews([]movieSource{hd(1, 4209, 8552), hd(2, 5989, 5377)}, nil, deviceCaps{}, 142*60)
 	if len(v) != 2 || v[0].ID != 1 || !v[0].Default || v[1].Label != "HD 1080p · 1 h 30" {
 		t.Fatalf("versions : %+v", v)
+	}
+}
+
+// Conseil quand le navigateur ne lit pas le HEVC : adapté à l'appareil.
+func TestHevcAdvice(t *testing.T) {
+	for ua, want := range map[string]string{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0": "Firefox",
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36":    "Linux",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0":        "Edge",
+	} {
+		if got := hevcAdvice(ua); !strings.Contains(got, want) {
+			t.Errorf("%s : %q", ua, got)
+		}
 	}
 }
