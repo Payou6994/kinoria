@@ -59,10 +59,10 @@ func (s *Store) UpsertGroups(ctx context.Context, groups []Group, seen time.Time
 	}
 	defer free.Close()
 	title, err := tx.PrepareContext(ctx, `
-INSERT INTO titles (kind, source_id, ident, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at)
-VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO titles (kind, source_id, ident, uuid, name, year, description, genres, rating, poster, tmdb_id, duration, added_at, seen_at, search_name)
+VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (kind, ident) WHERE ident <> '' DO UPDATE SET
-	source_id = excluded.source_id, name = excluded.name,
+	source_id = excluded.source_id, name = excluded.name, search_name = excluded.search_name,
 	year        = CASE WHEN excluded.year > 0 THEN excluded.year ELSE titles.year END,
 	description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE titles.description END,
 	genres      = CASE WHEN excluded.genres <> '' THEN excluded.genres ELSE titles.genres END,
@@ -103,7 +103,7 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 		}
 		var id int64
 		if err := title.QueryRowContext(ctx, t.Kind, t.SourceID, t.Ident, t.Name, t.Year, t.Description, t.Genres, t.Rating,
-			t.Poster, t.TMDBID, t.Duration, added, ts).Scan(&id); err != nil {
+			t.Poster, t.TMDBID, t.Duration, added, ts, searchFold(t.Name)).Scan(&id); err != nil {
 			return fmt.Errorf("titre %s %q : %w", t.Kind, t.Ident, err)
 		}
 		for _, st := range g.Streams {
