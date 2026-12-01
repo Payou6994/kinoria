@@ -23,6 +23,11 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 
 // Restore remplace toutes les données par celles de la sauvegarde path.
 func (s *Store) Restore(ctx context.Context, path string) error {
+	// Une base de Kinoria n'a ni déclencheur ni vue : un fichier qui en contient pourrait exécuter du SQL pendant les
+	// migrations ou la copie. Il est refusé avant toute ouverture en écriture.
+	if err := plainBackup(ctx, path); err != nil {
+		return err
+	}
 	// Ouverture de la sauvegarde avec ce code : migrations appliquées, schéma identique à la base en service.
 	bk, err := Open(path)
 	if err != nil {
@@ -89,6 +94,21 @@ func (s *Store) Restore(ctx context.Context, path string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// plainBackup vérifie, en lecture seule et sans faire confiance au schéma, que la sauvegarde ne contient que des
+// tables et des index.
+func plainBackup(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=trusted_schema(0)")
+	if err != nil {
+		return ErrBadBackup
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')`).Scan(&n); err != nil || n > 0 {
+		return ErrBadBackup
+	}
+	return nil
 }
 
 // tableNames liste les tables d'une base (« main » ou la sauvegarde attachée « bk »), hors tables internes de SQLite.

@@ -34,6 +34,9 @@ type Title struct {
 	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
 	New         bool     `json:"new,omitempty"`
 	Quality     []string `json:"quality,omitempty"` // « 4k », « dv », « hdr », « atmos » (voir catalog.StreamQuality)
+	// ProviderPoster : affiche du fournisseur, quand TMDb n'en donne pas. Son adresse ne va jamais au navigateur :
+	// Poster vaut alors le relais de Kinoria (/api/titles/{id}/poster).
+	ProviderPoster string `json:"-"`
 }
 
 type Store struct{ db *sql.DB }
@@ -295,9 +298,12 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		if quality != "" {
 			t.Quality = strings.Split(quality, ",")
 		}
-		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours.
-		if tmdbPoster != "" {
+		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours, relayée par Kinoria.
+		switch {
+		case tmdbPoster != "":
 			t.Poster = tmdbPoster
+		case t.Poster != "" && !strings.HasPrefix(t.Poster, "https://image.tmdb.org/"):
+			t.ProviderPoster, t.Poster = t.Poster, fmt.Sprintf("/api/titles/%d/poster", t.ID)
 		}
 		t.Cast, t.Directors = splitNames(cast), splitNames(dirs)
 		out = append(out, t)
