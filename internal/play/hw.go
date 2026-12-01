@@ -19,7 +19,8 @@ type HW struct {
 	Driver    string `json:"driver,omitempty"`  // pilote VAAPI retenu (iHD, i965), vide : celui choisi par libva
 }
 
-// hevc10 : quelques images HEVC Main 10 (320×240), pour vérifier que le GPU décode ce que les films 4K HDR utilisent.
+// hevc10 : trois images HEVC Main 10 en 3840×2160, pour vérifier que le GPU décode ce que les films 4K HDR utilisent
+// (un petit format passait alors que la 4K échouait).
 //
 //go:embed hevc10.hevc
 var hevc10 []byte
