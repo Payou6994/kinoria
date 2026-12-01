@@ -402,6 +402,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		}
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
+		setBitrate(w, tc.Bitrate)
 		err = s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
 	}
 	if err != nil {

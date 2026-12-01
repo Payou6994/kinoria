@@ -648,3 +648,8 @@ p.error::before, .player-error p::before {
 .about img { border-radius: 16px; }
 .about .brand { font-size: 1.6rem; }
 .about .facts { margin: 0.8rem 0 0.4rem; font-variant-numeric: tabular-nums; }
+
+/* Sous-titres en image (PGS) : signalés, non sélectionnables dans le navigateur. */
+.player-menu-item.is-unavailable { margin: 0; color: var(--muted); cursor: default; }
+.player-menu-item.is-unavailable:hover { background: transparent; color: var(--muted); }
+.player-menu-note { margin: 0.3rem 0.6rem 0.4rem; max-width: 32ch; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }

@@ -162,6 +162,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const remux = info?.mode === "remux" || info?.mode === "transcode";
   const textSubs = tracks.filter(isTextSubtitle);
   const hasSubs = remux && textSubs.length > 0;
+  // Sous-titres en image (PGS, VobSub) : le navigateur ne sait pas les afficher ; signalés dans le menu plutôt que tus.
+  const imageSubs = tracks.filter((t) => t.kind === "subtitle" && !isTextSubtitle(t));
   const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
     .filter(Boolean)
     .join("&");
@@ -730,7 +732,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               {fmt(current)} / {total ? fmt(total) : "--:--"}
             </span>
             <span className="player-name">{info?.episode ? `${t?.name} · ${episodeCode(info.episode)}` : t?.name}</span>
-            {(audioTracks.length > 1 || hasSubs) && (
+            {(audioTracks.length > 1 || hasSubs || imageSubs.length > 0) && (
               <div className="player-menu-wrap push">
                 <button
                   className="player-btn" data-nav-item
@@ -775,6 +777,19 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                             <span>{i < 0 ? "Désactivés" : subtitleLabel(textSubs.find((t) => t.index === i)!)}</span>
                           </button>
                         ))}
+                      </>
+                    )}
+                    {imageSubs.length > 0 && (
+                      <>
+                        <p className="player-menu-title">Sous-titres en image</p>
+                        {imageSubs.map((t) => (
+                          <p key={t.index} className="player-menu-item is-unavailable" aria-disabled="true">
+                            <span>{subtitleLabel(t)}</span>
+                          </p>
+                        ))}
+                        <p className="player-menu-note">
+                          Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.
+                        </p>
                       </>
                     )}
                   </div>

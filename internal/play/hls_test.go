@@ -66,11 +66,11 @@ func TestHLSMaster(t *testing.T) {
 	}
 	head := append(mk("hvcC", hvcc), mk("colr", []byte{'n', 'c', 'l', 'x', 0, 9, 0, 16, 0, 9, 0})...)
 	head = append(head, "mp4a"...)
-	m := hlsMaster(head)
+	m := hlsMaster(head, 0)
 	if !strings.Contains(m, `CODECS="hvc1.2.4.L153.B0,mp4a.40.2"`) || !strings.Contains(m, "VIDEO-RANGE=PQ") || !strings.HasSuffix(m, HLSMedia+"\n") {
 		t.Errorf("liste maître : %q", m)
 	}
-	if hlsMaster([]byte("....avc1....avcC....mp4a")) != "" {
+	if hlsMaster([]byte("....avc1....avcC....mp4a"), 0) != "" {
 		t.Error("H.264 : pas de liste maître attendue")
 	}
 }
@@ -92,10 +92,10 @@ func TestAppleVideoTagDolby(t *testing.T) {
 // Son recopié pour Apple : annoncé dans la liste maître, y compris pour une vidéo H.264.
 func TestHLSMasterAudio(t *testing.T) {
 	avc := []byte{0, 0, 0, 12, 'a', 'v', 'c', 'C', 1, 0x64, 0, 0x28}
-	if m := hlsMaster(append(avc, "ec-3"...)); !strings.Contains(m, `CODECS="avc1.640028,ec-3"`) {
+	if m := hlsMaster(append(avc, "ec-3"...), 0); !strings.Contains(m, `CODECS="avc1.640028,ec-3"`) {
 		t.Errorf("H.264 + E-AC3 : %q", m)
 	}
-	if m := hlsMaster(append(avc, "mp4a"...)); m != "" {
+	if m := hlsMaster(append(avc, "mp4a"...), 0); m != "" {
 		t.Errorf("H.264 + AAC : liste maître inutile, %q", m)
 	}
 }
@@ -108,14 +108,22 @@ func TestHLSMasterDolbyVision(t *testing.T) {
 		head := append([]byte("....stsd....dvhe"), hvcc...)
 		return append(head, 0, 0, 0, 16, 'd', 'v', 'c', 'C', 1, 0, profile<<1, 0x30, compat<<4, 0, 0, 0)
 	}
-	m := hlsMaster(dv(8, 1))
+	m := hlsMaster(dv(8, 1), 0)
 	if !strings.Contains(m, `CODECS="hvc1.2.4.L153.B0",SUPPLEMENTAL-CODECS="dvh1.08.06/db1p"`) {
 		t.Errorf("profil 8.1 : %q", m)
 	}
-	if m := hlsMaster(dv(8, 4)); !strings.Contains(m, `SUPPLEMENTAL-CODECS="dvh1.08.06/db4h"`) {
+	if m := hlsMaster(dv(8, 4), 0); !strings.Contains(m, `SUPPLEMENTAL-CODECS="dvh1.08.06/db4h"`) {
 		t.Errorf("profil 8.4 : %q", m)
 	}
-	if m := hlsMaster(dv(5, 0)); !strings.Contains(m, `CODECS="dvh1.05.06"`) || !strings.Contains(m, "VIDEO-RANGE=PQ") || strings.Contains(m, "SUPPLEMENTAL") {
+	if m := hlsMaster(dv(5, 0), 0); !strings.Contains(m, `CODECS="dvh1.05.06"`) || !strings.Contains(m, "VIDEO-RANGE=PQ") || strings.Contains(m, "SUPPLEMENTAL") {
 		t.Errorf("profil 5 : %q", m)
+	}
+}
+
+// Débit du fichier connu : BANDWIDTH de la liste maître (+10 % pour le conteneur).
+func TestHLSMasterBandwidth(t *testing.T) {
+	hvcc := []byte{0, 0, 0, 21, 'h', 'v', 'c', 'C', 1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153}
+	if m := hlsMaster(append(hvcc, "mp4a"...), 15000000); !strings.Contains(m, "BANDWIDTH=16500000,") {
+		t.Errorf("débit : %q", m)
 	}
 }
