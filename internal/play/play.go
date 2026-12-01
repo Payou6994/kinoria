@@ -46,6 +46,10 @@ type Player struct {
 	tracks trackCache
 	subs   subStore
 	hub    Hub // diffusions de TV en direct (une connexion par chaîne, partagée)
+
+	// OnFile, s'il est défini, reçoit la description du fichier faite par ffmpeg au démarrage d'une conversion
+	// (appelé à part, une fois par conversion) : de quoi corriger la fiche technique de la version lue.
+	OnFile func(t source.Ref, f FileInfo)
 }
 
 type cachedInfo struct {
@@ -239,9 +243,12 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 // remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
 func (p *Player) remember(t source.Ref) func(string) {
 	return func(head string) {
-		tr, d := parseTracks(head), parseDuration(head)
-		if len(tr) > 0 || d > 0 {
-			p.tracks.set(trackKey(t), tr, d)
+		f := parseFile(head)
+		if len(f.Tracks) > 0 || f.Duration > 0 {
+			p.tracks.set(trackKey(t), f.Tracks, f.Duration)
+		}
+		if p.OnFile != nil && f.VideoCodec != "" {
+			go p.OnFile(t, f)
 		}
 	}
 }
