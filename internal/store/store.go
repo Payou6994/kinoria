@@ -162,8 +162,8 @@ func migrate(db *sql.DB) error {
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
-		{"runtime", "INTEGER NOT NULL DEFAULT 0"}, // durée du film chez TMDb, en minutes
-		{"quality", "TEXT NOT NULL DEFAULT ''"},   // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
+		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // durée du film chez TMDb, en minutes
+		{"quality", "TEXT NOT NULL DEFAULT ''"},     // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
 		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // nom sans casse ni accents pour la recherche (searchFold)
 	}
 	for _, c := range cols {
