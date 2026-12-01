@@ -144,34 +144,54 @@ func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if e, ok := s.logos.get(c.Logo); ok {
+	s.relayImage(w, r, src, c.Logo)
+}
+
+// relayImage sert une image du fournisseur ou d'un site tiers (logo de chaîne, affiche) sans en donner l'adresse au
+// navigateur : gardée en mémoire, refusée si ce n'est pas une image ou si elle est trop lourde.
+func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.Source, u string) {
+	if e, ok := s.logos.get(u); ok {
 		if e.data == nil {
-			http.Error(w, "logo indisponible", http.StatusBadGateway)
+			http.Error(w, "image indisponible", http.StatusBadGateway)
 			return
 		}
 		imageHeaders(w, e.ct)
 		_, _ = w.Write(e.data)
 		return
 	}
-	resp, err := src.Image(r.Context(), c.Logo)
+	resp, err := src.Image(r.Context(), u)
 	if err != nil {
 		if r.Context().Err() == nil {
-			s.logos.put(c.Logo, logoEntry{}) // échec gardé un moment : pas de nouvel essai à chaque affichage
+			s.logos.put(u, logoEntry{}) // échec gardé un moment : pas de nouvel essai à chaque affichage
 		}
-		http.Error(w, "logo indisponible", http.StatusBadGateway)
+		http.Error(w, "image indisponible", http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
 	ct := resp.Header.Get("Content-Type")
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxLogo+1))
 	if err != nil || resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "image/") || len(data) > maxLogo {
-		s.logos.put(c.Logo, logoEntry{})
-		http.Error(w, "logo indisponible", http.StatusBadGateway)
+		s.logos.put(u, logoEntry{})
+		http.Error(w, "image indisponible", http.StatusBadGateway)
 		return
 	}
-	s.logos.put(c.Logo, logoEntry{ct: ct, data: data})
+	s.logos.put(u, logoEntry{ct: ct, data: data})
 	imageHeaders(w, ct)
 	_, _ = w.Write(data)
+}
+
+// poster : GET /api/titles/{id}/poster — affiche du fournisseur relayée (tant que TMDb ne l'a pas remplacée).
+func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
+	t := s.getTitle(w, r)
+	if t == nil {
+		return
+	}
+	src := s.app.Source()
+	if t.ProviderPoster == "" || src == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.relayImage(w, r, src, t.ProviderPoster)
 }
 
 // Logos des chaînes gardés en mémoire : ils viennent de sites tiers, et chaque appareil en demande des centaines.

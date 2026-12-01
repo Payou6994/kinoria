@@ -25,7 +25,7 @@ func fakeXtream(t *testing.T, activeCons ...string) *httptest.Server {
 		"get_vod_categories":    `[{"category_id":"1","category_name":"FR | FILMS HD"},{"category_id":"2","category_name":"FR | 4K UHD"}]`,
 		"get_vod_streams":       `[{"stream_id":"101","name":"FR | Film Test (2020)","category_id":"1","container_extension":"mp4","tmdb":"777","stream_icon":"p.jpg","added":"1700000000"},{"stream_id":102,"name":"FR | Film Test 4K (2020)","category_id":"2","container_extension":"mp4","tmdb":"777","added":"1700000100"}]`,
 		"get_vod_info:101":      `{"info":{"duration_secs":5400,"video":{"codec_name":"h264","width":1920,"height":800},"audio":{"codec_name":"aac","channels":2},"bitrate":4000},"movie_data":{"stream_id":101,"container_extension":"mp4"}}`,
-		"get_vod_info:102":      `{"info":{"duration_secs":5400,"video":{"codec_name":"hevc","width":3840,"height":1600,"color_transfer":"smpte2084"},"bitrate":16000},"movie_data":{"stream_id":102,"container_extension":"mp4"}}`,
+		"get_vod_info:102":      `{"info":{"duration_secs":5400,"video":{"codec_name":"hevc","width":3840,"height":1600,"color_transfer":"smpte2084"},"audio":{"codec_name":"eac3","channels":6},"bitrate":16000},"movie_data":{"stream_id":102,"container_extension":"mp4"}}`,
 		"get_series_categories": `[{"category_id":"9","category_name":"FR | SÉRIES"},{"category_id":"10","category_name":"FR | SÉRIES 4K"}]`,
 		"get_series":            `[{"series_id":500,"name":"FR | Série Test","category_id":"9","cover":"c.jpg","releaseDate":"2010-01-01","last_modified":"1700000000"},{"series_id":501,"name":"FR | Série Test","category_id":"10","cover":"c.jpg","releaseDate":"2010-01-01","last_modified":"1700000000"}]`,
 		"get_series_info:501":   `{"info":{"name":"Série Test"},"episodes":{"1":[{"id":"9101","episode_num":1,"title":"Pilote","container_extension":"mkv","info":{"video":{"codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084"}}}]}}`,
@@ -141,6 +141,13 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 	code, body = c.do("GET", fmt.Sprintf("/api/titles/%d/play", movie), "")
 	if code != 200 || !strings.Contains(body, `"mode":"direct"`) || !strings.Contains(body, `"duration":5400`) {
 		t.Fatalf("play : %d %s", code, body)
+	}
+	// Navigateur sans son Dolby (ac3=0) : MP4 au son E-AC3 converti, MP4 au son AAC toujours lu tel quel.
+	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/play?source=102&ac3=0", movie), ""); code != 200 || !strings.Contains(body, `"mode":"remux"`) {
+		t.Fatalf("MP4 E-AC3 sans son Dolby : %d %s", code, body)
+	}
+	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/play?source=101&ac3=0", movie), ""); code != 200 || !strings.Contains(body, `"mode":"direct"`) {
+		t.Fatalf("MP4 AAC : %d %s", code, body)
 	}
 
 	// Série : épisodes depuis get_series_info, lecture d'un épisode, vignette relayée.

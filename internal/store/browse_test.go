@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,5 +100,65 @@ func TestRefreshQualityAndFilter(t *testing.T) {
 	_, _, q, err := st.Facets(ctx, "movie", "", []string{"4k", "dv", "hdr", "atmos"})
 	if err != nil || len(q) != 3 || q[0] != (Count{"4k", 1}) {
 		t.Fatalf("qualités : %+v %v", q, err)
+	}
+}
+
+// Affiche du fournisseur : jamais son adresse dans le JSON, le relais de Kinoria à la place ; affiche TMDb telle quelle.
+func TestProviderPosterIsRelayed(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "Fournisseur", Poster: "http://fournisseur.test/img/1.jpg"},
+		{Kind: "movie", SourceID: 2, Name: "TMDb", Poster: "https://image.tmdb.org/t/p/w500/a.jpg"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := st.Get(ctx, 1)
+	b, _ := st.Get(ctx, 2)
+	if a.Poster != "/api/titles/1/poster" || a.ProviderPoster != "http://fournisseur.test/img/1.jpg" {
+		t.Fatalf("affiche du fournisseur : %+v", a)
+	}
+	if b.Poster != "https://image.tmdb.org/t/p/w500/a.jpg" || b.ProviderPoster != "" {
+		t.Fatalf("affiche TMDb : %+v", b)
+	}
+	if j, _ := json.Marshal(a); strings.Contains(string(j), "fournisseur.test") {
+		t.Fatalf("adresse du fournisseur dans le JSON : %s", j)
+	}
+}
+
+// Recherche sans casse ni accents (ticket #74).
+func TestSearchIgnoresCaseAndAccents(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "Les Évadés", Year: 1994, Poster: "p"},
+		{Kind: "movie", SourceID: 2, Name: "Les évadés de Santiago", Year: 2010, Poster: "p"},
+		{Kind: "movie", SourceID: 3, Name: "Évasion", Year: 2013, Poster: "p"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"évadés", "evades", "ÉVADÉS", "  Les   evades "} {
+		res, err := st.Search(ctx, q, 10)
+		if err != nil || len(res) != 2 || res[0].Name != "Les Évadés" && res[0].Name != "Les évadés de Santiago" {
+			t.Fatalf("%q : %+v %v", q, res, err)
+		}
+	}
+	// Début du nom d'abord, puis début d'un mot.
+	res, _ := st.Search(ctx, "eva", 10)
+	if len(res) != 3 || res[0].Name != "Évasion" {
+		t.Fatalf("eva : %+v", res)
+	}
+	if searchFold("L'Été  meurtrier !") != "l ete meurtrier" {
+		t.Fatalf("searchFold : %q", searchFold("L'Été  meurtrier !"))
 	}
 }

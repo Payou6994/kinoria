@@ -46,6 +46,10 @@ type Player struct {
 	tracks trackCache
 	subs   subStore
 	hub    Hub // diffusions de TV en direct (une connexion par chaîne, partagée)
+
+	// OnFile, s'il est défini, reçoit la description du fichier faite par ffmpeg au démarrage d'une conversion
+	// (appelé à part, une fois par conversion) : de quoi corriger la fiche technique de la version lue.
+	OnFile func(t source.Ref, f FileInfo)
 }
 
 type cachedInfo struct {
@@ -125,6 +129,8 @@ const (
 	AudioCopy
 	// AudioSurround : E-AC3 5.1 (son multicanal que Safari et iOS ne lisent pas tel quel : DTS, TrueHD…).
 	AudioSurround
+	// AudioAAC51 : AAC 5.1, lu par tous les navigateurs (Chrome, Firefox) quand le son d'origine est multicanal.
+	AudioAAC51
 )
 
 // String nomme le traitement du son (en-tête Kinoria-Audio, libellé du lecteur) : aac, copy ou surround.
@@ -134,6 +140,8 @@ func (a AudioOut) String() string {
 		return "copy"
 	case AudioSurround:
 		return "surround"
+	case AudioAAC51:
+		return "aac51"
 	}
 	return "aac"
 }
@@ -153,6 +161,8 @@ func (a AudioOut) args() []string {
 		return []string{"-c:a", "copy"}
 	case AudioSurround:
 		return []string{"-c:a", "eac3", "-ac", "6", "-b:a", "640k"}
+	case AudioAAC51:
+		return []string{"-c:a", "aac", "-ac", "6", "-b:a", "448k"}
 	}
 	return []string{"-c:a", "aac", "-ac", "2", "-b:a", "192k"}
 }
@@ -239,9 +249,12 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 // remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
 func (p *Player) remember(t source.Ref) func(string) {
 	return func(head string) {
-		tr, d := parseTracks(head), parseDuration(head)
-		if len(tr) > 0 || d > 0 {
-			p.tracks.set(trackKey(t), tr, d)
+		f := parseFile(head)
+		if len(f.Tracks) > 0 || f.Duration > 0 {
+			p.tracks.set(trackKey(t), f.Tracks, f.Duration)
+		}
+		if p.OnFile != nil && f.VideoCodec != "" {
+			go p.OnFile(t, f)
 		}
 	}
 }

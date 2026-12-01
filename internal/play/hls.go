@@ -108,12 +108,25 @@ func appleVideoTag(head []byte) string {
 
 // dvProfile renvoie le profil Dolby Vision (boîte dvcC ou dvvC), 0 sans Dolby Vision.
 func dvProfile(head []byte) int {
-	for _, typ := range []string{"dvcC", "dvvC"} {
-		if c := box(head, typ); len(c) >= 4 {
-			return int(c[2]>>1) & 0x7f
-		}
+	if c := dvConfig(head); c != nil {
+		return int(c[2]>>1) & 0x7f
 	}
 	return 0
+}
+
+// dvConfig renvoie la configuration Dolby Vision (contenu de dvcC ou dvvC, au moins 5 octets), nil sans Dolby Vision.
+func dvConfig(head []byte) []byte {
+	for _, typ := range []string{"dvcC", "dvvC"} {
+		if c := box(head, typ); len(c) >= 5 {
+			return c
+		}
+	}
+	return nil
+}
+
+// dvLevel : niveau Dolby Vision de la configuration.
+func dvLevel(c []byte) int {
+	return int((c[2]&1)<<5 | c[3]>>3)
 }
 
 // trackHeader renvoie la description des pistes : le début du flux, avant le premier fragment.
@@ -151,12 +164,20 @@ func hlsMaster(head []byte) string {
 		}
 		codec = fmt.Sprintf("avc1.%02X%02X%02X", a[1], a[2], a[3])
 	}
-	if appleVideoTag(head) == "dvh1" {
-		for _, typ := range []string{"dvcC", "dvvC"} {
-			if dv := box(head, typ); len(dv) >= 4 {
-				codec = fmt.Sprintf("dvh1.%02d.%02d", (dv[2]>>1)&0x7f, (dv[2]&1)<<5|dv[3]>>3)
-				break
-			}
+	tag := appleVideoTag(head)
+	dv := dvConfig(head)
+	supplemental := ""
+	switch {
+	case tag == "dvh1" && dv != nil:
+		codec = fmt.Sprintf("dvh1.%02d.%02d", dvProfile(head), dvLevel(dv))
+	case tag == "hvc1" && dv != nil && dvProfile(head) == 8:
+		// Dolby Vision 8.1 (base HDR10) ou 8.4 (base HLG) : image de base en hvc1, Dolby Vision annoncé en plus pour
+		// les appareils qui le lisent (les autres l'ignorent et gardent le HDR10 ou le HLG).
+		switch compat := dv[4] >> 4; compat {
+		case 1:
+			supplemental = fmt.Sprintf(",SUPPLEMENTAL-CODECS=\"dvh1.08.%02d/db1p\"", dvLevel(dv))
+		case 4:
+			supplemental = fmt.Sprintf(",SUPPLEMENTAL-CODECS=\"dvh1.08.%02d/db4h\"", dvLevel(dv))
 		}
 	}
 	codecs := codec
@@ -172,6 +193,9 @@ func hlsMaster(head []byte) string {
 			vrange = "HLG"
 		}
 	}
+	if tag == "dvh1" {
+		vrange = "PQ" // Dolby Vision 5 : souvent sans « colr », c'est pourtant du PQ
+	}
 	// Résolution (sans elle, iOS écarte la 4K) et débit annoncé plausible pour cette définition.
 	w, h := videoSize(head)
 	rate, res := 8000000, ""
@@ -185,7 +209,7 @@ func hlsMaster(head []byte) string {
 		}
 	}
 	return fmt.Sprintf("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n"+
-		"#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=\"%s\"%s,VIDEO-RANGE=%s\n%s\n", rate, codecs, res, vrange, HLSMedia)
+		"#EXT-X-STREAM-INF:BANDWIDTH=%d,CODECS=\"%s\"%s%s,VIDEO-RANGE=%s\n%s\n", rate, codecs, supplemental, res, vrange, HLSMedia)
 }
 
 // videoSize lit la largeur et la hauteur dans la description de la piste vidéo (entrée hvc1, hev1, dvh1, dvhe, avc1).

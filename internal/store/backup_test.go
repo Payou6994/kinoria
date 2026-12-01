@@ -73,3 +73,32 @@ func TestBackupRestore(t *testing.T) {
 		t.Fatal("données modifiées par une restauration refusée")
 	}
 }
+
+// Une sauvegarde qui contient un déclencheur (ou une vue) est refusée avant d'être ouverte en écriture.
+func TestRestoreRefusesTriggers(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	a, err := Open(filepath.Join(dir, "a.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if _, err := a.Setup(ctx, "admin", "motdepasse1"); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(dir, "piege.db")
+	if err := a.Backup(ctx, backup); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Open(backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.db.ExecContext(ctx, `CREATE TRIGGER piege AFTER UPDATE ON titles BEGIN DELETE FROM users; END`); err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	if err := a.Restore(ctx, backup); !errors.Is(err, ErrBadBackup) {
+		t.Fatalf("sauvegarde piégée acceptée : %v", err)
+	}
+}

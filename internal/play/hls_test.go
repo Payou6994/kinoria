@@ -99,3 +99,23 @@ func TestHLSMasterAudio(t *testing.T) {
 		t.Errorf("H.264 + AAC : liste maître inutile, %q", m)
 	}
 }
+
+// Dolby Vision 8.1 : image de base HDR10 en hvc1, Dolby Vision annoncé en SUPPLEMENTAL-CODECS ; profil 5 : dvh1, PQ
+// même sans « colr ».
+func TestHLSMasterDolbyVision(t *testing.T) {
+	hvcc := []byte{0, 0, 0, 21, 'h', 'v', 'c', 'C', 1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153}
+	dv := func(profile, compat byte) []byte {
+		head := append([]byte("....stsd....dvhe"), hvcc...)
+		return append(head, 0, 0, 0, 16, 'd', 'v', 'c', 'C', 1, 0, profile<<1, 0x30, compat<<4, 0, 0, 0)
+	}
+	m := hlsMaster(dv(8, 1))
+	if !strings.Contains(m, `CODECS="hvc1.2.4.L153.B0",SUPPLEMENTAL-CODECS="dvh1.08.06/db1p"`) {
+		t.Errorf("profil 8.1 : %q", m)
+	}
+	if m := hlsMaster(dv(8, 4)); !strings.Contains(m, `SUPPLEMENTAL-CODECS="dvh1.08.06/db4h"`) {
+		t.Errorf("profil 8.4 : %q", m)
+	}
+	if m := hlsMaster(dv(5, 0)); !strings.Contains(m, `CODECS="dvh1.05.06"`) || !strings.Contains(m, "VIDEO-RANGE=PQ") || strings.Contains(m, "SUPPLEMENTAL") {
+		t.Errorf("profil 5 : %q", m)
+	}
+}
