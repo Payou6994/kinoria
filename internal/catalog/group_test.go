@@ -113,7 +113,7 @@ func TestGroupedSyncAndSafeguards(t *testing.T) {
 	}
 	// Doublon 4K du film 1, publié avec une clé plus grande.
 	src.movies = append(src.movies, source.Item{Key: 1001, Name: "Film 1 4K", Year: 2000, Category: "4K", Container: "mkv"})
-	sy := NewSyncer(st, func() (source.Source, Options) { return src, Options{} })
+	sy := NewSyncer(st, func() ([]Entry, Options) { return []Entry{{ID: 1, Src: src}}, Options{} })
 	if !sy.Run(ctx) || sy.Status().Error != "" || sy.Status().Movies != 150 {
 		t.Fatalf("première synchro : %+v", sy.Status())
 	}
@@ -222,7 +222,7 @@ func TestExcludedCategoriesBypassSafeguard(t *testing.T) {
 		src.movies = append(src.movies, source.Item{Key: int64(i), Name: "Film " + itoa(i), Year: 2000, Poster: "p", Category: cat})
 	}
 	opts := Options{}
-	sy := NewSyncer(st, func() (source.Source, Options) { return src, opts })
+	sy := NewSyncer(st, func() ([]Entry, Options) { return []Entry{{ID: 1, Src: src}}, opts })
 	sy.Run(ctx)
 	if n := countTitles(t, st); n != 200 {
 		t.Fatalf("200 titres attendus, %d", n)
@@ -255,7 +255,7 @@ func TestSyncChannels(t *testing.T) {
 		{Key: 3, Num: 3, Name: "UK | BBC One", Category: "UK"},
 	}}
 	opts := Options{ExcludeCategories: []string{"UK"}}
-	sy := NewSyncer(st, func() (source.Source, Options) { return src, opts })
+	sy := NewSyncer(st, func() ([]Entry, Options) { return []Entry{{ID: 1, Src: src}}, opts })
 	if !sy.Run(ctx) || sy.Status().Error != "" || sy.Status().Channels != 2 {
 		t.Fatalf("synchro : %+v", sy.Status())
 	}
@@ -316,7 +316,7 @@ func TestSyncGuide(t *testing.T) {
 		{Channel: "TF1.fr", Start: now.Add(-10 * time.Hour), Stop: now.Add(-9 * time.Hour), Title: "Trop ancien"},
 		{Channel: "Autre.fr", Start: now, Stop: now.Add(time.Hour), Title: "Chaîne non importée"},
 	}
-	sy := NewSyncer(st, func() (source.Source, Options) { return src, Options{} })
+	sy := NewSyncer(st, func() ([]Entry, Options) { return []Entry{{ID: 1, Src: src}}, Options{} })
 	if !sy.Run(ctx) || sy.Status().Programmes != 3 {
 		t.Fatalf("synchro : %+v", sy.Status())
 	}

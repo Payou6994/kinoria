@@ -23,8 +23,15 @@ type Options struct {
 	GuideURL          string   // guide XMLTV externe ; vide : celui de la source
 }
 
-// Source fournit la source courante (nil si elle n'est pas configurée) et les options de synchro.
-type Source func() (source.Source, Options)
+// Entry : une source configurée (n° 1, 2…, voir store.EncodeKey), dans l'ordre de préférence.
+type Entry struct {
+	ID  int64
+	Src source.Source
+}
+
+// Source fournit les sources configurées (aucune : pas configuré), dans l'ordre de préférence, et les options de
+// synchro.
+type Source func() ([]Entry, Options)
 
 type Syncer struct {
 	source Source
@@ -103,23 +110,27 @@ func (s *Syncer) Run(ctx context.Context) bool {
 var ErrNotConfigured = errors.New("aucune source n'est configurée")
 
 func (s *Syncer) run(ctx context.Context, res *Status) error {
-	src, opts := s.source()
-	if src == nil {
+	srcs, opts := s.source()
+	if len(srcs) == 0 {
 		return ErrNotConfigured
 	}
-	s.setPhase(src.Kind())
+	s.setPhase(srcs[0].Src.Kind())
 	for _, kind := range []string{"movie", "series"} {
 		start := time.Now()
-		n, err := s.syncGroups(ctx, src, kind, opts, start, res)
+		n, received, err := s.syncGroups(ctx, srcs, kind, opts, start, res)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
-			// Liste vide : panne ou réponse tronquée du fournisseur. On garde le catalogue existant.
-			slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "type", kind)
-			res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
-		} else if err := s.purge(ctx, kind, start, res); err != nil {
-			return err
+		// Purge par source : une source en panne ou qui ne renvoie rien garde ses titres, sans toucher aux autres.
+		for _, e := range srcs {
+			if received[e.ID] == 0 {
+				slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "source", e.ID, "type", kind)
+				res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
+				continue
+			}
+			if err := s.purge(ctx, kind, e.ID, start, res); err != nil {
+				return err
+			}
 		}
 		if kind == "movie" {
 			res.Movies = n
@@ -127,18 +138,22 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			res.Series = n
 		}
 	}
-	if live, ok := src.(source.Live); ok {
-		s.setPhase("chaînes")
+	s.setPhase("chaînes")
+	for _, e := range srcs {
+		live, ok := e.Src.(source.Live)
+		if !ok {
+			continue
+		}
 		// Une erreur sur les chaînes (compte sans TV en direct, panne) ne remet pas en cause les films et séries.
-		if err := s.syncChannels(ctx, live, opts, res); err != nil {
+		if err := s.syncChannels(ctx, e.ID, live, opts, res); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
-			slog.Warn("sync : chaînes non mises à jour", "err", err)
+			slog.Warn("sync : chaînes non mises à jour", "source", e.ID, "err", err)
 			res.Warnings = append(res.Warnings, "chaînes non mises à jour : "+err.Error())
 		}
 	}
-	if guide := guideSource(src, opts); guide != nil {
+	if guide := guideSource(srcs[0].Src, opts); guide != nil {
 		if err := s.syncGuide(ctx, guide, res); err != nil {
 			if ctx.Err() != nil {
 				return err
@@ -197,42 +212,60 @@ func kindLabel(kind string) string {
 // (catégories manquantes, réponse partielle) et on ne supprime rien.
 const maxPurgeShare = 0.2
 
-func (s *Syncer) purge(ctx context.Context, kind string, start time.Time, res *Status) error {
-	total, stale, err := s.st.StaleCount(ctx, kind, start)
+// purge retire les publications d'une source disparues chez elle, puis les titres qui n'en ont plus aucune.
+func (s *Syncer) purge(ctx context.Context, kind string, sid int64, start time.Time, res *Status) error {
+	lo, hi := store.KeyRange(sid)
+	total, stale, err := s.st.StaleStreams(ctx, kind, lo, hi, start)
 	if err != nil {
 		return err
 	}
 	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
-		slog.Warn("sync : trop de titres disparus d'un coup, suppression suspendue", "type", kind, "disparus", stale, "total", total)
+		slog.Warn("sync : trop de titres disparus d'un coup, suppression suspendue", "source", sid, "type", kind, "disparus", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d %s sur %d ont disparu chez le fournisseur : suppression suspendue par prudence",
 			stale, kindLabel(kind), total))
 		return nil
 	}
-	purged, err := s.st.Purge(ctx, kind, start)
+	purged, err := s.st.PurgeSourceStreams(ctx, kind, lo, hi, start)
 	if err != nil {
 		return fmt.Errorf("purge %s: %w", kind, err)
 	}
-	if _, err := s.st.PurgeStreams(ctx, kind, start); err != nil {
-		return fmt.Errorf("purge des flux %s: %w", kind, err)
-	}
 	if purged > 0 {
-		slog.Info("titres retirés", "type", kind, "nb", purged)
+		slog.Info("titres retirés", "source", sid, "type", kind, "nb", purged)
 	}
 	return nil
 }
 
 // syncGroups : chaque entrée est une publication ; Kinoria regroupe celles d'un même titre.
 // Renvoie le nombre de titres.
-func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string, opts Options, start time.Time, res *Status) (int, error) {
+//
+// Toutes les sources sont lues puis regroupées ensemble (un même film chez deux sources : un titre, deux publications) ;
+// leurs clés portent la source (store.EncodeKey). received : publications reçues par source (0 : panne ou liste vide,
+// rien ne sera purgé pour elle). Une source en erreur n'arrête pas les autres, sauf si c'est la seule.
+func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts Options, start time.Time, res *Status) (int, map[int64]int, error) {
 	var items []source.Item
-	if err := src.Each(ctx, kind, func(batch []source.Item, total int) error {
-		if len(items) == 0 {
-			slog.Info("sync en cours", "type", kind, "publications", total)
+	received := map[int64]int{}
+	for _, e := range srcs {
+		before := len(items)
+		err := e.Src.Each(ctx, kind, func(batch []source.Item, total int) error {
+			if len(items) == before {
+				slog.Info("sync en cours", "source", e.ID, "type", kind, "publications", total)
+			}
+			for _, it := range batch {
+				it.Key = store.EncodeKey(e.ID, it.Key)
+				items = append(items, it)
+			}
+			return nil
+		})
+		if err != nil {
+			if ctx.Err() != nil || len(srcs) == 1 {
+				return 0, nil, err
+			}
+			items = items[:before]
+			slog.Warn("sync : source en erreur, ses titres sont conservés", "source", e.ID, "type", kind, "err", err)
+			res.Warnings = append(res.Warnings, err.Error())
+			continue
 		}
-		items = append(items, batch...)
-		return nil
-	}); err != nil {
-		return 0, err
+		received[e.ID] = len(items) - before
 	}
 	all := make(map[int64]bool, len(items))
 	for _, it := range items {
@@ -244,7 +277,7 @@ func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string,
 	slog.Info("sync : regroupement", "type", kind, "publications", len(items), "titres", len(groups))
 	for i := 0; i < len(groups); i += 500 {
 		if err := s.st.UpsertGroups(ctx, groups[i:min(i+500, len(groups))], start); err != nil {
-			return 0, err
+			return 0, nil, err
 		}
 	}
 	// Publications écartées par les exclusions : retirées tout de suite, sans passer par le garde-fou de la purge
@@ -259,11 +292,11 @@ func (s *Syncer) syncGroups(ctx context.Context, src source.Source, kind string,
 		dropped = append(dropped, k)
 	}
 	if n, err := s.st.DropStreams(ctx, kind, dropped); err != nil {
-		return 0, err
+		return 0, nil, err
 	} else if n > 0 {
 		slog.Info("sync : titres retirés par les exclusions", "type", kind, "nb", n)
 	}
-	return len(groups), nil
+	return len(groups), received, nil
 }
 
 // Group regroupe des publications en titres : même identifiant TMDb ou IMDb déclaré, sinon même nom nettoyé et même
@@ -407,11 +440,15 @@ func normGenres(s string) string {
 
 // syncChannels importe les chaînes de TV en direct (hors catégories exclues) et retire celles qui ont disparu, avec le
 // même garde-fou que pour les films : une liste vide ou une disparition massive ne supprime rien.
-func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options, res *Status) error {
+func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, opts Options, res *Status) error {
 	start := time.Now()
 	chs, err := src.Channels(ctx)
 	if err != nil {
 		return fmt.Errorf("chaînes : %w", err)
+	}
+	lo, hi := store.KeyRange(sid)
+	for i := range chs {
+		chs[i].Key = store.EncodeKey(sid, chs[i].Key)
 	}
 	skip := make(map[string]bool, len(opts.ExcludeCategories))
 	for _, c := range opts.ExcludeCategories {
@@ -433,7 +470,7 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	}
 	if len(chs) == 0 {
 		// Compte sans TV en direct, ou panne du fournisseur : on garde les chaînes existantes.
-		total, _, err := s.st.StaleChannels(ctx, start)
+		total, _, err := s.st.StaleSourceChannels(ctx, lo, hi, start)
 		if err == nil && total > 0 {
 			res.Warnings = append(res.Warnings, "aucune chaîne reçue : liste des chaînes conservée")
 		}
@@ -446,14 +483,14 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	if _, err := s.st.DropChannels(ctx, dropped); err != nil {
 		return err
 	}
-	total, stale, err := s.st.StaleChannels(ctx, start)
+	total, stale, err := s.st.StaleSourceChannels(ctx, lo, hi, start)
 	if err != nil {
 		return err
 	}
 	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
 		slog.Warn("sync : trop de chaînes disparues d'un coup, suppression suspendue", "disparues", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d chaînes sur %d ont disparu chez le fournisseur : suppression suspendue par prudence", stale, total))
-	} else if _, err := s.st.PurgeChannels(ctx, start); err != nil {
+	} else if _, err := s.st.PurgeSourceChannels(ctx, lo, hi, start); err != nil {
 		return err
 	}
 	if n, err := s.st.RelinkFavorites(ctx); err != nil {
@@ -461,7 +498,7 @@ func (s *Syncer) syncChannels(ctx context.Context, src source.Live, opts Options
 	} else if n > 0 {
 		slog.Info("chaînes favorites rattachées", "nb", n)
 	}
-	res.Channels = len(kept)
+	res.Channels += len(kept)
 	slog.Info("sync : chaînes", "reçues", len(chs), "importées", len(kept))
 	return nil
 }

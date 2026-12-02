@@ -23,7 +23,7 @@ type accountCache struct {
 
 // Account renvoie l'état du compte quand la source est Xtream (nil sinon).
 func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
-	xc, ok := a.Source().(*xtream.Client)
+	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
 		return nil, nil
 	}
@@ -105,7 +105,7 @@ func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent
 
 // Categories liste les catégories de films et de séries de la source Xtream, triées par nom.
 func (a *App) Categories(ctx context.Context) (movies, series, live []string, err error) {
-	xc, ok := a.Source().(*xtream.Client)
+	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
 		return nil, nil, nil, errors.New("les catégories se choisissent avec une source Xtream")
 	}

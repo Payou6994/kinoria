@@ -254,6 +254,7 @@ func migrate(db *sql.DB) error {
 		// Profil enfant : âge maximal des contenus (0 : profil adulte), ticket #22.
 		`ALTER TABLE profiles ADD COLUMN max_age INTEGER NOT NULL DEFAULT 0`,
 		pendingSchema,
+		sourcesSchema,
 		progressPendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
