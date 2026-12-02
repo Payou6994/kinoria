@@ -57,6 +57,7 @@ export function Browse({ query }: { query: HomeQuery }) {
       {home?.featured && <Hero title={home.featured} />}
       <div className={`rows${home?.featured ? " over-hero" : ""}`}>
         {home && !kind && !genre && !view && <ContinueRow />}
+        {home && !kind && !genre && !view && <BecauseRows />}
         {home?.rows.map((r) => <Row key={r.id} row={r} />)}
         {home && home.rows.length === 0 && <p className="muted pad">{t("Aucun titre ici pour l'instant.")}</p>}
       </div>
@@ -331,6 +332,31 @@ function ContinueRow() {
       row={{ id: "continue", title: t("Reprendre avec {name}", { name: profile.name }), items: items.map((it) => it.title) }}
       renderItem={(_, i) => <ResumeCard item={items[i]} onForget={() => forget(items[i].title.id)} />}
     />
+  );
+}
+
+/** Rangées « Parce que vous avez regardé… » du profil courant (ticket #25), sous « Reprendre ». */
+function BecauseRows() {
+  const profile = useProfile();
+  const [rows, setRows] = useState<{ because: Title; items: Title[] }[]>([]);
+  useEffect(() => {
+    if (!profile) return;
+    const ac = new AbortController();
+    api
+      .recommendations(profile.id, ac.signal)
+      .then(setRows)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [profile]);
+  return (
+    <>
+      {rows.map((r) => (
+        <Row
+          key={r.because.id}
+          row={{ id: `because-${r.because.id}`, title: t("Parce que vous avez regardé {name}", { name: r.because.name }), items: r.items }}
+        />
+      ))}
+    </>
   );
 }
 

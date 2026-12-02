@@ -238,6 +238,7 @@ func migrate(db *sql.DB) error {
 		guideSchema,
 		invitesSchema,
 		historySchema,
+		recsSchema,
 		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
 		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
