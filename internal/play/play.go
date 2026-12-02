@@ -219,8 +219,11 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 		"-map", "0:v:0", "-map", audioMap(o.Audio),
 		"-vf", strings.Join(filters, ","),
 		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", rate, "-g", "48")
-	if o.HDR {
-		args = append(args, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709")
+	if o.HDR && o.Tonemap {
+		// Image ramenée en BT.709 par tonemap_vaapi : on l'écrit dans le flux H.264 (VUI) par un filtre de flux. Les
+		// options -colorspace / -color_primaries / -color_trc feraient insérer par ffmpeg une conversion de couleurs
+		// logicielle avant l'encodeur, impossible avec des images restées sur le GPU (« Function not implemented »).
+		args = append(args, "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1")
 	}
 	args = append(args, o.AudioOut.args()...)
 	return append(args,

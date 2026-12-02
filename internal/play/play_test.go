@@ -113,7 +113,7 @@ func TestTranscodeArgs(t *testing.T) {
 	for _, want := range []string{
 		"-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi",
 		"-vf tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709,scale_vaapi=w=1920:h=816:format=nv12",
-		"-c:v h264_vaapi", "-color_trc bt709", "-c:a aac", "frag_keyframe+empty_moov",
+		"-c:v h264_vaapi", "h264_metadata=colour_primaries=1", "-c:a aac", "frag_keyframe+empty_moov",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("argument manquant %q : %s", want, joined)
@@ -121,6 +121,11 @@ func TestTranscodeArgs(t *testing.T) {
 	}
 	if slices.Index(args, "-ss") > slices.Index(args, "-i") || slices.Index(args, "-hwaccel") > slices.Index(args, "-i") {
 		t.Fatalf("-ss et -hwaccel doivent prÃ©cÃ©der -i : %s", joined)
+	}
+	// HDR sans tone mapping (nouvel essai) : ni options de couleurs de sortie ni métadonnées BT.709 (image inchangée).
+	raw := strings.Join(TranscodeArgs("u", "d", 0, TranscodeOpts{Width: 3840, Height: 2160, HDR: true}), " ")
+	if strings.Contains(raw, "-colorspace") || strings.Contains(raw, "-color_trc") || strings.Contains(raw, "h264_metadata") {
+		t.Fatalf("HDR sans tone mapping : %s", raw)
 	}
 	sdr := strings.Join(TranscodeArgs("u", "d", 0, TranscodeOpts{Width: 1920, Height: 1080}), " ")
 	if strings.Contains(sdr, "tonemap") || !strings.Contains(sdr, "-vf scale_vaapi=format=nv12 ") || strings.Contains(sdr, "-ss") {
