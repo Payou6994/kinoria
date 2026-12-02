@@ -132,6 +132,24 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func migrate(db *sql.DB) error {
+	// Noms latins (ticket #23) : à la création de leur table, les fiches aux noms non latins repassent une fois par
+	// l'enrichissement TMDb.
+	var latinTable int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'person_latin'`).Scan(&latinTable); err != nil {
+		return err
+	}
+	if latinTable == 0 {
+		if _, err := db.Exec(latinSchema); err != nil {
+			return err
+		}
+		var titlesTable int
+		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'titles'`).Scan(&titlesTable); err != nil {
+			return err
+		}
+		if titlesTable > 0 {
+			defer func() { _ = reenrichNonLatin(db) }()
+		}
+	}
 	have := map[string]bool{}
 	rows, err := db.Query(`SELECT name FROM pragma_table_info('titles')`)
 	if err != nil {
