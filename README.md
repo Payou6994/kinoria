@@ -153,3 +153,13 @@ Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && n
 4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
 5. Clients : application installable (PWA), application iOS, transcodage matériel, Android TV, API documentée.
 6. Publication : image multi-architecture (amd64, arm64) et guides d'installation, interface en anglais.
+
+## Licence
+
+Kinoria est un logiciel libre sous licence **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)) : vous
+pouvez l'utiliser, l'étudier, le modifier et le redistribuer ; une version modifiée proposée à d'autres, y compris
+comme service en ligne, doit l'être avec son code source sous la même licence.
+
+Composants tiers, chacun sous sa propre licence : ffmpeg (LGPL/GPL, dans l'image Docker), AndroidX Media3 (Apache
+2.0) et son décodeur FFmpeg (Jellyfin, GPL-3.0), AetherEngine (LGPL-3.0, application iOS), React (MIT), polices Archivo et Source Serif 4
+(SIL Open Font License), modules Go et npm listés dans `go.mod` et `web/package.json`.
