@@ -157,6 +157,9 @@ func TestSeriesAndEpisodes(t *testing.T) {
 }
 
 func TestOpenStream(t *testing.T) {
+	saved := busyRetries
+	busyRetries = nil // refus « connexions occupées » rendu aussitôt (nouvelles tentatives : busy_test.go)
+	defer func() { busyRetries = saved }()
 	_, c := fakeServer(t, nil)
 	resp, err := c.Open(context.Background(), "movie", 1687131, "mkv", "bytes=10-")
 	if err != nil {

@@ -14,6 +14,11 @@ import (
 // l'ancienne connexion quelques secondes, il ne faut donc pas revérifier le compte entre les deux.
 const leaseGrace = 15 * time.Second
 
+// accountLag : le fournisseur compte encore une connexion fermée pendant un moment (son compteur de connexions
+// actives se met à jour avec retard). Une lecture que Kinoria a fermée depuis moins longtemps est retirée de ce
+// compteur avant de conclure qu'un appareil hors de Kinoria occupe l'abonnement (ticket #120).
+const accountLag = 60 * time.Second
+
 // streamLeases compte les lectures en cours pour respecter le nombre de connexions de l'abonnement.
 // Une lecture est identifiée par l'utilisateur et le titre (ou l'épisode) : un saut relance une requête pour la même
 // lecture, qui ne compte donc pas comme une connexion de plus, même si l'ancienne requête n'est pas encore fermée.
@@ -149,7 +154,7 @@ func (l *streamLeases) release(key string) {
 			l.recent = map[string]time.Time{}
 		}
 		for k, at := range l.recent {
-			if time.Since(at) > leaseGrace {
+			if time.Since(at) > accountLag {
 				delete(l.recent, k)
 			}
 		}
@@ -175,7 +180,8 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label strin
 	if !s.streams.holds(key) {
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
-		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
+		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 &&
+			acc.ActiveCons-s.streams.recentlyClosed() >= acc.MaxConnections {
 			http.Error(w, s.streams.busyMessage(acc.MaxConnections, isAdmin(r)), http.StatusConflict)
 			return nil, false
 		}
@@ -188,17 +194,18 @@ func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label strin
 	return func() { s.streams.release(key) }, true
 }
 
-// recentPrefix indique si une lecture dont la clé commence par prefix s'est terminée il y a moins de leaseGrace
-// (le fournisseur la compte peut-être encore).
-func (l *streamLeases) recentPrefix(prefix string) bool {
+// recentlyClosed compte les lectures fermées par Kinoria depuis moins de accountLag et pas reprises depuis : le
+// fournisseur les compte peut-être encore parmi les connexions actives.
+func (l *streamLeases) recentlyClosed() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	n := 0
 	for k, at := range l.recent {
-		if strings.HasPrefix(k, prefix) && time.Since(at) < leaseGrace {
-			return true
+		if l.m[k] == 0 && time.Since(at) < accountLag {
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // errLiveRefused : pas de connexion libre pour ouvrir une chaîne (message pour le spectateur).
@@ -220,10 +227,11 @@ func (s *Server) liveLease(r *http.Request, channel int64, label string) (func()
 	if msg := s.userLimit(r, key); msg != "" {
 		return nil, errLiveRefused{msg}
 	}
-	// Une chaîne vient d'être quittée (zapping) : le fournisseur la compte encore quelques secondes, son compte n'est
-	// pas fiable. Sinon, on vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria).
-	if !s.streams.holds(key) && !s.streams.recentPrefix("0:live:") {
-		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 && acc.ActiveCons >= acc.MaxConnections {
+	// On vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria), sans compter les
+	// lectures que Kinoria vient de fermer (zapping, autre film) : le fournisseur les compte encore un moment.
+	if !s.streams.holds(key) {
+		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 &&
+			acc.ActiveCons-s.streams.recentlyClosed() >= acc.MaxConnections {
 			return nil, errLiveRefused{s.streams.busyMessage(acc.MaxConnections, isAdmin(r))}
 		}
 	}
