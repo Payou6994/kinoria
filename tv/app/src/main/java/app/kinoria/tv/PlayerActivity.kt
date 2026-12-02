@@ -222,6 +222,14 @@ class PlayerActivity : Activity() {
         bar.setScrubberColor(ivory)
         bar.setBufferedColor(Color.argb(110, 245, 242, 233))
         bar.setUnplayedColor(Color.argb(55, 255, 255, 255))
+        if (live) {
+            // Direct : ni saut de 10 s, ni barre ni compteur (sans début ni fin) ; le badge « En direct » les remplace.
+            view.setShowRewindButton(false)
+            view.setShowFastForwardButton(false)
+            for (id in listOf(androidx.media3.ui.R.id.exo_progress, androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration)) {
+                view.findViewById<View>(id)?.visibility = View.GONE
+            }
+        }
     }
 
     /**
@@ -245,6 +253,18 @@ class PlayerActivity : Activity() {
                 text = sub
                 textSize = 16f
                 setTextColor(muted)
+                setShadowLayer(6f, 0f, 1f, Color.BLACK)
+            })
+        }
+        if (live) {
+            // Badge « En direct » de la maquette : point ivoire, capitales (jamais en rouge).
+            box.addView(TextView(this).apply {
+                text = "●  EN DIRECT"
+                textSize = 13f
+                letterSpacing = 0.12f
+                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                setTextColor(ivory)
+                setPadding(0, dp(8), 0, 0)
                 setShadowLayer(6f, 0f, 1f, Color.BLACK)
             })
         }
