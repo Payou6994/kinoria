@@ -253,6 +253,18 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .facts-m dt{color:var(--mu)}.facts-m dd{margin:0;font-variant-numeric:tabular-nums}
 .about .btn{height:40px;padding:0 16px;font-size:.78rem}
 
+/* Relais du fournisseur (administration) */
+.relay{display:flex;flex-direction:column;gap:12px;padding:18px;background:var(--s1);border:1px solid var(--line)}
+.relay h3{margin:0;font:800 .95rem var(--ft);font-stretch:75%;text-transform:uppercase;letter-spacing:.02em}
+.relay-nums{display:flex;flex-wrap:wrap;gap:10px}
+.relay-num{display:flex;flex-direction:column;min-width:110px;padding:10px 12px;background:var(--s2)}
+.relay-num b{font:800 1.4rem var(--ft);font-variant-numeric:tabular-nums}
+.relay-num span{font:700 .68rem var(--ft);letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.relay-log{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none;font-size:.86rem}
+.relay-log li{display:grid;grid-template-columns:3.5rem 1fr;gap:10px}
+.relay-log time{color:var(--mu);font-variant-numeric:tabular-nums}
+.relay-log .er{color:var(--er)}
+
 @media (max-width:820px){.duo{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
 @media (max-width:520px){.btn{height:46px;padding:0 18px}.chip.opt,.pb.opt{display:none}.syn{font-size:.95rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -340,6 +352,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <button class="card c6" type="button" role="option"><em></em><span>Atlas</span></button>
     <button class="card c7" type="button" role="option"><em class="has">DV</em><span>Orage</span></button>
    </div>
+   <p class="cap">Sous « Reprendre », une rangée par titre récemment regardé : « Parce que vous avez regardé Heat », même style que les autres rangées (recommandations TMDb limitées au catalogue, sans ce que le profil a déjà commencé).</p>
    <p class="cap">Focus : cadre blanc 4 px, agrandissement de 10 %, voisines éteintes par une seule couche sombre, filet vermillon. Cliquez une vignette ou utilisez <kbd>←</kbd> <kbd>→</kbd>.</p>
   </div>
  </section>
@@ -534,6 +547,25 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    </div>
   </div>
   <p class="note">Un seul composant : un mot-clé en capitales, une phrase qui dit ce qui se passe, une explication en texte atténué, et au moins un bouton, sélectionnable à la télécommande. Les erreurs gardent le rose et l'icône.</p>
+ </section>
+
+ <section aria-labelledby="t-relay">
+  <div class="sec-h"><h2 id="t-relay">Relais du fournisseur</h2><span class="eyebrow">administration · une seule connexion</span></div>
+  <div class="relay">
+   <h3>Relais du fournisseur</h3>
+   <div class="relay-nums">
+    <div class="relay-num"><b>3</b><span>Reprises</span></div>
+    <div class="relay-num"><b>1</b><span>Bascules</span></div>
+    <div class="relay-num"><b>0</b><span>Abandons</span></div>
+   </div>
+   <ul class="relay-log">
+    <li><time>21:14</time><span>TF1 FHD : coupure du fournisseur, reprise en 2 s</span></li>
+    <li><time>20:52</time><span>France 2 FHD → France 2 HD : bascule, la version FHD ne répondait plus</span></li>
+    <li><time>20:31</time><span>Les Évadés : réponse coupée à 1,2 Go, reprise</span></li>
+    <li><time>19:05</time><span class="er">Canal Info : abandon après 45 s sans réponse</span></li>
+   </ul>
+   <p class="note">Depuis le démarrage du serveur. Les abandons en rose, comme toute erreur.</p>
+  </div>
  </section>
 
  <section aria-labelledby="t-about">

@@ -131,6 +131,28 @@ func (s *Store) Channel(ctx context.Context, key int64) (Channel, bool, error) {
 	return c, err == nil, err
 }
 
+// ChannelVersions renvoie les autres chaînes du même identifiant de guide (versions FHD, HD, SD d'une même chaîne),
+// sans la chaîne elle-même ; aucune si l'identifiant est vide.
+func (s *Store) ChannelVersions(ctx context.Context, c Channel) ([]Channel, error) {
+	out := []Channel{}
+	if c.EPGID == "" {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+channelCols+` FROM channels WHERE epg_id = ? AND stream_key <> ?`, c.EPGID, c.Key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, err := scanChannel(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // ChannelCategoryCounts compte les chaînes importées par catégorie du fournisseur.
 func (s *Store) ChannelCategoryCounts(ctx context.Context) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT category, count(*) FROM channels GROUP BY category`)

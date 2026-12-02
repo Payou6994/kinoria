@@ -282,6 +282,23 @@ export interface AdminStatus {
   transcode?: { device?: string; available: boolean; message?: string; driver?: string };
   /** Application Kinoria TV embarquée dans l'image (null : absente). */
   tvApp: { size: number; built: string } | null;
+  /** Relais du fournisseur depuis le démarrage : reprises, bascules, abandons et derniers événements. */
+  relay?: RelayStats;
+}
+
+export interface RelayEvent {
+  at: string;
+  kind: "reprise" | "bascule" | "abandon" | "coupure";
+  name?: string;
+  other?: string;
+  seconds?: number;
+}
+
+export interface RelayStats {
+  resumes: number;
+  fallbacks: number;
+  giveUps: number;
+  events: RelayEvent[];
 }
 
 export interface TestResult {
@@ -421,6 +438,9 @@ export const api = {
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
+  /** Rangées « Parce que vous avez regardé… » du profil (recommandations TMDb limitées au catalogue). */
+  recommendations: (pid: number, signal?: AbortSignal) =>
+    get<{ because: Title; items: Title[] }[]>(`/api/profiles/${pid}/recommendations`, {}, signal),
   progress: (pid: number, id: number, signal?: AbortSignal) => get<Progress[]>(`/api/profiles/${pid}/progress/${id}`, {}, signal),
   forgetProgress: (pid: number, id: number) => send("DELETE", `/api/profiles/${pid}/progress/${id}`),
   watchedIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/watched`),

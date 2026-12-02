@@ -69,3 +69,18 @@ func TestRelayReusesStreamingServer(t *testing.T) {
 		t.Fatalf("serveur de diffusion non réutilisé : %d ouvertures, %d requêtes de diffusion", f.opened.Load(), f.served.Load())
 	}
 }
+
+// Le fournisseur coupe une réponse partielle en cours : le relais redemande la suite, ffmpeg reçoit tout le fichier.
+func TestRelayResumesCutResponse(t *testing.T) {
+	fastResume(t)
+	src := &fakeDirect{data: "0123456789abcdefghij", cuts: 2}
+	url, done, err := New().relay.register(src, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	resp, body := relayGet(t, url, "bytes=4-")
+	if resp.StatusCode != http.StatusPartialContent || body != "456789abcdefghij" {
+		t.Fatalf("lecture coupée puis reprise = %d %q", resp.StatusCode, body)
+	}
+}

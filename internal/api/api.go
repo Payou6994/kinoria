@@ -129,6 +129,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("PUT /api/profiles/{pid}/list/{id}", s.setInList(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/list/{id}", s.setInList(false))
 	mux.HandleFunc("GET /api/profiles/{pid}/continue", s.continueWatching)
+	mux.HandleFunc("GET /api/profiles/{pid}/recommendations", s.recommendations)
 	mux.HandleFunc("GET /api/profiles/{pid}/progress/{id}", s.titleProgress)
 	mux.HandleFunc("PUT /api/profiles/{pid}/progress/{id}", s.saveProgress)
 	mux.HandleFunc("DELETE /api/profiles/{pid}/progress/{id}", s.forgetProgress)

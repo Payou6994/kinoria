@@ -970,3 +970,12 @@ p.error::before, .player-error p::before {
 .kid-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; background: var(--fg, #f5f2e9); color: var(--bg, #070708); font-weight: 800; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; vertical-align: middle; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--fg, #f5f2e9); }
+/* Relais du fournisseur (administration ; maquette, « Relais du fournisseur ») */
+.relay { display: flex; flex-direction: column; gap: 12px; }
+.relay-nums { display: flex; flex-wrap: wrap; gap: 10px; }
+.relay-num { display: flex; flex-direction: column; min-width: 110px; padding: 10px 12px; background: #1c1c20; }
+.relay-num b { font-weight: 800; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.relay-num span { font-weight: 700; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted, #a9a598); }
+.relay-log { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.86rem; }
+.relay-log li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 10px; }
+.relay-log time { color: var(--muted, #a9a598); font-variant-numeric: tabular-nums; }

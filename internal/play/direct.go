@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"kinoria/internal/source"
 )
@@ -133,7 +134,11 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 			return err
 		}
 		slog.Warn("direct : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
-		body.Close()
+		RecordRelay(RelayEvent{Kind: EventVODCut})
+		body.Close() // une seule connexion : l'ancienne est fermée avant de redemander la suite
+		if !resumeWait(r.Context(), tries) {
+			return nil
+		}
 		resp, err := stream.Open(r.Context(), fmt.Sprintf("bytes=%d-%d", pos, end))
 		if err != nil {
 			return err
@@ -147,7 +152,21 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 }
 
 // directRetries : reprises au plus quand le fournisseur coupe une réponse en cours.
-const directRetries = 3
+const directRetries = 5
+
+// resumeBackoff : attente avant la reprise n° tries (0, 1…) d'une réponse coupée : le fournisseur libère la connexion
+// coupée avant d'accepter la suivante.
+var resumeBackoff = []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
+// resumeWait attend avant une reprise ; faux si la lecture a été abandonnée entre-temps.
+func resumeWait(ctx context.Context, tries int) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(resumeBackoff[min(tries, len(resumeBackoff)-1)]):
+		return true
+	}
+}
 
 // parseRange lit une plage simple « bytes=A-B », « bytes=A- » (to = -1) ou « bytes=-N » (from = -N, to = -1).
 // ok est faux sans en-tête, pour plusieurs plages ou une valeur illisible.

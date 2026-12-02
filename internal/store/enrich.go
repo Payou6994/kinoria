@@ -162,6 +162,14 @@ func (s *Store) SetSources(ctx context.Context, id int64, sources string, at tim
 }
 
 func (s *Store) SetEpisodes(ctx context.Context, id int64, episodes string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE titles SET episodes = ?, episodes_at = ? WHERE id = ?`, episodes, at.Unix(), id)
-	return err
+	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET episodes = ?, episodes_at = ? WHERE id = ?`, episodes, at.Unix(), id); err != nil {
+		return err
+	}
+	// Positions d'épisodes mises de côté au changement de compte : rattachées dès que leur série est connue.
+	var pending int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM progress_pending WHERE season <> 0 OR number <> 0`).Scan(&pending); err == nil && pending > 0 {
+		_, err = s.RelinkProgress(ctx)
+		return err
+	}
+	return nil
 }
