@@ -6,23 +6,26 @@ import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
 import { signOut } from "../session";
 import { Avatar } from "./Profiles";
+import { t } from "../i18n";
 
-const links = [
-  ["/", "Accueil"],
-  ["/series", "Séries"],
-  ["/films", "Films"],
-  ["/direct", "En direct"],
-  ["/nouveautes", "Nouveautés"],
-  ["/ma-liste", "Ma liste"],
-] as const;
+/** Liens de la barre du haut, libellés dans la langue courante (appelée au rendu). */
+const links = () =>
+  [
+    ["/", t("Accueil")],
+    ["/series", t("Séries")],
+    ["/films", t("Films")],
+    ["/direct", t("En direct")],
+    ["/nouveautes", t("Nouveautés")],
+    ["/ma-liste", t("Ma liste")],
+  ] as const;
 
 /** Onglets du bas de l'écran sur téléphone (la barre du haut n'a pas la place pour tous les liens). */
-const tabs: [string, string, IconName][] = [
-  ["/", "Accueil", "home"],
-  ["/series", "Séries", "series"],
-  ["/films", "Films", "film"],
-  ["/direct", "Direct", "tv"],
-  ["/ma-liste", "Ma liste", "list"],
+const tabs = (): [string, string, IconName][] => [
+  ["/", t("Accueil"), "home"],
+  ["/series", t("Séries"), "series"],
+  ["/films", t("Films"), "film"],
+  ["/direct", t("Direct"), "tv"],
+  ["/ma-liste", t("Ma liste"), "list"],
 ];
 
 /** Liens autorisés au compte (droits : pas de films, de séries ou de TV en direct). */
@@ -62,11 +65,11 @@ export function Header({ user }: { user: User }) {
   return (
     // Toute la barre forme une rangée de la navigation à la télécommande : liens, loupe, champ de recherche, compte.
     <header className={`topbar${solid ? " solid" : ""}`} data-nav-row>
-      <a className="brand" href="/" onClick={(e) => (e.preventDefault(), navigate("/"))}>
+      <a className="brand" href="/" /* i18n-ignore : nom du produit */ onClick={(e) => (e.preventDefault(), navigate("/"))}>
         KINORIA
       </a>
       <nav className="nav">
-        {links
+        {links()
           .filter(([to]) => allowed(user, to))
           .map(([to, label]) => (
           <a
@@ -85,7 +88,7 @@ export function Header({ user }: { user: User }) {
           <button
             className="icon-btn"
             data-nav-item
-            aria-label="Rechercher"
+            aria-label={t("Rechercher")}
             onClick={() => {
               setOpen(true);
               setTimeout(() => input.current?.focus(), 0);
@@ -97,7 +100,7 @@ export function Header({ user }: { user: User }) {
             ref={input}
             data-nav-item
             type="search"
-            placeholder="Titres, genres…"
+            placeholder={t("Titres, genres…")}
             value={q}
             onChange={(e) => onSearch(e.target.value)}
             onBlur={() => q === "" && setOpen(false)}
@@ -105,8 +108,8 @@ export function Header({ user }: { user: User }) {
         </div>
         <AccountMenu user={user} />
       </div>
-      <nav className="tabbar" aria-label="Navigation principale">
-        {tabs
+      <nav className="tabbar" aria-label={t("Navigation principale")}>
+        {tabs()
           .filter(([to]) => allowed(user, to))
           .map(([to, label, icon]) => (
             <a key={to} href={to} className={path === to ? "active" : ""} onClick={(e) => (e.preventDefault(), navigate(to))}>
@@ -142,17 +145,17 @@ function AccountMenu({ user }: { user: User }) {
 
   const switchServer = changeServer();
   const items: [string, () => void][] = [
-    ["Changer de profil", () => setProfile(null)],
-    ["Mon compte", () => navigate("/compte")],
-    ...(user.isAdmin ? ([["Administration", () => navigate("/admin")]] as [string, () => void][]) : []),
-    ...(switchServer ? ([["Changer de serveur", switchServer]] as [string, () => void][]) : []),
-    ["À propos", () => navigate("/a-propos")],
-    ["Se déconnecter", () => void signOut()],
+    [t("Changer de profil"), () => setProfile(null)],
+    [t("Mon compte"), () => navigate("/compte")],
+    ...(user.isAdmin ? ([[t("Administration"), () => navigate("/admin")]] as [string, () => void][]) : []),
+    ...(switchServer ? ([[t("Changer de serveur"), switchServer]] as [string, () => void][]) : []),
+    [t("À propos"), () => navigate("/a-propos")],
+    [t("Se déconnecter"), () => void signOut()],
   ];
 
   return (
     <div className="profile-menu" ref={ref}>
-      <button className="profile-btn" data-nav-item onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu du compte">
+      <button className="profile-btn" data-nav-item onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label={t("Menu du compte")}>
         {profile ? (
           <Avatar profile={profile} />
         ) : (

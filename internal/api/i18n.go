@@ -40,7 +40,7 @@ func translateEN(fr string) string {
 		if m := p.re.FindStringSubmatch(msg); m != nil {
 			out := p.en
 			for i := len(m) - 1; i >= 1; i-- {
-				out = strings.ReplaceAll(out, "$"+strconv.Itoa(i), translateEN(m[i]))
+				out = strings.ReplaceAll(out, "$"+strconv.Itoa(i), translatePart(m[i]))
 			}
 			return out
 		}
@@ -48,12 +48,23 @@ func translateEN(fr string) string {
 	return fr
 }
 
+// translatePart : partie variable d'un message, traduite en gardant les espaces qui l'entourent.
+func translatePart(s string) string {
+	core := strings.TrimSpace(s)
+	if core == "" {
+		return s
+	}
+	i := strings.Index(s, core)
+	return s[:i] + translateEN(core) + s[i+len(core):]
+}
+
 type patternEN struct {
 	re *regexp.Regexp
 	en string // $1, $2… : parties variables (traduites à leur tour si elles sont connues)
 }
 
-func pattern(re, en string) patternEN { return patternEN{regexp.MustCompile("^" + re + "$"), en} }
+// pattern : le motif couvre tout le message, retours à la ligne compris (sortie d'erreur de ffmpeg).
+func pattern(re, en string) patternEN { return patternEN{regexp.MustCompile("(?s)^" + re + "$"), en} }
 
 // translated : en anglais, traduit le corps des réponses d'erreur en texte. Les réponses réussies (flux vidéo
 // compris) passent sans être retenues.

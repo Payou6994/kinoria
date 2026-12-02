@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
+import { locale, t, tn } from "../i18n";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 
-const sections = [
-  ["/admin", "Tableau de bord"],
-  ["/admin/serveur", "Serveur"],
-  ["/admin/comptes", "Comptes"],
-  ["/admin/historique", "Historique"],
-] as const;
+const sections = () =>
+  [
+    ["/admin", t("Tableau de bord")],
+    ["/admin/serveur", t("Serveur")],
+    ["/admin/comptes", t("Comptes")],
+    ["/admin/historique", t("Historique")],
+  ] as const;
 
 export function AdminPage({ path, me }: { path: string; me: User }) {
   let body;
@@ -28,9 +30,9 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
   return (
     <div className="admin">
       <aside className="admin-nav">
-        <h1>Administration</h1>
+        <h1>{t("Administration")}</h1>
         <nav>
-          {sections.map(([to, label]) => (
+          {sections().map(([to, label]) => (
             <a key={to} href={to} className={path === to ? "active" : ""} onClick={(e) => (e.preventDefault(), navigate(to))}>
               {label}
             </a>
@@ -42,9 +44,16 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
   );
 }
 
-const dateFmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
-const when = (iso?: string) => (iso && !iso.startsWith("0001") ? dateFmt.format(new Date(iso)) : "—");
-const num = new Intl.NumberFormat("fr-FR");
+const when = (iso?: string) =>
+  iso && !iso.startsWith("0001") ? new Intl.DateTimeFormat(locale(), { dateStyle: "short", timeStyle: "short" }).format(new Date(iso)) : "—";
+const num = (n: number) => n.toLocaleString(locale());
+const dateTime = (ms: number) => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(ms);
+
+/** Découpe une phrase traduite autour de {name} pour y insérer un élément (lien, texte en gras). */
+function around(sentence: string, name: string): [string, string] {
+  const i = sentence.indexOf(`{${name}}`);
+  return i < 0 ? [sentence, ""] : [sentence.slice(0, i), sentence.slice(i + name.length + 2)];
+}
 
 /** Lectures en cours : qui regarde quoi, sur quel appareil ; l'administrateur peut en arrêter une. */
 function ActivityPanel() {
@@ -58,8 +67,8 @@ function ActivityPanel() {
   }, []);
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 5000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
   }, [load]);
 
   const stop = async (p: Playing) => {
@@ -73,17 +82,20 @@ function ActivityPanel() {
 
   return (
     <div className="panel">
-      <h3>Lectures en cours{list && list.length > 0 ? ` (${list.length})` : ""}</h3>
+      <h3>
+        {t("Lectures en cours")}
+        {list && list.length > 0 ? ` (${list.length})` : ""}
+      </h3>
       {error && <p className="error" role="alert">{error}</p>}
-      {list?.length === 0 && <p className="muted">Personne ne regarde en ce moment.</p>}
+      {list?.length === 0 && <p className="muted">{t("Personne ne regarde en ce moment.")}</p>}
       {list && list.length > 0 && (
         <table className="table">
           <thead>
             <tr>
-              <th>Qui</th>
-              <th>Quoi</th>
-              <th>Appareil</th>
-              <th>Depuis</th>
+              <th>{t("Qui")}</th>
+              <th>{t("Quoi")}</th>
+              <th>{t("Appareil")}</th>
+              <th>{t("Depuis")}</th>
               <th />
             </tr>
           </thead>
@@ -99,7 +111,7 @@ function ActivityPanel() {
                 <td>{sinceText(p.since)}</td>
                 <td className="row-actions">
                   <button type="button" className="link danger" onClick={() => void stop(p)}>
-                    Arrêter
+                    {t("Arrêter")}
                   </button>
                 </td>
               </tr>
@@ -111,22 +123,37 @@ function ActivityPanel() {
   );
 }
 
+/** Heures et minutes (« 1 h 05 »). */
+function hoursMinutes(min: number) {
+  return t("{h} h {m}", { h: Math.floor(min / 60), m: String(min % 60).padStart(2, "0") });
+}
+
 /** Durée écoulée depuis une date (« 3 min », « 1 h 20 »). */
 function sinceText(iso: string) {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-  if (min < 1) return "moins d'une minute";
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+  if (min < 1) return t("moins d'une minute");
+  if (min < 60) return t("{n} min", { n: min });
+  return hoursMinutes(min);
 }
 
-const kindLabel = { movie: "Film", series: "Série", live: "TV" } as const;
+function kindLabel(kind: string) {
+  switch (kind) {
+    case "movie":
+      return t("Film");
+    case "series":
+      return t("Série");
+    case "live":
+      return t("TV");
+  }
+  return kind;
+}
 
 /** Durée lisible (« 1 h 05 », « 12 min »). */
 function duration(sec: number) {
   const min = Math.round(sec / 60);
-  if (min < 1) return "< 1 min";
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+  if (min < 1) return t("< 1 min");
+  if (min < 60) return t("{n} min", { n: min });
+  return hoursMinutes(min);
 }
 
 /** Historique des lectures (filtrable par compte) et titres les plus regardés. */
@@ -158,40 +185,40 @@ function HistoryPage() {
 
   return (
     <>
-      <h2 className="admin-title">Historique</h2>
+      <h2 className="admin-title">{t("Historique")}</h2>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="panel">
         <div className="history-head">
-          <h3>Les plus regardés</h3>
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
-            <option value={7}>7 derniers jours</option>
-            <option value={30}>30 derniers jours</option>
-            <option value={365}>12 derniers mois</option>
-            <option value={0}>Depuis toujours</option>
+          <h3>{t("Les plus regardés")}</h3>
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={t("Période")}>
+            <option value={7}>{t("7 derniers jours")}</option>
+            <option value={30}>{t("30 derniers jours")}</option>
+            <option value={365}>{t("12 derniers mois")}</option>
+            <option value={0}>{t("Depuis toujours")}</option>
           </select>
         </div>
-        {top?.length === 0 && <p className="muted">Rien encore sur cette période.</p>}
+        {top?.length === 0 && <p className="muted">{t("Rien encore sur cette période.")}</p>}
         {top && top.length > 0 && (
           <table className="table">
             <thead>
               <tr>
                 <th>#</th>
-                <th>Titre</th>
-                <th>Type</th>
-                <th>Temps regardé</th>
-                <th>Lectures</th>
-                <th>Comptes</th>
+                <th>{t("Titre")}</th>
+                <th>{t("Type")}</th>
+                <th>{t("Temps regardé")}</th>
+                <th>{t("Lectures")}</th>
+                <th>{t("Comptes")}</th>
               </tr>
             </thead>
             <tbody>
-              {top.map((t, i) => (
-                <tr key={`${t.kind}:${t.titleId}:${t.name}`}>
+              {top.map((item, i) => (
+                <tr key={`${item.kind}:${item.titleId}:${item.name}`}>
                   <td>{i + 1}</td>
-                  <td>{t.name}</td>
-                  <td>{kindLabel[t.kind] ?? t.kind}</td>
-                  <td>{duration(t.seconds)}</td>
-                  <td>{t.plays}</td>
-                  <td>{t.viewers}</td>
+                  <td>{item.name}</td>
+                  <td>{kindLabel(item.kind)}</td>
+                  <td>{duration(item.seconds)}</td>
+                  <td>{item.plays}</td>
+                  <td>{item.viewers}</td>
                 </tr>
               ))}
             </tbody>
@@ -200,9 +227,9 @@ function HistoryPage() {
       </div>
       <div className="panel">
         <div className="history-head">
-          <h3>Dernières lectures</h3>
-          <select value={user} onChange={(e) => setUser(Number(e.target.value))} aria-label="Compte">
-            <option value={0}>Tous les comptes</option>
+          <h3>{t("Dernières lectures")}</h3>
+          <select value={user} onChange={(e) => setUser(Number(e.target.value))} aria-label={t("Compte")}>
+            <option value={0}>{t("Tous les comptes")}</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.username}
@@ -210,27 +237,27 @@ function HistoryPage() {
             ))}
           </select>
         </div>
-        {list?.length === 0 && <p className="muted">Aucune lecture enregistrée.</p>}
+        {list?.length === 0 && <p className="muted">{t("Aucune lecture enregistrée.")}</p>}
         {list && list.length > 0 && (
           <table className="table">
             <thead>
               <tr>
-                <th>Quand</th>
-                <th>Qui</th>
-                <th>Quoi</th>
-                <th>Appareil</th>
-                <th>Durée</th>
+                <th>{t("Quand")}</th>
+                <th>{t("Qui")}</th>
+                <th>{t("Quoi")}</th>
+                <th>{t("Appareil")}</th>
+                <th>{t("Durée")}</th>
               </tr>
             </thead>
             <tbody>
               {list.map((e) => (
                 <tr key={e.id}>
-                  <td>{dateTime.format(e.startedAt * 1000)}</td>
+                  <td>{dateTime(e.startedAt * 1000)}</td>
                   <td>{e.user}</td>
                   <td>
                     {e.name}
                     {e.detail ? <span className="muted"> · {e.detail}</span> : null}
-                    <div className="muted rights-summary">{kindLabel[e.kind] ?? e.kind}</div>
+                    <div className="muted rights-summary">{kindLabel(e.kind)}</div>
                   </td>
                   <td>{e.device}</td>
                   <td>{duration(e.seconds)}</td>
@@ -251,135 +278,158 @@ function Dashboard() {
   const load = useCallback(() => admin.status().then(setS).catch((e) => setMsg(String(e))), []);
   useEffect(() => {
     void load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
   }, [load]);
 
   const sync = async () => {
     setMsg(undefined);
     try {
       await admin.sync();
-      setMsg("Synchronisation lancée.");
+      setMsg(t("Synchronisation lancée."));
       setTimeout(load, 800);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
     }
   };
 
-  if (!s) return <p className="muted">Chargement…</p>;
-  const phase = "Lecture du catalogue du fournisseur";
+  if (!s) return <p className="muted">{t("Chargement…")}</p>;
+  const phase = t("Lecture du catalogue du fournisseur");
   const enriched = s.enrich.total - s.enrich.pending;
+  const [tvBefore, tvAfter] = around(
+    t(
+      "Sur une TV Fire OS : installer {app} (Appstore Amazon), l'autoriser dans Paramètres › Ma Fire TV › Options pour les développeurs › Applications de sources inconnues, puis y saisir :",
+    ),
+    "app",
+  );
   return (
     <>
-      <h2 className="admin-title">Tableau de bord</h2>
+      <h2 className="admin-title">{t("Tableau de bord")}</h2>
       <ActivityPanel />
       {(!s.sourceReady || !s.tmdbReady) && (
         <div className="notice">
-          {!s.sourceReady ? "Aucune source n'est configurée : le catalogue ne peut pas être synchronisé. " : ""}
-          {!s.tmdbReady ? "Sans clé TMDb, pas de résumés, logos, bandes-annonces ni Top 10. " : ""}
+          {!s.sourceReady ? t("Aucune source n'est configurée : le catalogue ne peut pas être synchronisé.") + " " : ""}
+          {!s.tmdbReady ? t("Sans clé TMDb, pas de résumés, logos, bandes-annonces ni Top 10.") + " " : ""}
           <a href="/admin/serveur" onClick={(e) => (e.preventDefault(), navigate("/admin/serveur"))}>
-            Configurer le serveur
+            {t("Configurer le serveur")}
           </a>
         </div>
       )}
       <div className="stat-grid">
         <div className="stat">
-          <span className="stat-label">Films</span>
-          <span className="stat-value">{num.format(s.titles.movie)}</span>
+          <span className="stat-label">{t("Films")}</span>
+          <span className="stat-value">{num(s.titles.movie)}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Séries</span>
-          <span className="stat-value">{num.format(s.titles.series)}</span>
+          <span className="stat-label">{t("Séries")}</span>
+          <span className="stat-value">{num(s.titles.series)}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Lectures en cours</span>
+          <span className="stat-label">{t("Lectures en cours")}</span>
           <span className="stat-value">
             {s.streams.active}
             {s.streams.max > 0 ? <span className="stat-small"> / {s.streams.max}</span> : null}
           </span>
         </div>
         <div className="stat">
-          <span className="stat-label">Fiches TMDb</span>
+          <span className="stat-label">{t("Fiches TMDb")}</span>
           <span className="stat-value">
-            {s.enrich.total ? Math.floor((enriched / s.enrich.total) * 100) : 0} %
-            <span className="stat-small"> {s.enrich.running && s.enrich.pending > 0 ? "en cours" : ""}</span>
+            {t("{n} %", { n: s.enrich.total ? Math.floor((enriched / s.enrich.total) * 100) : 0 })}
+            <span className="stat-small"> {s.enrich.running && s.enrich.pending > 0 ? t("en cours") : ""}</span>
           </span>
-          <span className="stat-small">
-            {num.format(enriched)} / {num.format(s.enrich.total)} titres
-          </span>
+          <span className="stat-small">{t("{done} / {total} titres", { done: num(enriched), total: num(s.enrich.total) })}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Tendance TMDb</span>
-          <span className="stat-small">{s.trending.error ? <span className="error">{s.trending.error}</span> : `mise à jour ${when(s.trending.at)}`}</span>
+          <span className="stat-label">{t("Tendance TMDb")}</span>
+          <span className="stat-small">
+            {s.trending.error ? <span className="error">{s.trending.error}</span> : t("mise à jour {date}", { date: when(s.trending.at) })}
+          </span>
         </div>
         {s.transcode && (
           <div className="stat">
-            <span className="stat-label">Transcodage GPU</span>
+            <span className="stat-label">{t("Transcodage GPU")}</span>
             <span className="stat-small">
               {s.transcode.available ? (
-                `disponible${s.transcode.driver ? ` (pilote ${s.transcode.driver})` : ""}`
+                s.transcode.driver ? (
+                  t("disponible (pilote {driver})", { driver: s.transcode.driver })
+                ) : (
+                  t("disponible")
+                )
               ) : (
-                <span className="error">{s.transcode.message ?? "indisponible"}</span>
+                <span className="error">{s.transcode.message ?? t("indisponible")}</span>
               )}
             </span>
           </div>
         )}
       </div>
       <div className="panel">
-        <h3>Compte du fournisseur</h3>
+        <h3>{t("Compte du fournisseur")}</h3>
         {s.account?.error ? (
           <p className="error" role="alert">{s.account.error}</p>
         ) : s.account?.summary ? (
           <p>{s.account.summary.charAt(0).toUpperCase() + s.account.summary.slice(1)}</p>
         ) : (
-          <p className="muted">État du compte indisponible.</p>
+          <p className="muted">{t("État du compte indisponible.")}</p>
         )}
       </div>
       <div className="panel">
-        <h3>Application TV</h3>
+        <h3>{t("Application TV")}</h3>
         {s.tvApp ? (
           <>
             <p>
-              Sur une TV Fire OS : installer <strong>Downloader</strong> (Appstore Amazon), l'autoriser dans Paramètres › Ma Fire TV ›
-              Options pour les développeurs › Applications de sources inconnues, puis y saisir :
+              {tvBefore}
+              <strong>{"Downloader"}</strong>
+              {tvAfter}
             </p>
             <p className="tv-install-url">{`${location.origin}/kinoria-tv.apk`}</p>
             <p className="muted">
-              Version du {new Date(s.tvApp.built).toLocaleDateString("fr-FR")} · {(s.tvApp.size / 1048576).toFixed(1)} Mo. Au premier lancement,
-              saisir l'adresse du serveur : {location.origin}
+              {t("Version du {date} · {size} Mo. Au premier lancement, saisir l'adresse du serveur : {url}", {
+                date: new Date(s.tvApp.built).toLocaleDateString(locale()),
+                size: (s.tvApp.size / 1048576).toFixed(1),
+                url: location.origin,
+              })}
             </p>
           </>
         ) : (
-          <p className="muted">Cette installation ne contient pas l'application TV.</p>
+          <p className="muted">{t("Cette installation ne contient pas l'application TV.")}</p>
         )}
       </div>
       <div className="panel">
         <div className="panel-head">
-          <h3>Synchronisation</h3>
+          <h3>{t("Synchronisation")}</h3>
           <button className="btn btn-play" onClick={sync} disabled={s.sync.running || !s.sourceReady}>
-            Synchroniser maintenant
+            {t("Synchroniser maintenant")}
           </button>
         </div>
         {s.sync.running ? (
           <p>
-            <span className="pulse" /> En cours depuis {when(s.sync.started)} : {phase}…
+            <span className="pulse" /> {t("En cours depuis {date} : {phase}…", { date: when(s.sync.started), phase })}
           </p>
         ) : (
           <dl className="facts">
-            <dt>Dernière fin</dt>
+            <dt>{t("Dernière fin")}</dt>
             <dd>{when(s.sync.finished)}</dd>
-            <dt>Résultat</dt>
+            <dt>{t("Résultat")}</dt>
             <dd>
               {s.sync.error ? (
                 <span className="error">{s.sync.error}</span>
               ) : s.sync.finished ? (
-                `${num.format(s.sync.movies)} films, ${num.format(s.sync.series)} séries, ${num.format(s.sync.channels ?? 0)} chaînes, ${num.format(s.sync.excluded)} exclus`
+                t("{movies} films, {series} séries, {channels} chaînes, {excluded} exclus", {
+                  movies: num(s.sync.movies),
+                  series: num(s.sync.series),
+                  channels: num(s.sync.channels ?? 0),
+                  excluded: num(s.sync.excluded),
+                })
               ) : (
-                "aucune synchronisation depuis le démarrage"
+                t("aucune synchronisation depuis le démarrage")
               )}
             </dd>
-            <dt>Fréquence</dt>
-            <dd>toutes les {s.syncIntervalMin >= 60 ? `${s.syncIntervalMin / 60} h` : `${s.syncIntervalMin} min`}</dd>
+            <dt>{t("Fréquence")}</dt>
+            <dd>
+              {s.syncIntervalMin < 60
+                ? t("toutes les {n} min", { n: s.syncIntervalMin })
+                : t("toutes les {n} h", { n: s.syncIntervalMin / 60 })}
+            </dd>
           </dl>
         )}
         {s.sync.warnings?.map((w) => (
@@ -393,25 +443,21 @@ function Dashboard() {
   );
 }
 
-const intervals = [
-  [60, "1 heure"],
-  [180, "3 heures"],
-  [360, "6 heures"],
-  [720, "12 heures"],
-  [1440, "24 heures"],
-] as const;
+/** Fréquences de synchronisation proposées, en minutes. */
+const intervals = [60, 180, 360, 720, 1440] as const;
 
-const languages = [
-  ["fr-FR", "Français"],
-  ["en-US", "Anglais"],
-  ["de-DE", "Allemand"],
-  ["es-ES", "Espagnol"],
-  ["it-IT", "Italien"],
-] as const;
+const languages = () =>
+  [
+    ["fr-FR", t("Français")],
+    ["en-US", t("Anglais")],
+    ["de-DE", t("Allemand")],
+    ["es-ES", t("Espagnol")],
+    ["it-IT", t("Italien")],
+  ] as const;
 
 function TestLine({ result }: { result?: TestResult | "pending" }) {
   if (!result) return null;
-  if (result === "pending") return <p className="muted">Test en cours…</p>;
+  if (result === "pending") return <p className="muted">{t("Test en cours…")}</p>;
   return <p className={result.ok ? "success" : "error"}>{result.ok ? "✓ " : "✗ "}{result.message}</p>;
 }
 
@@ -464,7 +510,10 @@ function ServerSettingsPage() {
     // Confirmation dans la page (les boîtes de dialogue du navigateur peuvent être bloquées).
     if (rebuild && wasConfigured && !confirmRebuild) {
       setConfirmRebuild(true);
-      setMsg({ ok: false, text: "Changer de serveur ou de compte reconstruit tout le catalogue : cliquez sur « Confirmer et enregistrer » pour continuer." });
+      setMsg({
+        ok: false,
+        text: t("Changer de serveur ou de compte reconstruit tout le catalogue : cliquez sur « Confirmer et enregistrer » pour continuer."),
+      });
       return;
     }
     setConfirmRebuild(false);
@@ -484,7 +533,7 @@ function ServerSettingsPage() {
         guideUrl,
       });
       fill(s);
-      setMsg({ ok: true, text: "Configuration enregistrée. Une synchronisation démarre si la source, les catégories ou TMDb ont changé." });
+      setMsg({ ok: true, text: t("Configuration enregistrée. Une synchronisation démarre si la source, les catégories ou TMDb ont changé.") });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     }
@@ -499,55 +548,60 @@ function ServerSettingsPage() {
     setTTest(await admin.testTmdb(tmdbKey).catch((e) => ({ ok: false, message: String(e) })));
   };
 
-  if (!saved) return <p className="muted">Chargement…</p>;
+  if (!saved) return <p className="muted">{t("Chargement…")}</p>;
+  const [tmdbBefore, tmdbAfter] = around(
+    t("Résumés, genres, logos, distribution, bandes-annonces et Top 10. Clé gratuite sur {site}."),
+    "site",
+  );
   return (
     <>
     <form onSubmit={save}>
-      <h2 className="admin-title">Serveur</h2>
+      <h2 className="admin-title">{t("Serveur")}</h2>
 
       <div className="panel">
-        <h3>Fournisseur</h3>
-        <p className="muted">D'où viennent les films et les séries. L'adresse doit être joignable depuis le serveur Kinoria.</p>
+        <h3>{t("Fournisseur")}</h3>
+        <p className="muted">{t("D'où viennent les films et les séries. L'adresse doit être joignable depuis le serveur Kinoria.")}</p>
         <p className="muted">
-          Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Kinoria et ne sont jamais
-          envoyés aux navigateurs.
+          {t(
+            "Compte Xtream de votre fournisseur (ou d'un serveur compatible). Les identifiants restent sur le serveur Kinoria et ne sont jamais envoyés aux navigateurs.",
+          )}
         </p>
         <div className="form-grid">
           <label className="field">
-            <span>Adresse du serveur</span>
-            <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder="http://fournisseur.example:8080" />
+            <span>{t("Adresse du serveur")}</span>
+            <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder={"http://fournisseur.example:8080"} />
           </label>
           <label className="field">
-            <span>Utilisateur</span>
+            <span>{t("Identifiant")}</span>
             <input value={xUser} onChange={(e) => setXUser(e.target.value)} autoComplete="off" />
           </label>
           <label className="field">
-            <span>Mot de passe</span>
+            <span>{t("Mot de passe")}</span>
             <input
               type="password"
               value={xPassword}
               onChange={(e) => setXPassword(e.target.value)}
-              placeholder={saved.xtreamPasswordSet ? "•••••••• (inchangé)" : ""}
+              placeholder={saved.xtreamPasswordSet ? t("•••••••• (inchangé)") : ""}
               autoComplete="new-password"
             />
           </label>
           <label className="field">
-            <span>User-Agent (facultatif)</span>
-            <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder="Kinoria" />
+            <span>{t("User-Agent (facultatif)")}</span>
+            <input value={xAgent} onChange={(e) => setXAgent(e.target.value)} placeholder={"Kinoria"} />
           </label>
         </div>
         <button type="button" className="btn btn-more" onClick={testX}>
-          Tester le compte
+          {t("Tester le compte")}
         </button>
         <TestLine result={xTest} />
         {rebuild && wasConfigured && (
-          <p className="notice">Enregistrer ce compte reconstruira le catalogue. Ma liste sera rattachée aux nouveaux titres retrouvés.</p>
+          <p className="notice">{t("Enregistrer ce compte reconstruira le catalogue. Ma liste sera rattachée aux nouveaux titres retrouvés.")}</p>
         )}
         <div className="form-grid">
           <label className="field">
-            <span>Lectures simultanées maximum</span>
+            <span>{t("Lectures simultanées maximum")}</span>
             <input type="number" min={0} max={20} value={maxStreams} onChange={(e) => setMaxStreams(Math.max(0, Number(e.target.value) || 0))} />
-            <small className="muted">0 : la limite du compte Xtream.</small>
+            <small className="muted">{t("0 : la limite du compte Xtream.")}</small>
           </label>
         </div>
       </div>
@@ -555,29 +609,29 @@ function ServerSettingsPage() {
       {saved.xtreamPasswordSet && <CategoriesPanel excluded={excluded} setExcluded={setExcluded} />}
 
       <div className="panel">
-        <h3>TMDb</h3>
+        <h3>{"TMDb"}</h3>
         <p className="muted">
-          Résumés, genres, logos, distribution, bandes-annonces et Top 10. Clé gratuite sur{" "}
+          {tmdbBefore}
           <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer">
-            themoviedb.org
+            {"themoviedb.org"}
           </a>
-          .
+          {tmdbAfter}
         </p>
         <div className="form-grid">
           <label className="field">
-            <span>Clé API (v3) ou jeton (v4)</span>
+            <span>{t("Clé API (v3) ou jeton (v4)")}</span>
             <input
               type="password"
               value={tmdbKey}
               onChange={(e) => setTmdbKey(e.target.value)}
-              placeholder={saved.tmdbKeySet ? "•••••••• (inchangée)" : ""}
+              placeholder={saved.tmdbKeySet ? t("•••••••• (inchangée)") : ""}
               autoComplete="off"
             />
           </label>
           <label className="field">
-            <span>Langue des métadonnées</span>
+            <span>{t("Langue des métadonnées")}</span>
             <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-              {languages.map(([v, l]) => (
+              {languages().map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
                 </option>
@@ -586,50 +640,52 @@ function ServerSettingsPage() {
           </label>
         </div>
         <button type="button" className="btn btn-more" onClick={testT}>
-          Tester la clé
+          {t("Tester la clé")}
         </button>
         <TestLine result={tTest} />
       </div>
 
       <div className="panel">
-        <h3>Guide des programmes</h3>
+        <h3>{t("Guide des programmes")}</h3>
         <p className="muted">
-          Par défaut, le guide du compte Xtream (relu toutes les 12 h). Si celui de votre fournisseur est vide ou incomplet, indiquez ici l'adresse
-          d'un guide XMLTV (fichier .xml ou .xml.gz) : il le remplace, et ses chaînes sont rapprochées des vôtres par identifiant, sinon par nom.
+          {t(
+            "Par défaut, le guide du compte Xtream (relu toutes les 12 h). Si celui de votre fournisseur est vide ou incomplet, indiquez ici l'adresse d'un guide XMLTV (fichier .xml ou .xml.gz) : il le remplace, et ses chaînes sont rapprochées des vôtres par identifiant, sinon par nom.",
+          )}
         </p>
         <div className="form-grid">
           <label className="field wide">
-            <span>Adresse d'un guide XMLTV (facultatif)</span>
-            <input value={guideUrl} onChange={(e) => setGuideUrl(e.target.value)} placeholder="https://exemple.org/guide.xml.gz" spellCheck={false} />
-            <small className="muted">Vide : guide du fournisseur. Un changement relit le guide à la synchronisation suivante.</small>
+            <span>{t("Adresse d'un guide XMLTV (facultatif)")}</span>
+            <input value={guideUrl} onChange={(e) => setGuideUrl(e.target.value)} placeholder={"https://exemple.org/guide.xml.gz"} spellCheck={false} />
+            <small className="muted">{t("Vide : guide du fournisseur. Un changement relit le guide à la synchronisation suivante.")}</small>
           </label>
         </div>
       </div>
 
       <div className="panel">
-        <h3>Synchronisation</h3>
+        <h3>{t("Synchronisation")}</h3>
         <div className="form-grid">
           <label className="field">
-            <span>Fréquence</span>
+            <span>{t("Fréquence")}</span>
             <select value={interval} onChange={(e) => setInterval_(Number(e.target.value))}>
-              {intervals.map(([v, l]) => (
+              {intervals.map((v) => (
                 <option key={v} value={v}>
-                  {l}
+                  {tn(v / 60, "{n} heure", "{n} heures")}
                 </option>
               ))}
-              {!intervals.some(([v]) => v === interval) && <option value={interval}>{interval} min</option>}
+              {!intervals.some((v) => v === interval) && <option value={interval}>{t("{n} min", { n: interval })}</option>}
             </select>
           </label>
           <label className="field wide">
-            <span>Genres exclus (séparés par des virgules)</span>
-            <input value={genres} onChange={(e) => setGenres(e.target.value)} placeholder="Reality, Talk, News" />
+            <span>{t("Genres exclus (séparés par des virgules)")}</span>
+            <input value={genres} onChange={(e) => setGenres(e.target.value)} placeholder={"Reality, Talk, News"} />
           </label>
           <label className="field wide">
-            <span>Étiquettes de version (une règle « motif=ÉTIQUETTE » par ligne)</span>
+            <span>{t("Étiquettes de version (une règle « motif=ÉTIQUETTE » par ligne)")}</span>
             <textarea rows={4} value={rules} onChange={(e) => setRules(e.target.value)} spellCheck={false} />
             <small className="muted">
-              Le motif est cherché dans la catégorie et le nom de chaque version chez le fournisseur, sans tenir compte des majuscules. Exemple :
-              VOSTFR|VOST=VOSTFR
+              {t(
+                "Le motif est cherché dans la catégorie et le nom de chaque version chez le fournisseur, sans tenir compte des majuscules. Exemple : VOSTFR|VOST=VOSTFR",
+              )}
             </small>
           </label>
         </div>
@@ -637,11 +693,11 @@ function ServerSettingsPage() {
 
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
       <button className="btn btn-play" type="submit">
-        {confirmRebuild ? "Confirmer et enregistrer" : "Enregistrer"}
+        {confirmRebuild ? t("Confirmer et enregistrer") : t("Enregistrer")}
       </button>
       {confirmRebuild && (
         <button type="button" className="btn btn-more" onClick={() => (setConfirmRebuild(false), setMsg(undefined))}>
-          Annuler
+          {t("Annuler")}
         </button>
       )}
     </form>
@@ -664,7 +720,7 @@ function BackupPanel() {
     try {
       const r = await fetch("/api/admin/restore", { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
       if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
-      setMsg({ ok: true, text: "Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger." });
+      setMsg({ ok: true, text: t("Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger.") });
       window.setTimeout(() => location.assign("/"), 2500);
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -676,33 +732,35 @@ function BackupPanel() {
 
   return (
     <div className="panel">
-      <h3>Sauvegarde</h3>
+      <h3>{t("Sauvegarde")}</h3>
       <p className="muted">
-        Une copie complète du serveur : comptes, profils, Ma liste, reprises de lecture, favoris, historique et réglages. Elle contient les
-        identifiants du fournisseur et la clé TMDb : gardez-la en lieu sûr.
+        {t(
+          "Une copie complète du serveur : comptes, profils, Ma liste, reprises de lecture, favoris, historique et réglages. Elle contient les identifiants du fournisseur et la clé TMDb : gardez-la en lieu sûr.",
+        )}
       </p>
       <a className="btn btn-more" href="/api/admin/backup" download>
-        Télécharger une sauvegarde
+        {t("Télécharger une sauvegarde")}
       </a>
-      <h3 className="backup-restore-title">Restaurer</h3>
+      <h3 className="backup-restore-title">{t("Restaurer")}</h3>
       <p className="muted">
-        Remplace toutes les données de ce serveur par celles de la sauvegarde (une installation neuve aussi : créez d'abord un administrateur
-        provisoire). Vous serez déconnecté : reconnectez-vous ensuite avec un compte de la sauvegarde.
+        {t(
+          "Remplace toutes les données de ce serveur par celles de la sauvegarde (une installation neuve aussi : créez d'abord un administrateur provisoire). Vous serez déconnecté : reconnectez-vous ensuite avec un compte de la sauvegarde.",
+        )}
       </p>
       <div className="backup-restore">
         <input type="file" accept=".db,application/octet-stream" onChange={(e) => (setFile(e.target.files?.[0] ?? null), setConfirm(false))} />
         {file && !confirm && (
           <button type="button" className="btn btn-more" onClick={() => setConfirm(true)}>
-            Restaurer {file.name}
+            {t("Restaurer {name}", { name: file.name })}
           </button>
         )}
         {file && confirm && (
           <>
             <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void restore()}>
-              {busy ? "Restauration…" : "Confirmer : remplacer toutes les données"}
+              {busy ? t("Restauration…") : t("Confirmer : remplacer toutes les données")}
             </button>
             <button type="button" className="btn btn-more" disabled={busy} onClick={() => setConfirm(false)}>
-              Annuler
+              {t("Annuler")}
             </button>
           </>
         )}
@@ -715,7 +773,7 @@ function BackupPanel() {
 /** Préfixe de langue ou de pays d'une catégorie (« |FR| Drame », « FR | Drame » → « FR ») ; « Autres » sinon. */
 function categoryGroup(name: string): string {
   const m = name.match(/^\s*[|│┃｜]?\s*([A-Z]{2,4}(?:-[A-Z]{2,4})?)\s*[|│┃｜]/);
-  return m ? m[1] : "Autres";
+  return m ? m[1] : t("Autres");
 }
 
 type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | ({ kind: "ready" } & Categories);
@@ -730,7 +788,7 @@ export function CategoriesPanel({
   setExcluded,
   load: loadCategories = admin.categories,
   showCounts = true,
-  title = "Catégories importées",
+  title = t("Catégories importées"),
   intro,
 }: {
   excluded: string[];
@@ -765,11 +823,11 @@ export function CategoriesPanel({
           <>
             <p className="error" role="alert">{state.message}</p>
             <button type="button" className="btn btn-more" onClick={load}>
-              Réessayer
+              {t("Réessayer")}
             </button>
           </>
         ) : (
-          <p className="muted">Chargement des catégories du fournisseur…</p>
+          <p className="muted">{t("Chargement des catégories du fournisseur…")}</p>
         )}
       </div>
     );
@@ -795,17 +853,18 @@ export function CategoriesPanel({
       {intro && <p className="muted">{intro}</p>}
       {showCounts && !intro && (
         <p className="muted">
-          Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le
-          nombre de titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.
+          {t(
+            "Décochez ce que vous ne voulez pas (langues, contenus adultes…), puis enregistrez : la synchronisation suivante applique le tri. Le nombre de titres est celui de la dernière synchronisation ; un titre présent dans plusieurs catégories compte dans chacune.",
+          )}
         </p>
       )}
       <div className="cat-toolbar">
-        <div className="season-tabs" role="tablist" aria-label="Type">
+        <div className="season-tabs" role="tablist" aria-label={t("Type")}>
           {(
             [
-              ["movies", `Films (${state.movies.length})`],
-              ["series", `Séries (${state.series.length})`],
-              ["live", `TV en direct (${state.live.length})`],
+              ["movies", t("Films ({n})", { n: state.movies.length })],
+              ["series", t("Séries ({n})", { n: state.series.length })],
+              ["live", t("TV en direct ({n})", { n: state.live.length })],
             ] as const
           ).map(([v, l]) => (
             <button key={v} type="button" role="tab" aria-selected={tab === v} className={`season-tab${tab === v ? " active" : ""}`} onClick={() => setTab(v)}>
@@ -813,11 +872,11 @@ export function CategoriesPanel({
             </button>
           ))}
         </div>
-        <input className="cat-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Rechercher une catégorie" />
+        <input className="cat-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("Rechercher une catégorie")} />
       </div>
       <p className="cat-summary">
-        {outCount} catégorie(s) exclue(s) sur {cats.length}
-        {outCount > 0 && <span className="muted"> · « Garder seulement » ne touche que l'onglet affiché</span>}
+        {tn(outCount, "{n} catégorie exclue sur {total}", "{n} catégories exclues sur {total}", { total: cats.length })}
+        {outCount > 0 && <span className="muted"> · {t("« Garder seulement » ne touche que l'onglet affiché")}</span>}
       </p>
       <div className="cat-groups">
         {ordered.map(([g, list]) => {
@@ -830,7 +889,7 @@ export function CategoriesPanel({
               <div className="cat-group-head">
                 <input
                   type="checkbox"
-                  aria-label={`Importer le groupe ${g}`}
+                  aria-label={t("Importer le groupe {g}", { g })}
                   checked={kept === list.length}
                   ref={(el) => {
                     if (el) el.indeterminate = kept > 0 && kept < list.length
@@ -840,16 +899,18 @@ export function CategoriesPanel({
                 <button type="button" className="cat-group-name" onClick={() => setOpen(expanded ? open.filter((x) => x !== g) : [...open, g])} aria-expanded={expanded}>
                   <strong>{g}</strong>
                   <span className="muted">
-                    {kept} / {list.length} catégories{showCounts ? ` · ${num.format(titles)} ${tab === "live" ? "chaînes" : "titres"}` : ""}
+                    {t("{kept} / {total} catégories", { kept, total: list.length })}
+                    {showCounts && " · "}
+                    {showCounts && (tab === "live" ? t("{n} chaînes", { n: num(titles) }) : t("{n} titres", { n: num(titles) }))}
                   </span>
                 </button>
                 <button
                   type="button"
                   className="cat-only"
-                  title={`Exclure tous les autres groupes que ${g}`}
+                  title={t("Exclure tous les autres groupes que {g}", { g })}
                   onClick={() => setExcluded([...new Set([...excluded.filter((n) => !names.includes(n)), ...cats.map((c) => c.name).filter((n) => !names.includes(n))])])}
                 >
-                  Garder seulement
+                  {t("Garder seulement")}
                 </button>
               </div>
               {expanded && (
@@ -858,7 +919,7 @@ export function CategoriesPanel({
                     <label key={c.name} className={`cat-item${isOut(c.name) ? " out" : ""}`}>
                       <input type="checkbox" checked={!isOut(c.name)} onChange={(e) => setOut([c.name], !e.target.checked)} />
                       <span>{c.name}</span>
-                      <span className="muted">{isOut(c.name) ? "exclue" : showCounts ? num.format(c.count) : ""}</span>
+                      <span className="muted">{isOut(c.name) ? t("exclue") : showCounts ? num(c.count) : ""}</span>
                     </label>
                   ))}
                 </div>
@@ -875,10 +936,10 @@ export function CategoriesPanel({
 function rightsSummary(r?: Rights): string {
   if (!r) return "";
   const parts: string[] = [];
-  const no = [r.noMovies && "films", r.noSeries && "séries", r.noLive && "TV en direct"].filter(Boolean);
-  if (no.length) parts.push(`sans ${no.join(", ")}`);
-  if (r.deniedCategories?.length) parts.push(`${r.deniedCategories.length} catégorie(s) interdite(s)`);
-  if (r.maxStreams) parts.push(`${r.maxStreams} lecture(s) à la fois`);
+  const no = [r.noMovies && t("films"), r.noSeries && t("séries"), r.noLive && t("TV en direct")].filter(Boolean);
+  if (no.length) parts.push(t("sans {list}", { list: no.join(", ") }));
+  if (r.deniedCategories?.length) parts.push(tn(r.deniedCategories.length, "{n} catégorie interdite", "{n} catégories interdites"));
+  if (r.maxStreams) parts.push(tn(r.maxStreams, "{n} lecture à la fois", "{n} lectures à la fois"));
   return parts.join(" · ");
 }
 
@@ -906,41 +967,41 @@ function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => v
 
   return (
     <div className="panel rights-editor">
-      <h3>Droits de {user.username}</h3>
+      <h3>{t("Droits de {name}", { name: user.username })}</h3>
       <div className="rights-kinds">
         <label className="check">
-          <input type="checkbox" checked={movies} onChange={(e) => setMovies(e.target.checked)} /> Films
+          <input type="checkbox" checked={movies} onChange={(e) => setMovies(e.target.checked)} /> {t("Films")}
         </label>
         <label className="check">
-          <input type="checkbox" checked={series} onChange={(e) => setSeries(e.target.checked)} /> Séries
+          <input type="checkbox" checked={series} onChange={(e) => setSeries(e.target.checked)} /> {t("Séries")}
         </label>
         <label className="check">
-          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> TV en direct
+          <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> {t("TV en direct")}
         </label>
         <label className="field rights-max">
-          <span>Lectures simultanées</span>
+          <span>{t("Lectures simultanées")}</span>
           <input type="number" min={0} max={20} value={max} onChange={(e) => setMax(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} />
-          <small className="muted">0 : pas de limite propre (celle du serveur s'applique).</small>
+          <small className="muted">{t("0 : pas de limite propre (celle du serveur s'applique).")}</small>
         </label>
       </div>
       <CategoriesPanel
         excluded={denied}
         setExcluded={setDenied}
-        title="Catégories autorisées"
-        intro="Décochez les catégories du fournisseur que ce compte ne doit pas voir. Un titre reste visible s'il a au moins une version dans une catégorie autorisée."
+        title={t("Catégories autorisées")}
+        intro={t(
+          "Décochez les catégories du fournisseur que ce compte ne doit pas voir. Un titre reste visible s'il a au moins une version dans une catégorie autorisée.",
+        )}
       />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn btn-play" onClick={() => void save()}>
-        Enregistrer les droits
+        {t("Enregistrer les droits")}
       </button>
       <button className="btn btn-more" onClick={onClose}>
-        Annuler
+        {t("Annuler")}
       </button>
     </div>
   );
 }
-
-const dateTime = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** Invitations : un lien à envoyer, qui permet de créer un compte une seule fois avant son expiration. */
 function InvitesPanel({ onUsed }: { onUsed: () => void }) {
@@ -990,35 +1051,36 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
   const now = Date.now() / 1000;
   return (
     <form className="panel" onSubmit={create}>
-      <h3>Inviter quelqu'un</h3>
+      <h3>{t("Inviter quelqu'un")}</h3>
       <p className="muted">
-        Créez un lien et envoyez-le : la personne y choisit son identifiant et son mot de passe. Le lien ne sert qu'une fois et expire.
+        {t("Créez un lien et envoyez-le : la personne y choisit son identifiant et son mot de passe. Le lien ne sert qu'une fois et expire.")}
       </p>
       <div className="form-grid">
         <label className="field">
-          <span>Pour qui (facultatif)</span>
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder="Ex. : Maman" />
+          <span>{t("Pour qui (facultatif)")}</span>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={60} placeholder={t("Ex. : Maman")} />
         </label>
         <label className="field">
-          <span>Valable</span>
+          <span>{t("Valable")}</span>
           <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={1}>1 jour</option>
-            <option value={3}>3 jours</option>
-            <option value={7}>7 jours</option>
-            <option value={30}>30 jours</option>
+            {[1, 3, 7, 30].map((d) => (
+              <option key={d} value={d}>
+                {tn(d, "{n} jour", "{n} jours")}
+              </option>
+            ))}
           </select>
         </label>
       </div>
       <button className="btn btn-play" type="submit">
-        Créer un lien d'invitation
+        {t("Créer un lien d'invitation")}
       </button>
       {link && (
         <div className="invite-link">
           <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} ref={(el) => void (el && el.select())} />
           <button type="button" className="btn btn-more" onClick={(e) => void copy(e.currentTarget.previousElementSibling as HTMLInputElement)}>
-            {copied ? "Copié" : "Copier"}
+            {copied ? t("Copié") : t("Copier")}
           </button>
-          <small className="muted">Ce lien n'est affiché qu'une fois : copiez-le maintenant.</small>
+          <small className="muted">{t("Ce lien n'est affiché qu'une fois : copiez-le maintenant.")}</small>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -1026,9 +1088,9 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
         <table className="table">
           <thead>
             <tr>
-              <th>Pour</th>
-              <th>Créée le</th>
-              <th>État</th>
+              <th>{t("Pour")}</th>
+              <th>{t("Créée le")}</th>
+              <th>{t("État")}</th>
               <th />
             </tr>
           </thead>
@@ -1036,20 +1098,20 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
             {list.map((i) => (
               <tr key={i.id}>
                 <td>{i.note || <span className="muted">—</span>}</td>
-                <td>{dateTime.format(i.createdAt * 1000)}</td>
+                <td>{dateTime(i.createdAt * 1000)}</td>
                 <td>
                   {i.usedAt ? (
-                    <>Utilisée par {i.usedBy || "un compte supprimé"}</>
+                    t("Utilisée par {who}", { who: i.usedBy || t("un compte supprimé") })
                   ) : i.expiresAt <= now ? (
-                    <span className="muted">Expirée</span>
+                    <span className="muted">{t("Expirée")}</span>
                   ) : (
-                    <>En attente, jusqu'au {dateTime.format(i.expiresAt * 1000)}</>
+                    t("En attente, jusqu'au {date}", { date: dateTime(i.expiresAt * 1000) })
                   )}
                 </td>
                 <td className="row-actions">
                   {!i.usedAt && i.expiresAt > now && (
                     <button type="button" className="link danger" onClick={() => void admin.deleteInvite(i.id).then(load)}>
-                      Annuler
+                      {t("Annuler")}
                     </button>
                   )}
                 </td>
@@ -1096,20 +1158,21 @@ function UsersPage({ me }: { me: User }) {
       setName("");
       setPwd("");
       setIsAdmin(false);
-    }, "Compte créé.");
+    }, t("Compte créé."));
   };
 
+  const [delBefore, delAfter] = around(t("Supprimer le compte {name} et ses profils ? C'est définitif."), "name");
   return (
     <>
-      <h2 className="admin-title">Comptes</h2>
+      <h2 className="admin-title">{t("Comptes")}</h2>
       <div className="panel">
         <table className="table">
           <thead>
             <tr>
-              <th>Identifiant</th>
-              <th>Rôle</th>
-              <th>Profils</th>
-              <th>Créé le</th>
+              <th>{t("Identifiant")}</th>
+              <th>{t("Rôle")}</th>
+              <th>{t("Profils")}</th>
+              <th>{t("Créé le")}</th>
               <th />
             </tr>
           </thead>
@@ -1118,31 +1181,31 @@ function UsersPage({ me }: { me: User }) {
               <tr key={u.id}>
                 <td>
                   {u.username}
-                  {u.id === me.id && <span className="muted"> (vous)</span>}
+                  {u.id === me.id && <span className="muted"> {t("(vous)")}</span>}
                 </td>
                 <td>
-                  {u.isAdmin ? <span className="chip">Administrateur</span> : "Utilisateur"}
+                  {u.isAdmin ? <span className="chip">{t("Administrateur")}</span> : t("Utilisateur")}
                   {!u.isAdmin && rightsSummary(u.rights) && <div className="muted rights-summary">{rightsSummary(u.rights)}</div>}
                 </td>
                 <td>{u.profiles ?? 0}</td>
-                <td>{new Date(u.createdAt * 1000).toLocaleDateString("fr-FR")}</td>
+                <td>{new Date(u.createdAt * 1000).toLocaleDateString(locale())}</td>
                 <td className="row-actions">
                   {u.id !== me.id && (
-                    <button className="link" onClick={() => run(() => admin.updateUser(u.id, { isAdmin: !u.isAdmin }), "Rôle modifié.")}>
-                      {u.isAdmin ? "Retirer admin" : "Rendre admin"}
+                    <button className="link" onClick={() => run(() => admin.updateUser(u.id, { isAdmin: !u.isAdmin }), t("Rôle modifié."))}>
+                      {u.isAdmin ? t("Retirer admin") : t("Rendre admin")}
                     </button>
                   )}
                   {!u.isAdmin && (
                     <button className="link" onClick={() => setRightsFor(u)}>
-                      Droits
+                      {t("Droits")}
                     </button>
                   )}
                   <button className="link" onClick={() => (setResetFor(u.id), setResetPwd(""))}>
-                    Nouveau mot de passe
+                    {t("Nouveau mot de passe")}
                   </button>
                   {u.id !== me.id && (
                     <button className="link danger" onClick={() => setDeleteFor(u)}>
-                      Supprimer
+                      {t("Supprimer")}
                     </button>
                   )}
                 </td>
@@ -1158,11 +1221,11 @@ function UsersPage({ me }: { me: User }) {
               void run(async () => {
                 await admin.updateUser(resetFor, { password: resetPwd });
                 setResetFor(null);
-              }, "Mot de passe modifié ; les sessions de ce compte ont été fermées.");
+              }, t("Mot de passe modifié ; les sessions de ce compte ont été fermées."));
             }}
           >
             <Field
-              label={`Nouveau mot de passe pour ${users.find((u) => u.id === resetFor)?.username ?? ""}`}
+              label={t("Nouveau mot de passe pour {name}", { name: users.find((u) => u.id === resetFor)?.username ?? "" })}
               type="password"
               value={resetPwd}
               onChange={setResetPwd}
@@ -1170,17 +1233,19 @@ function UsersPage({ me }: { me: User }) {
               autoFocus
             />
             <button className="btn btn-play" type="submit">
-              Enregistrer
+              {t("Enregistrer")}
             </button>
             <button className="btn btn-more" type="button" onClick={() => setResetFor(null)}>
-              Annuler
+              {t("Annuler")}
             </button>
           </form>
         )}
         {deleteFor && (
           <div className="inline-form">
             <p>
-              Supprimer le compte <strong>{deleteFor.username}</strong> et ses profils ? C'est définitif.
+              {delBefore}
+              <strong>{deleteFor.username}</strong>
+              {delAfter}
             </p>
             <button
               className="btn btn-danger"
@@ -1188,13 +1253,13 @@ function UsersPage({ me }: { me: User }) {
                 void run(async () => {
                   await admin.deleteUser(deleteFor.id);
                   setDeleteFor(null);
-                }, "Compte supprimé.")
+                }, t("Compte supprimé."))
               }
             >
-              Supprimer
+              {t("Supprimer")}
             </button>
             <button className="btn btn-more" onClick={() => setDeleteFor(null)}>
-              Annuler
+              {t("Annuler")}
             </button>
           </div>
         )}
@@ -1208,7 +1273,7 @@ function UsersPage({ me }: { me: User }) {
           onSaved={() => {
             setRightsFor(null);
             void load();
-            setMsg({ ok: true, text: `Droits de ${rightsFor.username} enregistrés.` });
+            setMsg({ ok: true, text: t("Droits de {name} enregistrés.", { name: rightsFor.username }) });
           }}
         />
       )}
@@ -1216,16 +1281,16 @@ function UsersPage({ me }: { me: User }) {
       <InvitesPanel onUsed={load} />
 
       <form className="panel" onSubmit={create}>
-        <h3>Ajouter un compte</h3>
+        <h3>{t("Ajouter un compte")}</h3>
         <div className="form-grid">
-          <Field label="Identifiant" value={name} onChange={setName} autoComplete="off" />
-          <Field label="Mot de passe (8 caractères minimum)" type="password" value={pwd} onChange={setPwd} autoComplete="new-password" />
+          <Field label={t("Identifiant")} value={name} onChange={setName} autoComplete="off" />
+          <Field label={t("Mot de passe (8 caractères minimum)")} type="password" value={pwd} onChange={setPwd} autoComplete="new-password" />
           <label className="check">
-            <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} /> Administrateur
+            <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} /> {t("Administrateur")}
           </label>
         </div>
         <button className="btn btn-play" type="submit">
-          Créer le compte
+          {t("Créer le compte")}
         </button>
       </form>
       {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}

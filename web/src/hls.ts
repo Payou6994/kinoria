@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "./i18n";
 
 /**
  * Lecture HLS : Safari (iPhone, iPad, Mac) et l'application Kinoria iOS ne lisent pas les flux convertis envoyés au fil
@@ -26,7 +27,7 @@ interface Session {
 
 async function open(src: string, signal: AbortSignal): Promise<Session> {
   const r = await fetch(`${src}${src.includes("?") ? "&" : "?"}hls=1`, { signal });
-  if (!r.ok) throw new Error((await r.text()).trim() || `Erreur du serveur (HTTP ${r.status}).`);
+  if (!r.ok) throw new Error((await r.text()).trim() || t("Erreur du serveur (HTTP {status}).", { status: r.status }));
   return r.json() as Promise<Session>;
 }
 

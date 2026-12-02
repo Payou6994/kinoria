@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -240,6 +241,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 	if rows == nil {
 		rows = []row{}
+	}
+	if lang(r) == "en" {
+		// Rangées du cache partagé : titres traduits sur une copie.
+		rows = slices.Clone(rows)
+		for i := range rows {
+			rows[i].Title = tr(r, rows[i].Title)
+		}
 	}
 	writeJSON(w, map[string]any{"featured": featured, "rows": rows})
 }

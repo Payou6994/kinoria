@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export type Kind = "movie" | "series";
 
 export interface Title {
@@ -36,7 +38,7 @@ export interface Episode {
 }
 
 /** « S1 · É3 » */
-export const episodeCode = (e: Pick<Episode, "season" | "number">) => `S${e.season} · É${e.number}`;
+export const episodeCode = (e: Pick<Episode, "season" | "number">) => t("S{season} · É{number}", { season: e.season, number: e.number });
 
 /** Une version d'un film (le fournisseur publie souvent le même film en plusieurs qualités). */
 export interface Source {

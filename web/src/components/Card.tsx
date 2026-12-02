@@ -5,6 +5,7 @@ import { navigate } from "../router";
 import { playPath, titlePath } from "../paths";
 import { watched } from "../progress";
 import { useWatched } from "../watched";
+import { t } from "../i18n";
 
 export interface PreviewApi {
   show: (t: Title, el: HTMLElement) => void;
@@ -38,7 +39,7 @@ export function CardArt({ title }: { title: Title }) {
       ) : (
         <span className="card-title">{title.name}</span>
       )}
-      {title.new && <span className="card-new">Nouveau</span>}
+      {title.new && <span className="card-new">{t("Nouveau")}</span>}
       <CardQuality quality={title.quality} />
     </>
   );
@@ -52,7 +53,7 @@ function CardQuality({ quality }: { quality?: string[] }) {
   const parts = [has.has("4k") && "4K", has.has("dv") ? "DV" : has.has("hdr") && "HDR", has.has("atmos") && "Atmos"].filter(Boolean);
   if (!parts.length) return null;
   return (
-    <span className="card-quality" aria-label={`Qualité : ${parts.join(", ")}`}>
+    <span className="card-quality" aria-label={t("Qualité : {list}", { list: parts.join(", ") })}>
       {parts.join(" · ")}
     </span>
   );
@@ -75,12 +76,12 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
         timer.current = window.setTimeout(() => ref.current && preview.show(title, ref.current), HOVER_DELAY);
       }}
       onMouseLeave={() => clearTimeout(timer.current)}
-      aria-label={seen ? `${title.name} (vu)` : title.name}
+      aria-label={seen ? t("{name} (vu)", { name: title.name }) : title.name}
     >
       <CardArt title={title} />
       {seen && (
-        <span className="card-seen" title="Vu">
-          <Icon name="check" size={14} /> Vu
+        <span className="card-seen" title={t("Vu")}>
+          <Icon name="check" size={14} /> {t("Vu")}
         </span>
       )}
     </button>
@@ -91,7 +92,7 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
 export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () => void }) {
   const { title, episode } = item;
   const seen = watched(item);
-  const label = `Reprendre ${title.name}${episode ? ` ${episodeCode(episode)}` : ""}`;
+  const label = t("Reprendre {name}", { name: `${title.name}${episode ? ` ${episodeCode(episode)}` : ""}` });
   return (
     <div className="resume-card">
       <button className="card card-landscape" data-nav-item onClick={() => navigate(playPath(title.id, episode?.id))} aria-label={label} title={label}>
@@ -111,7 +112,7 @@ export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () 
           {episode.name ? ` · ${episode.name}` : ""}
         </span>
       )}
-      <button className="resume-forget" onClick={onForget} aria-label={`Retirer ${title.name} de « Reprendre »`} title="Retirer de la rangée">
+      <button className="resume-forget" onClick={onForget} aria-label={t("Retirer {name} de « Reprendre »", { name: title.name })} title={t("Retirer de la rangée")}>
         <Icon name="close" size={16} />
       </button>
     </div>
