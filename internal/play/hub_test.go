@@ -3,6 +3,8 @@ package play
 import (
 	"bytes"
 	"io"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -159,5 +161,20 @@ func TestHubZapWaitsForRelease(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("blocage au zapping")
+	}
+}
+
+// Lecteur natif : la chaîne passe telle quelle (MPEG-TS), par la diffusion partagée.
+func TestServeLiveDirect(t *testing.T) {
+	p := New()
+	open := func() (io.ReadCloser, func(), error) {
+		return io.NopCloser(strings.NewReader("TS-PAQUETS")), func() {}, nil
+	}
+	w := httptest.NewRecorder()
+	if err := p.ServeLiveDirect(w, httptest.NewRequest("GET", "/api/live/1/stream?direct=1", nil), "1", open); err != nil {
+		t.Fatal(err)
+	}
+	if w.Header().Get("Content-Type") != "video/mp2t" || w.Body.String() != "TS-PAQUETS" {
+		t.Fatalf("flux : %q %q", w.Header().Get("Content-Type"), w.Body.String())
 	}
 }

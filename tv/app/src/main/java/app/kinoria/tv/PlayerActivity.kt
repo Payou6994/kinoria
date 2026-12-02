@@ -58,7 +58,11 @@ import kotlin.math.roundToInt
  * - habillage au style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique « Lecteur ») : barre
  *   vermillon, curseur ivoire carré, titre et pastilles de format.
  *
- * Paramètres (JSON envoyé par la page) : url, title, subtitle, quality, startMs, durationMs, progressUrl, episode,
+ * TV en direct (ticket #85, live: true) : la chaîne d'origine (MPEG-TS de la diffusion partagée, une seule connexion),
+ * son 5.1 d'origine, image entrelacée désentrelacée par la TV ; chaîne + / − (ou ↑ / ↓) renvoient { zap: ±1 } à la
+ * page, qui ouvre la chaîne voisine de la même liste.
+ *
+ * Paramètres (JSON envoyé par la page) : url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
  * audioLang, subtitleLang. La position est enregistrée toutes les 15 s et à la sortie ; le résultat (fin, erreur)
  * revient à la page, qui propose « Réessayer » et l'épisode suivant.
  */
@@ -75,6 +79,7 @@ class PlayerActivity : Activity() {
     private var done = false
     private var retried = false
     private var modeSet = false
+    private val live by lazy { args.optBoolean("live") }
 
     private val ivory = Color.parseColor("#f5f2e9")
     private val muted = Color.parseColor("#a9a598")
@@ -164,7 +169,9 @@ class PlayerActivity : Activity() {
                     handler.postDelayed(tick, 15_000)
                 }
                 if (state == Player.STATE_READY) matchFrameRate(p.videoFormat)
-                if (state == Player.STATE_ENDED) finishWith(JSONObject().put("ended", true))
+                if (state == Player.STATE_ENDED) {
+                    finishWith(if (live) JSONObject().put("error", "La chaîne s'est interrompue.") else JSONObject().put("ended", true))
+                }
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -196,7 +203,9 @@ class PlayerActivity : Activity() {
             }
         })
         view.player = p
-        p.setMediaItem(MediaItem.fromUri(url))
+        p.setMediaItem(
+            if (live) MediaItem.Builder().setUri(url).setMimeType(MimeTypes.VIDEO_MP2T).build() else MediaItem.fromUri(url),
+        )
         val start = args.optLong("startMs", 0)
         if (start > 0) p.seekTo(start)
         p.playWhenReady = true
@@ -329,6 +338,24 @@ class PlayerActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val p = player
+        // Direct : zapping vers la chaîne voisine (la page ouvre la suivante), pas de saut dans le temps.
+        if (live && event.action == KeyEvent.ACTION_DOWN) {
+            val step = when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP -> 1
+                KeyEvent.KEYCODE_CHANNEL_DOWN -> -1
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (view.isControllerFullyVisible) 0 else 1
+                KeyEvent.KEYCODE_DPAD_UP -> if (view.isControllerFullyVisible) 0 else -1
+                else -> 0
+            }
+            if (step != 0) {
+                finishWith(JSONObject().put("zap", step))
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                if (!view.isControllerFullyVisible) view.showController()
+                return true
+            }
+        }
         // Commandes masquées : ←/→ reculent ou avancent de 10 s (puis affichent les commandes).
         if (p != null && !view.isControllerFullyVisible && event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
