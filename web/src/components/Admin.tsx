@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
+import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type RelayEvent, type RelayStats, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
 import { locale, t, tn } from "../i18n";
 import { navigate } from "../router";
 import { Field } from "./Auth";
@@ -271,6 +271,54 @@ function HistoryPage() {
   );
 }
 
+/** Une ligne du journal du relais, dans la langue de l'interface. */
+function relayText(e: RelayEvent): string {
+  switch (e.kind) {
+    case "reprise":
+      return t("{name} : coupure du fournisseur, reprise en {s} s", { name: e.name ?? "", s: e.seconds ?? 0 });
+    case "bascule":
+      return t("{name} → {other} : bascule, la première version ne répondait plus", { name: e.name ?? "", other: e.other ?? "" });
+    case "abandon":
+      return t("{name} : abandon après {s} s sans réponse", { name: e.name ?? "", s: e.seconds ?? 0 });
+    default:
+      return t("Film ou épisode : réponse du fournisseur coupée, reprise");
+  }
+}
+
+/** Relais du fournisseur (maquette, « Relais du fournisseur ») : reprises, bascules et abandons depuis le démarrage. */
+function RelayPanel({ relay }: { relay: RelayStats }) {
+  const nums: [number, string][] = [
+    [relay.resumes, t("Reprises")],
+    [relay.fallbacks, t("Bascules")],
+    [relay.giveUps, t("Abandons")],
+  ];
+  return (
+    <div className="panel relay">
+      <h3>{t("Relais du fournisseur")}</h3>
+      <div className="relay-nums">
+        {nums.map(([n, label]) => (
+          <div className="relay-num" key={label}>
+            <b>{n.toLocaleString(locale())}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+      {relay.events.length > 0 ? (
+        <ul className="relay-log">
+          {relay.events.map((e, i) => (
+            <li key={i}>
+              <time dateTime={e.at}>{new Date(e.at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</time>
+              <span className={e.kind === "abandon" ? "error" : undefined}>{relayText(e)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t("Aucune coupure du fournisseur depuis le démarrage du serveur.")}</p>
+      )}
+    </div>
+  );
+}
+
 function Dashboard() {
   const [s, setS] = useState<AdminStatus | null>(null);
   const [msg, setMsg] = useState<string>();
@@ -362,6 +410,7 @@ function Dashboard() {
           </div>
         )}
       </div>
+      {s.relay && <RelayPanel relay={s.relay} />}
       <div className="panel">
         <h3>{t("Compte du fournisseur")}</h3>
         {s.account?.error ? (

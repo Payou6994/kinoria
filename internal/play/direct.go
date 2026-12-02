@@ -134,6 +134,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 			return err
 		}
 		slog.Warn("direct : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
+		RecordRelay(RelayEvent{Kind: EventVODCut})
 		body.Close() // une seule connexion : l'ancienne est fermée avant de redemander la suite
 		if !resumeWait(r.Context(), tries) {
 			return nil

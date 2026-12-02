@@ -494,6 +494,7 @@ func versionOpener(src source.Source, candidates []store.Channel) func(ctx conte
 			if err == nil {
 				if i != current {
 					slog.Warn("direct : bascule vers une autre version", "chaîne", candidates[current].Name, "version", candidates[i].Name)
+					play.RecordRelay(play.RelayEvent{Kind: play.EventFallback, Name: candidates[current].Name, Other: candidates[i].Name})
 					current = i
 				}
 				return resp.Body, nil

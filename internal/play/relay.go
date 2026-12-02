@@ -145,6 +145,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = io.ErrUnexpectedEOF
 		}
 		slog.Warn("relais : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
+		RecordRelay(RelayEvent{Kind: EventVODCut})
 		body.Close()
 		if !resumeWait(r.Context(), tries) {
 			return

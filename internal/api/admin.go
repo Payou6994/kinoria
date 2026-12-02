@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"kinoria/internal/app"
+	"kinoria/internal/play"
 	"kinoria/internal/store"
 	"kinoria/internal/xtream"
 )
@@ -273,6 +274,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		"account":         s.accountStatus(r),
 		"tvApp":           tvAppInfo(),
 		"streams":         map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
+		"relay":           play.Relay(),
 	})
 }
 

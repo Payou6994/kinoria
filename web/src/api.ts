@@ -280,6 +280,23 @@ export interface AdminStatus {
   transcode?: { device?: string; available: boolean; message?: string; driver?: string };
   /** Application Kinoria TV embarquée dans l'image (null : absente). */
   tvApp: { size: number; built: string } | null;
+  /** Relais du fournisseur depuis le démarrage : reprises, bascules, abandons et derniers événements. */
+  relay?: RelayStats;
+}
+
+export interface RelayEvent {
+  at: string;
+  kind: "reprise" | "bascule" | "abandon" | "coupure";
+  name?: string;
+  other?: string;
+  seconds?: number;
+}
+
+export interface RelayStats {
+  resumes: number;
+  fallbacks: number;
+  giveUps: number;
+  events: RelayEvent[];
 }
 
 export interface TestResult {

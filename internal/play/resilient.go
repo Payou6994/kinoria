@@ -114,7 +114,8 @@ func (r *Resilient) reopen(why error) bool {
 		_ = r.body.Close() // une seule connexion : l'ancienne est fermée avant d'en rouvrir une
 	}
 	r.mu.Unlock()
-	deadline := time.Now().Add(r.retry)
+	cut := time.Now()
+	deadline := cut.Add(r.retry)
 	for i := 0; time.Now().Before(deadline); i++ {
 		wait := liveBackoff[min(i, len(liveBackoff)-1)]
 		select {
@@ -138,9 +139,11 @@ func (r *Resilient) reopen(why error) bool {
 		r.mu.Unlock()
 		r.timer.Reset(r.stall)
 		slog.Info("direct : flux repris", "chaîne", r.label, "essai", i+1)
+		RecordRelay(RelayEvent{Kind: EventResume, Name: r.label, Seconds: int(time.Since(cut).Round(time.Second) / time.Second)})
 		return true
 	}
 	slog.Warn("direct : abandon de la reprise", "chaîne", r.label, "après", r.retry)
+	RecordRelay(RelayEvent{Kind: EventGiveUp, Name: r.label, Seconds: int(r.retry / time.Second)})
 	return false
 }
 
