@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"kinoria/internal/play"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
 )
@@ -340,15 +341,21 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, nil, err
 		}
-		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte.
-		ctx, cancel := context.WithCancel(context.Background())
-		resp, err := src.Stream(target).Open(ctx, "")
+		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte. Coupée ou bloquée par le
+		// fournisseur, la chaîne est rouverte sous la même réservation (play.Resilient : jamais deux connexions).
+		stream := src.Stream(target)
+		body, err := play.NewResilient(c.Name, func(ctx context.Context) (io.ReadCloser, error) {
+			resp, err := stream.Open(ctx, "")
+			if err != nil {
+				return nil, err
+			}
+			return resp.Body, nil
+		})
 		if err != nil {
-			cancel()
 			release()
 			return nil, nil, err
 		}
-		return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, release, nil
+		return body, release, nil
 	}
 	if r.URL.Query().Get("direct") == "1" {
 		// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
@@ -363,18 +370,6 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		playError(w, err)
 	}
-}
-
-// cancelBody ferme le corps d'une réponse et annule sa requête.
-type cancelBody struct {
-	io.ReadCloser
-	cancel context.CancelFunc
-}
-
-func (b *cancelBody) Close() error {
-	err := b.ReadCloser.Close()
-	b.cancel()
-	return err
 }
 
 // scheduleHours : durée maximale d'une grille demandée d'un coup.
