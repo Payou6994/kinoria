@@ -36,7 +36,7 @@ func TestPickers(t *testing.T) {
 		t.Errorf("trailer = %q", got)
 	}
 	cast, dirs := d.people()
-	if len(cast) != 2 || len(dirs) != 2 || dirs[0] != "D" || dirs[1] != "C" {
+	if len(cast) != 2 || len(dirs) != 2 || dirs[0].Name != "D" || dirs[1].Name != "C" {
 		t.Errorf("people = %v %v", cast, dirs)
 	}
 }

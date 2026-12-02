@@ -49,6 +49,14 @@ type Enrichment struct {
 	Votes       int    // nombre de votes TMDb de la note
 	Lang        string // langue d'origine (ISO 639-1 : fr, en, ja…)
 	Runtime     int    // durée en minutes (films), 0 si inconnue
+	// People : distribution et réalisation avec leurs identifiants TMDb (noms latins, ticket #23) ; non enregistré.
+	People []Person
+}
+
+// Person : une personne chez TMDb.
+type Person struct {
+	ID   int64
+	Name string
 }
 
 // EnrichCounts renvoie le nombre de titres avec un id TMDb et le nombre restant à enrichir.
