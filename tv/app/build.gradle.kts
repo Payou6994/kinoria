@@ -19,7 +19,8 @@ android {
         minSdk = 23 // Android 6 : exigé par le décodeur FFmpeg de Media3 (Fire TV et Android TV récentes : bien au-dessus)
         targetSdk = 34
         versionCode = (System.getenv("KINORIA_TV_BUILD") ?: "1").toInt()
-        versionName = "0.1." + (System.getenv("KINORIA_TV_BUILD") ?: "1")
+        // Nom de version : dernière version publiée (tag vX.Y.Z) et numéro de construction, ex. « 1.0.0-57 ».
+        versionName = (System.getenv("KINORIA_VERSION") ?: "0.0.0") + "-" + (System.getenv("KINORIA_TV_BUILD") ?: "1")
     }
 
     signingConfigs {

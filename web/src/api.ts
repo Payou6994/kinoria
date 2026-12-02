@@ -402,7 +402,7 @@ export const api = {
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   /** Version du serveur (page « À propos »). */
-  about: (signal?: AbortSignal) => get<{ version: string; built?: string }>("/api/about", {}, signal),
+  about: (signal?: AbortSignal) => get<{ version: string; commit?: string; built?: string }>("/api/about", {}, signal),
   /** Fiche technique ; query : source=… (version choisie), best=1 ou caps=… (version par défaut de l'appareil). */
   tech: (id: number, query: string, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech${query ? `?${query}` : ""}`, {}, signal),
   /** Versions d'un film ; query : best=1 (lecteur natif) ou caps=… (navigateur, voir capsParam). */

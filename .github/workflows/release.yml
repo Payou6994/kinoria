@@ -1,0 +1,25 @@
+name: release
+
+# Versioning: a vX.Y.Z tag on main publishes a release. The image workflow builds the image (tags X.Y.Z, X.Y and
+# latest); this workflow creates the GitHub release with notes generated from the merged pull requests (titles are in
+# English) and attaches the current Kinoria TV / Android APK.
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download tv -p kinoria-tv.apk -D dist || echo "::warning::no Kinoria TV APK published yet"
+          files=$(ls dist/kinoria-tv.apk 2>/dev/null || true)
+          gh release create "$TAG" --title "Kinoria ${TAG#v}" --generate-notes --verify-tag $files
