@@ -197,3 +197,13 @@ func TestStderrCaptureKeepsGPULines(t *testing.T) {
 		t.Fatalf("lignes GPU : %q", c.gpu)
 	}
 }
+
+// Refus du fournisseur reconnu seulement dans un vrai message HTTP de ffmpeg, pas dans une adresse mémoire.
+func TestBusyReply(t *testing.T) {
+	if !busyReply.MatchString("[http @ 0x55] HTTP error 503 Service Unavailable") || !busyReply.MatchString("Server returned 429 Too Many Requests") {
+		t.Fatal("refus HTTP non reconnu")
+	}
+	if busyReply.MatchString("[vf#0:0 @ 0x7f3103426580] Error reinitializing filters! frame=  503 size=429kB") {
+		t.Fatal("faux refus sur une adresse ou un compteur")
+	}
+}

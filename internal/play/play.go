@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -323,7 +324,7 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	}
 	if waitErr != nil {
 		msg := strings.TrimSpace(stderr.String())
-		if strings.Contains(msg, "429") || strings.Contains(msg, "503") {
+		if busyReply.MatchString(msg) {
 			return n > 0, source.ErrBusy
 		}
 		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg, "gpu", strings.Join(stderr.gpu, " | "))
@@ -336,6 +337,10 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	}
 	return n > 0, copyErr
 }
+
+// busyReply reconnaît un refus du relais local (fournisseur saturé) dans la sortie de ffmpeg : « HTTP error 503 »,
+// « Server returned 429 … ». Pas un simple « 503 » : il se trouve aussi dans les adresses mémoire et les tailles.
+var busyReply = regexp.MustCompile(`(?i)(HTTP error|Server returned) (429|503)\b`)
 
 // FFmpegError : ffmpeg s'est arrêté en erreur. Reason résume sa cause (dernières lignes d'erreur), montrée aux
 // administrateurs à la place de « erreur interne ».
