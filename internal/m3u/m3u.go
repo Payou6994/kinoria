@@ -1,6 +1,6 @@
-// Package m3u lit une liste de lecture M3U (ticket #28) comme source de Kinoria : chaînes de TV en direct et, quand
-// la liste en contient (listes « m3u_plus » des serveurs Xtream), films. Une liste M3U ne décrit pas les séries
-// épisode par épisode de façon fiable : elles ne sont pas importées.
+// Package m3u reads an M3U playlist (ticket #28) as a Kinoria source: live TV channels and, when the playlist
+// contains them ("m3u_plus" playlists from Xtream servers), movies. An M3U playlist does not reliably describe
+// series episode by episode: they are not imported.
 package m3u
 
 import (
@@ -22,7 +22,7 @@ import (
 	"kinoria/internal/source"
 )
 
-// Entry : une entrée de la liste.
+// Entry: an entry of the playlist.
 type Entry struct {
 	Key      int64
 	Name     string
@@ -34,7 +34,7 @@ type Entry struct {
 	IsSeries bool
 }
 
-// Client : une liste M3U, relue à chaque synchronisation et gardée en mémoire pour ouvrir les flux.
+// Client: an M3U playlist, re-read at each sync and kept in memory to open streams.
 type Client struct {
 	url, userAgent string
 	http           *http.Client
@@ -45,7 +45,7 @@ type Client struct {
 	at      time.Time
 }
 
-// New prépare une liste M3U (adresse http(s), User-Agent facultatif).
+// New prepares an M3U playlist (http(s) address, optional User-Agent).
 func New(url, userAgent string) *Client {
 	if userAgent == "" {
 		userAgent = "Kinoria"
@@ -58,7 +58,7 @@ func (c *Client) Kind() string { return "m3u" }
 
 var attrRe = regexp.MustCompile(`([a-zA-Z0-9-]+)="([^"]*)"`)
 
-// Parse lit une liste M3U étendue (#EXTINF avec attributs tvg-id, tvg-name, tvg-logo, group-title).
+// Parse reads an extended M3U playlist (#EXTINF with tvg-id, tvg-name, tvg-logo, group-title attributes).
 func Parse(r io.Reader) ([]Entry, error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
@@ -68,7 +68,7 @@ func Parse(r io.Reader) ([]Entry, error) {
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if first {
-			line = strings.TrimPrefix(line, string(rune(0xFEFF))) // marque d'ordre des octets en tête de fichier
+			line = strings.TrimPrefix(line, string(rune(0xFEFF))) // byte order mark at the start of the file
 			first = false
 		}
 		switch {
@@ -76,7 +76,7 @@ func Parse(r io.Reader) ([]Entry, error) {
 		case strings.HasPrefix(line, "#EXTINF"):
 			e := Entry{}
 			head, name, _ := strings.Cut(line, ",")
-			// Les virgules peuvent aussi apparaître dans les attributs : le nom est après la dernière guillemet fermante.
+			// Commas may also appear in attributes: the name comes after the last closing quote.
 			if i := strings.LastIndex(line, `",`); i >= 0 {
 				head, name = line[:i+1], line[i+2:]
 			}
@@ -97,7 +97,7 @@ func Parse(r io.Reader) ([]Entry, error) {
 			e.Name = strings.TrimSpace(name)
 			cur = &e
 		case strings.HasPrefix(line, "#"):
-			// autres directives (#EXTM3U, #EXTGRP…) : ignorées
+			// other directives (#EXTM3U, #EXTGRP…): ignored
 		default:
 			if cur == nil {
 				cur = &Entry{Name: path.Base(line)}
@@ -113,8 +113,8 @@ func Parse(r io.Reader) ([]Entry, error) {
 	return out, sc.Err()
 }
 
-// keyOf : identifiant stable d'une entrée. Listes Xtream : le numéro du flux en fin d'adresse ; sinon une empreinte
-// de l'adresse (sur 39 bits, voir store.SourceShift).
+// keyOf: stable id of an entry. Xtream playlists: the stream number at the end of the address; otherwise a hash
+// of the address (39 bits, see store.SourceShift).
 func keyOf(u string) int64 {
 	base := path.Base(u)
 	if i := strings.IndexByte(base, '.'); i > 0 {
@@ -128,7 +128,7 @@ func keyOf(u string) int64 {
 	return int64(h.Sum64()&(1<<39-1)) | 1
 }
 
-// fetch lit la liste et la garde en mémoire.
+// fetch reads the playlist and keeps it in memory.
 func (c *Client) fetch(ctx context.Context) ([]Entry, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
@@ -160,13 +160,13 @@ func (c *Client) fetch(ctx context.Context) ([]Entry, error) {
 	return entries, nil
 }
 
-// Count lit la liste et rend son nombre d'entrées (essai depuis l'administration).
+// Count reads the playlist and returns its number of entries (test from the administration).
 func (c *Client) Count(ctx context.Context) (int, error) {
 	es, err := c.fetch(ctx)
 	return len(es), err
 }
 
-// Each : films de la liste (séries non importées, voir le paquet).
+// Each: movies of the playlist (series not imported, see the package).
 func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
 	if kind != "movie" {
 		return fn(nil, 0)
@@ -185,7 +185,7 @@ func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, i
 	return fn(items, len(items))
 }
 
-// Channels : entrées de la liste qui ne sont ni des films ni des séries.
+// Channels: playlist entries that are neither movies nor series.
 func (c *Client) Channels(ctx context.Context) ([]source.Channel, error) {
 	entries, err := c.fetch(ctx)
 	if err != nil {
@@ -219,7 +219,7 @@ func (c *Client) Episodes(context.Context, int64) ([]source.Episode, error) {
 	return nil, errors.New("pas de séries dans une liste M3U")
 }
 
-// entry retrouve une entrée par son identifiant (la liste est relue si besoin, après un redémarrage).
+// entry finds an entry by its id (the playlist is re-read if needed, after a restart).
 func (c *Client) entry(ctx context.Context, key int64) (Entry, error) {
 	c.mu.Lock()
 	e, ok := c.entries[key]
@@ -288,7 +288,7 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	return resp, nil
 }
 
-// Image relaie une image de la liste (logos).
+// Image relays an image from the playlist (logos).
 func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -306,20 +306,20 @@ func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 	return resp, nil
 }
 
-// isHLS : chaîne diffusée en HLS (liste de segments .m3u8), courant dans les listes publiques.
+// isHLS: channel broadcast as HLS (.m3u8 segment playlist), common in public playlists.
 func isHLS(u string) bool {
 	return strings.Contains(strings.ToLower(strings.SplitN(u, "?", 2)[0]), ".m3u8")
 }
 
-// openHLS lit une chaîne HLS avec ffmpeg et la rend en flux MPEG-TS continu (sans réencodage), comme une chaîne
-// Xtream : le relais commun et les lecteurs la lisent de la même façon. Fermer le corps arrête ffmpeg.
+// openHLS reads an HLS channel with ffmpeg and returns it as a continuous MPEG-TS stream (no re-encoding), like an
+// Xtream channel: the shared relay and the players read it the same way. Closing the body stops ffmpeg.
 func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return nil, errors.New("ffmpeg absent : chaînes HLS de la liste M3U illisibles")
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- adresse de la liste choisie par l'administrateur, passée en argument (pas de shell)
+	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- playlist address chosen by the administrator, passed as an argument (no shell)
 		"-user_agent", c.userAgent, "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 2000}
@@ -332,7 +332,7 @@ func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) 
 		cancel()
 		return nil, err
 	}
-	// Premier octet attendu avant de rendre la main : une chaîne morte (403, 404) est signalée tout de suite.
+	// Wait for the first byte before returning: a dead channel (403, 404) is reported right away.
 	br := bufio.NewReaderSize(out, 64<<10)
 	if _, err := br.Peek(1); err != nil {
 		cancel()
@@ -365,7 +365,7 @@ func (p *procBody) Close() error {
 	return nil
 }
 
-// limitedWriter garde les n premiers octets écrits (sortie d'erreur de ffmpeg).
+// limitedWriter keeps the first n bytes written (ffmpeg's error output).
 type limitedWriter struct {
 	w io.Writer
 	n int

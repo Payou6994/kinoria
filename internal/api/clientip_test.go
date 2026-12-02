@@ -7,12 +7,12 @@ import (
 
 func TestClientIP(t *testing.T) {
 	cases := []struct{ remote, xff, want string }{
-		{"203.0.113.9:5000", "1.2.3.4", "203.0.113.9"},                // direct depuis Internet : en-tête ignoré
-		{"172.17.0.1:5000", "", "172.17.0.1"},                         // réseau local sans proxy
-		{"172.17.0.1:5000", "198.51.100.7", "198.51.100.7"},           // proxy inverse
-		{"172.17.0.1:5000", "6.6.6.6, 198.51.100.7", "198.51.100.7"},  // adresse forgée à gauche, ignorée
-		{"172.17.0.1:5000", "198.51.100.7, 10.0.0.2", "198.51.100.7"}, // deux proxys
-		{"172.17.0.1:5000", "192.168.1.20", "192.168.1.20"},           // appareil du réseau local
+		{"203.0.113.9:5000", "1.2.3.4", "203.0.113.9"},                // straight from the Internet: header ignored
+		{"172.17.0.1:5000", "", "172.17.0.1"},                         // local network without a proxy
+		{"172.17.0.1:5000", "198.51.100.7", "198.51.100.7"},           // reverse proxy
+		{"172.17.0.1:5000", "6.6.6.6, 198.51.100.7", "198.51.100.7"},  // forged address on the left, ignored
+		{"172.17.0.1:5000", "198.51.100.7, 10.0.0.2", "198.51.100.7"}, // two proxies
+		{"172.17.0.1:5000", "192.168.1.20", "192.168.1.20"},           // device on the local network
 		{"172.17.0.1:5000", "n'importe quoi, 198.51.100.7", "198.51.100.7"},
 	}
 	for _, c := range cases {
@@ -22,7 +22,7 @@ func TestClientIP(t *testing.T) {
 			r.Header.Set("X-Forwarded-For", c.xff)
 		}
 		if got := clientIP(r); got != c.want {
-			t.Errorf("%s + %q : %s, attendu %s", c.remote, c.xff, got, c.want)
+			t.Errorf("%s + %q: %s, want %s", c.remote, c.xff, got, c.want)
 		}
 	}
 }
@@ -36,7 +36,7 @@ func TestMaskURL(t *testing.T) {
 	}
 	for in, want := range cases {
 		if got := maskURL(in); got != want {
-			t.Errorf("maskURL(%q) = %q, attendu %q", in, got, want)
+			t.Errorf("maskURL(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

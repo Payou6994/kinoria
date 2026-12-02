@@ -1,48 +1,48 @@
 openapi: 3.1.0
 info:
-  title: API Kinoria
+  title: Kinoria API
   version: "1"
   description: |
-    API HTTP du serveur Kinoria (interface de streaming auto-hébergée pour les films, séries et chaînes d'un compte
-    Xtream Codes).
+    HTTP API of the Kinoria server (self-hosted streaming interface for the movies, series and channels of an
+    Xtream Codes account).
 
-    - **Authentification** : par cookie de session `kinoria_session` (HttpOnly, SameSite=Lax, Secure en HTTPS),
-      posé par `POST /api/login` (ainsi que par `POST /api/setup` et `POST /api/invite/{token}`), valable 30 jours.
-      Sans session, les routes `/api/*` non publiques répondent 401.
-    - **Administration** : les routes `/api/admin/*` sont réservées aux comptes administrateurs (403 sinon).
-    - **Requêtes d'écriture** : toute requête autre que GET/HEAD dont l'en-tête `Origin` ne correspond pas à l'hôte
-      (ou à `X-Forwarded-Host`) est refusée (403 « origine refusée »).
-    - **Version** : les réponses portent l'en-tête `Kinoria-API-Version: 1`.
-    - **Confidentialité de la source** : les adresses de flux, d'images et les identifiants du fournisseur ne sont
-      jamais exposés ; les flux, logos et vignettes passent par le serveur Kinoria.
-    - **Erreurs** : renvoyées en texte brut (`text/plain`), message en français.
+    - **Authentication**: session cookie `kinoria_session` (HttpOnly, SameSite=Lax, Secure over HTTPS),
+      set by `POST /api/login` (as well as by `POST /api/setup` and `POST /api/invite/{token}`), valid for 30 days.
+      Without a session, non-public `/api/*` routes answer 401.
+    - **Administration**: `/api/admin/*` routes are reserved for administrator accounts (403 otherwise).
+    - **Write requests**: any request other than GET/HEAD whose `Origin` header does not match the host
+      (or `X-Forwarded-Host`) is refused (403 « origine refusée »).
+    - **Version**: responses carry the `Kinoria-API-Version: 1` header.
+    - **Source privacy**: stream addresses, image addresses and provider credentials are never
+      exposed; streams, logos and thumbnails go through the Kinoria server.
+    - **Errors**: returned as plain text (`text/plain`), in French, or in English when `Accept-Language` asks for it.
 servers:
   - url: /
-    description: Serveur Kinoria courant
+    description: Current Kinoria server
 security:
   - session: []
 tags:
-  - name: Compte
-    description: Premier démarrage, connexion, session et invitations.
-  - name: Catalogue
-    description: Accueil, parcours, recherche, fiches des titres et épisodes.
-  - name: Lecture
-    description: Préparation de la lecture, flux vidéo, pistes et sous-titres.
-  - name: Profils
-    description: Profils du compte, Ma liste, reprise de lecture, vu / pas vu.
-  - name: TV en direct
-    description: Chaînes, guide des programmes, logos, flux et favoris.
+  - name: Account
+    description: First run, sign-in, session and invitations.
+  - name: Catalog
+    description: Home, browsing, search, title and episode details.
+  - name: Playback
+    description: Playback preparation, video streams, tracks and subtitles.
+  - name: Profiles
+    description: Account profiles, My list, resume playback, watched / unwatched.
+  - name: Live TV
+    description: Channels, program guide, logos, streams and favorites.
   - name: Administration
-    description: Réglages, synchronisation, comptes, invitations, activité, sauvegarde (administrateurs).
-  - name: Système
-    description: Santé du serveur et application TV.
+    description: Settings, sync, accounts, invitations, activity, backup (administrators).
+  - name: System
+    description: Server health and TV app.
 
 paths:
   /api/about:
     get:
-      tags: [Compte]
+      tags: [Account]
       operationId: about
-      summary: Version du serveur
+      summary: Server version
       description: Server version, commit and build date, for the About page.
       responses:
         "200":
@@ -61,19 +61,19 @@ paths:
                     description: Short commit of the build (empty outside a GitHub-built image).
                   built:
                     type: string
-                    description: Date de construction (ISO 8601), vide si inconnue.
+                    description: Build date (ISO 8601), empty if unknown.
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/health:
     get:
-      tags: [Système]
+      tags: [System]
       operationId: health
-      summary: État du serveur
-      description: Vérifie l'accès à la base de données.
+      summary: Server health
+      description: Checks access to the database.
       security: []
       responses:
         "200":
-          description: Serveur opérationnel.
+          description: Server up.
           content:
             application/json:
               schema:
@@ -88,14 +88,14 @@ paths:
 
   /api/openapi.yaml:
     get:
-      tags: [Système]
+      tags: [System]
       operationId: openapi
-      summary: Cette documentation
-      description: Spécification OpenAPI de l'API, sans session.
+      summary: This documentation
+      description: OpenAPI specification of the API, without a session.
       security: []
       responses:
         "200":
-          description: Spécification OpenAPI 3.1 (YAML).
+          description: OpenAPI 3.1 specification (YAML).
           content:
             application/yaml:
               schema:
@@ -103,14 +103,14 @@ paths:
 
   /api/setup:
     get:
-      tags: [Compte]
+      tags: [Account]
       operationId: setupStatus
-      summary: Premier démarrage nécessaire ?
-      description: Indique si aucun compte n'existe encore (création du premier administrateur).
+      summary: First run needed?
+      description: Tells whether no account exists yet (creation of the first administrator).
       security: []
       responses:
         "200":
-          description: État du premier démarrage.
+          description: First-run status.
           content:
             application/json:
               schema:
@@ -119,14 +119,14 @@ paths:
                 properties:
                   needed:
                     type: boolean
-                    description: Vrai tant qu'aucun compte n'existe.
+                    description: True as long as no account exists.
         "500":
           $ref: "#/components/responses/InternalError"
     post:
-      tags: [Compte]
+      tags: [Account]
       operationId: setup
-      summary: Créer le premier administrateur
-      description: Crée le premier compte (administrateur) et ouvre sa session. Refusé si un compte existe déjà.
+      summary: Create the first administrator
+      description: Creates the first account (administrator) and opens its session. Refused if an account already exists.
       security: []
       requestBody:
         required: true
@@ -136,7 +136,7 @@ paths:
               $ref: "#/components/schemas/Credentials"
       responses:
         "201":
-          description: Compte créé, cookie de session posé.
+          description: Account created, session cookie set.
           headers:
             Set-Cookie:
               $ref: "#/components/headers/SetSession"
@@ -155,12 +155,12 @@ paths:
 
   /api/login:
     post:
-      tags: [Compte]
+      tags: [Account]
       operationId: login
-      summary: Se connecter
+      summary: Sign in
       description: |
-        Vérifie l'identifiant et le mot de passe et ouvre une session (cookie). Après 5 échecs pour un même appareil et
-        identifiant (ou 20 pour un même appareil), les essais sont bloqués pendant une durée croissante (429).
+        Checks the username and password and opens a session (cookie). After 5 failures for the same device and
+        username (or 20 for the same device), attempts are blocked for an increasing duration (429).
       security: []
       requestBody:
         required: true
@@ -170,7 +170,7 @@ paths:
               $ref: "#/components/schemas/Credentials"
       responses:
         "200":
-          description: Connexion réussie, cookie de session posé.
+          description: Signed in, session cookie set.
           headers:
             Set-Cookie:
               $ref: "#/components/headers/SetSession"
@@ -191,13 +191,13 @@ paths:
 
   /api/logout:
     post:
-      tags: [Compte]
+      tags: [Account]
       operationId: logout
-      summary: Se déconnecter
-      description: Supprime la session et efface le cookie.
+      summary: Sign out
+      description: Deletes the session and clears the cookie.
       responses:
         "204":
-          description: Session fermée.
+          description: Session closed.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -205,12 +205,12 @@ paths:
 
   /api/me:
     get:
-      tags: [Compte]
+      tags: [Account]
       operationId: me
-      summary: Compte connecté
+      summary: Signed-in account
       responses:
         "200":
-          description: Compte de la session.
+          description: Account of the session.
           content:
             application/json:
               schema:
@@ -220,10 +220,10 @@ paths:
 
   /api/me/verify:
     post:
-      tags: [Compte]
+      tags: [Account]
       operationId: verifyPassword
-      summary: Vérifier le mot de passe du compte
-      description: Pour quitter un profil enfant. Essais limités.
+      summary: Check the account password
+      description: To leave a kids profile. Attempts are limited.
       requestBody:
         required: true
         content:
@@ -236,20 +236,20 @@ paths:
                   type: string
       responses:
         "204":
-          description: Mot de passe correct.
+          description: Correct password.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Mot de passe incorrect.
+          description: Wrong password.
         "429":
-          description: Trop d'essais.
+          description: Too many attempts.
 
   /api/me/password:
     put:
-      tags: [Compte]
+      tags: [Account]
       operationId: changeMyPassword
-      summary: Changer son mot de passe
-      description: Vérifie le mot de passe actuel, enregistre le nouveau et rouvre une session.
+      summary: Change one's password
+      description: Checks the current password, saves the new one and reopens a session.
       requestBody:
         required: true
         content:
@@ -260,13 +260,13 @@ paths:
               properties:
                 current:
                   type: string
-                  description: Mot de passe actuel.
+                  description: Current password.
                 new:
                   type: string
-                  description: Nouveau mot de passe.
+                  description: New password.
       responses:
         "204":
-          description: Mot de passe changé, nouveau cookie de session posé.
+          description: Password changed, new session cookie set.
           headers:
             Set-Cookie:
               $ref: "#/components/headers/SetSession"
@@ -275,7 +275,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Mot de passe actuel incorrect (ou origine refusée).
+          description: Wrong current password (or origin refused).
           content:
             text/plain:
               schema:
@@ -287,11 +287,11 @@ paths:
     get:
       tags: [Administration]
       operationId: adminStatus
-      summary: Tableau de bord
-      description: État du catalogue, de la synchronisation, de l'enrichissement, du compte fournisseur et des lectures.
+      summary: Dashboard
+      description: Status of the catalog, sync, enrichment, provider account and playbacks.
       responses:
         "200":
-          description: État du serveur.
+          description: Server status.
           content:
             application/json:
               schema:
@@ -307,16 +307,16 @@ paths:
     post:
       tags: [Administration]
       operationId: adminSync
-      summary: Lancer une synchronisation
+      summary: Start a sync
       responses:
         "202":
-          description: Synchronisation demandée.
+          description: Sync requested.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Aucune source configurée, ou synchronisation déjà en cours.
+          description: No source configured, or sync already running.
           content:
             text/plain:
               schema:
@@ -326,11 +326,11 @@ paths:
     get:
       tags: [Administration]
       operationId: getSettings
-      summary: Lire les réglages
-      description: Réglages du serveur, sans aucun secret (mot de passe Xtream et clé TMDb signalés seulement par un booléen).
+      summary: Read the settings
+      description: Server settings, without any secret (Xtream password and TMDb key only flagged by a boolean).
       responses:
         "200":
-          description: Réglages.
+          description: Settings.
           content:
             application/json:
               schema:
@@ -342,10 +342,10 @@ paths:
     put:
       tags: [Administration]
       operationId: putSettings
-      summary: Enregistrer les réglages
+      summary: Save the settings
       description: |
-        Remplace les réglages. Secrets : un champ absent (`xtreamPassword`, `tmdbKey`) reste inchangé, une chaîne
-        vide l'efface. Changer de serveur Xtream sans renvoyer le mot de passe est refusé (400).
+        Replaces the settings. Secrets: a missing field (`xtreamPassword`, `tmdbKey`) stays unchanged, an empty
+        string erases it. Switching to another Xtream server without sending the password again is refused (400).
       requestBody:
         required: true
         content:
@@ -354,7 +354,7 @@ paths:
               $ref: "#/components/schemas/SettingsInput"
       responses:
         "200":
-          description: Réglages enregistrés.
+          description: Settings saved.
           content:
             application/json:
               schema:
@@ -370,8 +370,8 @@ paths:
     get:
       tags: [Administration]
       operationId: adminSources
-      summary: Sources (fournisseurs), dans l'ordre de préférence
-      description: La source n° 1 est le compte réglé dans les réglages du serveur ; les autres sont des sources supplémentaires. Mots de passe jamais renvoyés.
+      summary: Sources (providers), in order of preference
+      description: Source no. 1 is the account set in the server settings; the others are extra sources. Passwords are never returned.
       responses:
         "200":
           description: Sources.
@@ -388,7 +388,7 @@ paths:
     post:
       tags: [Administration]
       operationId: createSource
-      summary: Ajouter une source (Xtream ou liste M3U)
+      summary: Add a source (Xtream or M3U list)
       requestBody:
         required: true
         content:
@@ -397,7 +397,7 @@ paths:
               $ref: "#/components/schemas/ProviderSourceInput"
       responses:
         "201":
-          description: Source ajoutée ; une synchronisation est lancée.
+          description: Source added; a sync is started.
           content:
             application/json:
               schema:
@@ -425,7 +425,7 @@ paths:
     put:
       tags: [Administration]
       operationId: updateSource
-      summary: Modifier une source supplémentaire
+      summary: Edit an extra source
       requestBody:
         required: true
         content:
@@ -434,7 +434,7 @@ paths:
               $ref: "#/components/schemas/ProviderSourceInput"
       responses:
         "204":
-          description: Source modifiée.
+          description: Source edited.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -446,10 +446,10 @@ paths:
     delete:
       tags: [Administration]
       operationId: deleteSource
-      summary: Retirer une source supplémentaire et ce qui vient d'elle
+      summary: Remove an extra source and what comes from it
       responses:
         "204":
-          description: Source retirée.
+          description: Source removed.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -461,7 +461,7 @@ paths:
     post:
       tags: [Administration]
       operationId: moveSource
-      summary: Monter ou descendre une source dans l'ordre de préférence
+      summary: Move a source up or down in the order of preference
       parameters:
         - name: sid
           in: path
@@ -482,7 +482,7 @@ paths:
                   enum: [-1, 1]
       responses:
         "204":
-          description: Ordre enregistré.
+          description: Order saved.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -494,7 +494,7 @@ paths:
     post:
       tags: [Administration]
       operationId: testSource
-      summary: Essayer une source avant de l'enregistrer
+      summary: Try a source before saving it
       requestBody:
         required: true
         content:
@@ -503,7 +503,7 @@ paths:
               $ref: "#/components/schemas/ProviderSourceInput"
       responses:
         "200":
-          description: Résultat de l'essai.
+          description: Result of the attempt.
           content:
             application/json:
               schema:
@@ -517,8 +517,8 @@ paths:
     post:
       tags: [Administration]
       operationId: testXtream
-      summary: Tester un compte Xtream
-      description: Essaie de se connecter au compte fourni ; le résultat (réussi ou non) est toujours renvoyé en 200.
+      summary: Test an Xtream account
+      description: Tries to sign in to the given account; the result (success or not) is always returned with 200.
       requestBody:
         required: true
         content:
@@ -527,7 +527,7 @@ paths:
               $ref: "#/components/schemas/XtreamAccountInput"
       responses:
         "200":
-          description: Résultat du test.
+          description: Test result.
           content:
             application/json:
               schema:
@@ -543,8 +543,8 @@ paths:
     post:
       tags: [Administration]
       operationId: categoriesPreview
-      summary: Catégories d'un compte non enregistré
-      description: Catégories d'un compte Xtream pas encore enregistré (assistant de premier démarrage).
+      summary: Categories of an unsaved account
+      description: Categories of an Xtream account not saved yet (first-run wizard).
       requestBody:
         required: true
         content:
@@ -553,7 +553,7 @@ paths:
               $ref: "#/components/schemas/XtreamAccountInput"
       responses:
         "200":
-          description: Catégories par type.
+          description: Categories by type.
           content:
             application/json:
               schema:
@@ -565,7 +565,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Catégories impossibles à lire chez le fournisseur.
+          description: Categories cannot be read at the provider.
           content:
             text/plain:
               schema:
@@ -575,11 +575,11 @@ paths:
     get:
       tags: [Administration]
       operationId: categories
-      summary: Catégories de la source
-      description: Catégories de la source configurée, avec le nombre de titres ou chaînes importés.
+      summary: Source categories
+      description: Categories of the configured source, with the number of imported titles or channels.
       responses:
         "200":
-          description: Catégories par type.
+          description: Categories by type.
           content:
             application/json:
               schema:
@@ -589,7 +589,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Aucune source ou catégories impossibles à lire.
+          description: No source, or categories cannot be read.
           content:
             text/plain:
               schema:
@@ -599,7 +599,7 @@ paths:
     post:
       tags: [Administration]
       operationId: testTMDB
-      summary: Tester une clé TMDb
+      summary: Test a TMDb key
       requestBody:
         required: true
         content:
@@ -610,10 +610,10 @@ paths:
               properties:
                 key:
                   type: string
-                  description: Clé TMDb à tester (jamais renvoyée).
+                  description: TMDb key to test (never returned).
       responses:
         "200":
-          description: Résultat du test.
+          description: Test result.
           content:
             application/json:
               schema:
@@ -629,10 +629,10 @@ paths:
     get:
       tags: [Administration]
       operationId: listUsers
-      summary: Lister les comptes
+      summary: List accounts
       responses:
         "200":
-          description: Comptes.
+          description: Accounts.
           content:
             application/json:
               schema:
@@ -648,7 +648,7 @@ paths:
     post:
       tags: [Administration]
       operationId: createUser
-      summary: Créer un compte
+      summary: Create an account
       requestBody:
         required: true
         content:
@@ -663,7 +663,7 @@ paths:
                       default: false
       responses:
         "201":
-          description: Compte créé.
+          description: Account created.
           content:
             application/json:
               schema:
@@ -683,8 +683,8 @@ paths:
     put:
       tags: [Administration]
       operationId: updateUser
-      summary: Modifier un compte
-      description: Chaque champ présent est appliqué (administrateur, mot de passe, droits) ; les autres restent inchangés.
+      summary: Edit an account
+      description: Each field present is applied (administrator, password, rights); the others stay unchanged.
       requestBody:
         required: true
         content:
@@ -700,7 +700,7 @@ paths:
                   $ref: "#/components/schemas/Rights"
       responses:
         "204":
-          description: Compte modifié.
+          description: Account edited.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -708,7 +708,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Dernier administrateur (ne peut pas perdre son rôle).
+          description: Last administrator (cannot lose the role).
           content:
             text/plain:
               schema:
@@ -716,10 +716,10 @@ paths:
     delete:
       tags: [Administration]
       operationId: deleteUser
-      summary: Supprimer un compte
+      summary: Delete an account
       responses:
         "204":
-          description: Compte supprimé.
+          description: Account deleted.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -727,7 +727,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Son propre compte, ou dernier administrateur.
+          description: One's own account, or the last administrator.
           content:
             text/plain:
               schema:
@@ -737,13 +737,13 @@ paths:
     get:
       tags: [Administration]
       operationId: backup
-      summary: Télécharger une sauvegarde
+      summary: Download a backup
       description: |
-        Copie complète de la base SQLite (comptes, profils, listes, historique, réglages). Elle contient les
-        identifiants du fournisseur et la clé TMDb : à garder en lieu sûr.
+        Full copy of the SQLite database (accounts, profiles, lists, history, settings). It contains the provider
+        credentials and the TMDb key: keep it somewhere safe.
       responses:
         "200":
-          description: Fichier de sauvegarde (`kinoria-sauvegarde-AAAA-MM-JJ.db`).
+          description: Backup file (`kinoria-sauvegarde-AAAA-MM-JJ.db`).
           headers:
             Content-Disposition:
               schema:
@@ -764,8 +764,8 @@ paths:
     post:
       tags: [Administration]
       operationId: restore
-      summary: Restaurer une sauvegarde
-      description: Remplace toutes les données par celles du fichier envoyé (corps brut, 4 Gio au plus).
+      summary: Restore a backup
+      description: Replaces all data with that of the uploaded file (raw body, 4 GiB at most).
       requestBody:
         required: true
         content:
@@ -775,9 +775,9 @@ paths:
               format: binary
       responses:
         "204":
-          description: Données restaurées.
+          description: Data restored.
         "400":
-          description: Envoi interrompu ou fichier qui n'est pas une sauvegarde Kinoria.
+          description: Upload interrupted, or the file is not a Kinoria backup.
           content:
             text/plain:
               schema:
@@ -793,10 +793,10 @@ paths:
     get:
       tags: [Administration]
       operationId: activityList
-      summary: Lectures en cours
+      summary: Ongoing playbacks
       responses:
         "200":
-          description: Lectures en cours, les plus anciennes d'abord.
+          description: Ongoing playbacks, oldest first.
           content:
             application/json:
               schema:
@@ -812,18 +812,18 @@ paths:
     delete:
       tags: [Administration]
       operationId: activityStop
-      summary: Arrêter une lecture
-      description: Coupe la lecture ; elle ne peut pas reprendre pendant 30 secondes.
+      summary: Stop a playback
+      description: Cuts the playback; it cannot resume for 30 seconds.
       parameters:
         - name: id
           in: path
           required: true
-          description: Identifiant de la lecture (voir `Activity.id`).
+          description: Playback id (see `Activity.id`).
           schema:
             type: string
       responses:
         "204":
-          description: Lecture arrêtée.
+          description: Playback stopped.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -835,18 +835,18 @@ paths:
     get:
       tags: [Administration]
       operationId: historyList
-      summary: Historique des lectures
-      description: Dernières lectures terminées (300 au plus), de tous les comptes ou d'un seul.
+      summary: Playback history
+      description: Latest finished playbacks (300 at most), of all accounts or of one.
       parameters:
         - name: user
           in: query
-          description: "Identifiant du compte (absent ou 0 : tous les comptes)."
+          description: "Account id (missing or 0: all accounts)."
           schema:
             type: integer
             format: int64
       responses:
         "200":
-          description: Lectures, les plus récentes d'abord.
+          description: Playbacks, most recent first.
           content:
             application/json:
               schema:
@@ -864,17 +864,17 @@ paths:
     get:
       tags: [Administration]
       operationId: topWatched
-      summary: Les plus regardés
-      description: Titres et chaînes les plus regardés (20 au plus).
+      summary: Most watched
+      description: Most watched titles and channels (20 at most).
       parameters:
         - name: days
           in: query
-          description: "Période en jours (absent ou 0 : depuis toujours)."
+          description: "Period in days (missing or 0: all time)."
           schema:
             type: integer
       responses:
         "200":
-          description: Classement.
+          description: Ranking.
           content:
             application/json:
               schema:
@@ -892,10 +892,10 @@ paths:
     get:
       tags: [Administration]
       operationId: invites
-      summary: Lister les invitations
+      summary: List invitations
       responses:
         "200":
-          description: Invitations en attente et récentes.
+          description: Pending and recent invitations.
           content:
             application/json:
               schema:
@@ -911,8 +911,8 @@ paths:
     post:
       tags: [Administration]
       operationId: createInvite
-      summary: Créer une invitation
-      description: Renvoie l'invitation et son jeton, montré une seule fois (lien `/invite/{token}`).
+      summary: Create an invitation
+      description: Returns the invitation and its token, shown only once (link `/invite/{token}`).
       requestBody:
         required: true
         content:
@@ -923,15 +923,15 @@ paths:
                 note:
                   type: string
                   maxLength: 60
-                  description: Note libre (tronquée à 60 caractères).
+                  description: Free note (truncated to 60 characters).
                 days:
                   type: integer
                   enum: [1, 3, 7, 30]
                   default: 7
-                  description: "Durée de validité en jours (autre valeur : 7)."
+                  description: "Validity in days (other value: 7)."
       responses:
         "201":
-          description: Invitation créée.
+          description: Invitation created.
           content:
             application/json:
               schema:
@@ -942,7 +942,7 @@ paths:
                     $ref: "#/components/schemas/Invite"
                   token:
                     type: string
-                    description: Jeton de l'invitation (non récupérable ensuite).
+                    description: Invitation token (cannot be retrieved afterwards).
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -956,18 +956,18 @@ paths:
     delete:
       tags: [Administration]
       operationId: deleteInvite
-      summary: Supprimer une invitation
+      summary: Delete an invitation
       parameters:
         - name: id
           in: path
           required: true
-          description: Identifiant de l'invitation.
+          description: Invitation id.
           schema:
             type: integer
             format: int64
       responses:
         "204":
-          description: Invitation supprimée.
+          description: Invitation deleted.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -982,17 +982,17 @@ paths:
       - name: token
         in: path
         required: true
-        description: Jeton de l'invitation.
+        description: Invitation token.
         schema:
           type: string
     get:
-      tags: [Compte]
+      tags: [Account]
       operationId: inviteStatus
-      summary: Invitation valable ?
+      summary: Invitation valid?
       security: []
       responses:
         "200":
-          description: Invitation valable.
+          description: Valid invitation.
           content:
             application/json:
               schema:
@@ -1005,7 +1005,7 @@ paths:
                   expiresAt:
                     type: integer
                     format: int64
-                    description: Expiration (secondes Unix).
+                    description: Expiry (Unix seconds).
         "410":
           $ref: "#/components/responses/Gone"
         "429":
@@ -1013,10 +1013,10 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
-      tags: [Compte]
+      tags: [Account]
       operationId: redeemInvite
-      summary: Accepter une invitation
-      description: Crée le compte (non administrateur) et ouvre sa session.
+      summary: Accept an invitation
+      description: Creates the account (not an administrator) and opens its session.
       security: []
       requestBody:
         required: true
@@ -1026,7 +1026,7 @@ paths:
               $ref: "#/components/schemas/Credentials"
       responses:
         "201":
-          description: Compte créé, cookie de session posé.
+          description: Account created, session cookie set.
           headers:
             Set-Cookie:
               $ref: "#/components/headers/SetSession"
@@ -1049,12 +1049,12 @@ paths:
 
   /api/home:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: home
-      summary: Page d'accueil ou page Films / Séries
+      summary: Home page or Movies / Series page
       description: |
-        Bannière et rangées de l'accueil (sans paramètre), d'une page Films ou Séries (`kind`), éventuellement d'un
-        genre (`genre`), ou des nouveautés (`view=new`). Rangées de moins de 4 titres omises.
+        Banner and rows of the home page (no parameter), of a Movies or Series page (`kind`), optionally of a
+        genre (`genre`), or of the new releases (`view=new`). Rows with fewer than 4 titles are omitted.
       parameters:
         - $ref: "#/components/parameters/KindOptional"
         - name: genre
@@ -1063,7 +1063,7 @@ paths:
             type: string
         - name: view
           in: query
-          description: "`new` : nouveautés."
+          description: "`new`: new releases."
           schema:
             type: string
             enum: [new]
@@ -1081,15 +1081,15 @@ paths:
 
   /api/genres:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: genres
-      summary: Genres d'un type
-      description: Genres les plus fournis (40 au plus).
+      summary: Genres of a type
+      description: Best-stocked genres (40 at most).
       parameters:
         - $ref: "#/components/parameters/KindRequired"
       responses:
         "200":
-          description: Genres et nombre de titres.
+          description: Genres and number of titles.
           content:
             application/json:
               schema:
@@ -1105,10 +1105,10 @@ paths:
 
   /api/browse:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: browse
-      summary: Grille filtrée
-      description: Titres d'un type, filtrés et triés, par pages de 60.
+      summary: Filtered grid
+      description: Titles of a type, filtered and sorted, in pages of 60.
       parameters:
         - $ref: "#/components/parameters/KindRequired"
         - name: genre
@@ -1117,18 +1117,18 @@ paths:
             type: string
         - name: lang
           in: query
-          description: Langue d'origine (code ISO de 2 ou 3 lettres minuscules).
+          description: Original language (lowercase ISO code of 2 or 3 letters).
           schema:
             type: string
             pattern: "^[a-z]{2,3}$"
         - name: decade
           in: query
-          description: Décennie (1900 à 2100, multiple de 10).
+          description: Decade (1900 to 2100, multiple of 10).
           schema:
             type: integer
         - name: quality
           in: query
-          description: Qualité repérée parmi les versions du titre.
+          description: Quality found among the title's versions.
           schema:
             type: string
             enum: [4k, dv, hdr, atmos]
@@ -1146,7 +1146,7 @@ paths:
             default: 0
       responses:
         "200":
-          description: Page de titres.
+          description: Page of titles.
           content:
             application/json:
               schema:
@@ -1159,10 +1159,10 @@ paths:
                       $ref: "#/components/schemas/Title"
                   total:
                     type: integer
-                    description: Nombre total de titres (approché pour un compte restreint).
+                    description: Total number of titles (approximate for a restricted account).
                   next:
                     type: integer
-                    description: Décalage de la page suivante.
+                    description: Offset of the next page.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1172,10 +1172,10 @@ paths:
 
   /api/facets:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: facets
-      summary: Valeurs des filtres
-      description: Langues d'origine et décennies disponibles pour un type (et un genre).
+      summary: Filter values
+      description: Original languages and decades available for a type (and a genre).
       parameters:
         - $ref: "#/components/parameters/KindRequired"
         - name: genre
@@ -1184,7 +1184,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Filtres disponibles.
+          description: Available filters.
           content:
             application/json:
               schema:
@@ -1201,7 +1201,7 @@ paths:
                       $ref: "#/components/schemas/Count"
                   qualities:
                     type: array
-                    description: Qualités présentes (4k, dv, hdr, atmos) et nombre de titres.
+                    description: Qualities present (4k, dv, hdr, atmos) and number of titles.
                     items:
                       $ref: "#/components/schemas/Count"
         "400":
@@ -1213,19 +1213,19 @@ paths:
 
   /api/titles:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: titles
-      summary: Plusieurs titres par identifiant
+      summary: Several titles by id
       parameters:
         - name: ids
           in: query
-          description: Identifiants séparés par des virgules (200 au plus).
+          description: Comma-separated ids (200 at most).
           schema:
             type: string
           example: "12,34,56"
       responses:
         "200":
-          description: Titres trouvés et autorisés.
+          description: Titles found and allowed.
           content:
             application/json:
               schema:
@@ -1237,14 +1237,14 @@ paths:
 
   /api/titles/{id}:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: title
-      summary: Fiche d'un titre
+      summary: Title details
       parameters:
         - $ref: "#/components/parameters/TitleID"
       responses:
         "200":
-          description: Titre.
+          description: Title.
           content:
             application/json:
               schema:
@@ -1258,14 +1258,14 @@ paths:
 
   /api/titles/{id}/similar:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: similar
-      summary: Titres similaires
+      summary: Similar titles
       parameters:
         - $ref: "#/components/parameters/TitleID"
       responses:
         "200":
-          description: Titres similaires (12 au plus).
+          description: Similar titles (12 at most).
           content:
             application/json:
               schema:
@@ -1279,10 +1279,10 @@ paths:
 
   /api/titles/{id}/play:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: playInfo
-      summary: Préparer la lecture d'un film
-      description: Mode de lecture, durée, pistes connues et qualité de la version choisie.
+      summary: Prepare a movie's playback
+      description: Playback mode, duration, known tracks and quality of the chosen version.
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
@@ -1293,7 +1293,7 @@ paths:
         - $ref: "#/components/parameters/Caps"
       responses:
         "200":
-          description: Informations de lecture.
+          description: Playback information.
           content:
             application/json:
               schema:
@@ -1313,10 +1313,10 @@ paths:
 
   /api/titles/{id}/tech:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: tech
-      summary: Fiche technique d'un film
-      description: "Fiche de la version choisie (`source`), sinon de celle que l'appareil lit par défaut (`best`, `caps`). En cache, sinon demandée une fois au fournisseur puis enregistrée. Une version sans fiche ne renvoie que son format."
+      summary: Technical details of a movie
+      description: "Details of the chosen version (`source`), otherwise of the one the device plays by default (`best`, `caps`). Cached, otherwise requested once from the provider then saved. A version without details only returns its format."
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
@@ -1324,7 +1324,7 @@ paths:
         - $ref: "#/components/parameters/Caps"
       responses:
         "200":
-          description: Fiche technique.
+          description: Technical details.
           content:
             application/json:
               schema:
@@ -1344,13 +1344,13 @@ paths:
 
   /api/titles/{id}/stream:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: stream
-      summary: Flux vidéo d'un film
+      summary: Video stream of a movie
       description: |
-        Lecture directe (fichier relayé, requêtes `Range` relayées), remux à la volée (MP4 fragmenté, son AAC) ou
-        transcodage matériel selon le plan de lecture. La lecture est inscrite dans l'activité et compte dans la limite
-        de connexions simultanées.
+        Direct play (relayed file, `Range` requests relayed), on-the-fly remux (fragmented MP4, AAC audio) or
+        hardware transcoding depending on the playback plan. The playback is registered in the activity and counts towards
+        the simultaneous connections limit.
       parameters:
         - $ref: "#/components/parameters/HLS"
         - $ref: "#/components/parameters/TitleID"
@@ -1384,15 +1384,15 @@ paths:
 
   /api/titles/{id}/episodes:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: episodes
-      summary: Épisodes d'une série
-      description: Depuis le cache (12 h), sinon demandés au fournisseur et complétés par TMDb.
+      summary: Episodes of a series
+      description: From the cache (12 h), otherwise requested from the provider and completed with TMDb.
       parameters:
         - $ref: "#/components/parameters/TitleID"
       responses:
         "200":
-          description: Épisodes.
+          description: Episodes.
           content:
             application/json:
               schema:
@@ -1404,7 +1404,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Episode"
         "400":
-          description: Identifiant invalide ou titre qui n'est pas une série.
+          description: Invalid id, or the title is not a series.
           content:
             text/plain:
               schema:
@@ -1420,9 +1420,9 @@ paths:
 
   /api/titles/{id}/episodes/{eid}/play:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: episodePlay
-      summary: Préparer la lecture d'un épisode
+      summary: Prepare an episode's playback
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
@@ -1431,7 +1431,7 @@ paths:
         - $ref: "#/components/parameters/Caps"
       responses:
         "200":
-          description: Informations de lecture.
+          description: Playback information.
           content:
             application/json:
               schema:
@@ -1449,12 +1449,12 @@ paths:
 
   /api/titles/{id}/episodes/{eid}/stream:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: episodeStream
-      summary: Flux vidéo d'un épisode
+      summary: Video stream of an episode
       description: |
-        Lecture directe (MP4 ou `direct=1`, requêtes `Range` relayées) ou remux à la volée (MP4 fragmenté).
-        Une seule lecture par série et par compte.
+        Direct play (MP4 or `direct=1`, `Range` requests relayed) or on-the-fly remux (fragmented MP4).
+        A single playback per series and per account.
       parameters:
         - $ref: "#/components/parameters/HLS"
         - $ref: "#/components/parameters/TitleID"
@@ -1487,10 +1487,10 @@ paths:
 
   /api/titles/{id}/poster:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: poster
-      summary: Affiche du fournisseur
-      description: Affiche du fournisseur relayée par le serveur, quand TMDb n'en donne pas (son adresse ne va jamais au navigateur).
+      summary: Provider poster
+      description: Provider poster relayed by the server, when TMDb has none (its address never reaches the browser).
       parameters:
         - $ref: "#/components/parameters/TitleID"
       responses:
@@ -1506,10 +1506,10 @@ paths:
           $ref: "#/components/responses/BadGateway"
   /api/titles/{id}/episodes/{eid}/image:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: episodeImage
-      summary: Vignette d'un épisode
-      description: Image du fournisseur relayée par le serveur (gardée un jour par le navigateur).
+      summary: Episode thumbnail
+      description: Provider image relayed by the server (kept one day by the browser).
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
@@ -1529,10 +1529,10 @@ paths:
 
   /api/titles/{id}/episodes/{eid}/tracks:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: episodeTracks
-      summary: Pistes d'un épisode
-      description: Pistes audio et sous-titres, connues après le démarrage d'une conversion.
+      summary: Tracks of an episode
+      description: Audio and subtitle tracks, known once a conversion has started.
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
@@ -1555,10 +1555,10 @@ paths:
 
   /api/titles/{id}/tracks:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: movieTracks
-      summary: Pistes d'un film
-      description: Pistes audio et sous-titres, connues après le démarrage d'une conversion.
+      summary: Tracks of a movie
+      description: Audio and subtitle tracks, known once a conversion has started.
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SourceVersion"
@@ -1580,12 +1580,12 @@ paths:
 
   /api/titles/{id}/subtitles:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: subtitles
-      summary: Sous-titres d'un film
+      summary: Subtitles of a movie
       description: |
-        Répliques d'une piste extraites pendant la conversion en cours (aucun appel au fournisseur), à partir de la
-        `from`-ième. La session `sid` est liée au compte et au film.
+        Cues of a track extracted during the ongoing conversion (no provider call), starting from the
+        `from`-th one. The `sid` session is tied to the account and to the movie.
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/SidRequired"
@@ -1603,12 +1603,12 @@ paths:
 
   /api/titles/{id}/episodes/{eid}/subtitles:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: episodeSubtitles
-      summary: Sous-titres d'un épisode
+      summary: Subtitles of an episode
       description: |
-        Même handler Go que `subtitles` (`s.subtitles`). Répliques d'une piste extraites pendant la conversion en
-        cours, à partir de la `from`-ième. La session `sid` est liée au compte et à l'épisode.
+        Same Go handler as `subtitles` (`s.subtitles`). Cues of a track extracted during the ongoing
+        conversion, starting from the `from`-th one. The `sid` session is tied to the account and to the episode.
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/EpisodeID"
@@ -1627,10 +1627,10 @@ paths:
 
   /api/titles/{id}/sources:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: sources
-      summary: Versions d'un film ou d'une série
-      description: "Versions disponibles, de la plus fidèle à la moins fidèle (définition, puis HDR : Dolby Vision > HDR10+ > HDR10 > HLG > SDR, puis débit, puis son), avec celle lue par défaut : la plus fidèle que l'appareil lit. Les publications identiques (même image, même son, débit à 5 % près) sont regroupées."
+      summary: Versions of a movie or series
+      description: "Available versions, from the most faithful to the least faithful (resolution, then HDR: Dolby Vision > HDR10+ > HDR10 > HLG > SDR, then bitrate, then audio), with the one played by default: the most faithful one the device plays. Identical publications (same picture, same audio, bitrate within 5%) are grouped."
       parameters:
         - $ref: "#/components/parameters/TitleID"
         - $ref: "#/components/parameters/Best"
@@ -1661,18 +1661,18 @@ paths:
 
   /api/search:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: search
-      summary: Rechercher
+      summary: Search
       parameters:
         - name: q
           in: query
-          description: Texte recherché.
+          description: Search text.
           schema:
             type: string
       responses:
         "200":
-          description: Titres trouvés (60 au plus).
+          description: Titles found (60 at most).
           content:
             application/json:
               schema:
@@ -1684,10 +1684,10 @@ paths:
 
   /api/person:
     get:
-      tags: [Catalogue]
+      tags: [Catalog]
       operationId: person
-      summary: Titres d'une personne
-      description: Titres où apparaît un acteur ou un réalisateur (100 au plus).
+      summary: Titles of a person
+      description: Titles featuring an actor or a director (100 at most).
       parameters:
         - name: name
           in: query
@@ -1696,7 +1696,7 @@ paths:
             type: string
       responses:
         "200":
-          description: Titres.
+          description: Titles.
           content:
             application/json:
               schema:
@@ -1710,12 +1710,12 @@ paths:
 
   /api/profiles:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: profiles
-      summary: Profils du compte
+      summary: Account profiles
       responses:
         "200":
-          description: Profils.
+          description: Profiles.
           content:
             application/json:
               schema:
@@ -1727,9 +1727,9 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: createProfile
-      summary: Créer un profil
+      summary: Create a profile
       requestBody:
         required: true
         content:
@@ -1746,7 +1746,7 @@ paths:
                   $ref: "#/components/schemas/Lang"
       responses:
         "201":
-          description: Profil créé.
+          description: Profile created.
           content:
             application/json:
               schema:
@@ -1762,9 +1762,9 @@ paths:
 
   /api/profiles/{pid}:
     put:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: updateProfile
-      summary: Renommer un profil, changer sa langue
+      summary: Rename a profile, change its language
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       requestBody:
@@ -1783,7 +1783,7 @@ paths:
                   $ref: "#/components/schemas/Lang"
       responses:
         "200":
-          description: Profil modifié.
+          description: Profile edited.
           content:
             application/json:
               schema:
@@ -1797,16 +1797,16 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Nom déjà pris.
+          description: Name already taken.
     delete:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: deleteProfile
-      summary: Supprimer un profil
+      summary: Delete a profile
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
         "204":
-          description: Profil supprimé.
+          description: Profile deleted.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1818,15 +1818,15 @@ paths:
 
   /api/profiles/{pid}/recommendations:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: recommendations
-      summary: Rangées « Parce que vous avez regardé… »
-      description: Recommandations TMDb des derniers titres regardés par le profil, limitées au catalogue, sans les titres déjà commencés.
+      summary: '"Because you watched…" rows'
+      description: TMDb recommendations for the titles last watched by the profile, limited to the catalog, without titles already started.
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
         "200":
-          description: Une rangée par titre regardé récemment.
+          description: One row per recently watched title.
           content:
             application/json:
               schema:
@@ -1847,14 +1847,14 @@ paths:
 
   /api/profiles/{pid}/list:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: myList
-      summary: Ma liste
+      summary: My list
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
         "200":
-          description: Titres de la liste.
+          description: Titles in the list.
           content:
             application/json:
               schema:
@@ -1868,9 +1868,9 @@ paths:
 
   /api/profiles/{pid}/list/ids:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: myListIDs
-      summary: Identifiants de Ma liste
+      summary: My list ids
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
@@ -1888,13 +1888,13 @@ paths:
       - $ref: "#/components/parameters/ProfileID"
       - $ref: "#/components/parameters/TitleID"
     put:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: addToList
-      summary: Ajouter à Ma liste
+      summary: Add to My list
       description: Handler Go `setInList(true)`.
       responses:
         "204":
-          description: Titre ajouté.
+          description: Title added.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1904,13 +1904,13 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: removeFromList
-      summary: Retirer de Ma liste
+      summary: Remove from My list
       description: Handler Go `setInList(false)`.
       responses:
         "204":
-          description: Titre retiré.
+          description: Title removed.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1922,17 +1922,17 @@ paths:
 
   /api/profiles/{pid}/continue:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: continueWatching
-      summary: Reprendre la lecture
+      summary: Continue watching
       description: |
-        Films commencés et non finis, séries en cours (20 au plus). Pour une série dont le dernier épisode regardé
-        est fini, l'épisode suivant est proposé (position 0).
+        Movies started and not finished, series in progress (20 at most). For a series whose last watched episode
+        is finished, the next episode is offered (position 0).
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
         "200":
-          description: Vignettes de reprise.
+          description: Resume thumbnails.
           content:
             application/json:
               schema:
@@ -1953,10 +1953,10 @@ paths:
       - $ref: "#/components/parameters/ProfileID"
       - $ref: "#/components/parameters/TitleID"
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: titleProgress
-      summary: Positions dans un titre
-      description: Position du profil dans un film, ou dans chacun des épisodes d'une série.
+      summary: Positions in a title
+      description: The profile's position in a movie, or in each episode of a series.
       responses:
         "200":
           description: Positions.
@@ -1973,10 +1973,10 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     put:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: saveProgress
-      summary: Enregistrer la position
-      description: Envoyé régulièrement par le lecteur. `episode` est obligatoire pour une série et interdit pour un film.
+      summary: Save the position
+      description: Sent regularly by the player. `episode` is required for a series and forbidden for a movie.
       requestBody:
         required: true
         content:
@@ -1988,18 +1988,18 @@ paths:
                 episode:
                   type: integer
                   format: int64
-                  description: Identifiant de l'épisode (séries uniquement).
+                  description: Episode id (series only).
                 position:
                   type: number
                   maximum: 1000000
-                  description: Position en secondes.
+                  description: Position in seconds.
                 duration:
                   type: number
                   maximum: 1000000
-                  description: Durée en secondes.
+                  description: Duration in seconds.
       responses:
         "204":
-          description: Position enregistrée.
+          description: Position saved.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2009,12 +2009,12 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: forgetProgress
-      summary: Retirer de « Reprendre »
+      summary: Remove from "Continue watching"
       responses:
         "204":
-          description: Positions oubliées.
+          description: Positions forgotten.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2026,9 +2026,9 @@ paths:
 
   /api/profiles/{pid}/watched:
     get:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: watchedIDs
-      summary: Titres vus
+      summary: Watched titles
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
@@ -2047,25 +2047,25 @@ paths:
       - $ref: "#/components/parameters/TitleID"
       - name: episode
         in: query
-        description: "Série : identifiant d'un épisode."
+        description: "Series: id of an episode."
         schema:
           type: integer
           format: int64
       - name: season
         in: query
-        description: "Série : numéro de saison (sans `episode`)."
+        description: "Series: season number (without `episode`)."
         schema:
           type: integer
     put:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: markWatched
-      summary: Marquer comme vu
+      summary: Mark as watched
       description: |
-        Handler Go `setWatched(true)`. Film : le film ; série : un épisode, une saison ou toute la série (épisodes
-        en cache, aucun appel au fournisseur).
+        Go handler `setWatched(true)`. Movie: the movie; series: an episode, a season or the whole series (cached
+        episodes, no provider call).
       responses:
         "204":
-          description: Marqué comme vu.
+          description: Marked as watched.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2075,19 +2075,19 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Épisodes inconnus (série jamais ouverte) ou épisode introuvable.
+          description: Unknown episodes (series never opened) or episode not found.
           content:
             text/plain:
               schema:
                 $ref: "#/components/schemas/Error"
     delete:
-      tags: [Profils]
+      tags: [Profiles]
       operationId: unmarkWatched
-      summary: Marquer comme pas vu
-      description: "Handler Go `setWatched(false)`. Sans `episode` ni `season` : tout le titre."
+      summary: Mark as unwatched
+      description: "Go handler `setWatched(false)`. Without `episode` or `season`: the whole title."
       responses:
         "204":
-          description: Marqué comme pas vu.
+          description: Marked as unwatched.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2097,7 +2097,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: Épisodes inconnus (série jamais ouverte) ou épisode introuvable.
+          description: Unknown episodes (series never opened) or episode not found.
           content:
             text/plain:
               schema:
@@ -2105,13 +2105,13 @@ paths:
 
   /api/live:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: live
-      summary: Chaînes par catégorie
-      description: Chaînes autorisées, regroupées par catégorie du fournisseur, avec l'émission en cours et la suivante.
+      summary: Channels by category
+      description: Allowed channels, grouped by provider category, with the current and next program.
       responses:
         "200":
-          description: Catégories de chaînes.
+          description: Channel categories.
           content:
             application/json:
               schema:
@@ -2129,39 +2129,39 @@ paths:
 
   /api/live/schedule:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: schedule
-      summary: Grille des programmes
+      summary: Program grid
       description: |
-        Programmes des chaînes d'une catégorie (`cat`), de toutes les chaînes (`all=1`) ou des favoris d'un profil
-        (`fav`), entre `from` et `from + hours`.
+        Programs of the channels of a category (`cat`), of all channels (`all=1`) or of a profile's favorites
+        (`fav`), between `from` and `from + hours`.
       parameters:
         - name: cat
           in: query
-          description: Catégorie du fournisseur.
+          description: Provider category.
           schema:
             type: string
         - name: all
           in: query
-          description: "`1` : toutes les chaînes."
+          description: "`1`: all channels."
           schema:
             type: string
             enum: ["1"]
         - name: fav
           in: query
-          description: "Identifiant d'un profil du compte : ses chaînes favorites."
+          description: "Id of a profile of the account: its favorite channels."
           schema:
             type: integer
             format: int64
         - name: from
           in: query
-          description: Début (secondes Unix ; défaut maintenant).
+          description: Start (Unix seconds; default now).
           schema:
             type: integer
             format: int64
         - name: hours
           in: query
-          description: Durée en heures (1 à 6 ; défaut 3).
+          description: Duration in hours (1 to 6; default 3).
           schema:
             type: integer
             minimum: 1
@@ -2169,7 +2169,7 @@ paths:
             default: 3
       responses:
         "200":
-          description: Grille.
+          description: Grid.
           content:
             application/json:
               schema:
@@ -2179,11 +2179,11 @@ paths:
                   from:
                     type: integer
                     format: int64
-                    description: Début (secondes Unix).
+                    description: Start (Unix seconds).
                   to:
                     type: integer
                     format: int64
-                    description: Fin (secondes Unix).
+                    description: End (Unix seconds).
                   channels:
                     type: array
                     items:
@@ -2199,10 +2199,10 @@ paths:
 
   /api/live/{id}/logo:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: channelLogo
-      summary: Logo d'une chaîne
-      description: Logo relayé depuis la source (512 Kio au plus), gardé un jour par le navigateur.
+      summary: Channel logo
+      description: Logo relayed from the source (512 KiB at most), kept one day by the browser.
       parameters:
         - $ref: "#/components/parameters/ChannelID"
       responses:
@@ -2217,18 +2217,18 @@ paths:
 
   /api/live/{id}/stream:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: liveStream
-      summary: Flux d'une chaîne
+      summary: Channel stream
       description: |
-        Flux de la chaîne converti en MP4 fragmenté. Plusieurs spectateurs d'une même chaîne partagent une seule
-        connexion chez le fournisseur.
+        Channel stream converted to fragmented MP4. Several viewers of the same channel share a single
+        connection at the provider.
       parameters:
         - $ref: "#/components/parameters/HLS"
         - $ref: "#/components/parameters/ChannelID"
       responses:
         "200":
-          description: Flux vidéo continu (MP4 fragmenté).
+          description: Continuous video stream (fragmented MP4).
           content:
             application/json:
               schema:
@@ -2250,15 +2250,15 @@ paths:
 
   /api/live/{id}/guide:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: channelGuide
-      summary: Programme d'une chaîne
-      description: Émission en cours et suivante, avec leur résumé (objet vide sans guide).
+      summary: Channel program
+      description: Current and next program, with their synopsis (empty object without a guide).
       parameters:
         - $ref: "#/components/parameters/ChannelID"
       responses:
         "200":
-          description: Émissions.
+          description: Programs.
           content:
             application/json:
               schema:
@@ -2277,9 +2277,9 @@ paths:
 
   /api/profiles/{pid}/channels/favorites:
     get:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: channelFavorites
-      summary: Chaînes favorites
+      summary: Favorite channels
       parameters:
         - $ref: "#/components/parameters/ProfileID"
       responses:
@@ -2297,13 +2297,13 @@ paths:
       - $ref: "#/components/parameters/ProfileID"
       - $ref: "#/components/parameters/ChannelID"
     put:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: addChannelFavorite
-      summary: Ajouter une chaîne aux favoris
+      summary: Add a channel to favorites
       description: Handler Go `setChannelFavorite(true)`.
       responses:
         "204":
-          description: Chaîne ajoutée.
+          description: Channel added.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2313,13 +2313,13 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
-      tags: [TV en direct]
+      tags: [Live TV]
       operationId: removeChannelFavorite
-      summary: Retirer une chaîne des favoris
+      summary: Remove a channel from favorites
       description: Handler Go `setChannelFavorite(false)`.
       responses:
         "204":
-          description: Chaîne retirée.
+          description: Channel removed.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2331,14 +2331,14 @@ paths:
 
   /api/hls/{sid}/{file}:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: hlsFile
-      summary: Fichier d'une session HLS
+      summary: File of an HLS session
       description: |
-        Liste de lecture (`index.m3u8`), segment d'initialisation (`init.mp4`) ou segment (`seg00042.m4s`) d'une session
-        ouverte par une demande de flux avec `hls=1`. Sans cookie exigé : le lecteur vidéo d'iOS demande ces fichiers
-        lui-même ; l'identifiant de session (aléatoire, remis au seul compte qui l'a ouverte) tient lieu d'autorisation.
-        Un autre compte connecté reçoit 404.
+        Playlist (`index.m3u8`), initialization segment (`init.mp4`) or segment (`seg00042.m4s`) of a session
+        opened by a stream request with `hls=1`. No cookie required: the iOS video player requests these files
+        itself; the session id (random, given only to the account that opened it) acts as authorization.
+        Another signed-in account gets 404.
       security: []
       parameters:
         - $ref: "#/components/parameters/HLSSessionID"
@@ -2347,10 +2347,10 @@ paths:
           required: true
           schema:
             type: string
-            pattern: "^(index\.m3u8|init\.mp4|seg[0-9]{5}\.m4s)$"
+            pattern: '^(index\.m3u8|init\.mp4|seg[0-9]{5}\.m4s)$'
       responses:
         "200":
-          description: Liste de lecture ou segment.
+          description: Playlist or segment.
           content:
             application/vnd.apple.mpegurl:
               schema:
@@ -2370,36 +2370,36 @@ paths:
 
   /api/hls/{sid}:
     delete:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: hlsStop
-      summary: Fermer une session HLS
-      description: Arrête la conversion et libère tout de suite la connexion chez le fournisseur.
+      summary: Close an HLS session
+      description: Stops the conversion and releases the provider connection right away.
       parameters:
         - $ref: "#/components/parameters/HLSSessionID"
       responses:
         "204":
-          description: Session fermée (ou déjà terminée).
+          description: Session closed (or already finished).
         "401":
           $ref: "#/components/responses/Unauthorized"
 
   /api/play-token:
     get:
-      tags: [Lecture]
+      tags: [Playback]
       operationId: playTokenHandler
-      summary: Jeton de lecture d'une adresse de flux
+      summary: Playback token for a stream address
       description: |
-        Pour un lecteur qui ne sait pas joindre le cookie de session (lecteur natif de l'application iOS) : le jeton,
-        ajouté à l'adresse du flux (`?t=`), vaut session pour cette seule adresse, pour ce compte, pendant 12 heures.
+        For a player that cannot attach the session cookie (native player of the iOS app): the token,
+        appended to the stream address (`?t=`), acts as a session for that address only, for this account, for 12 hours.
       parameters:
         - name: path
           in: query
           required: true
-          description: Adresse du flux (film, épisode ou chaîne), par exemple `/api/titles/42/stream`.
+          description: Stream address (movie, episode or channel), for example `/api/titles/42/stream`.
           schema:
             type: string
       responses:
         "200":
-          description: Jeton.
+          description: Token.
           content:
             application/json:
               schema:
@@ -2415,15 +2415,15 @@ paths:
 
   /kinoria-tv.apk:
     get:
-      tags: [Système]
+      tags: [System]
       operationId: tvApp
-      summary: Application Kinoria TV
+      summary: Kinoria TV app
       description: |
-        APK de l'application Kinoria TV (Fire TV / Android TV), sans connexion : il ne contient aucun secret.
+        APK of the Kinoria TV app (Fire TV / Android TV), without signing in: it contains no secret.
       security: []
       responses:
         "200":
-          description: Fichier APK.
+          description: APK file.
           headers:
             Content-Disposition:
               schema:
@@ -2434,7 +2434,7 @@ paths:
                 type: string
                 format: binary
         "404":
-          description: Cette installation ne contient pas l'application TV.
+          description: This installation does not contain the TV app.
           content:
             text/plain:
               schema:
@@ -2446,11 +2446,11 @@ components:
       type: apiKey
       in: cookie
       name: kinoria_session
-      description: Cookie de session posé par `POST /api/login` (HttpOnly, SameSite=Lax), valable 30 jours.
+      description: Session cookie set by `POST /api/login` (HttpOnly, SameSite=Lax), valid for 30 days.
 
   headers:
     SetSession:
-      description: Cookie de session `kinoria_session` (HttpOnly, SameSite=Lax, Secure en HTTPS).
+      description: Session cookie `kinoria_session` (HttpOnly, SameSite=Lax, Secure over HTTPS).
       schema:
         type: string
 
@@ -2459,7 +2459,7 @@ components:
       name: id
       in: path
       required: true
-      description: Identifiant Kinoria du titre.
+      description: Kinoria id of the title.
       schema:
         type: integer
         format: int64
@@ -2467,7 +2467,7 @@ components:
       name: eid
       in: path
       required: true
-      description: Identifiant de l'épisode (voir `Episode.id`).
+      description: Episode id (see `Episode.id`).
       schema:
         type: integer
         format: int64
@@ -2475,7 +2475,7 @@ components:
       name: pid
       in: path
       required: true
-      description: Identifiant d'un profil du compte connecté (404 s'il appartient à un autre compte).
+      description: Id of a profile of the signed-in account (404 if it belongs to another account).
       schema:
         type: integer
         format: int64
@@ -2483,7 +2483,7 @@ components:
       name: uid
       in: path
       required: true
-      description: Identifiant du compte.
+      description: Account id.
       schema:
         type: integer
         format: int64
@@ -2492,8 +2492,8 @@ components:
       in: query
       required: false
       description: |
-        `1` : lecture HLS (Safari, application iOS). Le serveur ouvre une session, attend le premier segment et
-        répond en JSON (`HLSSession`) au lieu du flux. Réservé aux conversions et à la TV en direct.
+        `1`: HLS playback (Safari, iOS app). The server opens a session, waits for the first segment and
+        answers with JSON (`HLSSession`) instead of the stream. Reserved for conversions and live TV.
       schema:
         type: string
         enum: ["1"]
@@ -2501,14 +2501,14 @@ components:
       name: sid
       in: path
       required: true
-      description: Identifiant de session HLS (32 caractères hexadécimaux).
+      description: HLS session id (32 hexadecimal characters).
       schema:
         type: string
     ChannelID:
       name: id
       in: path
       required: true
-      description: Identifiant de la chaîne (voir `Channel.id`).
+      description: Channel id (see `Channel.id`).
       schema:
         type: integer
         format: int64
@@ -2522,70 +2522,70 @@ components:
     KindOptional:
       name: kind
       in: query
-      description: "Page Films ou Séries (autre valeur : accueil)."
+      description: "Movies or Series page (other value: home)."
       schema:
         type: string
         enum: [movie, series]
     SourceVersion:
       name: source
       in: query
-      description: "Version choisie (`Version.id`) ; absente, la version par défaut. Pour un épisode : la publication de la série où le lire (même saison, même numéro), l'épisode garde son identifiant."
+      description: "Chosen version (`Version.id`); when missing, the default version. For an episode: the publication of the series to play it from (same season, same number); the episode keeps its id."
       schema:
         type: integer
         format: int64
     Hevc:
       name: hevc
       in: query
-      description: "`0` : le navigateur ne lit pas le HEVC (transcodage matériel si besoin)."
+      description: "`0`: the browser cannot play HEVC (hardware transcoding if needed)."
       schema:
         type: string
         enum: ["0", "1"]
     Ac3:
       name: ac3
       in: query
-      description: "`0` : le navigateur ne lit pas le son Dolby (AC3, E-AC3) ; un MP4 dont le son n'est ni AAC, ni MP3, ni Opus, ni FLAC est converti au lieu d'être lu tel quel."
+      description: "`0`: the browser cannot play Dolby audio (AC3, E-AC3); an MP4 whose audio is neither AAC, MP3, Opus nor FLAC is converted instead of being played as is."
       schema:
         type: string
         enum: ["0"]
     Direct:
       name: direct
       in: query
-      description: "`1` : lecteur natif (Kinoria TV), fichier d'origine sans conversion."
+      description: "`1`: native player (Kinoria TV), original file without conversion."
       schema:
         type: string
         enum: ["1"]
     Best:
       name: best
       in: query
-      description: "`1` : le client lit tout ; la version par défaut est la meilleure (4K, Dolby Vision comprises)."
+      description: "`1`: the client plays everything; the default version is the best one (4K, Dolby Vision included)."
       schema:
         type: string
         enum: ["1"]
     Caps:
       name: caps
       in: query
-      description: "Ce que lit le navigateur, séparé par des virgules : `4k` (HEVC sur un écran 2160p), `dv` (Dolby Vision). Sans ce paramètre ni `best`, la version par défaut est au plus en 1080p, sans Dolby Vision."
+      description: "What the browser plays, comma-separated: `4k` (HEVC on a 2160p screen), `dv` (Dolby Vision). Without this parameter or `best`, the default version is at most 1080p, without Dolby Vision."
       schema:
         type: string
         example: 4k,dv
     Start:
       name: start
       in: query
-      description: Position de départ en secondes (remux ou transcodage).
+      description: Start position in seconds (remux or transcoding).
       schema:
         type: number
         minimum: 0
     Audio:
       name: audio
       in: query
-      description: "Index de la piste audio (inconnu : la première)."
+      description: "Audio track index (unknown: the first one)."
       schema:
         type: integer
         minimum: 0
     Sid:
       name: sid
       in: query
-      description: Session de sous-titres choisie par le lecteur (répliques extraites pendant la conversion).
+      description: Subtitle session chosen by the player (cues extracted during the conversion).
       schema:
         type: string
         pattern: "^[a-z0-9]{8,40}$"
@@ -2593,7 +2593,7 @@ components:
       name: sid
       in: query
       required: true
-      description: Session de sous-titres utilisée pour lancer le flux.
+      description: Subtitle session used to start the stream.
       schema:
         type: string
         pattern: "^[a-z0-9]{8,40}$"
@@ -2601,74 +2601,74 @@ components:
       name: track
       in: query
       required: true
-      description: Index de la piste de sous-titres.
+      description: Subtitle track index.
       schema:
         type: integer
     From:
       name: from
       in: query
-      description: Index de la première réplique voulue.
+      description: Index of the first cue wanted.
       schema:
         type: integer
         default: 0
     Range:
       name: Range
       in: header
-      description: Plage d'octets (lecture directe uniquement).
+      description: Byte range (direct play only).
       schema:
         type: string
       example: bytes=0-
 
   responses:
     BadRequest:
-      description: Requête invalide (JSON, identifiant ou paramètre).
+      description: Invalid request (JSON, id or parameter).
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Unauthorized:
-      description: Connexion requise (ou identifiants incorrects pour la connexion).
+      description: Sign-in required (or wrong credentials when signing in).
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Forbidden:
-      description: Réservé aux administrateurs, ou origine refusée pour une requête d'écriture.
+      description: Reserved for administrators, or origin refused for a write request.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     NotFound:
-      description: Introuvable ou non autorisé pour ce compte (même réponse).
+      description: Not found or not allowed for this account (same response).
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Conflict:
-      description: Conflit (identifiant ou nom déjà pris, déjà configuré…).
+      description: Conflict (id or name already taken, already configured…).
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Busy:
       description: |
-        Lecture impossible pour l'instant : connexions de l'abonnement toutes utilisées, limite de lectures du compte
-        atteinte, ou lecture arrêtée par l'administrateur il y a moins de 30 secondes.
+        Playback impossible for now: all subscription connections in use, account playback limit
+        reached, or playback stopped by the administrator less than 30 seconds ago.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Gone:
-      description: Invitation invalide, expirée ou déjà utilisée.
+      description: Invalid, expired or already used invitation.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     TooManyRequests:
-      description: Trop d'essais, réessayer plus tard.
+      description: Too many attempts, try again later.
       headers:
         Retry-After:
-          description: Délai d'attente (connexion uniquement).
+          description: Timeout (sign-in only).
           schema:
             type: string
       content:
@@ -2677,34 +2677,34 @@ components:
             $ref: "#/components/schemas/Error"
     NotImplemented:
       description: |
-        Lecture non prise en charge : série demandée comme film, ffmpeg absent, HEVC illisible par le navigateur sans
-        transcodage matériel, ou source sans TV en direct.
+        Playback not supported: series requested as a movie, ffmpeg missing, HEVC unplayable by the browser without
+        hardware transcoding, or source without live TV.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     NoSource:
-      description: Aucune source n'est configurée.
+      description: No source is configured.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     BadGateway:
-      description: Image indisponible chez la source.
+      description: Image unavailable at the source.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     InternalError:
-      description: Erreur interne.
+      description: Internal error.
       content:
         text/plain:
           schema:
             $ref: "#/components/schemas/Error"
     Video:
       description: |
-        Flux vidéo. Remux et transcodage : MP4 fragmenté (`video/mp4`, sans `Range`). Lecture directe : fichier
-        d'origine relayé avec son type (le plus souvent `video/mp4`) et `Accept-Ranges: bytes`.
+        Video stream. Remux and transcoding: fragmented MP4 (`video/mp4`, without `Range`). Direct play: original
+        file relayed with its type (most often `video/mp4`) and `Accept-Ranges: bytes`.
       headers:
         Accept-Ranges:
           schema:
@@ -2719,7 +2719,7 @@ components:
             type: string
             format: binary
     VideoPartial:
-      description: Partie du fichier (lecture directe avec en-tête `Range`).
+      description: Part of the file (direct play with a `Range` header).
       headers:
         Content-Range:
           schema:
@@ -2734,17 +2734,17 @@ components:
             type: string
             format: binary
     Image:
-      description: "Image relayée (`Cache-Control: private, max-age=86400`, politique de sécurité stricte)."
+      description: "Relayed image (`Cache-Control: private, max-age=86400`, strict security policy)."
       content:
         image/*:
           schema:
             type: string
             format: binary
     Tracks:
-      description: Pistes connues (liste vide tant qu'aucune conversion n'a démarré).
+      description: Known tracks (empty list as long as no conversion has started).
       headers:
         X-Duration:
-          description: Durée en secondes, quand elle est connue.
+          description: Duration in seconds, when known.
           schema:
             type: integer
       content:
@@ -2754,7 +2754,7 @@ components:
             items:
               $ref: "#/components/schemas/Track"
     Cues:
-      description: Répliques de sous-titres.
+      description: Subtitle cues.
       content:
         application/json:
           schema:
@@ -2767,12 +2767,12 @@ components:
                   $ref: "#/components/schemas/Cue"
               next:
                 type: integer
-                description: Valeur de `from` pour la requête suivante.
+                description: Value of `from` for the next request.
               done:
                 type: boolean
-                description: Conversion finie, plus aucune réplique n'arrivera.
+                description: Conversion finished, no more cues will come.
     IDList:
-      description: Identifiants.
+      description: Ids.
       content:
         application/json:
           schema:
@@ -2784,25 +2784,25 @@ components:
   schemas:
     HLSSession:
       type: object
-      description: Session HLS ouverte par une demande de flux avec `hls=1`.
+      description: HLS session opened by a stream request with `hls=1`.
       required: [id, url]
       properties:
         id:
           type: string
-          description: Identifiant de session (pour la fermer avec DELETE /api/hls/{sid}).
+          description: Session id (to close it with DELETE /api/hls/{sid}).
         url:
           type: string
-          description: Adresse de la liste de lecture, à donner au lecteur vidéo.
+          description: Playlist address, to give to the video player.
           example: /api/hls/0123456789abcdef0123456789abcdef/index.m3u8
         audio:
           type: string
           enum: [aac, copy, surround, ""]
           description: |
-            Traitement du son : `aac` (converti en AAC stéréo), `copy` (son d'origine AC3/E-AC3 recopié),
-            `surround` (son multicanal converti en E-AC3 5.1) ; vide pour la TV en direct.
+            Audio processing: `aac` (converted to stereo AAC), `copy` (original AC3/E-AC3 audio copied),
+            `surround` (multichannel audio converted to E-AC3 5.1); empty for live TV.
     Error:
       type: string
-      description: Message d'erreur en texte brut (français).
+      description: Plain-text error message (French, or English with `Accept-Language` en).
 
     Credentials:
       type: object
@@ -2816,7 +2816,7 @@ components:
 
     Rights:
       type: object
-      description: "Droits d'un compte (champs absents : pas de restriction)."
+      description: "Rights of an account (missing fields: no restriction)."
       properties:
         noMovies:
           type: boolean
@@ -2828,16 +2828,16 @@ components:
           type: integer
           minimum: 0
           maximum: 20
-          description: "Lectures simultanées de ce compte (0 : pas de limite propre)."
+          description: "Simultaneous playbacks of this account (0: no limit of its own)."
         deniedCategories:
           type: array
           items:
             type: string
-          description: Catégories du fournisseur interdites.
+          description: Denied provider categories.
 
     User:
       type: object
-      description: Compte (« Me » pour `GET /api/me`).
+      description: Account ("Me" for `GET /api/me`).
       required: [id, username, isAdmin, createdAt, profiles, rights]
       properties:
         id:
@@ -2850,10 +2850,10 @@ components:
         createdAt:
           type: integer
           format: int64
-          description: Création (secondes Unix).
+          description: Creation (Unix seconds).
         profiles:
           type: integer
-          description: Nombre de profils.
+          description: Number of profiles.
         rights:
           $ref: "#/components/schemas/Rights"
 
@@ -2868,22 +2868,22 @@ components:
           type: string
         color:
           type: string
-          description: Couleur de l'avatar.
+          description: Avatar color.
         lang:
           $ref: "#/components/schemas/Lang"
         maxAge:
           type: integer
           enum: [0, 6, 10, 12, 16]
-          description: Profil enfant, âge maximal des contenus ; 0 ou absent, profil adulte.
+          description: Kids profile, maximum content age; 0 or missing, adult profile.
 
     Lang:
       type: string
       enum: ["", fr, en]
-      description: Langue de l'interface du profil ; vide, celle de l'appareil.
+      description: UI language of the profile; empty, the device's.
 
     Title:
       type: object
-      description: Film ou série du catalogue.
+      description: Movie or series of the catalog.
       required: [id, kind, uuid, name]
       properties:
         id:
@@ -2902,12 +2902,12 @@ components:
           type: string
         genres:
           type: string
-          description: Genres séparés par des virgules.
+          description: Comma-separated genres.
         rating:
           type: number
         poster:
           type: string
-          description: Adresse de l'affiche.
+          description: Poster address.
         backdrop:
           type: string
         logo:
@@ -2922,18 +2922,18 @@ components:
             type: string
         trailer:
           type: string
-          description: Bande-annonce (identifiant ou adresse YouTube).
+          description: Trailer (YouTube id or address).
         duration:
           type: integer
-          description: Durée en secondes.
+          description: Duration in seconds.
         tmdbId:
           type: string
         new:
           type: boolean
-          description: Ajouté depuis moins de 7 jours (hors premier import).
+          description: Added less than 7 days ago (except the first import).
         quality:
           type: array
-          description: Qualités repérées parmi les versions (catégories, noms, fiches techniques), sans appel au fournisseur.
+          description: Qualities found among the versions (categories, names, technical details), without a provider call.
           items:
             type: string
             enum: [4k, dv, hdr, atmos]
@@ -2954,7 +2954,7 @@ components:
         type:
           type: string
           enum: [top10]
-          description: "`top10` pour un classement de tendance."
+          description: "`top10` for a trending ranking."
         items:
           type: array
           items:
@@ -2965,7 +2965,7 @@ components:
       required: [featured, rows]
       properties:
         featured:
-          description: Titre de la bannière (null s'il n'y en a pas).
+          description: Banner title (null if there is none).
           oneOf:
             - $ref: "#/components/schemas/Title"
             - type: "null"
@@ -2999,7 +2999,7 @@ components:
         id:
           type: integer
           format: int64
-          description: Identifiant de l'épisode chez la source (paramètre `{eid}`).
+          description: Episode id at the source (`{eid}` parameter).
         uuid:
           type: string
         season:
@@ -3012,22 +3012,22 @@ components:
           type: string
         duration:
           type: integer
-          description: Durée en secondes.
+          description: Duration in seconds.
         image:
           type: string
-          description: Image TMDb, ou relais Kinoria `/api/titles/{id}/episodes/{eid}/image`.
+          description: TMDb image, or Kinoria relay `/api/titles/{id}/episodes/{eid}/image`.
         airDate:
           type: string
         rating:
           type: number
         container:
           type: string
-          description: Conteneur du fichier (mp4, mkv…).
+          description: File container (mp4, mkv…).
 
     Mode:
       type: string
       enum: [direct, remux, transcode]
-      description: Mode de lecture (fichier relayé, remux à la volée, transcodage matériel).
+      description: Playback mode (relayed file, on-the-fly remux, hardware transcoding).
 
     Track:
       type: object
@@ -3040,15 +3040,15 @@ components:
           type: integer
         lang:
           type: string
-          description: Code ISO 639-2 déclaré dans le fichier.
+          description: ISO 639-2 code declared in the file.
         codec:
           type: string
         channels:
           type: string
-          description: Disposition des canaux (« 5.1(side) », « stereo »…).
+          description: Channel layout ("5.1(side)", "stereo"…).
         profile:
           type: string
-          description: Profil du son annoncé par ffmpeg (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
+          description: Audio profile reported by ffmpeg ("DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…).
         title:
           type: string
         default:
@@ -3062,7 +3062,7 @@ components:
       properties:
         start:
           type: number
-          description: Début en secondes.
+          description: Start in seconds.
         end:
           type: number
         text:
@@ -3078,7 +3078,7 @@ components:
           type: string
         duration:
           type: integer
-          description: Durée en secondes (0 si inconnue).
+          description: Duration in seconds (0 if unknown).
         title:
           $ref: "#/components/schemas/Title"
         tracks:
@@ -3087,10 +3087,10 @@ components:
             $ref: "#/components/schemas/Track"
         resolution:
           type: string
-          description: 4K, 1080p, 720p, SD ou vide.
+          description: 4K, 1080p, 720p, SD or empty.
         hdr:
           type: string
-          description: HDR, Dolby Vision… ou vide.
+          description: HDR, Dolby Vision… or empty.
 
     EpisodePlayInfo:
       type: object
@@ -3107,7 +3107,7 @@ components:
         episode:
           $ref: "#/components/schemas/Episode"
         next:
-          description: Épisode suivant (null pour le dernier).
+          description: Next episode (null for the last one).
           oneOf:
             - $ref: "#/components/schemas/Episode"
             - type: "null"
@@ -3118,7 +3118,7 @@ components:
 
     Tech:
       type: object
-      description: Fiche technique d'un fichier.
+      description: Technical details of a file.
       required: [container]
       properties:
         container:
@@ -3137,12 +3137,12 @@ components:
           type: string
         audioProfile:
           type: string
-          description: Profil du son (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
+          description: Audio profile ("DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…).
         channels:
           type: integer
         audio:
           type: array
-          description: Toutes les pistes son déclarées par le fournisseur.
+          description: All audio tracks declared by the provider.
           items:
             type: object
             properties:
@@ -3154,14 +3154,14 @@ components:
                 type: integer
               lang:
                 type: string
-                description: Code ISO 639-2.
+                description: ISO 639-2 code.
               title:
                 type: string
         bitrate:
           type: integer
         duration:
           type: integer
-          description: Durée en secondes.
+          description: Duration in seconds.
 
     TechView:
       allOf:
@@ -3171,45 +3171,45 @@ components:
           properties:
             resolution:
               type: string
-              description: 4K, 1080p, 720p ou SD.
+              description: 4K, 1080p, 720p or SD.
             mode:
               $ref: "#/components/schemas/Mode"
 
     Version:
       type: object
-      description: Version (source) d'un film proposée au choix.
+      description: Version (source) of a movie offered for selection.
       required: [id, label, container]
       properties:
         id:
           type: integer
           format: int64
-          description: Identifiant de la version (paramètre `source`).
+          description: Version id (`source` parameter).
         label:
           type: string
-          description: Libellé (« HD 1080p · HDR · VOSTFR »…), complété par le son puis le débit quand deux versions auraient le même.
+          description: Label ("HD 1080p · HDR · VOSTFR"…), completed with the audio then the bitrate when two versions would have the same one.
         resolution:
           type: string
         hdr:
           type: string
         audio:
           type: string
-          description: Son (« Dolby TrueHD Atmos 7.1 », « Dolby Digital 5.1 »…), si la fiche du fournisseur le donne.
+          description: Audio ("Dolby TrueHD Atmos 7.1", "Dolby Digital 5.1"…), if the provider's details give it.
         flags:
           type: array
           items:
             type: string
-          description: Étiquettes (VOSTFR, MULTI…).
+          description: Tags (VOSTFR, MULTI…).
         container:
           type: string
         category:
           type: string
-          description: Catégorie chez le fournisseur.
+          description: Category at the provider.
         bitrate:
           type: integer
-          description: Débit en kb/s.
+          description: Bitrate in kb/s.
         default:
           type: boolean
-          description: Version lue par défaut.
+          description: Version played by default.
 
     Progress:
       type: object
@@ -3220,19 +3220,19 @@ components:
           format: int64
         episode:
           type: string
-          description: Identifiant de l'épisode (séries).
+          description: Episode id (series).
         position:
           type: integer
-          description: Position en secondes.
+          description: Position in seconds.
         duration:
           type: integer
-          description: Durée en secondes (0 si inconnue).
+          description: Duration in seconds (0 if unknown).
         finished:
           type: boolean
         updatedAt:
           type: integer
           format: int64
-          description: Mise à jour (millisecondes Unix).
+          description: Update (Unix milliseconds).
 
     ResumeItem:
       type: object
@@ -3244,14 +3244,14 @@ components:
           $ref: "#/components/schemas/Episode"
         position:
           type: integer
-          description: Position en secondes.
+          description: Position in seconds.
         duration:
           type: integer
-          description: Durée en secondes.
+          description: Duration in seconds.
 
     Slot:
       type: object
-      description: Émission du guide, sans résumé.
+      description: Guide program, without synopsis.
       required: [title, start, stop]
       properties:
         title:
@@ -3259,7 +3259,7 @@ components:
         start:
           type: integer
           format: int64
-          description: Début (secondes Unix).
+          description: Start (Unix seconds).
         stop:
           type: integer
           format: int64
@@ -3277,7 +3277,7 @@ components:
           type: string
         logo:
           type: boolean
-          description: Logo disponible via `/api/live/{id}/logo`.
+          description: Logo available through `/api/live/{id}/logo`.
         archive:
           type: boolean
         now:
@@ -3291,7 +3291,7 @@ components:
       properties:
         name:
           type: string
-          description: Catégorie du fournisseur.
+          description: Provider category.
         channels:
           type: array
           items:
@@ -3327,7 +3327,7 @@ components:
 
     Settings:
       type: object
-      description: Réglages renvoyés à l'interface ; aucun secret, seulement leur présence.
+      description: Settings sent to the UI; no secret, only whether they are set.
       required:
         - xtreamUrl
         - xtreamUser
@@ -3358,7 +3358,7 @@ components:
             type: string
         versionRules:
           type: string
-          description: Règles d'étiquettes de version (texte).
+          description: Version tag rules (text).
         tmdbKeySet:
           type: boolean
         tmdbLanguage:
@@ -3371,11 +3371,11 @@ components:
             type: string
         guideUrl:
           type: string
-          description: Adresse du guide des programmes (XMLTV).
+          description: Program guide address (XMLTV).
 
     SettingsInput:
       type: object
-      description: "Réglages envoyés. Secrets et champs facultatifs : absents, inchangés."
+      description: "Settings sent. Secrets and optional fields: missing means unchanged."
       properties:
         xtreamUrl:
           type: string
@@ -3384,7 +3384,7 @@ components:
         xtreamPassword:
           type: [string, "null"]
           format: password
-          description: "Absent ou null : inchangé ; chaîne vide : effacé."
+          description: "Missing or null: unchanged; empty string: erased."
         xtreamUserAgent:
           type: string
         maxStreams:
@@ -3395,11 +3395,11 @@ components:
             type: string
         versionRules:
           type: [string, "null"]
-          description: "Absent : inchangé."
+          description: "Missing: unchanged."
         tmdbKey:
           type: [string, "null"]
           format: password
-          description: "Absent ou null : inchangé ; chaîne vide : effacé."
+          description: "Missing or null: unchanged; empty string: erased."
         tmdbLanguage:
           type: string
         syncIntervalMinutes:
@@ -3410,7 +3410,7 @@ components:
             type: string
         guideUrl:
           type: [string, "null"]
-          description: "Absent : inchangé."
+          description: "Missing: unchanged."
 
     XtreamAccountInput:
       type: object
@@ -3433,13 +3433,13 @@ components:
         kind: {type: string, enum: [xtream, m3u]}
         name: {type: string}
         host: {type: string}
-        url: {type: string, description: Adresse (sources Xtream seulement).}
+        url: {type: string, description: Address (Xtream sources only).}
         username: {type: string}
         passwordSet: {type: boolean}
         userAgent: {type: string}
         maxStreams: {type: integer}
         enabled: {type: boolean}
-        primary: {type: boolean, description: Source n° 1 (compte des réglages du serveur).}
+        primary: {type: boolean, description: Source no. 1 (account from the server settings).}
         titles: {type: integer}
         channels: {type: integer}
         account: {type: string}
@@ -3453,7 +3453,7 @@ components:
         name: {type: string, maxLength: 40}
         url: {type: string}
         username: {type: string}
-        password: {type: string, description: Vide à la modification : inchangé (même serveur seulement).}
+        password: {type: string, description: "Empty when editing: unchanged (same server only)."}
         userAgent: {type: string}
         maxStreams: {type: integer, minimum: 0, maximum: 20}
         enabled: {type: boolean}
@@ -3466,7 +3466,7 @@ components:
           type: boolean
         message:
           type: string
-          description: Résumé du compte ou cause de l'échec.
+          description: Account summary or cause of the failure.
 
     Category:
       type: object
@@ -3476,7 +3476,7 @@ components:
           type: string
         count:
           type: integer
-          description: Titres ou chaînes importés (0 pour une catégorie exclue).
+          description: Imported titles or channels (0 for an excluded category).
 
     Categories:
       type: object
@@ -3543,10 +3543,10 @@ components:
           type: boolean
         total:
           type: integer
-          description: Titres avec un identifiant TMDb.
+          description: Titles with a TMDb id.
         pending:
           type: integer
-          description: Titres encore à enrichir.
+          description: Titles still to be enriched.
 
     Hardware:
       type: object
@@ -3558,11 +3558,11 @@ components:
           type: boolean
         message:
           type: string
-          description: Explication quand le transcodage est indisponible.
+          description: Explanation when transcoding is unavailable.
 
     Status:
       type: object
-      description: Tableau de bord de l'administration.
+      description: Administration dashboard.
       required:
         - titles
         - sync
@@ -3578,7 +3578,7 @@ components:
       properties:
         titles:
           type: object
-          description: Nombre de titres par type (`movie`, `series`).
+          description: Number of titles per type (`movie`, `series`).
           additionalProperties:
             type: integer
         sync:
@@ -3596,7 +3596,7 @@ components:
         transcode:
           $ref: "#/components/schemas/Hardware"
         account:
-          description: État du compte fournisseur (null sans source ; `error` en cas d'échec).
+          description: "Provider account status (null without a source; `error` on failure)."
           oneOf:
             - type: "null"
             - type: object
@@ -3617,7 +3617,7 @@ components:
                   type: string
                   format: date-time
         tvApp:
-          description: Application TV embarquée (null s'il n'y en a pas).
+          description: Embedded TV app (null if there is none).
           oneOf:
             - type: "null"
             - type: object
@@ -3637,7 +3637,7 @@ components:
               type: integer
             max:
               type: integer
-              description: "Limite de lectures simultanées (0 ou moins : sans limite)."
+              description: "Simultaneous playbacks limit (0 or less: no limit)."
 
     Invite:
       type: object
@@ -3651,7 +3651,7 @@ components:
         createdAt:
           type: integer
           format: int64
-          description: Secondes Unix.
+          description: Unix seconds.
         expiresAt:
           type: integer
           format: int64
@@ -3660,11 +3660,11 @@ components:
           format: int64
         usedBy:
           type: string
-          description: Identifiant du compte créé.
+          description: Id of the created account.
 
     Activity:
       type: object
-      description: Lecture en cours.
+      description: Ongoing playback.
       required: [id, user, what, device, address, since]
       properties:
         id:
@@ -3673,19 +3673,19 @@ components:
           type: string
         what:
           type: string
-          description: Ce qui est regardé (« le film « … » », « la chaîne … »).
+          description: What is being watched ("le film « … »", "la chaîne …").
         device:
           type: string
         address:
           type: string
-          description: Adresse IP de l'appareil.
+          description: IP address of the device.
         since:
           type: string
           format: date-time
 
     HistoryEntry:
       type: object
-      description: Lecture terminée.
+      description: Finished playback.
       required: [id, user, kind, name, startedAt, endedAt, seconds]
       properties:
         id:
@@ -3702,12 +3702,12 @@ components:
         titleId:
           type: integer
           format: int64
-          description: Titre ou chaîne.
+          description: Title or channel.
         name:
           type: string
         detail:
           type: string
-          description: Épisode (« S2E7 »…).
+          description: Episode ("S2E7"…).
         device:
           type: string
         startedAt:

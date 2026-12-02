@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// tvAPKPaths : emplacements de l'application Kinoria TV embarquée (image Docker : /tv ; développement : dist-tv/).
+// tvAPKPaths: locations of the embedded Kinoria TV app (Docker image: /tv; development: dist-tv/).
 var tvAPKPaths = []string{"/tv/kinoria-tv.apk", "dist-tv/kinoria-tv.apk"}
 
-// tvAPK renvoie le fichier de l'application TV embarquée, s'il y en a une.
+// tvAPK returns the file of the embedded TV app, if there is one.
 func tvAPK() (string, os.FileInfo) {
 	for _, p := range tvAPKPaths {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Size() > 0 {
@@ -19,16 +19,16 @@ func tvAPK() (string, os.FileInfo) {
 	return "", nil
 }
 
-// tvApp : GET /kinoria-tv.apk — l'application Kinoria TV, sans connexion : une TV l'installe avec l'application
-// Downloader (Fire TV) en saisissant cette adresse. Elle ne contient aucun secret : l'adresse du serveur et la session
-// se saisissent dans l'application.
+// tvApp: GET /kinoria-tv.apk — the Kinoria TV app, without signing in: a TV installs it with the Downloader
+// app (Fire TV) by typing this address. It contains no secret: the server address and the session are
+// entered in the app.
 func (s *Server) tvApp(w http.ResponseWriter, r *http.Request) {
 	path, fi := tvAPK()
 	if path == "" {
 		http.Error(w, "Cette installation de Kinoria ne contient pas l'application TV.", http.StatusNotFound)
 		return
 	}
-	f, err := os.Open(path) // #nosec G304 -- chemins fixes (tvAPKPaths)
+	f, err := os.Open(path) // #nosec G304 -- fixed paths (tvAPKPaths)
 	if err != nil {
 		fail(w, err)
 		return
@@ -40,7 +40,7 @@ func (s *Server) tvApp(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "kinoria-tv.apk", fi.ModTime(), f)
 }
 
-// tvAppInfo décrit l'application TV embarquée pour le tableau de bord (nil s'il n'y en a pas).
+// tvAppInfo describes the embedded TV app for the dashboard (nil if there is none).
 func tvAppInfo() map[string]any {
 	_, fi := tvAPK()
 	if fi == nil {

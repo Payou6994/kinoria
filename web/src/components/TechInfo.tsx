@@ -33,7 +33,7 @@ function channels(n?: number) {
   return t("{n} canaux", { n });
 }
 
-/** Une ligne par piste son quand la fiche les donne toutes, sinon la première. */
+/** One line per audio track when the info gives them all, otherwise the first one. */
 function audioRows(tech: Tech): [string, string | undefined][] {
   const tracks = tech.audio ?? [];
   if (tracks.length === 0) return [[t("Audio"), [codec(tech.audioCodec), channels(tech.channels)].filter(Boolean).join(" · ") || undefined]];
@@ -52,12 +52,12 @@ function duration(s?: number) {
   return h ? t("{h} h {m}", { h, m: String(m).padStart(2, "0") }) : t("{m} min", { m });
 }
 
-/** Son principal d'une fiche : « Dolby TrueHD Atmos 7.1 ». */
+/** Main audio of an info sheet: "Dolby TrueHD Atmos 7.1". */
 export function techAudio(tech: Tech): string {
   return [audioName(tech.audioCodec, tech.audioProfile), channels(tech.channels)].filter(Boolean).join(" ");
 }
 
-/** Charge la fiche technique d'un film ; query désigne la version (source=…, best=1 ou caps=…, voir api.tech). */
+/** Loads a movie's technical info; query designates the version (source=…, best=1 or caps=…, see api.tech). */
 export function useTech(id: number, enabled: boolean, query = ""): Tech | null | "error" {
   const [tech, setTech] = useState<Tech | null | "error">(null);
   useEffect(() => {
@@ -73,19 +73,19 @@ export function useTech(id: number, enabled: boolean, query = ""): Tech | null |
   return tech;
 }
 
-/** Couleur de pastille par format (style « Avant-première ») : Dolby Vision violet, HDR jaune, son immersif cyan. */
+/** Chip colour per format ("Avant-première" style): Dolby Vision purple, HDR yellow, immersive audio cyan. */
 export function hdrClass(hdr?: string): string {
   if (!hdr) return "";
   return hdr === "Dolby Vision" ? " q-dv" : " q-hdr";
 }
 
-/** Badge du son quand il est haut de gamme (Atmos, DTS:X, TrueHD, DTS-HD MA). */
+/** Audio badge when it is high-end (Atmos, DTS:X, TrueHD, DTS-HD MA). */
 export function AudioBadge({ audio }: { audio?: string }) {
   if (!premiumAudio(audio)) return null;
   return <span className="badge badge-res q-atmos">{audio!.replace(/ (7\.1|5\.1|stéréo|stereo|mono|\d+ canaux|\d+ channels)$/, "")}</span>;
 }
 
-/** Badges courts : définition, HDR et son haut de gamme. */
+/** Short badges: resolution, HDR and high-end audio. */
 export function TechBadges({ tech }: { tech: Tech | null | "error" }) {
   if (!tech || tech === "error") return null;
   return (
@@ -97,7 +97,7 @@ export function TechBadges({ tech }: { tech: Tech | null | "error" }) {
   );
 }
 
-/** Bouton ⋯ et panneau « Informations techniques ». */
+/** ⋯ button and "Technical information" panel. */
 export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
   const tech = state === "error" ? null : state;
   const [open, setOpen] = useState(false);

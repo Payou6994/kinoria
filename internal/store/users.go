@@ -26,21 +26,21 @@ type User struct {
 	Rights    Rights `json:"rights"`
 }
 
-// Rights limite ce qu'un compte voit et lit (sans effet pour un administrateur).
+// Rights limits what an account sees and plays (no effect for an administrator).
 type Rights struct {
 	NoMovies         bool     `json:"noMovies,omitempty"`
 	NoSeries         bool     `json:"noSeries,omitempty"`
 	NoLive           bool     `json:"noLive,omitempty"`
-	MaxStreams       int      `json:"maxStreams,omitempty"`       // lectures simultanées de ce compte (0 : pas de limite propre)
-	DeniedCategories []string `json:"deniedCategories,omitempty"` // catégories du fournisseur interdites
+	MaxStreams       int      `json:"maxStreams,omitempty"`       // simultaneous playbacks of this account (0: no own limit)
+	DeniedCategories []string `json:"deniedCategories,omitempty"` // forbidden provider categories
 }
 
-// Restricted indique qu'un filtrage est nécessaire.
+// Restricted reports that filtering is needed.
 func (r Rights) Restricted() bool {
 	return r.NoMovies || r.NoSeries || r.NoLive || len(r.DeniedCategories) > 0
 }
 
-// Effective : un administrateur n'a jamais de restriction.
+// Effective: an administrator never has restrictions.
 func (u *User) Effective() Rights {
 	if u == nil || u.IsAdmin {
 		return Rights{}
@@ -56,7 +56,7 @@ func parseRights(raw string) Rights {
 	return r
 }
 
-// SetRights enregistre les droits d'un compte.
+// SetRights saves an account's permissions.
 func (s *Store) SetRights(ctx context.Context, id int64, r Rights) error {
 	raw := ""
 	if r.Restricted() || r.MaxStreams > 0 {
@@ -119,7 +119,7 @@ func (s *Store) UserCount(ctx context.Context) (int, error) {
 	return n, err
 }
 
-// Setup crée le premier administrateur et lui rattache les profils existants ; refusé s'il existe déjà un compte.
+// Setup creates the first administrator and attaches the existing profiles to it; refused if an account already exists.
 func (s *Store) Setup(ctx context.Context, username, password string) (*User, error) {
 	username, err := validUser(username, password)
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *Store) CreateUser(ctx context.Context, username, password string, admin
 	return u, tx.Commit()
 }
 
-// createUserTx crée un compte (identifiant validé, mot de passe déjà haché) et son premier profil.
+// createUserTx creates an account (validated username, password already hashed) and its first profile.
 func createUserTx(ctx context.Context, tx *sql.Tx, username, hash string, admin bool) (*User, error) {
 	now := time.Now().Unix()
 	r, err := tx.ExecContext(ctx, `INSERT INTO users (username, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING`,
@@ -195,7 +195,7 @@ func createUserTx(ctx context.Context, tx *sql.Tx, username, hash string, admin 
 	return &User{ID: id, Username: username, IsAdmin: admin, CreatedAt: now}, nil
 }
 
-// defaultProfile donne au compte un premier profil à son nom s'il n'en a aucun (« Nom 2 », « Nom 3 »… si le nom est pris).
+// defaultProfile gives the account a first profile named after it if it has none ("Name 2", "Name 3"… if the name is taken).
 func defaultProfile(ctx context.Context, tx *sql.Tx, userID int64, username string, now int64) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM profiles WHERE user_id = ?`, userID).Scan(&n); err != nil || n > 0 {
@@ -252,7 +252,7 @@ func (s *Store) User(ctx context.Context, id int64) (*User, error) {
 	return &u, err
 }
 
-// otherAdmins compte les administrateurs autres que id.
+// otherAdmins counts the administrators other than id.
 func (s *Store) otherAdmins(ctx context.Context, id int64) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE is_admin = 1 AND id <> ?`, id).Scan(&n)
@@ -273,7 +273,7 @@ func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {
 	return err
 }
 
-// SetPassword change le mot de passe et ferme toutes les sessions du compte.
+// SetPassword changes the password and closes all the account's sessions.
 func (s *Store) SetPassword(ctx context.Context, id int64, password string) error {
 	if utf8.RuneCountInString(password) < 8 {
 		return ErrWeakPassword
@@ -305,7 +305,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	return err
 }
 
-// dummyHash sert à comparer en temps constant quand l'identifiant n'existe pas.
+// dummyHash is used to compare in constant time when the username does not exist.
 var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("kinoria-dummy-password"), 12)
 
 func (s *Store) Authenticate(ctx context.Context, username, password string) (*User, error) {
@@ -333,7 +333,7 @@ func tokenHash(token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// CreateSession renvoie un jeton aléatoire ; seule son empreinte est stockée.
+// CreateSession returns a random token; only its hash is stored.
 func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Duration) (string, time.Time, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -397,7 +397,7 @@ func (s *Store) SaveSettings(ctx context.Context, kv map[string]string) error {
 	return tx.Commit()
 }
 
-// HiddenTitles renvoie les titres dont toutes les versions sont dans des catégories interdites.
+// HiddenTitles returns the titles whose versions are all in forbidden categories.
 func (s *Store) HiddenTitles(ctx context.Context, denied []string) (map[int64]bool, error) {
 	out := map[int64]bool{}
 	if len(denied) == 0 {
@@ -408,7 +408,7 @@ func (s *Store) HiddenTitles(ctx context.Context, denied []string) (map[int64]bo
 	for i, c := range denied {
 		marks[i], args[i] = "?", c
 	}
-	query := `SELECT title_id FROM streams GROUP BY title_id HAVING sum(category NOT IN (` + strings.Join(marks, ",") + `)) = 0` // #nosec G202 -- marqueurs « ? » uniquement
+	query := `SELECT title_id FROM streams GROUP BY title_id HAVING sum(category NOT IN (` + strings.Join(marks, ",") + `)) = 0` // #nosec G202 -- "?" placeholders only
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

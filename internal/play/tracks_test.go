@@ -32,11 +32,11 @@ func TestParseTracks(t *testing.T) {
 		{Kind: "subtitle", Index: 1, Codec: "hdmv_pgs_subtitle"},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("%d pistes, attendu %d : %+v", len(got), len(want), got)
+		t.Fatalf("%d tracks, expected %d: %+v", len(got), len(want), got)
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			t.Errorf("piste %d = %+v, attendu %+v", i, got[i], want[i])
+			t.Errorf("track %d = %+v, expected %+v", i, got[i], want[i])
 		}
 	}
 }
@@ -48,15 +48,15 @@ func TestStderrCaptureCallsOnHeadOnce(t *testing.T) {
 	c.Write([]byte(ffmpegHead[200:]))
 	c.Write([]byte("[aac] erreur finale\n"))
 	if calls != 1 || c.String() != "[aac] erreur finale\n" {
-		t.Fatalf("appels %d, fin %q", calls, c.String())
+		t.Fatalf("calls %d, end %q", calls, c.String())
 	}
 }
 
 func TestParseDuration(t *testing.T) {
 	if d := parseDuration(ffmpegHead); d != 1*3600+52*60+10 {
-		t.Fatalf("durée = %d", d)
+		t.Fatalf("duration = %d", d)
 	}
 	if parseDuration("Input #0, mpegts\n  Duration: N/A, start: 0") != 0 {
-		t.Fatal("durée inconnue")
+		t.Fatal("duration unknown")
 	}
 }

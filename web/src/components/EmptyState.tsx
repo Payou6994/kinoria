@@ -1,17 +1,17 @@
 import { Icon } from "../icons";
 
-/** Action d'un état vide : un bouton, sélectionnable à la télécommande. */
+/** Empty-state action: a button, selectable with the remote. */
 export interface EmptyAction {
   label: string;
   onClick: () => void;
-  /** Action principale (aplat vermillon) ; sinon bouton contour ivoire. */
+  /** Main action (vermilion fill); otherwise ivory outline button. */
   primary?: boolean;
 }
 
 /**
- * État vide ou erreur (maquette « Avant-première », rubrique « États vides et erreurs ») : un mot-clé en capitales,
- * une phrase qui dit ce qui se passe, une explication en texte atténué et au moins une action. Les erreurs gardent le
- * rose et l'icône (error), jamais le vermillon.
+ * Empty state or error ("Avant-première" mock-up, "Empty states and errors" section): a keyword in capitals,
+ * a sentence saying what is happening, an explanation in muted text and at least one action. Errors keep the
+ * pink and the icon (error), never vermilion.
  */
 export function EmptyState({
   kicker,

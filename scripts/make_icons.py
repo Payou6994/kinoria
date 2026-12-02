@@ -1,8 +1,8 @@
-"""Icônes Kinoria « Avant-première » : « k » ivoire à angles vifs et point carré vermillon (la marque « kinoria. »)
-sur noir neutre. Rendu par remplissage de polygones avec anticrénelage, sans bibliothèque d'image.
-Usage : python scripts/make_icons.py <dossier de sortie>, puis copier les PNG dans web/public/icons/ et
-ios/Kinoria/Assets.xcassets/AppIcon.appiconset/ (icon-1024.png). Les icônes TV (tv/app/src/main/res/drawable)
-reprennent le même dessin en vectoriel."""
+"""Kinoria « Avant-première » icons: sharp-cornered ivory « k » and vermilion square dot (the « kinoria. » mark)
+on neutral black. Rendered by anti-aliased polygon filling, without any imaging library.
+Usage: python scripts/make_icons.py <output folder>, then copy the PNGs into web/public/icons/ and
+ios/Kinoria/Assets.xcassets/AppIcon.appiconset/ (icon-1024.png). The TV icons (tv/app/src/main/res/drawable)
+use the same drawing as vectors."""
 import struct
 import sys
 import zlib
@@ -11,7 +11,7 @@ BG = (0x07, 0x07, 0x08)
 IVORY = (0xF5, 0xF2, 0xE9)
 VERMILLON = (0xFF, 0x5A, 0x36)
 
-# Dessin sur une grille de 1024 ; dx centre l'ensemble.
+# Drawing on a 1024 grid; dx centres the whole.
 DX = -40
 
 
@@ -25,7 +25,7 @@ def shapes(scale, shift):
 
 
 def coverage(polys, size, ss=4):
-    """Couverture (0..1) de chaque pixel par l'union des polygones (lignes sur-échantillonnées, bords exacts en x)."""
+    """Coverage (0..1) of each pixel by the union of the polygons (supersampled rows, exact edges in x)."""
     cov = [[0.0] * size for _ in range(size)]
     for sy in range(size * ss):
         y = (sy + 0.5) / ss
@@ -40,7 +40,7 @@ def coverage(polys, size, ss=4):
                     xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
             xs.sort()
             spans += [(xs[i], xs[i + 1]) for i in range(0, len(xs) - 1, 2)]
-        # Union des intervalles (les formes se touchent).
+        # Union of the intervals (the shapes touch).
         spans.sort()
         merged = []
         for a, b in spans:
@@ -64,7 +64,7 @@ def coverage(polys, size, ss=4):
 
 
 def render(size, inset=0.0):
-    """inset : marge relative (icône « maskable » : contenu dans la zone sûre)."""
+    """inset: relative margin (« maskable » icon: content inside the safe zone)."""
     scale = size / 1024 * (1 - 2 * inset)
     shift = size * inset
     img = [[list(BG) for _ in range(size)] for _ in range(size)]

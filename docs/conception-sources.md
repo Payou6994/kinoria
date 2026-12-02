@@ -1,108 +1,109 @@
-# Sources : Xtream générique et Dispatcharr
+# Sources: generic Xtream and Dispatcharr
 
-> Mise à jour : l'adaptateur Dispatcharr a été retiré (phase 1.4 de la feuille de route). Kinoria lit un compte Xtream
-> directement ; ce document reste comme trace de la conception de l'interface `source.Source`.
+> Update: the Dispatcharr adapter was removed (phase 1.4 of the roadmap). Kinoria reads an Xtream account directly;
+> this document remains as a record of the design of the `source.Source` interface.
 
-Objectif : Kinoria devient utilisable par d'autres que son auteur. La source principale est un compte **Xtream Codes**
-(fournisseur direct, ou n'importe quel serveur compatible). **Dispatcharr** reste un adaptateur optionnel, recommandé quand
-la TV en direct partage le même abonnement (il compte les connexions des deux usages).
+Goal: make Kinoria usable by people other than its author. The main source is an **Xtream Codes** account (direct
+provider, or any compatible server). **Dispatcharr** remains an optional adapter, recommended when live TV shares the
+same subscription (it counts the connections of both uses).
 
-Conception établie le 25/11/2026 à partir du code actuel, de l'API de Dispatcharr et de projets existants :
-Jellyfin.Xtream, Jellyfin-Xtream-Library (JXL), IPTVnator (IPN) et la synchro VOD de Dispatcharr (DSP).
+Design drawn up on 25/11/2026 from the current code, the Dispatcharr API and existing projects: Jellyfin.Xtream,
+Jellyfin-Xtream-Library (JXL), IPTVnator (IPN) and Dispatcharr's VOD sync (DSP).
 
-## 1. Ce qui change, ce qui reste
+## 1. What changes, what stays
 
-- Reste tel quel : relais local (`internal/play/relay.go`) et requêtes Range, remux et transcodage ffmpeg, pistes audio,
-  lecteur, séries côté interface, profils, Ma liste, TMDb.
-- Change : la synchro du catalogue, la liste des épisodes, la fiche technique et l'ouverture des flux passent par une
-  interface `source.Source` au lieu d'appeler `dispatcharr.Client` directement.
-- Règle de `CLAUDE.md` : « tout passe par la source configurée ». Aucune adresse de flux ni aucun identifiant de la source
-  n'est envoyé au navigateur ni écrit dans les journaux.
+- Stays as is: local relay (`internal/play/relay.go`) and Range requests, ffmpeg remux and transcoding, audio tracks,
+  player, series on the interface side, profiles, My list, TMDb.
+- Changes: catalogue sync, episode list, technical details and stream opening go through a `source.Source`
+  interface instead of calling `dispatcharr.Client` directly.
+- Rule from `CLAUDE.md`: "everything goes through the configured source". No stream URL and no source credential is
+  sent to the browser or written to the logs.
 
-## 2. Interface `internal/source`
+## 2. `internal/source` interface
 
 ```go
 type Source interface {
     Kind() string                                     // "xtream" | "dispatcharr"
-    Account(ctx) (Account, error)                     // état du compte : expiration, connexions actives / max
-    Movies(ctx, fn func([]Item) error) error          // catalogue complet, par lots
+    Account(ctx) (Account, error)                     // account status: expiry, active / max connections
+    Movies(ctx, fn func([]Item) error) error          // full catalogue, in batches
     Series(ctx, fn func([]Item) error) error
-    MovieDetails(ctx, StreamRef) (Tech, error)        // appel au fournisseur : à la demande, mis en cache
-    Episodes(ctx, seriesRef string) ([]Episode, error)// appel au fournisseur : à la demande, mis en cache
-    Open(ctx, StreamRef, rangeHeader string) (*http.Response, error) // côté serveur uniquement
+    MovieDetails(ctx, StreamRef) (Tech, error)        // provider call: on demand, cached
+    Episodes(ctx, seriesRef string) ([]Episode, error)// provider call: on demand, cached
+    Open(ctx, StreamRef, rangeHeader string) (*http.Response, error) // server side only
     Capabilities() Caps                               // SharedConnections (Dispatcharr), Versions…
 }
 ```
 
-- `Item` : clé du flux chez la source, nom brut, année, tmdb/imdb déclarés, catégorie, conteneur, date d'ajout, affiche,
-  note, résumé, genres.
-- `StreamRef` : tout ce qu'il faut pour rouvrir un flux (Xtream : `stream_id` + extension ; Dispatcharr : uuid + `stream_id`).
-- Les deux adaptateurs : `source/xtream` (nouveau) et `source/dispatcharr` (le code actuel déplacé, sans changer son comportement).
+- `Item`: stream key at the source, raw name, year, declared tmdb/imdb, category, container, date added, poster,
+  rating, summary, genres.
+- `StreamRef`: everything needed to reopen a stream (Xtream: `stream_id` + extension; Dispatcharr: uuid +
+  `stream_id`).
+- The two adapters: `source/xtream` (new) and `source/dispatcharr` (the current code moved, without changing its
+  behaviour).
 
-## 3. Modèle de données
+## 3. Data model
 
-- `titles` garde un **id Kinoria stable**. Ma liste, la progression et les préférences ne référencent que cet id, jamais un
-  `stream_id` ni un uuid Dispatcharr (ceux-ci peuvent changer d'une synchro à l'autre, cf. DSP #961/#973).
-- Nouvelle table `streams` : une ligne par (source, clé du flux) → `title_id`, catégorie, conteneur, étiquettes, fiche
-  technique en cache, `last_seen`. Les « versions » d'un film sont ses lignes `streams`.
-- Clé d'identité d'un titre (DSP, IPN) : `tmdb_id` déclaré par la source, sinon `imdb_id`, sinon nom normalisé + année,
-  toujours dans la même langue. **Pas de regroupement sur un tmdb deviné** par une recherche TMDb (un film et son remake
-  peuvent tomber sur le même id ; un mauvais regroupement ne se défait pas, JXL).
-- Changement de source : le catalogue est reconstruit, puis Ma liste et la progression sont rattachées aux nouveaux titres
-  par tmdb/imdb.
+- `titles` keeps a **stable Kinoria id**. My list, progress and preferences only reference this id, never a
+  `stream_id` or a Dispatcharr uuid (these can change from one sync to the next, cf. DSP #961/#973).
+- New `streams` table: one row per (source, stream key) → `title_id`, category, container, labels, cached technical
+  details, `last_seen`. A movie's "versions" are its `streams` rows.
+- Identity key of a title (DSP, IPN): `tmdb_id` declared by the source, otherwise `imdb_id`, otherwise normalised
+  name + year, always in the same language. **No grouping on a tmdb id guessed** by a TMDb search (a movie and its
+  remake can land on the same id; a wrong grouping cannot be undone, JXL).
+- Source change: the catalogue is rebuilt, then My list and progress are reattached to the new titles by tmdb/imdb.
 
-## 4. Synchro (Xtream)
+## 4. Sync (Xtream)
 
-- Un seul `get_vod_streams` sans `category_id` (puis `get_series`), traité par lots ; `last_seen = début de la synchro`,
-  puis suppression des flux non revus (DSP).
-- Garde-fous : abandon si la liste des catégories est vide ; pas de suppression si plus d'environ 20 % du catalogue
-  disparaîtrait (DSP, JXL).
-- Pas d'appel par titre pendant la synchro. `get_vod_info` (fiche technique) et `get_series_info` (épisodes) seulement à
-  l'ouverture d'un titre ou au lancement de la lecture, puis en cache ; une série n'est relue que si `last_modified` a changé
-  (JXL).
-- Réponses JSON tolérantes : nombres en texte, objet au lieu de liste, « 0 » ou « » pour « pas de tmdb », champ `added`
-  en timestamp ou en date (JX, JXL).
-- Une passerelle de requêtes par hôte : délai minimal entre appels, pause et reprise progressive sur HTTP 429 (60 s max),
-  User-Agent configurable (JXL). Les panneaux Xtream bannissent les IP trop pressées.
+- A single `get_vod_streams` without `category_id` (then `get_series`), processed in batches;
+  `last_seen = start of the sync`, then deletion of streams not seen again (DSP).
+- Safeguards: abort if the category list is empty; no deletion if more than about 20% of the catalogue would
+  disappear (DSP, JXL).
+- No per-title call during the sync. `get_vod_info` (technical details) and `get_series_info` (episodes) only when a
+  title is opened or playback starts, then cached; a series is only re-read if `last_modified` has changed (JXL).
+- Tolerant JSON responses: numbers as text, object instead of list, "0" or "" for "no tmdb", `added` field as a
+  timestamp or a date (JX, JXL).
+- One request gateway per host: minimum delay between calls, pause and gradual resumption on HTTP 429 (60 s max),
+  configurable User-Agent (JXL). Xtream panels ban IPs that are too eager.
 
-## 5. Noms, langues et versions
+## 5. Names, languages and versions
 
-- Nettoyage des noms : préfixes fournisseur y compris les barres Unicode `│┃｜` ; les morceaux retirés sont gardés comme
-  étiquettes ; si le reste n'est plus un vrai titre (« 65 », « AKA », « IF »), on garde le nom entier (JX, IPN).
-- Langue et version déduites de **règles éditables** `motif=ÉTIQUETTE` sur le nom de catégorie (« 4K », « VOSTFR »,
-  « MULTI »…), réglées en administration (JXL, DSP).
-- Qualité : la fiche technique d'abord (largeur en pixels, pas la hauteur : les films au format large ont une hauteur
-  réduite), les catégories et noms seulement en indice ; une qualité devinée d'après le nom ne sert jamais à classer (IPN).
-  Pistes « vidéo » qui ne sont que la jaquette (png, mjpeg) ignorées (déjà fait).
-- Version par défaut : la meilleure en HD sans Dolby Vision ; la 4K reste au choix (déjà fait pour Dispatcharr).
+- Name cleaning: provider prefixes including the Unicode bars `│┃｜`; removed pieces are kept as labels; if what
+  remains is no longer a real title ("65", "AKA", "IF"), the whole name is kept (JX, IPN).
+- Language and version derived from **editable rules** `pattern=LABEL` on the category name ("4K", "VOSTFR",
+  "MULTI"…), set in administration (JXL, DSP).
+- Quality: technical details first (width in pixels, not height: widescreen movies have a reduced height), categories
+  and names only as hints; a quality guessed from the name is never used for ranking (IPN). "Video" tracks that are
+  only cover art (png, mjpeg) are ignored (already done).
+- Default version: the best HD one without Dolby Vision; 4K remains a choice (already done for Dispatcharr).
 
-## 6. Connexions simultanées
+## 6. Simultaneous connections
 
-- Écran d'administration : connexions actives / maximum et date d'expiration (`user_info` de Xtream).
-- Kinoria compte ses propres lectures (un relais = une connexion ; les requêtes Range d'un même relais ne comptent pas
-  comme de nouvelles connexions, piège connu de DSP). Réglage « flux simultanés maximum » (par défaut : le maximum du compte).
-  Au-delà, la lecture est refusée avec un message clair.
-- Avec l'adaptateur Dispatcharr, le comptage reste celui de Dispatcharr (TV + films).
+- Administration screen: active / maximum connections and expiry date (Xtream `user_info`).
+- Kinoria counts its own playbacks (one relay = one connection; Range requests from the same relay do not count as
+  new connections, a known DSP pitfall). "Maximum simultaneous streams" setting (default: the account maximum).
+  Beyond that, playback is refused with a clear message.
+- With the Dispatcharr adapter, counting remains Dispatcharr's (TV + movies).
 
 ## 7. Administration
 
-- Choix de la source (Xtream ou Dispatcharr), adresse, identifiants (enregistrés, jamais renvoyés), bouton « Tester ».
-- Choix des catégories / langues à importer (JX, DSP, JXL) ; l'exclusion par genres actuelle reste.
-- Règles d'étiquettes de version.
+- Choice of source (Xtream or Dispatcharr), address, credentials (stored, never returned), "Test" button.
+- Choice of categories / languages to import (JX, DSP, JXL); the current exclusion by genres remains.
+- Version label rules.
 
-## 8. Étapes
+## 8. Steps
 
-1. Interface `source` et déplacement du code Dispatcharr derrière elle, sans changement de comportement. Tests existants verts.
-2. Client Xtream : `player_api.php`, JSON tolérant, passerelle de requêtes, tests sur réponses enregistrées.
-3. Table `streams`, synchro Xtream (films puis séries), regroupement, garde-fous, nettoyage des noms.
-4. Fiche technique (`get_vod_info`), épisodes (`get_series_info`), lecture via le relais avec choix de version.
-5. Administration : source, test, catégories, règles d'étiquettes, état du compte, limite de connexions.
-6. Validation : Dispatcharr inchangé chez l'auteur ; Xtream testé sur une copie de base, d'abord via l'API Xtream de
-   Dispatcharr (comptage des connexions préservé), puis, avec accord, directement chez le fournisseur TV coupée.
+1. `source` interface and Dispatcharr code moved behind it, without behaviour change. Existing tests green.
+2. Xtream client: `player_api.php`, tolerant JSON, request gateway, tests on recorded responses.
+3. `streams` table, Xtream sync (movies then series), grouping, safeguards, name cleaning.
+4. Technical details (`get_vod_info`), episodes (`get_series_info`), playback through the relay with version choice.
+5. Administration: source, test, categories, label rules, account status, connection limit.
+6. Validation: Dispatcharr unchanged for the author; Xtream tested on a copy of the database, first through
+   Dispatcharr's Xtream API (connection counting preserved), then, with approval, directly at the provider with TV
+   switched off.
 
 ## Sources
 
-- Jellyfin.Xtream : https://github.com/Kevinjil/Jellyfin.Xtream
-- Jellyfin-Xtream-Library : https://github.com/firestaerter3/Jellyfin-Xtream-Library
-- IPTVnator : https://github.com/4gray/iptvnator
-- Dispatcharr : https://github.com/Dispatcharr/Dispatcharr (apps/vod/tasks.py, apps/output/views.py, apps/proxy/vod_proxy)
+- Jellyfin.Xtream: https://github.com/Kevinjil/Jellyfin.Xtream
+- Jellyfin-Xtream-Library: https://github.com/firestaerter3/Jellyfin-Xtream-Library
+- IPTVnator: https://github.com/4gray/iptvnator
+- Dispatcharr: https://github.com/Dispatcharr/Dispatcharr (apps/vod/tasks.py, apps/output/views.py, apps/proxy/vod_proxy)

@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-// QualityFunc déduit les qualités d'une publication (nom, catégorie, fiche technique JSON) : voir catalog.StreamQuality.
+// QualityFunc deduces the qualities of a publication (name, category, technical sheet JSON): see catalog.StreamQuality.
 type QualityFunc func(name, category, tech string) []string
 
-// RefreshQuality recalcule la colonne quality (« 4k,dv,hdr,atmos ») : union des qualités des publications d'un titre
-// et de sa fiche technique. titleID vaut 0 pour tout le catalogue (après une sync, au démarrage).
+// RefreshQuality recomputes the quality column ("4k,dv,hdr,atmos"): union of the qualities of a title's publications
+// and of its technical sheet. titleID is 0 for the whole catalog (after a sync, at startup).
 func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFunc) error {
 	where, args := "", []any{}
 	if titleID > 0 {
@@ -24,7 +24,7 @@ func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFun
 			found[id][q] = true
 		}
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT title_id, name, category, tech FROM streams`+where, args...) // #nosec G202 -- clause fixe
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id, name, category, tech FROM streams`+where, args...) // #nosec G202 -- fixed clause
 	if err != nil {
 		return err
 	}
@@ -41,12 +41,12 @@ func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFun
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	// Fiche du titre lui-même (titres à une seule publication : la fiche n'est enregistrée que là).
+	// Sheet of the title itself (single-publication titles: the sheet is only saved there).
 	twhere := " WHERE tech <> ''"
 	if titleID > 0 {
 		twhere += " AND id = ?"
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT id, tech FROM titles`+twhere, args...) // #nosec G202 -- clause fixe
+	rows, err = s.db.QueryContext(ctx, `SELECT id, tech FROM titles`+twhere, args...) // #nosec G202 -- fixed clause
 	if err != nil {
 		return err
 	}
@@ -68,7 +68,7 @@ func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFun
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback() //nolint:errcheck // sans effet après Commit
+	defer tx.Rollback() //nolint:errcheck // no effect after Commit
 	if titleID == 0 {
 		if _, err := tx.ExecContext(ctx, `UPDATE titles SET quality = '' WHERE quality <> ''`); err != nil {
 			return err

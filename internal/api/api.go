@@ -22,7 +22,7 @@ import (
 )
 
 type Server struct {
-	memos map[string]memoEntry // réponses gardées par memo (sous mu)
+	memos map[string]memoEntry // responses kept by memo (under mu)
 	st    *store.Store
 	app   *app.App
 	web   fs.FS
@@ -30,16 +30,16 @@ type Server struct {
 	play  *play.Player
 	hw    atomic.Pointer[play.HW]
 
-	streams  streamLeases // lectures en cours, pour la limite de flux simultanés
-	hidden   hiddenCache  // titres masqués par catégories interdites (droits des comptes)
-	logos    logoCache    // logos des chaînes (sites tiers)
-	activity activity     // lectures en cours (tableau de bord), arrêtables par l'administrateur
-	hls      hlsManager   // sessions HLS (Safari, application iOS)
-	tokens   playTokens   // jetons de lecture du lecteur natif iOS
+	streams  streamLeases // ongoing playbacks, for the simultaneous streams limit
+	hidden   hiddenCache  // titles hidden by denied categories (account rights)
+	logos    logoCache    // channel logos (third-party sites)
+	activity activity     // ongoing playbacks (dashboard), stoppable by the administrator
+	hls      hlsManager   // HLS sessions (Safari, iOS app)
+	tokens   playTokens   // playback tokens of the iOS native player
 
 	mu          sync.Mutex
 	cache       map[string]cached
-	featuredIDs map[string]featuredSet // candidats à la bannière, par page
+	featuredIDs map[string]featuredSet // banner candidates, per page
 	start       int64
 }
 
@@ -48,7 +48,7 @@ type cached struct {
 	at   time.Time
 }
 
-// memoEntry : réponse gardée par memo (genres, filtres des pages Films et Séries).
+// memoEntry: response kept by memo (genres, filters of the Movies and Series pages).
 type memoEntry struct {
 	v  any
 	at time.Time
@@ -61,7 +61,7 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
-	s.play.OnFile = s.fileSeen // fiche technique corrigée d'après le fichier converti
+	s.play.OnFile = s.fileSeen // technical details corrected from the converted file
 	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()
@@ -176,7 +176,7 @@ func top10(id, title, kind string) rowDef {
 	return rowDef{id: id, title: title, f: store.Filter{Kind: kind}, order: "trending"}
 }
 
-// home construit la page d'accueil (view vide), une page Films/Séries (kind) éventuellement filtrée par genre, ou les nouveautés (view=new).
+// home builds the home page (empty view), a Movies/Series page (kind) optionally filtered by genre, or the new releases (view=new).
 func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
@@ -184,8 +184,8 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if kind != "movie" && kind != "series" {
 		kind = ""
 	}
-	// Pendant un enrichissement TMDb, les rangées sont recalculées tous les 2 000 titres complétés et à la fin :
-	// les classements (notes TMDb, images) s'étoffent au fil de l'eau au lieu d'attendre l'expiration du cache.
+	// During a TMDb enrichment, rows are recomputed every 2,000 completed titles and at the end: rankings
+	// (TMDb ratings, images) fill out progressively instead of waiting for the cache to expire.
 	es := s.app.EnrichStatus(ctx)
 	key := view + "|" + kind + "|" + genre + "|" + strconv.Itoa(es.Pending/2000) + "|" + strconv.FormatBool(es.Running)
 
@@ -226,7 +226,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	if featured != nil {
 		s.markNew(ctx, []store.Title{*featured})
 	}
-	// Compte restreint : rangées filtrées (le cache est commun à tous les comptes), rangées trop courtes retirées.
+	// Restricted account: filtered rows (the cache is shared by all accounts), rows that are too short removed.
 	if v := s.viewer(r); v.restricted() {
 		kept := make([]row, 0, len(rows))
 		for _, rw := range rows {
@@ -251,7 +251,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		rows = []row{}
 	}
 	if lang(r) == "en" {
-		// Rangées du cache partagé : titres traduits sur une copie.
+		// Rows from the shared cache: titles translated on a copy.
 		rows = slices.Clone(rows)
 		for i := range rows {
 			rows[i].Title = tr(r, rows[i].Title)
@@ -332,8 +332,8 @@ func (s *Server) rowDefs(ctx context.Context, view, kind, genre string) ([]rowDe
 	return defs, nil
 }
 
-// memo garde une réponse calculée par fn (genres, filtres) le temps de cacheTTL, ou jusqu'à la synchro suivante :
-// la clé comprend l'heure de fin de la dernière synchro, qui renouvelle ainsi toutes les réponses gardées.
+// memo keeps a response computed by fn (genres, filters) for cacheTTL, or until the next sync: the key includes
+// the end time of the last sync, which thus renews all kept responses.
 func (s *Server) memo(key string, fn func() (any, error)) (any, error) {
 	key = strconv.FormatInt(s.app.Syncer.Status().Finished.Unix(), 10) + "|" + key
 	s.mu.Lock()
@@ -350,7 +350,7 @@ func (s *Server) memo(key string, fn func() (any, error)) (any, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	if len(s.memos) > 200 { // anciennes synchros, filtres rares : on repart de zéro
+	if len(s.memos) > 200 { // old syncs, rare filters: start from scratch
 		s.memos = map[string]memoEntry{}
 	}
 	s.memos[key] = memoEntry{v: v, at: time.Now()}
@@ -358,8 +358,8 @@ func (s *Server) memo(key string, fn func() (any, error)) (any, error) {
 	return v, nil
 }
 
-// light allège les titres d'une rangée ou d'une grille : ni distribution, ni réalisateurs, ni résumé (inutiles aux
-// vignettes et à l'aperçu au survol ; la fiche les recharge).
+// light trims the titles of a row or grid: no cast, no directors, no overview (useless for thumbnails and
+// the hover preview; the details page reloads them).
 func light(items []store.Title) {
 	for i := range items {
 		items[i].Cast, items[i].Directors, items[i].Description = nil, nil, ""
@@ -376,7 +376,7 @@ func (s *Server) cachedRows(key string) ([]row, bool) {
 	return c.rows, true
 }
 
-// invalidateRows vide le cache des rangées (catalogue changé : source retirée…).
+// invalidateRows clears the rows cache (catalog changed: source removed…).
 func (s *Server) invalidateRows() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -429,7 +429,7 @@ func (s *Server) getTitle(w http.ResponseWriter, r *http.Request) *store.Title {
 		return nil
 	}
 	if t == nil || !s.viewer(r).allows(t) {
-		// Titre inconnu ou interdit à ce compte : même réponse, sans révéler son existence.
+		// Title unknown or denied to this account: same response, without revealing that it exists.
 		http.NotFound(w, r)
 		return nil
 	}
@@ -458,19 +458,19 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	s.titlesJSON(w, r, items, err)
 }
 
-// Version, Commit et Built : version du serveur (1.0.0 pour une version publiée, edge-<commit> pour main, « dev » en
-// local), commit et date de construction, fixés à la construction de l'image (-ldflags "-X kinoria/internal/api.…").
+// Version, Commit and Built: server version (1.0.0 for a release, edge-<commit> for main, "dev" locally),
+// commit and build date, set when building the image (-ldflags "-X kinoria/internal/api.…").
 var (
 	Version = "dev"
 	Commit  = ""
 	Built   = ""
 )
 
-// about : GET /api/about — version du serveur, pour la page « À propos ».
+// about: GET /api/about — server version, for the "About" page.
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
 	c := Commit
 	if len(c) > 7 {
-		c = c[:7] // commit court
+		c = c[:7] // short commit
 	}
 	writeJSON(w, map[string]string{"version": Version, "commit": c, "built": Built})
 }
@@ -483,9 +483,9 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
-// spa sert le front embarqué et renvoie index.html pour les routes côté client.
+// spa serves the embedded front end and returns index.html for client-side routes.
 func spa(web fs.FS) http.Handler {
-	// Manifeste de l'application installable : type absent de la table de Go et de l'image Alpine.
+	// Manifest of the installable app: type missing from Go's table and from the Alpine image.
 	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	files := http.FileServerFS(web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -504,14 +504,14 @@ func spa(web fs.FS) http.Handler {
 	})
 }
 
-// featuredSet : titres candidats à la bannière d'une page, gardés comme les rangées.
+// featuredSet: banner candidate titles for a page, kept like the rows.
 type featuredSet struct {
 	withLogo, others []int64
 	at               time.Time
 }
 
-// featured tire au hasard le titre de la bannière (un titre avec logo de préférence) parmi des candidats gardés en
-// mémoire, au lieu de trier la table au hasard à chaque affichage de l'accueil.
+// featured picks the banner title at random (preferably a title with a logo) among candidates kept in memory,
+// instead of sorting the table at random each time the home page is shown.
 func (s *Server) featured(ctx context.Context, kind, genre string) (*store.Title, error) {
 	key := kind + "|" + genre
 	s.mu.Lock()
@@ -537,7 +537,7 @@ func (s *Server) featured(ctx context.Context, kind, genre string) (*store.Title
 	if len(pool) == 0 {
 		return nil, nil
 	}
-	return s.st.Get(ctx, pool[rand.IntN(len(pool))]) // #nosec G404 -- tirage d'affichage, sans enjeu de sécurité
+	return s.st.Get(ctx, pool[rand.IntN(len(pool))]) // #nosec G404 -- display pick, no security stake
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -548,7 +548,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func fail(w http.ResponseWriter, err error) {
-	// Requête abandonnée par le navigateur (changement de page) : rien à signaler, personne n'attend la réponse.
+	// Request abandoned by the browser (page change): nothing to report, nobody is waiting for the response.
 	if errors.Is(err, context.Canceled) {
 		return
 	}
@@ -558,7 +558,7 @@ func fail(w http.ResponseWriter, err error) {
 
 const newFor = 7 * 24 * time.Hour
 
-// markNew signale les titres ajoutés depuis moins de 7 jours, hors premier import du catalogue.
+// markNew flags titles added less than 7 days ago, except for the first catalog import.
 func (s *Server) markNew(ctx context.Context, items []store.Title) {
 	s.mu.Lock()
 	start := s.start
@@ -605,19 +605,19 @@ func pathID(r *http.Request, name string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// detectHardware vérifie une fois au démarrage si le GPU permet le transcodage (résultat journalisé et affiché en administration).
+// detectHardware checks once at startup whether the GPU allows transcoding (result logged and shown in the administration).
 func (s *Server) detectHardware() {
 	device := play.DefaultDevice
 	hw := play.DetectHW(context.Background(), device)
 	if hw.Available {
-		slog.Info("transcodage matériel disponible", "device", hw.Device)
+		slog.Info("hardware transcoding available", "device", hw.Device)
 	} else {
-		slog.Warn("transcodage matériel indisponible", "raison", hw.Message)
+		slog.Warn("hardware transcoding unavailable", "reason", hw.Message)
 	}
 	s.hw.Store(&hw)
 }
 
-// hardware renvoie le résultat de la détection (indisponible tant qu'elle n'est pas terminée).
+// hardware returns the detection result (unavailable until it is finished).
 func (s *Server) hardware() play.HW {
 	if hw := s.hw.Load(); hw != nil {
 		return *hw

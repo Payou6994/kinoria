@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// cutReader rend ses données puis une erreur (coupure du fournisseur).
+// cutReader returns its data then an error (provider cut).
 type cutReader struct {
 	r      io.Reader
 	closed atomic.Bool
@@ -35,7 +35,7 @@ func fastBackoff(t *testing.T) {
 	t.Cleanup(func() { liveBackoff = saved })
 }
 
-// Coupure : la chaîne est rouverte, les données continuent ; jamais deux connexions ouvertes à la fois.
+// Cut: the channel is reopened, data goes on; never two connections open at once.
 func TestResilientReopensAfterCut(t *testing.T) {
 	fastBackoff(t)
 	var opens, open atomic.Int32
@@ -43,7 +43,7 @@ func TestResilientReopensAfterCut(t *testing.T) {
 	var last *cutReader
 	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
 		if last != nil && !last.closed.Load() {
-			t.Error("nouvelle connexion ouverte avant la fermeture de la précédente")
+			t.Error("new connection opened before the previous one was closed")
 		}
 		i := opens.Add(1) - 1
 		open.Add(1)
@@ -59,15 +59,15 @@ func TestResilientReopensAfterCut(t *testing.T) {
 	r.retry = 50 * time.Millisecond
 	got, _ := io.ReadAll(r)
 	if string(got) != "AAAABBBBCCCC" {
-		t.Fatalf("données = %q", got)
+		t.Fatalf("data = %q", got)
 	}
 	if r.Reprises() != 2 {
-		t.Fatalf("reprises = %d, attendu 2", r.Reprises())
+		t.Fatalf("resumes = %d, expected 2", r.Reprises())
 	}
 	_ = r.Close()
 }
 
-// stuckReader ne rend rien tant qu'il n'est pas fermé (fournisseur qui cesse d'envoyer sans couper).
+// stuckReader returns nothing until it is closed (provider that stops sending without cutting).
 type stuckReader struct{ done chan struct{} }
 
 func (s *stuckReader) Read(p []byte) (int, error) { <-s.done; return 0, errors.New("fermé") }
@@ -80,7 +80,7 @@ func (s *stuckReader) Close() error {
 	return nil
 }
 
-// Blocage : sans données pendant stall, la connexion est fermée puis rouverte.
+// Stall: without data during stall, the connection is closed then reopened.
 func TestResilientReopensWhenStalled(t *testing.T) {
 	fastBackoff(t)
 	var opens atomic.Int32
@@ -98,12 +98,12 @@ func TestResilientReopensWhenStalled(t *testing.T) {
 	buf := make([]byte, 16)
 	n, err := r.Read(buf)
 	if err != nil || string(buf[:n]) != "repris" {
-		t.Fatalf("lecture après blocage = %q, %v", buf[:n], err)
+		t.Fatalf("read after stall = %q, %v", buf[:n], err)
 	}
 	_ = r.Close()
 }
 
-// Close pendant une lecture : fin propre, pas de reprise.
+// Close during a read: clean end, no resume.
 func TestResilientCloseStops(t *testing.T) {
 	var opens atomic.Int32
 	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
@@ -115,9 +115,9 @@ func TestResilientCloseStops(t *testing.T) {
 	}
 	go func() { time.Sleep(20 * time.Millisecond); _ = r.Close() }()
 	if _, err := r.Read(make([]byte, 8)); err != io.EOF && err != io.ErrClosedPipe {
-		t.Fatalf("après Close : %v", err)
+		t.Fatalf("after Close: %v", err)
 	}
 	if opens.Load() != 1 {
-		t.Fatalf("%d ouvertures après Close", opens.Load())
+		t.Fatalf("%d opens after Close", opens.Load())
 	}
 }

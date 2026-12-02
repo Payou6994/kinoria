@@ -46,7 +46,7 @@ function TopCard({ title, rank }: { title: Title; rank: number }) {
   );
 }
 
-/** Rangée paginée ; renderItem remplace la vignette standard (rangée « Reprendre »). */
+/** Paginated row; renderItem replaces the standard tile ("Continue watching" row). */
 export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title, i: number) => React.ReactNode }) {
   const top10 = row.type === "top10";
   const n = usePerPage(top10);
@@ -61,7 +61,7 @@ export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title,
     setPage((p) => (p + d + pages) % pages);
   };
 
-  // Au clavier, la page suit la vignette qui a le focus.
+  // With the keyboard, the page follows the focused tile.
   const onFocus = (e: React.FocusEvent<HTMLDivElement>) => {
     const items = Array.from(e.currentTarget.querySelectorAll("[data-nav-item]"));
     const i = items.indexOf(e.target as Element);

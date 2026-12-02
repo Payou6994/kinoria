@@ -1,4 +1,4 @@
-/** Sources (plusieurs fournisseurs, administration). */
+/** Sources (several providers, administration). */
 export const sources: Record<string, string> = {
   "Sources": "Sources",
   "L'ordre est la préférence : un film ou une chaîne présents chez plusieurs sources se lisent chez la première qui a une connexion libre et répond ; sinon la lecture bascule sur la suivante. Un même film chez deux sources apparaît comme deux versions de la fiche.":

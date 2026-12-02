@@ -9,13 +9,13 @@ import (
 	"time"
 )
 
-// Invitations : l'administrateur crée un lien ; la personne invitée y choisit son identifiant et son mot de passe.
-// Le lien ne sert qu'une fois et expire. Seule l'empreinte du jeton est gardée (comme pour les sessions).
+// Invitations: the administrator creates a link; the invited person chooses their username and password there.
+// The link works only once and expires. Only the token's hash is kept (as for sessions).
 
 const invitesSchema = `CREATE TABLE IF NOT EXISTS invites (
 	id         INTEGER PRIMARY KEY,
 	token_hash TEXT    NOT NULL UNIQUE,
-	note       TEXT    NOT NULL DEFAULT '',          -- pour qui (aide-mémoire de l'administrateur)
+	note       TEXT    NOT NULL DEFAULT '',          -- for whom (administrator's reminder)
 	created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
 	created_at INTEGER NOT NULL,
 	expires_at INTEGER NOT NULL,
@@ -23,20 +23,20 @@ const invitesSchema = `CREATE TABLE IF NOT EXISTS invites (
 	used_at    INTEGER NOT NULL DEFAULT 0
 )`
 
-// ErrInviteInvalid : lien inconnu, déjà utilisé ou expiré.
+// ErrInviteInvalid: unknown, already used or expired link.
 var ErrInviteInvalid = errors.New("cette invitation n'est plus valable (déjà utilisée ou expirée)")
 
-// Invite est une invitation vue par l'administrateur.
+// Invite is an invitation as seen by the administrator.
 type Invite struct {
 	ID        int64  `json:"id"`
 	Note      string `json:"note,omitempty"`
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt"`
 	UsedAt    int64  `json:"usedAt,omitempty"`
-	UsedBy    string `json:"usedBy,omitempty"` // identifiant du compte créé
+	UsedBy    string `json:"usedBy,omitempty"` // username of the created account
 }
 
-// CreateInvite crée une invitation valable ttl et renvoie son jeton (à mettre dans le lien, jamais stocké en clair).
+// CreateInvite creates an invitation valid for ttl and returns its token (to put in the link, never stored in clear).
 func (s *Store) CreateInvite(ctx context.Context, by int64, note string, ttl time.Duration) (string, *Invite, error) {
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {
@@ -54,7 +54,7 @@ func (s *Store) CreateInvite(ctx context.Context, by int64, note string, ttl tim
 	return token, inv, nil
 }
 
-// Invites renvoie les invitations en attente et celles utilisées ou expirées depuis moins de 30 jours.
+// Invites returns the pending invitations and those used or expired less than 30 days ago.
 func (s *Store) Invites(ctx context.Context) ([]Invite, error) {
 	since := time.Now().Add(-30 * 24 * time.Hour).Unix()
 	rows, err := s.db.QueryContext(ctx, `SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, coalesce(u.username, '')
@@ -76,13 +76,13 @@ func (s *Store) Invites(ctx context.Context) ([]Invite, error) {
 	return out, rows.Err()
 }
 
-// DeleteInvite retire une invitation (le lien cesse aussitôt de fonctionner).
+// DeleteInvite removes an invitation (the link stops working immediately).
 func (s *Store) DeleteInvite(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM invites WHERE id = ?`, id)
 	return err
 }
 
-// InviteValid indique si un jeton d'invitation peut encore servir, et jusqu'à quand.
+// InviteValid reports whether an invitation token can still be used, and until when.
 func (s *Store) InviteValid(ctx context.Context, token string) (bool, time.Time, error) {
 	var exp, used int64
 	err := s.db.QueryRowContext(ctx, `SELECT expires_at, used_at FROM invites WHERE token_hash = ?`, tokenHash(token)).Scan(&exp, &used)
@@ -95,8 +95,8 @@ func (s *Store) InviteValid(ctx context.Context, token string) (bool, time.Time,
 	return used == 0 && exp > time.Now().Unix(), time.Unix(exp, 0), nil
 }
 
-// RedeemInvite crée le compte de la personne invitée (jamais administrateur) et consomme l'invitation, d'un bloc :
-// deux envois simultanés du même lien ne créent qu'un compte.
+// RedeemInvite creates the invited person's account (never administrator) and consumes the invitation, in one
+// transaction: two simultaneous submissions of the same link create only one account.
 func (s *Store) RedeemInvite(ctx context.Context, token, username, password string) (*User, error) {
 	username, err := validUser(username, password)
 	if err != nil {
@@ -112,7 +112,7 @@ func (s *Store) RedeemInvite(ctx context.Context, token, username, password stri
 	}
 	defer tx.Rollback()
 	now := time.Now().Unix()
-	// Réservation de l'invitation d'abord : la mise à jour échoue si elle a déjà servi ou a expiré.
+	// Reserve the invitation first: the update fails if it was already used or has expired.
 	r, err := tx.ExecContext(ctx, `UPDATE invites SET used_at = ? WHERE token_hash = ? AND used_at = 0 AND expires_at > ?`,
 		now, tokenHash(token), now)
 	if err != nil {

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 
 /**
- * Bande-annonce YouTube en boucle, sans commandes, via youtube-nocookie pour limiter le suivi.
- * Démarre après `delay` ms, s'affiche en fondu une fois chargée, et s'arrête au bout de `maxMs`.
+ * Looping YouTube trailer, without controls, via youtube-nocookie to limit tracking.
+ * Starts after `delay` ms, fades in once loaded, and stops after `maxMs`.
  */
 export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
   id: string;
@@ -25,7 +25,7 @@ export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
 
   useEffect(() => {
     if (!on) return;
-    // YouTube affiche ses commandes pendant les premières secondes : on ne montre la vidéo qu'après.
+    // YouTube shows its controls during the first seconds: only show the video afterwards.
     const show = setTimeout(() => setVisible(true), 3500);
     const end = setTimeout(() => onEnd?.(), maxMs);
     return () => {

@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Kinoria pour iPhone et iPad : l'interface du serveur Kinoria en plein écran.
+/// Kinoria for iPhone and iPad: the Kinoria server interface full screen.
 ///
-/// - Au premier lancement, on saisit l'adresse du serveur (gardée ensuite). Elle se change depuis l'écran d'erreur
-///   (serveur injoignable) ou par « Changer de serveur » dans le menu du compte de la page.
-/// - La page détecte l'application (« KinoriaiOS » dans l'identifiant du navigateur) et lit les conversions et la TV
-///   en direct en HLS, que la vidéo d'iOS lit nativement (plein écran, image dans l'image, AirPlay).
+/// - On first launch, the server address is entered (then kept). It can be changed from the error screen
+///   (server unreachable) or with « Changer de serveur » in the page's account menu.
+/// - The page detects the app (« KinoriaiOS » in the browser user agent) and plays conversions and live TV
+///   as HLS, which iOS video plays natively (full screen, picture in picture, AirPlay).
 @main
 struct KinoriaApp: App {
     var body: some Scene {
@@ -16,9 +16,9 @@ struct KinoriaApp: App {
     }
 }
 
-/// Couleurs de l'interface, reprises du thème web.
+/// Interface colours, taken from the web theme.
 enum Theme {
-    // Style « Avant-première » : noir neutre, vermillon en aplats seulement (voir web/src/theme.css).
+    // « Avant-première » style: neutral black, vermilion in flat areas only (see web/src/theme.css).
     static let background = Color(red: 0x07 / 255, green: 0x07 / 255, blue: 0x08 / 255)
     static let accent = Color(red: 0xFF / 255, green: 0x5A / 255, blue: 0x36 / 255)
 }
@@ -34,13 +34,13 @@ final class ServerSettings: ObservableObject {
         server = url
     }
 
-    /// Retour à l'écran de réglage, avec l'explication éventuelle.
+    /// Back to the setup screen, with the explanation if any.
     func reset(_ message: String? = nil) {
         error = message
         server = nil
     }
 
-    /// Adresse saisie → URL du serveur (http:// ajouté si absent). nil si elle n'a pas d'hôte.
+    /// Entered address → server URL (http:// added if missing). nil if it has no host.
     static func normalize(_ raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
@@ -53,7 +53,7 @@ final class ServerSettings: ObservableObject {
 
 struct RootView: View {
     @StateObject private var settings = ServerSettings()
-    /// Première page du serveur chargée : jusque-là, l'écran « Connexion… » reste par-dessus.
+    /// First server page loaded: until then, the « Connexion… » screen stays on top.
     @State private var loaded = false
 
     var body: some View {

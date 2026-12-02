@@ -1,19 +1,19 @@
 name: tv
 
-# Application Kinoria TV (Fire TV, Android TV) : construite à chaque changement de tv/, puis publiée dans la version
-# GitHub « tv » (adresse stable pour l'installer depuis la TV avec l'application Downloader).
+# Kinoria TV app (Fire TV, Android TV): built on every change to tv/, then published in the GitHub release « tv »
+# (stable address to install it from the TV with the Downloader app).
 on:
   push:
     branches: [main]
     paths: ["tv/**", ".github/workflows/tv.yml"]
-  # Pull request : construction seule (vérifie que l'APK se construit), sans publication.
+  # Pull request: build only (checks that the APK builds), not published.
   pull_request:
     paths: ["tv/**", ".github/workflows/tv.yml"]
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write # relancer la construction de l'image, qui embarque l'APK
+  actions: write # re-run the image build, which embeds the APK
 
 concurrency:
   group: tv-${{ github.ref }}
@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # étiquettes vX.Y.Z : numéro de version de l'APK
+          fetch-depth: 0 # vX.Y.Z tags: APK version number
       - name: Version
         run: |
           v=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
@@ -38,25 +38,25 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "9.6.0" # minimum requis par AGP 9
+          gradle-version: "9.6.0" # minimum required by AGP 9
 
-      # Clé de signature fixe (secrets du dépôt) : sans elle, une mise à jour ne s'installerait pas par-dessus.
-      - name: Clé de signature
+      # Fixed signing key (repository secrets): without it, an update would not install over the previous version.
+      - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.KINORIA_TV_KEYSTORE }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
-            # Pull request de Dependabot (pas d'accès aux secrets) : APK de vérification, signé avec une clé de débogage.
+            # Dependabot pull request (no access to secrets): check APK, signed with a debug key.
             if [ "${{ github.event_name }}" = "pull_request" ]; then
-              echo "::warning::pas de clé de signature dans cette pull request : APK signé avec une clé de débogage, non publié"
+              echo "::warning::no signing key in this pull request: APK signed with a debug key, not published"
               exit 0
             fi
-            echo "::error::secret KINORIA_TV_KEYSTORE absent : l'APK ne peut pas être signé avec la clé de Kinoria TV"
+            echo "::error::KINORIA_TV_KEYSTORE secret missing: the APK cannot be signed with the Kinoria TV key"
             exit 1
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kinoria-tv.p12"
 
-      - name: Construction
+      - name: Build
         env:
           KINORIA_TV_KEYSTORE: ${{ runner.temp }}/kinoria-tv.p12
           KINORIA_TV_PASSWORD: ${{ secrets.KINORIA_TV_PASSWORD }}
@@ -70,12 +70,12 @@ jobs:
           name: kinoria-tv
           path: kinoria-tv.apk
 
-      - name: Publication (version « tv »)
+      - name: Publish (release « tv »)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Kinoria TV, construction ${{ github.run_number }} ($(git rev-parse --short HEAD)). À installer sur la TV avec l'application Downloader."
+          notes="Kinoria TV, build ${{ github.run_number }} ($(git rev-parse --short HEAD)). Install it on the TV with the Downloader app."
           if gh release view tv >/dev/null 2>&1; then
             gh release upload tv kinoria-tv.apk --clobber
             gh release edit tv --notes "$notes"
@@ -83,8 +83,8 @@ jobs:
             gh release create tv kinoria-tv.apk --title "Kinoria TV" --notes "$notes" --prerelease
           fi
 
-      # L'image Docker embarque l'APK : on la reconstruit avec la nouvelle version.
-      - name: Image Docker
+      # The Docker image embeds the APK: rebuild it with the new version.
+      - name: Docker image
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}

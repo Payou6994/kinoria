@@ -2,8 +2,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { useProfile } from "./profile";
 
-// Titres vus par le profil courant (marqueurs des vignettes), gardés en mémoire. Rechargés au changement de profil et
-// à chaque retour sur une page de catalogue : un film fini dans le lecteur y apparaît sans rechargement de la page.
+// Titles watched by the current profile (tile markers), kept in memory. Reloaded on profile change and
+// on each return to a catalogue page: a movie finished in the player shows up there without reloading the page.
 const listeners = new Set<() => void>();
 let ids: number[] = [];
 let loadedFor = 0;
@@ -21,11 +21,11 @@ export async function reloadWatched(pid = loadedFor) {
     const server = await api.watchedIds(pid);
     if (loadedFor === pid) set(server);
   } catch {
-    /* indisponible : les marqueurs reviendront au prochain chargement */
+    /* unavailable: the markers will come back on the next load */
   }
 }
 
-/** refresh : relit la liste au montage (pages de catalogue, fiche). */
+/** refresh: re-reads the list on mount (catalogue pages, details page). */
 export function useWatched(refresh = false) {
   const pid = useProfile()?.id ?? 0;
   useEffect(() => {

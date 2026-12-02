@@ -4,7 +4,7 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 const here = () => location.pathname + location.search;
 
-// Position de défilement par page, restaurée au retour arrière.
+// Scroll position per page, restored on going back.
 const scrolls = new Map<string, number>();
 history.scrollRestoration = "manual";
 window.addEventListener("popstate", () => {
@@ -33,7 +33,7 @@ export function navigate(to: string, opts: { replace?: boolean; keepScroll?: boo
   notify();
 }
 
-/** Ajoute, modifie ou retire des paramètres de l'URL courante sans changer de page. */
+/** Adds, changes or removes parameters of the current URL without changing page. */
 export function setParams(p: Record<string, string | null>, opts: { replace?: boolean } = {}) {
   const u = new URL(location.href);
   for (const [k, v] of Object.entries(p)) {

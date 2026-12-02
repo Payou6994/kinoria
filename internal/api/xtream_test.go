@@ -17,7 +17,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// fakeXtream imite un fournisseur Xtream : un film publié deux fois (HD et 4K) et une série de deux épisodes.
+// fakeXtream mimics an Xtream provider: a movie published twice (HD and 4K) and a series with two episodes.
 func fakeXtream(t *testing.T, activeCons ...string) *httptest.Server {
 	t.Helper()
 	api := map[string]string{
@@ -79,44 +79,44 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !a.Syncer.Run(ctx) || a.Syncer.Status().Error != "" {
-		t.Fatalf("synchro : %+v", a.Syncer.Status())
+		t.Fatalf("sync: %+v", a.Syncer.Status())
 	}
 	if s := a.Syncer.Status(); s.Movies != 1 || s.Series != 1 {
-		t.Fatalf("1 film (2 publications regroupées) et 1 série attendus : %+v", s)
+		t.Fatalf("1 movie (2 publications grouped) and 1 series expected: %+v", s)
 	}
 	srv := httptest.NewServer(New(st, a, fstest.MapFS{"index.html": {Data: []byte("x")}}))
 	defer srv.Close()
 	c := newClient(t, srv)
 	if code, body := c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`); code != 201 {
-		t.Fatalf("setup : %d %s", code, body)
+		t.Fatalf("setup: %d %s", code, body)
 	}
-	// Administration : état du compte, catégories, test d'un compte, réglages sans secret.
+	// Administration: account status, categories, account test, settings without secrets.
 	if code, body := c.do("GET", "/api/admin/status", ""); code != 200 || !strings.Contains(body, "0 connexion(s) active(s) sur 2") ||
 		!strings.Contains(body, `"streams":{"active":0,"max":2}`) {
-		t.Fatalf("état : %d %s", code, body)
+		t.Fatalf("status: %d %s", code, body)
 	}
 	if code, body := c.do("GET", "/api/admin/categories", ""); code != 200 || !strings.Contains(body, `{"name":"FR | 4K UHD","count":1}`) || !strings.Contains(body, `{"name":"FR | SÉRIES","count":1}`) {
-		t.Fatalf("catégories : %d %s", code, body)
+		t.Fatalf("categories: %d %s", code, body)
 	}
 	if code, body := c.do("POST", "/api/admin/test/xtream", fmt.Sprintf(`{"url":%q,"user":"u","password":"p"}`, prov.URL)); code != 200 || !strings.Contains(body, `"ok":true`) {
-		t.Fatalf("test du compte : %d %s", code, body)
+		t.Fatalf("account test: %d %s", code, body)
 	}
 	if code, body := c.do("POST", "/api/admin/test/xtream", fmt.Sprintf(`{"url":%q,"user":"u","password":"faux"}`, prov.URL)); code != 200 || !strings.Contains(body, `"ok":false`) {
-		t.Fatalf("mauvais mot de passe : %d %s", code, body)
+		t.Fatalf("wrong password: %d %s", code, body)
 	}
 	if code, body := c.do("POST", "/api/admin/test/xtream/categories", fmt.Sprintf(`{"url":%q,"user":"u","password":"p"}`, prov.URL)); code != 200 ||
 		!strings.Contains(body, `"name":"FR | 4K UHD"`) {
-		t.Fatalf("aperçu des catégories : %d %s", code, body)
+		t.Fatalf("category preview: %d %s", code, body)
 	}
 	if code, body := c.do("GET", "/api/admin/settings", ""); code != 200 || !strings.Contains(body, `"xtreamUser":"u"`) ||
 		!strings.Contains(body, `"xtreamPasswordSet":true`) || strings.Contains(body, `"xtreamPassword":`) {
-		t.Fatalf("réglages : %d %s", code, body)
+		t.Fatalf("settings: %d %s", code, body)
 	}
 
 	movie := titleID(t, st, "Film Test")
 	series := titleID(t, st, "Série Test")
 
-	// Versions : HD par défaut, 4K au choix, qualité lue dans get_vod_info.
+	// Versions: HD by default, 4K on demand, quality read from get_vod_info.
 	code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/sources", movie), "")
 	var srcs struct {
 		Sources []struct {
@@ -126,57 +126,57 @@ func TestXtreamSourceEndToEnd(t *testing.T) {
 		} `json:"sources"`
 	}
 	if code != 200 || json.Unmarshal([]byte(body), &srcs) != nil || len(srcs.Sources) != 2 {
-		t.Fatalf("versions : %d %s", code, body)
+		t.Fatalf("versions: %d %s", code, body)
 	}
 	if srcs.Sources[0].ID != 102 || srcs.Sources[0].Label != "4K · HDR10" || srcs.Sources[1].ID != 101 || srcs.Sources[1].Label != "HD 1080p" || !srcs.Sources[1].Default {
-		t.Fatalf("étiquettes et version par défaut : %s", body)
+		t.Fatalf("labels and default version: %s", body)
 	}
 
-	// Lecture directe (MP4) de chaque version, via la source Xtream.
+	// Direct play (MP4) of each version, through the Xtream source.
 	for src, want := range map[string]string{"": "MOVIE101", "?source=101": "MOVIE101", "?source=102": "MOVIE102"} {
 		if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/stream%s", movie, src), ""); code != 200 || body != want {
-			t.Fatalf("flux %q : %d %q", src, code, body)
+			t.Fatalf("stream %q: %d %q", src, code, body)
 		}
 	}
 	code, body = c.do("GET", fmt.Sprintf("/api/titles/%d/play", movie), "")
 	if code != 200 || !strings.Contains(body, `"mode":"direct"`) || !strings.Contains(body, `"duration":5400`) {
-		t.Fatalf("play : %d %s", code, body)
+		t.Fatalf("play: %d %s", code, body)
 	}
-	// Navigateur sans son Dolby (ac3=0) : MP4 au son E-AC3 converti, MP4 au son AAC toujours lu tel quel.
+	// Browser without Dolby audio (ac3=0): MP4 with E-AC3 audio converted, MP4 with AAC audio always played as is.
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/play?source=102&ac3=0", movie), ""); code != 200 || !strings.Contains(body, `"mode":"remux"`) {
-		t.Fatalf("MP4 E-AC3 sans son Dolby : %d %s", code, body)
+		t.Fatalf("MP4 E-AC3 without Dolby audio: %d %s", code, body)
 	}
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/play?source=101&ac3=0", movie), ""); code != 200 || !strings.Contains(body, `"mode":"direct"`) {
-		t.Fatalf("MP4 AAC : %d %s", code, body)
+		t.Fatalf("MP4 AAC: %d %s", code, body)
 	}
 
-	// Série : épisodes depuis get_series_info, lecture d'un épisode, vignette relayée.
+	// Series: episodes from get_series_info, playing an episode, thumbnail relayed.
 	code, body = c.do("GET", fmt.Sprintf("/api/titles/%d/episodes", series), "")
 	if code != 200 || !strings.Contains(body, `"id":9001`) || !strings.Contains(body, `"id":9002`) ||
 		!strings.Contains(body, fmt.Sprintf(`/api/titles/%d/episodes/9001/image`, series)) || strings.Contains(body, "img.test") {
-		t.Fatalf("épisodes : %d %s", code, body)
+		t.Fatalf("episodes: %d %s", code, body)
 	}
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/stream", series), ""); code != 200 || body != "EPISODE1" {
-		t.Fatalf("épisode : %d %q", code, body)
+		t.Fatalf("episode: %d %q", code, body)
 	}
-	// Versions de la série : la publication 4K se choisit au niveau de la série, et l'épisode garde son identifiant.
+	// Series versions: the 4K publication is chosen at series level, and the episode keeps its id.
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/sources", series), ""); code != 200 || !strings.Contains(body, `"id":501,"label":"4K"`) ||
 		!strings.Contains(body, `"id":500`) {
-		t.Fatalf("versions de la série : %d %s", code, body)
+		t.Fatalf("series versions: %d %s", code, body)
 	}
 	for q, want := range map[string]string{"?source=501&direct=1": "EPISODE1-4K", "?best=1&direct=1": "EPISODE1-4K", "?source=500": "EPISODE1"} {
 		if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/stream%s", series, q), ""); code != 200 || body != want {
-			t.Fatalf("épisode %s : %d %q", q, code, body)
+			t.Fatalf("episode %s: %d %q", q, code, body)
 		}
 	}
 	if code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/episodes/9001/play?source=501", series), ""); code != 200 ||
 		!strings.Contains(body, `"resolution":"4K"`) || !strings.Contains(body, `"id":9001`) {
-		t.Fatalf("épisode 4K : %d %s", code, body)
+		t.Fatalf("4K episode: %d %s", code, body)
 	}
-	// Les identifiants du fournisseur ne sortent jamais vers le navigateur.
+	// Provider credentials never reach the browser.
 	for _, path := range []string{fmt.Sprintf("/api/titles/%d/play", movie), fmt.Sprintf("/api/titles/%d/episodes/9001/play", series)} {
 		if _, body := c.do("GET", path, ""); strings.Contains(body, prov.URL) || strings.Contains(body, "/u/p/") {
-			t.Fatalf("adresse du fournisseur exposée par %s : %s", path, body)
+			t.Fatalf("provider address exposed by %s: %s", path, body)
 		}
 	}
 }
@@ -192,7 +192,7 @@ func titleID(t *testing.T, st *store.Store, name string) int64 {
 			return r.ID
 		}
 	}
-	t.Fatalf("titre %q introuvable : %+v", name, res)
+	t.Fatalf("title %q not found: %+v", name, res)
 	return 0
 }
 
@@ -203,7 +203,7 @@ func firstOr(v []string, def string) string {
 	return def
 }
 
-// Abonnement plein (TV en direct ou autre appareil sur le même compte) : la nouvelle lecture est refusée proprement.
+// Subscription full (live TV or another device on the same account): the new playback is refused cleanly.
 func TestXtreamRefusesWhenAccountIsFull(t *testing.T) {
 	ctx := context.Background()
 	prov := fakeXtream(t, "2")
@@ -224,6 +224,6 @@ func TestXtreamRefusesWhenAccountIsFull(t *testing.T) {
 	c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`)
 	code, body := c.do("GET", fmt.Sprintf("/api/titles/%d/stream", titleID(t, st, "Film Test")), "")
 	if code != http.StatusConflict || !strings.Contains(body, "utilisées hors de Kinoria") {
-		t.Fatalf("compte plein : %d %s", code, body)
+		t.Fatalf("account full: %d %s", code, body)
 	}
 }

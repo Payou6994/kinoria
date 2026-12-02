@@ -40,9 +40,9 @@ type details struct {
 	VoteAverage  float64 `json:"vote_average"`
 	VoteCount    int     `json:"vote_count"`
 	Popularity   float64 `json:"popularity"`
-	Runtime      int     `json:"runtime"` // minutes (films)
+	Runtime      int     `json:"runtime"` // minutes (movies)
 	Adult        bool    `json:"adult"`
-	// Classifications d'âge (profils enfants) : films (release_dates), séries (content_ratings).
+	// Age ratings (kids profiles): movies (release_dates), series (content_ratings).
 	ReleaseDates   releaseDates   `json:"release_dates"`
 	ContentRatings contentRatings `json:"content_ratings"`
 	PosterPath     string         `json:"poster_path"`
@@ -82,7 +82,7 @@ type details struct {
 	} `json:"videos"`
 }
 
-// pickLogo préfère un logo français, puis anglais, puis sans texte.
+// pickLogo prefers a French logo, then English, then one without text.
 func (d *details) pickLogo() string {
 	best, bestRank := "", 99
 	for _, l := range d.Images.Logos {
@@ -97,7 +97,7 @@ func (d *details) pickLogo() string {
 	return best
 }
 
-// pickTrailer préfère une bande-annonce YouTube officielle en français, puis en anglais.
+// pickTrailer prefers an official YouTube trailer in French, then in English.
 func (d *details) pickTrailer() string {
 	best, bestRank := "", 99
 	for _, v := range d.Videos.Results {
@@ -194,7 +194,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 			return nil, err
 		}
 		if d.Overview == "" && !strings.HasPrefix(c.lang, "en") {
-			// Pas de résumé dans la langue choisie (fréquent pour les sorties récentes) : l'anglais plutôt que rien.
+			// No overview in the chosen language (common for recent releases): English rather than nothing.
 			d.Overview = c.overview(ctx, path, id, "en-US")
 		}
 		names := make([]string, 0, len(d.Genres))
@@ -226,7 +226,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 	}
 }
 
-// overview lit seulement le résumé d'un titre dans une autre langue ("" en cas d'échec).
+// overview reads only a title's overview in another language ("" on failure).
 func (c *Client) overview(ctx context.Context, path, id, lang string) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+path+url.PathEscape(id), nil)
 	if err != nil {
@@ -250,14 +250,14 @@ func (c *Client) overview(ctx context.Context, path, id, lang string) string {
 	return d.Overview
 }
 
-// Enrich complète par lots les titres jamais enrichis. Les erreurs réseau laissent le titre en attente.
+// Enrich completes never-enriched titles in batches. Network errors leave the title pending.
 func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 	start := time.Now()
 	done, failed := 0, 0
 	for ctx.Err() == nil {
 		batch, err := st.PendingEnrich(ctx, 500)
 		if err != nil {
-			slog.Error("tmdb: lecture des titres à enrichir", "err", err)
+			slog.Error("tmdb: reading titles to enrich", "err", err)
 			return
 		}
 		if len(batch) == 0 {
@@ -280,10 +280,10 @@ func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 						continue
 					}
 					if e != nil {
-						c.latinize(ctx, st, e) // noms en caractères latins (ticket #23)
+						c.latinize(ctx, st, e) // names in Latin script (ticket #23)
 					}
 					if err := st.SetEnriched(ctx, t.ID, e); err != nil {
-						slog.Error("tmdb: écriture", "id", t.ID, "err", err)
+						slog.Error("tmdb: write", "id", t.ID, "err", err)
 					}
 				}
 			}()
@@ -295,18 +295,18 @@ func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 		wg.Wait()
 		done += len(batch) - batchFailed
 		failed += batchFailed
-		slog.Info("tmdb: enrichissement en cours", "faits", done, "échecs", failed)
+		slog.Info("tmdb: enrichment in progress", "done", done, "failed", failed)
 		if batchFailed == len(batch) {
-			slog.Warn("tmdb: lot entièrement en échec, arrêt (clé invalide ou TMDb injoignable ?)")
+			slog.Warn("tmdb: whole batch failed, stopping (invalid key or TMDb unreachable?)")
 			break
 		}
 	}
-	slog.Info("tmdb: enrichissement terminé", "faits", done, "échecs", failed, "durée", time.Since(start).Round(time.Second))
+	slog.Info("tmdb: enrichment finished", "done", done, "failed", failed, "duration", time.Since(start).Round(time.Second))
 }
 
 const trendingPages = 5
 
-// trending renvoie les ids TMDb de la tendance de la semaine (environ 100 titres), dans l'ordre.
+// trending returns the TMDb ids of the week's trending titles (about 100 titles), in order.
 func (c *Client) trending(ctx context.Context, kind string) ([]string, error) {
 	media := "movie"
 	if kind == "series" {
@@ -345,7 +345,7 @@ func (c *Client) trending(ctx context.Context, kind string) ([]string, error) {
 	return ids, nil
 }
 
-// RefreshTrending met à jour la tendance des films et des séries.
+// RefreshTrending updates the trending movies and series.
 func (c *Client) RefreshTrending(ctx context.Context, st *store.Store) error {
 	for _, kind := range []string{"movie", "series"} {
 		ids, err := c.trending(ctx, kind)
@@ -355,12 +355,12 @@ func (c *Client) RefreshTrending(ctx context.Context, st *store.Store) error {
 		if err != nil {
 			return fmt.Errorf("tendance %s : %w", kind, err)
 		}
-		slog.Info("tmdb: tendance mise à jour", "type", kind, "titres", len(ids))
+		slog.Info("tmdb: trending updated", "type", kind, "titles", len(ids))
 	}
 	return nil
 }
 
-// Test vérifie la clé auprès de TMDb.
+// Test checks the key with TMDb.
 func (c *Client) Test(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/configuration", nil)
 	if err != nil {
@@ -381,7 +381,7 @@ func (c *Client) Test(ctx context.Context) error {
 	return nil
 }
 
-// authorize ajoute la clé : v3 (32 caractères) en paramètre, jeton v4 (JWT) en Bearer.
+// authorize adds the key: v3 (32 characters) as a parameter, v4 token (JWT) as Bearer.
 func (c *Client) authorize(req *http.Request, q url.Values) {
 	if strings.Count(c.key, ".") == 2 {
 		req.Header.Set("Authorization", "Bearer "+c.key)
@@ -392,8 +392,8 @@ func (c *Client) authorize(req *http.Request, q url.Values) {
 	req.Header.Set("Accept", "application/json")
 }
 
-// do envoie la requête ; une erreur réseau ne garde que l'hôte, pas l'adresse complète (la clé v3 est dans la
-// requête : api_key=…), pour qu'elle n'aille ni dans les journaux ni à l'interface.
+// do sends the request; a network error keeps only the host, not the full address (the v3 key is in the
+// request: api_key=…), so that it reaches neither the logs nor the interface.
 func (c *Client) do(req *http.Request) (*http.Response, error) {
 	resp, err := c.http.Do(req)
 	var ue *url.Error

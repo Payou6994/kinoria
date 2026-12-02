@@ -9,21 +9,21 @@ import (
 	"kinoria/internal/store"
 )
 
-// Recommandations par profil (ticket #25) : « Parce que vous avez regardé X » pour les derniers titres regardés,
-// d'après les recommandations TMDb (récupérées à la demande, gardées 14 jours) et limitées au catalogue.
+// Recommendations per profile (ticket #25): "Because you watched X" for the last titles watched, based on
+// TMDb recommendations (fetched on demand, kept 14 days) and limited to the catalog.
 
 const (
-	recsSources = 3                   // titres regardés pris comme point de départ (une rangée chacun)
-	recsRowSize = 20                  // titres par rangée
-	recsMaxAge  = 14 * 24 * time.Hour // recommandations TMDb gardées en cache
+	recsSources = 3                   // watched titles used as starting points (one row each)
+	recsRowSize = 20                  // titles per row
+	recsMaxAge  = 14 * 24 * time.Hour // TMDb recommendations kept in cache
 )
 
 type recsRow struct {
-	Because store.Title   `json:"because"` // titre regardé (nom, type)
+	Because store.Title   `json:"because"` // watched title (name, type)
 	Items   []store.Title `json:"items"`
 }
 
-// recommendations : GET /api/profiles/{pid}/recommendations — rangées « Parce que vous avez regardé… ».
+// recommendations: GET /api/profiles/{pid}/recommendations — "Because you watched…" rows.
 func (s *Server) recommendations(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -57,8 +57,8 @@ func (s *Server) recommendations(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// ensureRecs récupère les recommandations TMDb d'un titre si elles manquent ou ont plus de 14 jours. Sans clé TMDb
-// ou en cas d'échec, les anciennes (s'il y en a) servent.
+// ensureRecs fetches a title's TMDb recommendations if they are missing or older than 14 days. Without a TMDb
+// key or on failure, the old ones (if any) are used.
 func (s *Server) ensureRecs(ctx context.Context, kind, tmdbID string) {
 	at, err := s.st.RecsFetched(ctx, kind, tmdbID)
 	if err != nil || time.Since(at) < recsMaxAge {
@@ -72,10 +72,10 @@ func (s *Server) ensureRecs(ctx context.Context, kind, tmdbID string) {
 	defer cancel()
 	ids, err := tm.Recommendations(ctx, kind, tmdbID)
 	if err != nil {
-		slog.Warn("tmdb : recommandations", "titre", tmdbID, "err", err)
+		slog.Warn("tmdb: recommendations", "title", tmdbID, "err", err)
 		return
 	}
 	if err := s.st.SetRecs(ctx, kind, tmdbID, ids); err != nil {
-		slog.Warn("recommandations : enregistrement", "err", err)
+		slog.Warn("recommendations: save", "err", err)
 	}
 }

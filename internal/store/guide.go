@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Guide des programmes : les émissions des chaînes importées sur une fenêtre courte (quelques heures passées, un jour
-// et demi à venir), remplacées en bloc à chaque import. epg_id est la clé de la chaîne (GuideKey).
+// Program guide: the programs of the imported channels over a short window (a few hours past, a day
+// and a half ahead), replaced as a whole at each import. epg_id is the channel's key (GuideKey).
 
 const guideSchema = `CREATE TABLE IF NOT EXISTS programmes (
 	epg_id      TEXT    NOT NULL,
@@ -21,7 +21,7 @@ const guideSchema = `CREATE TABLE IF NOT EXISTS programmes (
 
 const guideAtKey = "guide_at"
 
-// Programme est une émission enregistrée.
+// Programme is a stored program.
 type Programme struct {
 	EPGID       string    `json:"-"`
 	Start       time.Time `json:"start"`
@@ -31,8 +31,8 @@ type Programme struct {
 	Category    string    `json:"category,omitempty"`
 }
 
-// GuideKey est la clé sous laquelle les programmes d'une chaîne sont rangés : son identifiant de guide en minuscules,
-// ou « ch:<id> » quand la chaîne n'en a pas (programmes trouvés par son nom dans un guide externe).
+// GuideKey is the key under which a channel's programs are stored: its guide ID in lowercase,
+// or "ch:<id>" when the channel has none (programs found by its name in an external guide).
 func GuideKey(c Channel) string {
 	if c.EPGID != "" {
 		return strings.ToLower(c.EPGID)
@@ -40,7 +40,7 @@ func GuideKey(c Channel) string {
 	return "ch:" + strconv.FormatInt(c.Key, 10)
 }
 
-// ReplaceGuide remplace tout le guide par ces programmes et note la date de l'import.
+// ReplaceGuide replaces the whole guide with these programs and records the import date.
 func (s *Store) ReplaceGuide(ctx context.Context, progs []Programme, at time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -67,15 +67,15 @@ func (s *Store) ReplaceGuide(ctx context.Context, progs []Programme, at time.Tim
 	return tx.Commit()
 }
 
-// SetGuideAt note un import du guide sans toucher aux programmes (guide reçu vide : on garde l'ancien, sans le
-// relire à chaque synchro).
+// SetGuideAt records a guide import without touching the programs (guide received empty: the old one is kept,
+// without rereading it at each sync).
 func (s *Store) SetGuideAt(ctx context.Context, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
 		guideAtKey, strconv.FormatInt(at.Unix(), 10))
 	return err
 }
 
-// ChannelNowNext renvoie l'émission en cours et la suivante d'une seule chaîne, avec leurs résumés.
+// ChannelNowNext returns the current and next program of a single channel, with their descriptions.
 func (s *Store) ChannelNowNext(ctx context.Context, key string, at time.Time) ([]Programme, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, description, category FROM programmes
 		WHERE epg_id = ? AND stop > ? ORDER BY start LIMIT 2`, key, at.Unix())
@@ -96,7 +96,7 @@ func (s *Store) ChannelNowNext(ctx context.Context, key string, at time.Time) ([
 	return out, rows.Err()
 }
 
-// GuideAt renvoie la date du dernier import du guide (zéro s'il n'y en a jamais eu).
+// GuideAt returns the date of the last guide import (zero if there never was one).
 func (s *Store) GuideAt(ctx context.Context) time.Time {
 	var v string
 	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, guideAtKey).Scan(&v); err != nil {
@@ -109,8 +109,8 @@ func (s *Store) GuideAt(ctx context.Context) time.Time {
 	return time.Unix(n, 0)
 }
 
-// NowNext renvoie, pour chaque identifiant de guide, l'émission en cours à at et la suivante (au plus deux, dans
-// l'ordre), sans leurs résumés (liste des chaînes : réponse légère). Seules les émissions des 6 h à venir sont lues.
+// NowNext returns, for each guide ID, the program airing at at and the next one (at most two, in
+// order), without their descriptions (channel list: light response). Only programs in the next 6 h are read.
 func (s *Store) NowNext(ctx context.Context, at time.Time) (map[string][]Programme, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT epg_id, start, stop, title, '', category FROM (
 		SELECT epg_id, start, stop, title, category, row_number() OVER (PARTITION BY epg_id ORDER BY start) AS n
@@ -133,7 +133,7 @@ func (s *Store) NowNext(ctx context.Context, at time.Time) (map[string][]Program
 	return out, rows.Err()
 }
 
-// Schedule renvoie les émissions des clés de guide données qui chevauchent [from, to), par clé et dans l'ordre.
+// Schedule returns the programs of the given guide keys that overlap [from, to), per key and in order.
 func (s *Store) Schedule(ctx context.Context, keys []string, from, to time.Time) (map[string][]Programme, error) {
 	out := map[string][]Programme{}
 	if len(keys) == 0 {
@@ -146,9 +146,9 @@ func (s *Store) Schedule(ctx context.Context, keys []string, from, to time.Time)
 		args = append(args, k)
 	}
 	args = append(args, to.Unix(), from.Unix())
-	// Seuls des « ? » sont ajoutés à la requête ; les valeurs passent en paramètres.
+	// Only "?" are added to the query; the values are passed as parameters.
 	query := `SELECT epg_id, start, stop, title, description, category FROM programmes
-		WHERE epg_id IN (` + strings.Join(marks, ",") + `) AND start < ? AND stop > ? ORDER BY epg_id, start` // #nosec G202 -- marqueurs « ? » uniquement
+		WHERE epg_id IN (` + strings.Join(marks, ",") + `) AND start < ? AND stop > ? ORDER BY epg_id, start` // #nosec G202 -- "?" placeholders only
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

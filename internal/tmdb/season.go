@@ -9,8 +9,8 @@ import (
 	"strconv"
 )
 
-// SeasonEpisode est un épisode tel que TMDb le décrit (titre, résumé, image) : il complète ceux du fournisseur, qui
-// n'ont souvent qu'un numéro.
+// SeasonEpisode is an episode as TMDb describes it (title, overview, image): it completes the provider's, which
+// often only have a number.
 type SeasonEpisode struct {
 	Number   int     `json:"episode_number"`
 	Name     string  `json:"name"`
@@ -21,7 +21,7 @@ type SeasonEpisode struct {
 	Runtime  int     `json:"runtime"`
 }
 
-// StillURL renvoie l'adresse de l'image de l'épisode (largeur 300), ou "".
+// StillURL returns the address of the episode image (width 300), or "".
 func (e SeasonEpisode) StillURL() string {
 	if e.Still == "" {
 		return ""
@@ -29,7 +29,7 @@ func (e SeasonEpisode) StillURL() string {
 	return imgBase + "w300" + e.Still
 }
 
-// Season lit les épisodes d'une saison d'une série TMDb (ErrNotFound si la saison n'existe pas).
+// Season reads the episodes of a season of a TMDb series (ErrNotFound if the season does not exist).
 func (c *Client) Season(ctx context.Context, tvID string, season int) ([]SeasonEpisode, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/tv/"+url.PathEscape(tvID)+"/season/"+strconv.Itoa(season), nil)
 	if err != nil {

@@ -7,16 +7,16 @@ import (
 	"time"
 )
 
-// TV en direct : les chaînes du compte (une ligne par chaîne du fournisseur) et les favoris de chaque profil.
-// Les favoris gardent le nom de la chaîne : après un changement de source (identifiants différents), ils sont
-// rattachés aux nouvelles chaînes de même nom (RelinkFavorites).
+// Live TV: the account's channels (one row per provider channel) and each profile's favorites.
+// Favorites keep the channel name: after a source change (different IDs), they are
+// reattached to the new channels with the same name (RelinkFavorites).
 
 const channelsSchema = `CREATE TABLE IF NOT EXISTS channels (
-	stream_key INTEGER PRIMARY KEY,           -- stream_id chez la source
-	num        INTEGER NOT NULL DEFAULT 0,    -- numéro chez le fournisseur (ordre d'affichage)
-	name       TEXT    NOT NULL,              -- nom nettoyé
-	raw_name   TEXT    NOT NULL DEFAULT '',   -- nom brut chez le fournisseur
-	logo       TEXT    NOT NULL DEFAULT '',   -- adresse chez la source : jamais envoyée au navigateur
+	stream_key INTEGER PRIMARY KEY,           -- stream_id at the source
+	num        INTEGER NOT NULL DEFAULT 0,    -- number at the provider (display order)
+	name       TEXT    NOT NULL,              -- cleaned name
+	raw_name   TEXT    NOT NULL DEFAULT '',   -- raw name at the provider
+	logo       TEXT    NOT NULL DEFAULT '',   -- address at the source: never sent to the browser
 	category   TEXT    NOT NULL DEFAULT '',
 	epg_id     TEXT    NOT NULL DEFAULT '',
 	archive    INTEGER NOT NULL DEFAULT 0,
@@ -31,7 +31,7 @@ const favoritesSchema = `CREATE TABLE IF NOT EXISTS channel_favorites (
 	PRIMARY KEY (profile_id, stream_key)
 )`
 
-// Channel est une chaîne enregistrée.
+// Channel is a stored channel.
 type Channel struct {
 	Key      int64
 	Num      int
@@ -43,7 +43,7 @@ type Channel struct {
 	Archive  bool
 }
 
-// UpsertChannels enregistre les chaînes reçues et marque leur présence (seen_at) pour la purge de fin de synchro.
+// UpsertChannels saves the received channels and marks their presence (seen_at) for the end-of-sync purge.
 func (s *Store) UpsertChannels(ctx context.Context, chs []Channel, seen time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -67,13 +67,13 @@ func (s *Store) UpsertChannels(ctx context.Context, chs []Channel, seen time.Tim
 	return tx.Commit()
 }
 
-// StaleChannels compte les chaînes enregistrées et celles qui n'ont pas été vues depuis before.
+// StaleChannels counts the stored channels and those not seen since before.
 func (s *Store) StaleChannels(ctx context.Context, before time.Time) (total, stale int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(seen_at < ?), 0) FROM channels`, before.Unix()).Scan(&total, &stale)
 	return
 }
 
-// PurgeChannels retire les chaînes qui n'ont pas été vues depuis before.
+// PurgeChannels removes the channels not seen since before.
 func (s *Store) PurgeChannels(ctx context.Context, before time.Time) (int64, error) {
 	r, err := s.db.ExecContext(ctx, `DELETE FROM channels WHERE seen_at < ?`, before.Unix())
 	if err != nil {
@@ -82,7 +82,7 @@ func (s *Store) PurgeChannels(ctx context.Context, before time.Time) (int64, err
 	return r.RowsAffected()
 }
 
-// DropChannels retire des chaînes précises (catégories exclues par l'administrateur).
+// DropChannels removes specific channels (categories excluded by the administrator).
 func (s *Store) DropChannels(ctx context.Context, keys []int64) (int64, error) {
 	var n int64
 	for _, k := range keys {
@@ -104,7 +104,7 @@ func scanChannel(sc interface{ Scan(...any) error }) (Channel, error) {
 	return c, err
 }
 
-// Channels renvoie toutes les chaînes, dans l'ordre du fournisseur (numéro, puis nom ; sans numéro à la fin).
+// Channels returns all channels, in provider order (number, then name; those without a number last).
 func (s *Store) Channels(ctx context.Context) ([]Channel, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+channelCols+` FROM channels ORDER BY num = 0, num, name COLLATE NOCASE`)
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *Store) Channels(ctx context.Context) ([]Channel, error) {
 	return out, rows.Err()
 }
 
-// Channel renvoie une chaîne (ok faux si elle est inconnue).
+// Channel returns a channel (ok false if it is unknown).
 func (s *Store) Channel(ctx context.Context, key int64) (Channel, bool, error) {
 	c, err := scanChannel(s.db.QueryRowContext(ctx, `SELECT `+channelCols+` FROM channels WHERE stream_key = ?`, key))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -131,8 +131,8 @@ func (s *Store) Channel(ctx context.Context, key int64) (Channel, bool, error) {
 	return c, err == nil, err
 }
 
-// ChannelVersions renvoie les autres chaînes du même identifiant de guide (versions FHD, HD, SD d'une même chaîne),
-// sans la chaîne elle-même ; aucune si l'identifiant est vide.
+// ChannelVersions returns the other channels with the same guide ID (FHD, HD, SD versions of the same channel),
+// without the channel itself; none if the ID is empty.
 func (s *Store) ChannelVersions(ctx context.Context, c Channel) ([]Channel, error) {
 	out := []Channel{}
 	if c.EPGID == "" {
@@ -153,7 +153,7 @@ func (s *Store) ChannelVersions(ctx context.Context, c Channel) ([]Channel, erro
 	return out, rows.Err()
 }
 
-// ChannelCategoryCounts compte les chaînes importées par catégorie du fournisseur.
+// ChannelCategoryCounts counts the imported channels per provider category.
 func (s *Store) ChannelCategoryCounts(ctx context.Context) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT category, count(*) FROM channels GROUP BY category`)
 	if err != nil {
@@ -172,7 +172,7 @@ func (s *Store) ChannelCategoryCounts(ctx context.Context) (map[string]int, erro
 	return out, rows.Err()
 }
 
-// ChannelFavorites renvoie les chaînes favorites d'un profil, de la plus récemment ajoutée à la plus ancienne.
+// ChannelFavorites returns a profile's favorite channels, from the most recently added to the oldest.
 func (s *Store) ChannelFavorites(ctx context.Context, profile int64) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT stream_key FROM channel_favorites WHERE profile_id = ? ORDER BY added_at DESC`, profile)
 	if err != nil {
@@ -190,7 +190,7 @@ func (s *Store) ChannelFavorites(ctx context.Context, profile int64) ([]int64, e
 	return out, rows.Err()
 }
 
-// SetChannelFavorite ajoute ou retire une chaîne des favoris d'un profil. found est faux si la chaîne est inconnue.
+// SetChannelFavorite adds or removes a channel from a profile's favorites. found is false if the channel is unknown.
 func (s *Store) SetChannelFavorite(ctx context.Context, profile, key int64, fav bool) (found bool, err error) {
 	if !fav {
 		_, err = s.db.ExecContext(ctx, `DELETE FROM channel_favorites WHERE profile_id = ? AND stream_key = ?`, profile, key)
@@ -205,8 +205,8 @@ func (s *Store) SetChannelFavorite(ctx context.Context, profile, key int64, fav 
 	return true, err
 }
 
-// RelinkFavorites rattache les favoris dont la chaîne n'existe plus (changement de source, renumérotation) à une
-// chaîne de même nom. Renvoie le nombre de favoris rattachés.
+// RelinkFavorites reattaches the favorites whose channel no longer exists (source change, renumbering) to a
+// channel with the same name. Returns the number of reattached favorites.
 func (s *Store) RelinkFavorites(ctx context.Context) (int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT f.profile_id, f.stream_key, f.name FROM channel_favorites f
 		WHERE f.name <> '' AND NOT EXISTS (SELECT 1 FROM channels c WHERE c.stream_key = f.stream_key)`)

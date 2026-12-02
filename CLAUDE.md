@@ -1,95 +1,113 @@
-# Kinoria — notes pour Claude Code
+# Kinoria — notes for Claude Code
 
-Interface de streaming auto-hébergée « façon Netflix » pour les films et séries d'un compte Xtream Codes.
+Self-hosted "Netflix-like" streaming interface for the movies and series of an Xtream Codes account.
 
-**But global : un serveur multimédia IPTV de haute fidélité, image et son.** 4K, HDR10, HLG, Dolby Vision ; son
-d'origine sans perte (TrueHD, DTS-HD MA, Atmos) ; et une interface à la hauteur, soignée et cohérente avec le style
-« Avant-première » sur chaque support (web, TV, iPhone, lecteurs natifs compris). Chaque choix (catalogue, serveur, clients, interface) se juge
-d'abord là-dessus : préférer recopier que réencoder ; les applications natives (Kinoria TV, iOS) lisent le fichier
-d'origine, la conversion est réservée au navigateur.
+**Overall goal: a high-fidelity IPTV media server, picture and sound.** 4K, HDR10, HLG, Dolby Vision; lossless
+original audio (TrueHD, DTS-HD MA, Atmos); and an interface to match, polished and consistent with the
+"Avant-première" style on every device (web, TV, iPhone, native players included). Every choice (catalogue, server,
+clients, interface) is judged on this first: prefer copying over re-encoding; the native apps (Kinoria TV, iOS) play
+the original file, conversion is reserved for the browser.
 
-Réponses, commentaires de code et documentation en français ; messages de commit en anglais.
+## Languages
+
+- Answers to the user: in French.
+- Everything development-related is in English: code comments, log messages, documentation, commit messages, PR
+  titles and bodies, issues, release notes.
+- The user interface is bilingual (French and English via i18n, see Rules).
 
 ## Architecture
 
-- `cmd/kinoria` : point d'entrée (serveur HTTP + tâches de fond).
-- `internal/app` : configuration serveur stockée en base (compte Xtream, TMDb, catégories, synchro), clients recréés à chaud, boucles de synchro, d'enrichissement et de tendance.
-- `internal/store` : SQLite (modernc, sans CGO). Migrations par ajout de colonnes dans `migrate()`. Comptes, sessions, profils, Ma liste, réglages.
-- `internal/catalog` : synchronisation source → SQLite, regroupement des publications d'un même titre, nettoyage des noms, exclusion par catégories et genres.
-- `internal/tmdb` : enrichissement (résumé, genres, logos, distribution, bandes-annonces, affiches) et tendance hebdomadaire (Top 10).
-- `internal/source` : interface commune des sources (catalogue, fiches, épisodes, flux) et types partagés.
-  Conception : `docs/conception-sources.md`.
-- Plusieurs sources (`internal/app/sources.go`, `router.go`) : la n° 1 est le compte des réglages, les suivantes
-  (Xtream ou liste M3U, `internal/m3u`) sont dans `sources_extra`. Les clés de flux portent leur source
-  (`store.EncodeKey` : (n° − 1) × 2⁴⁰ + identifiant ; inchangées pour la n° 1) ; l'aiguilleur `router` envoie chaque
-  demande à la bonne source ; connexions comptées par source ; lecture qui bascule sur une autre source si la
-  sienne est occupée (`api/failover.go`).
-- `internal/xtream` : client `player_api.php` (JSON tolérant, identifiants masqués dans les erreurs) et adaptateur
-  `source.Source` ; les flux suivent la redirection vers le serveur de diffusion, réutilisée entre les sauts.
-- `internal/play` : lecture directe (MP4, Range relayé) ou remux ffmpeg à la volée (MKV/TS → MP4 fragmenté, son AAC).
-- `internal/api` : routes HTTP, authentification par cookie de session (bcrypt), administration (`/api/admin/*`).
-- `tv/` : application Android (Kotlin, une activité WebView plein écran) : interface TV sur Fire TV / Android TV,
-  interface tactile sur téléphone et tablette (`isTelevision()`, identifiant « KinoriaAndroid », pont « KinoriaApp »). Touches de la
-  télécommande traduites pour l'interface (lecture/pause = k, avance = l, retour = j ; Retour passe d'abord par
-  `window.kinoriaBack`), évènements `kinoria-hide` / `kinoria-show` à la mise en arrière-plan. APK signé construit par
-  `.github/workflows/tv.yml` (secrets KINORIA_TV_KEYSTORE / KINORIA_TV_PASSWORD), publié dans la version GitHub « tv ».
-  Navigation à la télécommande côté web : `web/src/nav.ts` (rangées `data-nav-row` / `data-nav-item`, sinon repli géométrique).
-- `ios/` : application Kinoria pour iPhone et iPad (SwiftUI, une vue web plein écran, identifiant « KinoriaiOS »),
-  projet généré par XcodeGen (`ios/project.yml`), IPA non signée construite par `.github/workflows/ios.yml` (macOS)
-  et publiée dans la version GitHub « ios ».
-- Lecture HLS (`internal/api/hls.go`, `internal/play/hls.go`, `web/src/hls.ts`) : Safari et l'application iOS
-  reçoivent les conversions et la TV en direct en segments HLS (?hls=1 ouvre une session qui rejoue la lecture
-  habituelle et la découpe sans réencodage ; DELETE /api/hls/{sid} la ferme).
-- API documentée : `internal/api/openapi.yaml` (servie à /api/openapi.yaml) ; `TestOpenAPICoversRoutes` exige une
-  entrée par route déclarée dans `api.go`.
-- `web/` : React 18 + TypeScript + Vite, embarqué dans le binaire (`web/dist`). Style « Avant-première » dans `src/theme.css` (noir neutre, ivoire, vermillon en aplats seulement, Archivo, résumés en Source Serif 4, angles vifs, focus blanc « projecteur ») ; mêmes couleurs dans `tv/` et `ios/`.
+- `cmd/kinoria`: entry point (HTTP server + background tasks).
+- `internal/app`: server configuration stored in the database (Xtream account, TMDb, categories, sync), clients
+  recreated on the fly, sync, enrichment and trending loops.
+- `internal/store`: SQLite (modernc, no CGO). Migrations by adding columns in `migrate()`. Accounts, sessions,
+  profiles, My list, settings.
+- `internal/catalog`: source → SQLite synchronisation, grouping of releases of the same title, name cleaning,
+  exclusion by categories and genres.
+- `internal/tmdb`: enrichment (summary, genres, logos, cast, trailers, posters) and weekly trending (Top 10).
+- `internal/source`: common interface of sources (catalogue, details, episodes, streams) and shared types.
+  Design: `docs/conception-sources.md`.
+- Multiple sources (`internal/app/sources.go`, `router.go`): source no. 1 is the account from the settings, the
+  following ones (Xtream or M3U playlist, `internal/m3u`) are in `sources_extra`. Stream keys carry their source
+  (`store.EncodeKey`: (no. − 1) × 2⁴⁰ + id; unchanged for no. 1); the `router` sends each request to the right
+  source; connections are counted per source; playback falls back to another source if its own is busy
+  (`api/failover.go`).
+- `internal/xtream`: `player_api.php` client (tolerant JSON, credentials masked in errors) and `source.Source`
+  adapter; streams follow the redirect to the streaming server, reused between hops.
+- `internal/play`: direct playback (MP4, Range forwarded) or on-the-fly ffmpeg remux (MKV/TS → fragmented MP4, AAC
+  audio).
+- `internal/api`: HTTP routes, session cookie authentication (bcrypt), administration (`/api/admin/*`).
+- `tv/`: Android app (Kotlin, a single full-screen WebView activity): TV interface on Fire TV / Android TV, touch
+  interface on phones and tablets (`isTelevision()`, identifier "KinoriaAndroid", bridge "KinoriaApp"). Remote keys
+  translated for the interface (play/pause = k, forward = l, rewind = j; Back goes through `window.kinoriaBack`
+  first), `kinoria-hide` / `kinoria-show` events when going to the background. Signed APK built by
+  `.github/workflows/tv.yml` (secrets KINORIA_TV_KEYSTORE / KINORIA_TV_PASSWORD), published in the "tv" GitHub
+  release. Remote navigation on the web side: `web/src/nav.ts` (`data-nav-row` / `data-nav-item` rows, otherwise
+  geometric fallback).
+- `ios/`: Kinoria app for iPhone and iPad (SwiftUI, a single full-screen web view, identifier "KinoriaiOS"), project
+  generated by XcodeGen (`ios/project.yml`), unsigned IPA built by `.github/workflows/ios.yml` (macOS) and published
+  in the "ios" GitHub release.
+- HLS playback (`internal/api/hls.go`, `internal/play/hls.go`, `web/src/hls.ts`): Safari and the iOS app receive
+  conversions and live TV as HLS segments (?hls=1 opens a session that replays the usual playback and segments it
+  without re-encoding; DELETE /api/hls/{sid} closes it).
+- Documented API: `internal/api/openapi.yaml` (served at /api/openapi.yaml); `TestOpenAPICoversRoutes` requires one
+  entry per route declared in `api.go`.
+- `web/`: React 18 + TypeScript + Vite, embedded in the binary (`web/dist`). "Avant-première" style in
+  `src/theme.css` (neutral black, ivory, vermilion in flat areas only, Archivo, summaries in Source Serif 4, sharp
+  corners, white "spotlight" focus); same colours in `tv/` and `ios/`.
 
-## Règles
+## Rules
 
-- Tout passe par la source configurée (`internal/source`). Les appels qui touchent le fournisseur
-  (fiches `get_vod_info`, épisodes, lecture) ne partent qu'à la demande d'un utilisateur et sont mis en cache.
-  Les adresses de flux et identifiants de la source ne vont jamais au navigateur ni dans les journaux.
-- Ne jamais renvoyer de secret (mot de passe Xtream, clé TMDb) à l'interface.
-- Aucune configuration par variable d'environnement (hors `KINORIA_ADDR` et `KINORIA_DB`) : tout se règle dans l'interface.
-- Interface en français et en anglais (langue choisie par profil) : tout texte affiché passe par `t("texte français")`
-  (`web/src/i18n.ts`), sa traduction dans `web/src/i18n/en/` ; messages du serveur traduits par
-  `internal/api/messages_en.go` (en-tête Accept-Language). `npm run i18n` refuse un texte en dur ou non traduit.
-- Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run i18n && npm run build`.
+- Everything goes through the configured source (`internal/source`). Calls that hit the provider (`get_vod_info`
+  details, episodes, playback) only go out on a user's request and are cached. Stream URLs and source credentials
+  never go to the browser nor into the logs.
+- Never return a secret (Xtream password, TMDb key) to the interface.
+- No configuration through environment variables (except `KINORIA_ADDR` and `KINORIA_DB`): everything is set in the
+  interface.
+- Interface in French and English (language chosen per profile): every displayed text goes through
+  `t("texte français")` (`web/src/i18n.ts`), its translation in `web/src/i18n/en/`; server messages translated by
+  `internal/api/messages_en.go` (Accept-Language header). French texts are the i18n source keys: do not translate
+  them in the code. `npm run i18n` rejects hard-coded or untranslated text.
+- Test before committing: `gofmt -l .`, `go vet ./...`, `go test ./...`,
+  `cd web && npx tsc --noEmit && npm run i18n && npm run build`.
 
 ## Interface
 
-- La maquette du style « Avant-première » est la référence de tout choix visuel (web, TV, iOS) :
-  `docs/maquette-avant-premiere.html`, publiée sur https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT.
-- Un élément absent de la maquette (écran, icône, couleur, état) y est d'abord ajouté, la maquette republiée et la
-  copie de `docs/` mise à jour, puis seulement codé.
-- Icônes : `scripts/make_icons.py` (PNG du web et d'iOS) ; vecteurs TV dans `tv/app/src/main/res/drawable`.
+- The "Avant-première" style mockup is the reference for every visual choice (web, TV, iOS):
+  `docs/maquette-avant-premiere.html`, published at https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT.
+- An element missing from the mockup (screen, icon, colour, state) is first added to it, the mockup republished and
+  the copy in `docs/` updated, and only then coded.
+- Icons: `scripts/make_icons.py` (web and iOS PNGs); TV vectors in `tv/app/src/main/res/drawable`.
 
 ## Pull requests
 
-- Toute modification passe par une branche (`type/sujet`, ex. `fix/recherche-tv`) et une pull request vers `main` ;
-  jamais de push direct sur `main` (le dépôt est privé : GitHub ne peut pas l'imposer, c'est une règle de travail).
-- Titre de PR et commits en anglais, corps de PR en français (modèle `.github/pull_request_template.md`), `Fixes #n`.
-- Vérifications automatiques sur chaque PR : `image` (tests Go et front seulement), `securite` (govulncheck, gosec,
-  npm audit, gitleaks) et `tv` si `tv/` change. L'image (amd64 + arm64) et Trivy ne tournent qu'après la fusion sur
-  `main` (et Trivy chaque lundi) ; l'application iOS (Mac, minutes comptées dix fois) seulement à la demande. Minutes
-  GitHub Actions limitées (dépôt privé gratuit) : tout vérifier en local et sur l'instance d'essai, pousser peu.
-- La fusion (squash) se fait seulement sur accord explicite de l'utilisateur, vérifications vertes ; la fusion sur
-  `main` construit et publie l'image à déployer.
-- Dependabot ouvre chaque lundi des PR de mise à jour (Go, npm, Gradle, Docker, actions GitHub).
+- Every change goes through a branch (`type/topic`, e.g. `fix/tv-search`) and a pull request to `main`. The
+  repository is public and `main` is protected by GitHub: pull request required, required checks `build`, `Go`,
+  `Front` and `Secrets`, linear history, no force push.
+- PR title, PR body and commits in English; the body follows the template `.github/pull_request_template.md`, with
+  `Fixes #n`.
+- Automatic checks on each PR: `image` (Go and front-end tests only), `securite` (govulncheck, gosec, npm audit,
+  gitleaks) and `tv` if `tv/` changes. The image (amd64 + arm64) and Trivy only run after the merge on `main` (and
+  Trivy every Monday); the iOS app (Mac runner) only on demand. Verify everything locally and on the trial instance
+  first, push sparingly.
+- Merging (squash) only happens with the user's explicit approval and green checks; the merge on `main` builds and
+  publishes the `edge` image.
+- Dependabot opens update PRs every Monday (Go, npm, Gradle, Docker, GitHub Actions).
 
-## Développement local
+## Local development
 
 ```sh
 cd web && npm install && npm run build && cd ..
-KINORIA_DB=./dev.db KINORIA_ADDR=127.0.0.1:8080 go run ./cmd/kinoria   # premier lancement : admin puis assistant
-cd web && npx vite                                                       # front à chaud sur :5173, /api relayé vers :8080
+KINORIA_DB=./dev.db KINORIA_ADDR=127.0.0.1:8080 go run ./cmd/kinoria   # first launch: admin then wizard
+cd web && npx vite                                                       # hot-reloaded front end on :5173, /api proxied to :8080
 ```
 
-Tester l'interface TV sur le PC : instance de test `kinoria-vierge` (:8081) + front à chaud `kinoria-web` (:5173, Vite,
-`KINORIA_API` = serveur visé), fenêtre 960 × 540 et `?tv=1` (mode TV retenu dans le navigateur, `?tv=0` pour le
-couper) ; flèches du clavier = télécommande. La vraie TV (adb) ne sert qu'aux décodeurs et au lecteur natif.
+Testing the TV interface on the PC: test instance `kinoria-vierge` (:8081) + hot-reloaded front end `kinoria-web`
+(:5173, Vite, `KINORIA_API` = target server), 960 × 540 window and `?tv=1` (TV mode remembered in the browser,
+`?tv=0` to turn it off); keyboard arrows = remote. The real TV (adb) is only needed for decoders and the native
+player.
 
-Sans compte Xtream configuré, l'administrateur arrive sur l'assistant de premier démarrage (fournisseur, TMDb, catégories).
+Without a configured Xtream account, the administrator lands on the first-start wizard (provider, TMDb, categories).
 
 ## Versioning and deployment
 
@@ -103,18 +121,19 @@ Sans compte Xtream configuré, l'administrateur arrive sur l'assistant de premie
   `api.Commit`). APK and iOS app: last release tag plus build number (`1.0.0-57`).
 - Server side: recreate the container with an image pull.
 
-## Feuille de route
+## Roadmap
 
-La référence est l'onglet « Feuille de route » de l'étude dans Claude Docs :
-https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (le lire avant de choisir quoi faire).
-On suit les phases dans l'ordre, une à la fois ; une idée hors de la phase en cours va dans « Idées en attente ».
-Le détail se suit dans les tickets GitHub (Payou6994/kinoria) : un jalon par phase, un ticket par étape, étiquette
-`idée` pour les idées en attente, étiquettes de zone (`serveur`, `interface`, `lecture`, `catalogue`, `admin`, `tv`).
-Tout ce qui est reporté devient un ticket ; les commits qui en traitent un le citent (`Fixes #n`).
+The reference is the "Feuille de route" (roadmap) tab of the study in Claude Docs:
+https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (read it before choosing what to do).
+Phases are followed in order, one at a time; an idea outside the current phase goes to "Idées en attente" (pending
+ideas). Details are tracked in GitHub issues (Payou6994/kinoria): one milestone per phase ("Phase 1 — Server
+foundation" … "Phase 6 — Release"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
+`playback`, `catalog`, `admin`, `tv`, `high-fidelity`). Everything postponed becomes an issue; commits that address
+one cite it (`Fixes #n`).
 
-1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage, nettoyage.
-2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
-3. TV en direct : chaînes, lecture, guide des programmes, partage d'une connexion, arbitrage commun.
-4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
-5. Clients : PWA, transcodage matériel, Android TV, API documentée.
-6. Publication : identité, image multi-architecture, anglais, sécurité et licence.
+1. Server foundation: category sorting, large-scale TMDb enrichment, first-start wizard, cleanup.
+2. Movies and series: resume playback, watched / unwatched, subtitles, pages and filters.
+3. Live TV: channels, playback, programme guide, sharing a connection, common arbitration.
+4. Plex-style multi-user: invitations, permissions, current activity, history, backup.
+5. Clients: PWA, hardware transcoding, Android TV, documented API.
+6. Release: identity, multi-architecture image, English, security and license.

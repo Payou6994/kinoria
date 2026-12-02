@@ -24,20 +24,20 @@ var sample = string(rune(0xFEFF)) + "#EXTM3U\n" +
 func TestParse(t *testing.T) {
 	es, err := Parse(strings.NewReader(sample))
 	if err != nil || len(es) != 4 {
-		t.Fatalf("entrées : %d, %v", len(es), err)
+		t.Fatalf("entries: %d, %v", len(es), err)
 	}
 	tf1 := es[0]
 	if tf1.Name != "TF1 HD" || tf1.EPGID != "tf1.fr" || tf1.Group != "FRANCE, HD" || tf1.Key != 12345 || tf1.Logo == "" {
-		t.Errorf("TF1 : %+v", tf1)
+		t.Errorf("TF1: %+v", tf1)
 	}
 	if !es[1].IsMovie || es[1].Key != 777 || es[1].Name != "Heat (1995)" {
-		t.Errorf("film : %+v", es[1])
+		t.Errorf("movie: %+v", es[1])
 	}
 	if !es[2].IsSeries {
-		t.Errorf("série : %+v", es[2])
+		t.Errorf("series: %+v", es[2])
 	}
 	if es[3].Key <= 0 || es[3].Key >= 1<<39 || es[3].Name != "Radio libre" {
-		t.Errorf("adresse sans numéro : %+v", es[3])
+		t.Errorf("address without a number: %+v", es[3])
 	}
 }
 
@@ -53,11 +53,11 @@ func TestClient(t *testing.T) {
 	c := New(srv.URL+"/liste.m3u", "")
 	chs, err := c.Channels(context.Background())
 	if err != nil || len(chs) != 2 {
-		t.Fatalf("chaînes : %+v, %v", chs, err)
+		t.Fatalf("channels: %+v, %v", chs, err)
 	}
 	var movies []source.Item
 	if err := c.Each(context.Background(), "movie", func(items []source.Item, _ int) error { movies = items; return nil }); err != nil || len(movies) != 1 || movies[0].Container != "mkv" {
-		t.Fatalf("films : %+v, %v", movies, err)
+		t.Fatalf("movies: %+v, %v", movies, err)
 	}
 	resp, err := c.Stream(source.Ref{ID: "12345"}).Open(context.Background(), "")
 	if err != nil {
@@ -66,6 +66,6 @@ func TestClient(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if string(b) != "flux /live/u/p/12345.ts" {
-		t.Fatalf("flux : %q", b)
+		t.Fatalf("stream: %q", b)
 	}
 }

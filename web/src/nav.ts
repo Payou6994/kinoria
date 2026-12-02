@@ -1,11 +1,11 @@
-// Navigation au clavier ou à la télécommande : flèches entre vignettes et rangées, Entrée pour ouvrir, Retour pour revenir.
-// Une rangée porte data-nav-row, ses éléments focusables data-nav-item.
+// Keyboard or remote navigation: arrows between tiles and rows, Enter to open, Back to go back.
+// A row carries data-nav-row, its focusable elements data-nav-item.
 
 import { tvApp } from "./device";
 
 /**
- * Défilement : immédiat sur la TV. Un défilement animé à chaque appui (touche maintenue : une dizaine par seconde)
- * s'empile et fait ramer le navigateur de la télévision.
+ * Scrolling: instant on the TV. An animated scroll on every key press (key held: about ten per second)
+ * piles up and makes the TV browser lag.
  */
 const SCROLL: ScrollBehavior = tvApp ? "auto" : "smooth";
 
@@ -19,14 +19,14 @@ function items(row: Element): HTMLElement[] {
 }
 
 /**
- * Rangées de la page, sans les mesurer : seules celles dont on a besoin le sont ensuite (le guide des programmes en a
- * ~1 000, les mesurer toutes à chaque touche forçait une mise en page complète).
+ * Rows of the page, without measuring them: only the ones needed are measured afterwards (the programme guide has
+ * ~1,000 of them, measuring them all on every key press forced a full layout).
  */
 function rows(): Element[] {
   return Array.from(document.querySelectorAll(ROW));
 }
 
-/** Prochaine rangée utilisable (avec un élément sélectionnable) à partir de l'indice i, dans le sens step. */
+/** Next usable row (with a selectable element) from index i, in direction step. */
 function nextRow(all: Element[], i: number, step: number): Element | undefined {
   for (; i >= 0 && i < all.length; i += step) {
     if (items(all[i]).length > 0) return all[i];
@@ -46,10 +46,10 @@ function focus(el: HTMLElement, row: Element) {
     return;
   }
   const r = el.getBoundingClientRect();
-  // Bandeau collé en haut de la page (guide des programmes) : l'élément sélectionné doit rester en dessous.
+  // Banner stuck at the top of the page (programme guide): the selected element must stay below it.
   const sticky = document.querySelector("[data-nav-sticky]")?.getBoundingClientRect().bottom ?? 0;
   const top = Math.max(80, sticky);
-  // Marge en bas : la vignette sélectionnée (agrandie) ne doit pas toucher le bord de l'écran.
+  // Bottom margin: the selected (enlarged) tile must not touch the edge of the screen.
   if (r.top < top || r.bottom > window.innerHeight - 40) {
     const at = sticky > 0 ? sticky + 12 : window.innerHeight * 0.25;
     window.scrollTo({ top: window.scrollY + r.top - at, behavior: SCROLL });
@@ -59,8 +59,8 @@ function focus(el: HTMLElement, row: Element) {
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 /**
- * Repli pour les pages sans rangées marquées (connexion, profils, administration, fenêtres) : on va vers l'élément
- * focusable le plus proche dans la direction de la flèche.
+ * Fallback for pages without marked rows (sign-in, profiles, administration, dialogs): go to the nearest
+ * focusable element in the arrow's direction.
  */
 function spatial(key: string) {
   const els = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
@@ -85,7 +85,7 @@ function spatial(key: string) {
     const y = r.top + r.height / 2;
     const dx = x - ax;
     const dy = y - ay;
-    // Dans la bonne direction seulement ; l'écart latéral compte double.
+    // Only in the right direction; the lateral offset counts double.
     let main: number, side: number;
     switch (key) {
       case "ArrowRight":
@@ -112,9 +112,9 @@ function spatial(key: string) {
 
 function move(key: string) {
   const all = rows();
-  // Aucune rangée utilisable (lecteur, commandes masquées) : ←/→ restent au lecteur. nextRow s'arrête à la première.
+  // No usable row (player, controls hidden): ←/→ stay with the player. nextRow stops at the first one.
   if (!nextRow(all, 0, 1)) {
-    // Lecteur : sans rangée (commandes masquées), ←/→ restent au lecteur.
+    // Player: without a row (controls hidden), ←/→ stay with the player.
     if (!document.querySelector("[data-nav-seek]")) spatial(key);
     return;
   }
@@ -123,9 +123,9 @@ function move(key: string) {
   const ri = row ? all.indexOf(row) : -1;
 
   if (ri < 0 || !active?.matches(ITEM)) {
-    // Lecteur : sans bouton sélectionné, ←/→ servent à avancer ou reculer (gérés par le lecteur).
+    // Player: with no button selected, ←/→ seek forward or back (handled by the player).
     if ((key === "ArrowLeft" || key === "ArrowRight") && document.querySelector("[data-nav-seek]")) return;
-    // Élément sélectionné hors des rangées (bouton isolé, fenêtre de confirmation) : recherche par la géométrie.
+    // Selected element outside the rows (lone button, confirmation dialog): search by geometry.
     if (active && active !== document.body && active.matches(FOCUSABLE)) {
       spatial(key);
       return;
@@ -148,7 +148,7 @@ function move(key: string) {
   const x = centerX(active);
   const down = key === "ArrowDown";
 
-  // Grille sur plusieurs lignes : on change d'abord de ligne dans la même rangée.
+  // Multi-line grid: first move to another line within the same row.
   const cur = active.getBoundingClientRect();
   const sameRow = items(row!).filter((el) => {
     const r = el.getBoundingClientRect();
@@ -164,7 +164,7 @@ function move(key: string) {
 
   const target = nextRow(all, ri + (down ? 1 : -1), down ? 1 : -1);
   if (!target) {
-    spatial(key); // plus de rangée dans cette direction : bouton isolé en dessous ou au-dessus
+    spatial(key); // no more rows in this direction: lone button below or above
     return;
   }
   const candidates = items(target);
@@ -181,8 +181,8 @@ export function installKeyboardNav(onBack: () => void) {
   const handler = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement;
-    // Les listes déroulantes restent dans la navigation (OK les ouvre). Dans un champ d'une ligne, ←/→ déplacent le
-    // curseur et ↑/↓ passent au champ voisin ; les zones de texte gardent toutes leurs flèches.
+    // Drop-down lists stay in the navigation (OK opens them). In a single-line field, ←/→ move the
+    // cursor and ↑/↓ go to the neighbouring field; text areas keep all their arrows.
     if (t.matches("textarea, [contenteditable]")) return;
     if (t.matches("input") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     switch (e.key) {
@@ -202,8 +202,8 @@ export function installKeyboardNav(onBack: () => void) {
     }
   };
   window.addEventListener("keydown", handler);
-  // Touche Retour de l'application Kinoria TV : la page peut la garder pour elle (fermer un menu) en annulant
-  // l'évènement « kinoria-back » ; sinon l'application revient à la page précédente.
+  // Back key of the Kinoria TV application: the page can keep it for itself (close a menu) by cancelling
+  // the "kinoria-back" event; otherwise the application goes back to the previous page.
   (window as unknown as { kinoriaBack?: () => boolean }).kinoriaBack = () => !window.dispatchEvent(new Event("kinoria-back", { cancelable: true }));
   return () => window.removeEventListener("keydown", handler);
 }

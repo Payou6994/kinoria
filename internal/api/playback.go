@@ -16,7 +16,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// playable vérifie que le titre existe, est un film et qu'une source est configurée.
+// playable checks that the title exists, is a movie and that a source is configured.
 func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -34,12 +34,12 @@ func (s *Server) playable(w http.ResponseWriter, r *http.Request) (*store.Title,
 	return t, src, true
 }
 
-// sentWriter retient si la réponse a commencé : une erreur survenue ensuite ne s'écrit plus dans le corps,
-// où elle se mêlerait aux octets du film (les lecteurs natifs y voient un fichier qui change sous leurs yeux).
+// sentWriter remembers whether the response has started: an error occurring afterwards is no longer written to the
+// body, where it would mix with the movie bytes (native players see a file changing under their eyes).
 type sentWriter struct {
 	http.ResponseWriter
 	sent  bool
-	admin bool // compte administrateur : voit la raison technique d'un échec de conversion
+	admin bool // administrator account: sees the technical reason of a conversion failure
 }
 
 func (w *sentWriter) WriteHeader(code int) {
@@ -52,11 +52,11 @@ func (w *sentWriter) Write(p []byte) (int, error) {
 	return w.ResponseWriter.Write(p)
 }
 
-// Unwrap laisse http.ResponseController atteindre la connexion (vidage, délais).
+// Unwrap lets http.ResponseController reach the connection (flushing, deadlines).
 func (w *sentWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func playError(w http.ResponseWriter, err error) {
-	// Conversion arrêtée par ffmpeg : sa raison, pour un administrateur (voir sentWriter.admin).
+	// Conversion stopped by ffmpeg: its reason, for an administrator (see sentWriter.admin).
 	var fe *play.FFmpegError
 	if sw, ok := w.(*sentWriter); ok && !sw.sent && sw.admin && errors.As(err, &fe) && fe.Reason != "" {
 		slog.Error("api", "err", err)
@@ -65,7 +65,7 @@ func playError(w http.ResponseWriter, err error) {
 	}
 	if sw, ok := w.(*sentWriter); ok && sw.sent {
 		if !errors.Is(err, context.Canceled) {
-			slog.Warn("lecture interrompue après le début de la réponse", "err", err)
+			slog.Warn("playback interrupted after the response started", "err", err)
 		}
 		return
 	}
@@ -83,10 +83,10 @@ func playError(w http.ResponseWriter, err error) {
 	}
 }
 
-// errNoTranscode : le navigateur ne lit pas le HEVC et le serveur ne peut pas le transcoder.
+// errNoTranscode: the browser cannot play HEVC and the server cannot transcode it.
 type errNoTranscode struct{ reason, advice string }
 
-// hevcAdvice : quoi faire quand ce navigateur ne lit pas le HEVC, selon l'appareil (identifiant du navigateur).
+// hevcAdvice: what to do when this browser cannot play HEVC, depending on the device (browser identifier).
 func hevcAdvice(ua string) string {
 	switch {
 	case strings.Contains(ua, "Firefox"):
@@ -109,19 +109,19 @@ func (e errNoTranscode) Error() string {
 	return msg + " " + e.advice
 }
 
-// browserAudio : sons que tous les navigateurs lisent dans un MP4.
+// browserAudio: audio formats every browser plays in an MP4.
 var browserAudio = map[string]bool{"aac": true, "mp3": true, "opus": true, "flac": true}
 
-// plan choisit le mode de lecture : direct ou remux selon le conteneur, transcodage si le navigateur a signalé
-// (?hevc=0) qu'il ne lit pas le HEVC et que la vidéo du film en est.
-// La source (version) vient de ?source= ou du choix par défaut (sources.go).
+// plan picks the playback mode: direct or remux depending on the container, transcoding if the browser signaled
+// (?hevc=0) that it cannot play HEVC and the movie's video is HEVC.
+// The source (version) comes from ?source= or from the default choice (sources.go).
 func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.Info, source.Tech, source.Ref, error) {
 	ver, known := s.pickSource(r, t, src)
 	target := movieTarget(src, t, ver, known)
 	var info play.Info
 	var tc source.Tech
 	if r.URL.Query().Get("direct") == "1" {
-		// Lecteur natif (Kinoria TV) : il lit le fichier d'origine lui-même, sans conversion.
+		// Native player (Kinoria TV): it plays the original file itself, without conversion.
 		return play.Info{Mode: play.Direct, Container: ver.Container}, ver.Tech.Clean(), target, nil
 	}
 	if known {
@@ -137,7 +137,7 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 		}
 	}
 	if tc.VideoCodec == "" {
-		// Fiche générale du film (version choisie par la source) : durée et codec à défaut de mieux.
+		// General details of the movie (version chosen by the source): duration and codec, for lack of anything better.
 		if gen, ok := s.loadTech(r.Context(), t, src, false); ok {
 			if tc.Duration == 0 {
 				tc.Duration = gen.Duration
@@ -148,8 +148,8 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 		}
 	}
 	if info.Mode == play.Direct && r.URL.Query().Get("ac3") == "0" {
-		// Le navigateur ne lit pas le son Dolby (Chrome, Firefox) : un MP4 au son AC3, E-AC3, DTS ou TrueHD lu tel quel
-		// montrerait l'image sans le son. On le convertit (vidéo recopiée, son en AAC).
+		// The browser cannot play Dolby audio (Chrome, Firefox): an MP4 with AC3, E-AC3, DTS or TrueHD audio played as
+		// is would show the picture without sound. It is converted (video copied, audio to AAC).
 		if tc.AudioCodec == "" {
 			tc, _ = s.loadTech(r.Context(), t, src, true)
 		}
@@ -159,7 +159,7 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 	}
 	if r.URL.Query().Get("hevc") == "0" {
 		if tc.VideoCodec == "" {
-			// Fiche pas encore en cache : on la demande (lecture lancée par l'utilisateur).
+			// Details not cached yet: request them (playback started by the user).
 			tc, _ = s.loadTech(r.Context(), t, src, true)
 		}
 		if tc.VideoCodec == "hevc" {
@@ -185,19 +185,19 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	duration := t.Duration
 	if duration == 0 {
-		// Durée absente du catalogue : celle de la fiche technique, sinon celle annoncée par ffmpeg.
+		// Duration missing from the catalog: the one from the technical details, otherwise the one reported by ffmpeg.
 		duration = tc.Duration
 	}
 	if duration == 0 {
 		duration = s.play.Duration(target)
 	}
-	// Qualité affichée : celle déduite pour la version lue (la fiche du fournisseur est parfois fausse).
+	// Displayed quality: the one deduced for the version played (the provider's details are sometimes wrong).
 	res, hdr := resolution(tc.Width, tc.Height), tc.HDR
 	if ver, ok := s.pickSource(r, t, src); ok {
 		v := describe(ver, s.versionRules())
 		res, hdr = v.Resolution, v.HDR
 	}
-	// tonemapOff : HDR que le GPU n'a pas su convertir lors d'une conversion précédente (couleurs délavées).
+	// tonemapOff: HDR the GPU failed to convert during a previous conversion (washed-out colors).
 	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t, "tonemapOff": info.Mode == play.Transcode && hdr != "" && s.play.TonemapFailed(target),
 		"tracks": s.tracksOf(target), "resolution": res, "hdr": hdr})
 }
@@ -214,7 +214,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// Une source occupée ou qui refuse le flux : bascule sur le même film chez une autre source (failover.go).
+	// A source that is busy or refuses the stream: fail over to the same movie at another source (failover.go).
 	tried := map[int64]bool{}
 	for {
 		info, tc, target, err := s.plan(r, t, src)
@@ -249,7 +249,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serveMovie lit un film selon le mode choisi (direct, conversion, transcodage).
+// serveMovie plays a movie in the chosen mode (direct, conversion, transcoding).
 func (s *Server) serveMovie(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, info play.Info, tc source.Tech, target source.Ref) error {
 	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 	start = max(start, 0)
@@ -265,13 +265,13 @@ func (s *Server) serveMovie(w http.ResponseWriter, r *http.Request, t *store.Tit
 	default:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
-		w.Header().Set("Kinoria-Audio", out.String()) // traitement du son, repris par la session HLS (libellé)
+		w.Header().Set("Kinoria-Audio", out.String()) // audio processing, picked up by the HLS session (label)
 		setBitrate(w, tc.Bitrate)
 		return s.play.ServeRemux(w, r, src, target, start, audio, out, subsParam(r, t.ID, 0))
 	}
 }
 
-// fps lit une cadence de la fiche technique (« 23,976 », « 25 ») ; 0 si elle est illisible.
+// fps reads a frame rate from the technical details ("23,976", "25"); 0 if it is unreadable.
 func fps(s string) float64 {
 	v, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
 	if err != nil || v <= 0 || v > 300 {
@@ -280,16 +280,16 @@ func fps(s string) float64 {
 	return v
 }
 
-// setBitrate annonce le débit du fichier (kb/s, fiche technique) à la session HLS, qui en tire le BANDWIDTH de sa
-// liste maître ; rien si le débit est inconnu.
+// setBitrate announces the file bitrate (kb/s, technical details) to the HLS session, which derives the BANDWIDTH
+// of its master playlist from it; nothing if the bitrate is unknown.
 func setBitrate(w http.ResponseWriter, kbps int) {
 	if kbps > 0 {
 		w.Header().Set("Kinoria-Bitrate", strconv.Itoa(kbps))
 	}
 }
 
-// loadTech lit la fiche technique en cache ; avec fetch, la demande à la source si besoin et l'enregistre.
-// Sans fetch, aucun appel n'est fait (la fiche déclenche un appel au fournisseur).
+// loadTech reads the cached technical details; with fetch, requests them from the source if needed and saves them.
+// Without fetch, no call is made (the details trigger a provider call).
 func (s *Server) loadTech(ctx context.Context, t *store.Title, src source.Source, fetch bool) (source.Tech, bool) {
 	var tc source.Tech
 	if raw, err := s.st.Tech(ctx, t.ID); err == nil && raw != "" && json.Unmarshal([]byte(raw), &tc) == nil {
@@ -315,7 +315,7 @@ type techView struct {
 	Mode       play.Mode `json:"mode"`
 }
 
-// resolution donne l'appellation usuelle d'une définition (4K, 1080p, 720p, SD).
+// resolution gives the usual name of a resolution (4K, 1080p, 720p, SD).
 func resolution(w, h int) string {
 	switch {
 	case w == 0 && h == 0:
@@ -330,17 +330,17 @@ func resolution(w, h int) string {
 	return "SD"
 }
 
-// tech renvoie la fiche technique d'un film : en cache, sinon demandée une fois à la source puis enregistrée.
+// tech returns a movie's technical details: cached, otherwise requested once from the source then saved.
 func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 	t, src, ok := s.playable(w, r)
 	if !ok {
 		return
 	}
-	// Fiche de la version lue : celle précisée (?source=), sinon celle que l'appareil lit par défaut (?best=1, ?caps=).
+	// Details of the version played: the specified one (?source=), otherwise the one the device plays by default (?best=1, ?caps=).
 	if ver, ok := s.pickSource(r, t, src); ok && ver.ID != t.SourceID {
 		tc := ver.Tech.Clean()
 		if !ver.HasTech || tc.Container == "" {
-			// Pas de fiche pour cette version : son format seulement, plutôt que la fiche d'une autre version.
+			// No details for this version: only its format, rather than another version's details.
 			tc = source.Tech{Container: ver.Container}
 		}
 		writeJSON(w, s.techView(tc))
@@ -350,7 +350,7 @@ func (s *Server) tech(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.techView(tc))
 		return
 	}
-	// Fiche indisponible : on se contente du format connu de la source, sans l'enregistrer.
+	// Details unavailable: make do with the format known from the source, without saving it.
 	info, err := s.play.Probe(r.Context(), src, t.UUID, t.SourceID)
 	if err != nil {
 		playError(w, err)
@@ -367,7 +367,7 @@ func (s *Server) techView(tc source.Tech) techView {
 	return v
 }
 
-// tracksOf renvoie les pistes connues d'un fichier (jamais nil, pour un JSON stable).
+// tracksOf returns the known tracks of a file (never nil, for stable JSON).
 func (s *Server) tracksOf(target source.Ref) []play.Track {
 	if t := s.play.Tracks(target); t != nil {
 		return t
@@ -375,7 +375,7 @@ func (s *Server) tracksOf(target source.Ref) []play.Track {
 	return []play.Track{}
 }
 
-// audioParam lit ?audio=N (index de piste audio). Un index inconnu ou hors des pistes connues revient à la première.
+// audioParam reads ?audio=N (audio track index). An unknown index or one outside the known tracks falls back to the first.
 func (s *Server) audioParam(r *http.Request, target source.Ref) int {
 	n, err := strconv.Atoi(r.URL.Query().Get("audio"))
 	if err != nil || n < 0 {
@@ -387,7 +387,7 @@ func (s *Server) audioParam(r *http.Request, target source.Ref) int {
 	return n
 }
 
-// movieTracks : GET /api/titles/{id}/tracks — pistes du film, connues après le démarrage d'une conversion.
+// movieTracks: GET /api/titles/{id}/tracks — the movie's tracks, known once a conversion has started.
 func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 	t, src, ok := s.playable(w, r)
 	if !ok {
@@ -401,10 +401,10 @@ func (s *Server) movieTracks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.tracksOf(target))
 }
 
-// appleAudio choisit le son d'une conversion. Safari et l'application iOS (session HLS, hlsaudio=1) : AC3 et E-AC3
-// recopiés (5.1 et Atmos gardés), autre son multicanal (DTS, TrueHD…) en E-AC3 5.1. Les autres navigateurs ne lisent
-// que l'AAC : AAC 5.1 pour un son multicanal (tous le lisent), sinon AAC stéréo. La piste est décrite par les pistes
-// connues du fichier, à défaut par sa fiche technique (première piste).
+// appleAudio picks the audio of a conversion. Safari and the iOS app (HLS session, hlsaudio=1): AC3 and E-AC3
+// copied (5.1 and Atmos kept), other multichannel audio (DTS, TrueHD…) to E-AC3 5.1. Other browsers only play
+// AAC: AAC 5.1 for multichannel audio (all of them play it), otherwise stereo AAC. The track is described by the
+// file's known tracks, failing that by its technical details (first track).
 func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc source.Tech) play.AudioOut {
 	codec, multi := "", false
 	for _, t := range s.play.Tracks(target) {
@@ -430,8 +430,8 @@ func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc so
 	return play.AudioAAC
 }
 
-// multichannel indique si une disposition de canaux décrite par ffmpeg (« 5.1(side) », « stereo », « 6 channels »)
-// compte plus de deux canaux.
+// multichannel tells whether a channel layout described by ffmpeg ("5.1(side)", "stereo", "6 channels") has more
+// than two channels.
 func multichannel(layout string) bool {
 	switch {
 	case layout == "", layout == "mono", layout == "stereo", strings.HasPrefix(layout, "1 "), strings.HasPrefix(layout, "2 "):

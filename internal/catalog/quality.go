@@ -7,9 +7,9 @@ import (
 	"kinoria/internal/source"
 )
 
-// Qualités repérables d'un titre, pour les pastilles du catalogue et le filtre des pages Films et Séries.
-// Elles se déduisent des catégories et des noms des publications, et de leur fiche technique quand elle est connue :
-// aucun appel au fournisseur.
+// Detectable qualities of a title, for the catalog badges and the filter of the Movies and Series pages.
+// They are deduced from the categories and names of the publications, and from their technical sheet when known:
+// no call to the provider.
 const (
 	Quality4K    = "4k"
 	QualityHDR   = "hdr"
@@ -17,11 +17,11 @@ const (
 	QualityAtmos = "atmos"
 )
 
-// Qualities : toutes les qualités, dans l'ordre d'affichage.
+// Qualities: all qualities, in display order.
 var Qualities = []string{Quality4K, QualityDV, QualityHDR, QualityAtmos}
 
-// StreamQuality déduit les qualités d'une publication : nom et catégorie chez le fournisseur, fiche technique (JSON
-// de source.Tech, vide si inconnue). Le Dolby Vision compte aussi comme HDR.
+// StreamQuality deduces the qualities of a publication: name and category at the provider, technical sheet (JSON
+// of source.Tech, empty if unknown). Dolby Vision also counts as HDR.
 func StreamQuality(name, category, tech string) []string {
 	text := " " + strings.ToUpper(category+" "+name) + " "
 	has := map[string]bool{}

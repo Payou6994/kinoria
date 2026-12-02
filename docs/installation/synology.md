@@ -1,32 +1,32 @@
-# Installer Kinoria sur un NAS Synology
+# Installing Kinoria on a Synology NAS
 
-Avec **Container Manager** (DSM 7.2 ou plus récent), sans ligne de commande. Kinoria tourne sur les modèles
-**Intel ou AMD** (amd64 : DS918+, DS920+, DS923+, DS1621+…) et **ARM 64 bits** (arm64 : DS223, DS124, DS423…).
-Les modèles à processeur Intel Celeron (J4125, J4025, N5105…) transcodent en plus avec leur GPU.
+With **Container Manager** (DSM 7.2 or later), without the command line. Kinoria runs on **Intel or AMD** models
+(amd64: DS918+, DS920+, DS923+, DS1621+…) and **64-bit ARM** models (arm64: DS223, DS124, DS423…). Models with an
+Intel Celeron processor (J4125, J4025, N5105…) can also transcode with their GPU.
 
-## 1. Installer Container Manager
+## 1. Install Container Manager
 
-Centre de paquets › **Container Manager** › Installer. Il crée le dossier partagé `docker`.
+Package Center › **Container Manager** › Install. It creates the `docker` shared folder.
 
-## 2. Créer le dossier de Kinoria
+## 2. Create the Kinoria folder
 
-File Station › `docker` › Créer un dossier **kinoria**, puis dedans un dossier **data** (la base de Kinoria, le seul
-dossier à sauvegarder). Créez-le avec l'utilisateur DSM dont Kinoria prendra l'identité (étape 3) : il en sera
-propriétaire, Kinoria pourra y écrire.
+File Station › `docker` › Create a folder **kinoria**, then inside it a folder **data** (the Kinoria database, the
+only folder to back up). Create it with the DSM user whose identity Kinoria will take (step 3): that user will own
+it, so Kinoria can write to it.
 
-## 3. Trouver votre identifiant d'utilisateur
+## 3. Find your user ID
 
-Kinoria ne tourne pas en administrateur : il lui faut l'UID et le GID d'un utilisateur du NAS. Sur la plupart des NAS,
-le premier utilisateur créé a l'UID **1026** et le groupe `users` le GID **100**. Pour vérifier (SSH activé dans
-Panneau de configuration › Terminal et SNMP) : `id` dans une session SSH.
+Kinoria does not run as administrator: it needs the UID and GID of a NAS user. On most NAS units, the first user
+created has UID **1026** and the `users` group has GID **100**. To check (SSH enabled in Control Panel › Terminal &
+SNMP): run `id` in an SSH session.
 
-## 4. Créer le projet
+## 4. Create the project
 
-Container Manager › **Projet** › Créer :
+Container Manager › **Project** › Create:
 
-- Nom du projet : `kinoria`
-- Chemin : `/docker/kinoria`
-- Source : « Créer un fichier docker-compose.yml », puis collez (remplacez `1026:100` si votre `id` diffère) :
+- Project name: `kinoria`
+- Path: `/docker/kinoria`
+- Source: "Create docker-compose.yml", then paste (replace `1026:100` if your `id` differs):
 
 ```yaml
 services:
@@ -43,51 +43,50 @@ services:
       TZ: Europe/Paris
 ```
 
-Suivant, puis Terminé : Container Manager télécharge l'image et démarre le projet. Si le journal du conteneur
-indique que la base ne peut pas être créée (« permission denied »), le dossier `data` n'appartient pas à l'utilisateur
-`1026:100` : File Station › clic droit sur `data` › Propriétés › Permission, donnez-lui Lecture/Écriture.
+Next, then Done: Container Manager downloads the image and starts the project. If the container log says the
+database cannot be created ("permission denied"), the `data` folder does not belong to user `1026:100`: File Station ›
+right-click on `data` › Properties › Permission, give it Read/Write.
 
-> Si votre volume n'est pas `volume1`, adaptez les chemins (File Station › clic droit sur `docker` › Propriétés).
+> If your volume is not `volume1`, adjust the paths (File Station › right-click on `docker` › Properties).
 
-## 5. Premier démarrage
+## 5. First start
 
-Ouvrez `http://<adresse-du-NAS>:8085` et suivez l'assistant : administrateur, fournisseur Xtream, clé TMDb
-(facultative), catégories. Faites-le aussitôt : tant qu'aucun administrateur n'existe, le premier venu le crée.
+Open `http://<NAS-address>:8085` and follow the wizard: administrator, Xtream provider, TMDb key (optional),
+categories. Do it right away: as long as no administrator exists, whoever comes first creates one.
 
-## 6. Transcodage matériel (NAS Intel, facultatif)
+## 6. Hardware transcoding (Intel NAS, optional)
 
-Les navigateurs qui ne lisent pas le HEVC reçoivent du H.264 converti par le GPU du NAS. Il faut le GID du
-périphérique GPU : en SSH, `ls -ln /dev/dri` ; le nombre de la 4e colonne sur la ligne `renderD128` (par exemple
-`937`). Ajoutez au service `kinoria` du projet (Container Manager › Projet › kinoria › Modifier) :
+Browsers that cannot play HEVC receive H.264 converted by the NAS GPU. You need the GID of the GPU device: over SSH,
+`ls -ln /dev/dri`; the number in the 4th column on the `renderD128` line (for example `937`). Add to the `kinoria`
+service of the project (Container Manager › Project › kinoria › Edit):
 
 ```yaml
     devices:
       - /dev/dri:/dev/dri
     group_add:
-      - "937"   # votre GID de renderD128
+      - "937"   # your renderD128 GID
 ```
 
-Puis Arrêter et Construire le projet. Administration › Tableau de bord indique « Transcodage matériel : disponible »,
-ou la raison d'un échec. Les applications Kinoria (TV, Android, iPhone) n'en ont pas besoin : elles lisent le fichier
-d'origine.
+Then Stop and Build the project. Administration › Dashboard shows "Hardware transcoding: available", or the reason
+for a failure. The Kinoria apps (TV, Android, iPhone) do not need it: they play the original file.
 
-## 7. Mise à jour
+## 7. Updating
 
-Container Manager › Projet › kinoria › Action › **Construire** (ou Image › `ghcr.io/payou6994/kinoria` › Mettre à
-jour, puis redémarrer le projet). La base est migrée automatiquement.
+Container Manager › Project › kinoria › Action › **Build** (or Image › `ghcr.io/payou6994/kinoria` › Update, then
+restart the project). The database is migrated automatically.
 
-## 8. Accès depuis l'extérieur (facultatif)
+## 8. Access from outside (optional)
 
-Panneau de configuration › Portail de connexion › Avancé › **Proxy inversé** › Créer :
+Control Panel › Login Portal › Advanced › **Reverse Proxy** › Create:
 
-- Source : HTTPS, `kinoria.votre-domaine.fr`, port 443
-- Destination : HTTP, `localhost`, port 8085
+- Source: HTTPS, `kinoria.your-domain.com`, port 443
+- Destination: HTTP, `localhost`, port 8085
 
-Ajoutez un certificat (Sécurité › Certificat, Let's Encrypt) pour ce nom. Pas de WebSocket nécessaire. Dans
-l'onglet « En-tête personnalisé » de la règle, ajoutez `X-Forwarded-Proto` = `https` (cookie de session marqué
-« Secure ») ; cochez HSTS dans Sécurité › Avancé si tout votre NAS passe en HTTPS.
+Add a certificate (Security › Certificate, Let's Encrypt) for this name. No WebSocket needed. In the rule's "Custom
+Header" tab, add `X-Forwarded-Proto` = `https` (session cookie marked "Secure"); tick HSTS in Security › Advanced if
+your whole NAS uses HTTPS.
 
-## Sauvegarde
+## Backup
 
-Administration › Serveur › « Sauvegarde » dans Kinoria, ou Hyper Backup sur le dossier `docker/kinoria/data`
-(projet arrêté pour une copie de fichiers cohérente).
+Administration › Server › "Backup" in Kinoria, or Hyper Backup on the `docker/kinoria/data` folder (project stopped
+for a consistent file copy).

@@ -9,22 +9,22 @@ import (
 	"time"
 )
 
-// Reprise d'une chaîne coupée (ticket #123, relais interne) : le fournisseur coupe parfois un flux en direct ou cesse
-// d'envoyer sans fermer. Plutôt que de terminer la diffusion (tous les spectateurs voient « la chaîne s'est
-// interrompue »), on rouvre la chaîne et on reprend la distribution. Toujours une seule connexion : l'ancienne est
-// fermée avant d'ouvrir la nouvelle, et la réservation de connexion (lease) reste la même.
+// Resuming a cut channel (ticket #123, internal relay): the provider sometimes cuts a live stream or stops
+// sending without closing. Rather than ending the broadcast (all viewers see "the channel was
+// interrupted"), the channel is reopened and distribution resumes. Always a single connection: the old one is
+// closed before opening the new one, and the connection reservation (lease) stays the same.
 
 const (
-	// liveStall : sans aucune donnée pendant ce temps, le flux est considéré comme bloqué et rouvert.
+	// liveStall: without any data during this time, the stream is considered stuck and reopened.
 	liveStall = 12 * time.Second
-	// liveRetryFor : durée maximale des nouvelles tentatives après une coupure, avant d'abandonner.
+	// liveRetryFor: maximum duration of retries after a cut, before giving up.
 	liveRetryFor = 45 * time.Second
 )
 
-// liveBackoff : attentes entre deux tentatives de réouverture (la dernière se répète jusqu'à liveRetryFor).
+// liveBackoff: waits between two reopening attempts (the last one repeats until liveRetryFor).
 var liveBackoff = []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
 
-// Resilient lit un flux en direct et le rouvre (open) quand il se coupe ou se bloque. Close l'arrête pour de bon.
+// Resilient reads a live stream and reopens it (open) when it is cut or stuck. Close stops it for good.
 type Resilient struct {
 	open  func(ctx context.Context) (io.ReadCloser, error)
 	label string
@@ -39,18 +39,18 @@ type Resilient struct {
 	stalled bool
 	timer   *time.Timer
 
-	reprises int // réouvertures réussies (statistiques)
+	reprises int // successful reopenings (statistics)
 }
 
-// Reprises : nombre de fois où le flux a été repris après une coupure.
+// Reprises: number of times the stream was resumed after a cut.
 func (r *Resilient) Reprises() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.reprises
 }
 
-// NewResilient ouvre le flux une première fois ; une erreur à cette ouverture est rendue telle quelle (chaîne refusée,
-// connexion occupée…), seules les coupures suivantes sont reprises.
+// NewResilient opens the stream a first time; an error at this opening is returned as is (channel refused,
+// connection busy…), only later cuts are resumed.
 func NewResilient(label string, open func(ctx context.Context) (io.ReadCloser, error)) (*Resilient, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Resilient{open: open, label: label, stall: liveStall, retry: liveRetryFor, ctx: ctx, cancel: cancel}
@@ -64,7 +64,7 @@ func NewResilient(label string, open func(ctx context.Context) (io.ReadCloser, e
 	return r, nil
 }
 
-// onStall : plus de données depuis r.stall, la connexion est fermée ; Read voit l'erreur et rouvre.
+// onStall: no data since r.stall, the connection is closed; Read sees the error and reopens.
 func (r *Resilient) onStall() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,7 +91,7 @@ func (r *Resilient) Read(p []byte) (int, error) {
 			continue
 		}
 		if r.ctx.Err() != nil {
-			return 0, io.EOF // arrêt demandé (dernier spectateur parti)
+			return 0, io.EOF // stop requested (last viewer gone)
 		}
 		r.mu.Lock()
 		why := err
@@ -106,12 +106,12 @@ func (r *Resilient) Read(p []byte) (int, error) {
 	}
 }
 
-// reopen ferme le flux coupé puis le rouvre, avec des attentes croissantes, pendant r.retry au plus.
+// reopen closes the cut stream then reopens it, with increasing waits, for r.retry at most.
 func (r *Resilient) reopen(why error) bool {
-	slog.Warn("direct : flux coupé, reprise", "chaîne", r.label, "err", why)
+	slog.Warn("live: stream cut, resuming", "channel", r.label, "err", why)
 	r.mu.Lock()
 	if r.body != nil {
-		_ = r.body.Close() // une seule connexion : l'ancienne est fermée avant d'en rouvrir une
+		_ = r.body.Close() // a single connection: the old one is closed before reopening one
 	}
 	r.mu.Unlock()
 	cut := time.Now()
@@ -125,7 +125,7 @@ func (r *Resilient) reopen(why error) bool {
 		}
 		body, err := r.open(r.ctx)
 		if err != nil {
-			slog.Warn("direct : reprise impossible pour l'instant", "chaîne", r.label, "essai", i+1, "err", err)
+			slog.Warn("live: resume impossible for now", "channel", r.label, "attempt", i+1, "err", err)
 			continue
 		}
 		r.mu.Lock()
@@ -138,16 +138,16 @@ func (r *Resilient) reopen(why error) bool {
 		r.reprises++
 		r.mu.Unlock()
 		r.timer.Reset(r.stall)
-		slog.Info("direct : flux repris", "chaîne", r.label, "essai", i+1)
+		slog.Info("live: stream resumed", "channel", r.label, "attempt", i+1)
 		RecordRelay(RelayEvent{Kind: EventResume, Name: r.label, Seconds: int(time.Since(cut).Round(time.Second) / time.Second)})
 		return true
 	}
-	slog.Warn("direct : abandon de la reprise", "chaîne", r.label, "après", r.retry)
+	slog.Warn("live: giving up resuming", "channel", r.label, "after", r.retry)
 	RecordRelay(RelayEvent{Kind: EventGiveUp, Name: r.label, Seconds: int(r.retry / time.Second)})
 	return false
 }
 
-// Close arrête la lecture et ferme la connexion chez le fournisseur.
+// Close stops playback and closes the provider connection.
 func (r *Resilient) Close() error {
 	r.cancel()
 	r.timer.Stop()

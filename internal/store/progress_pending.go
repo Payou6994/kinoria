@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// Positions de lecture et « vu » gardés au changement de compte fournisseur (ticket #24), comme Ma liste : mises de
-// côté avec ce qui identifie le titre d'une source à l'autre (identifiant TMDb, nom, année) et, pour un épisode, sa
-// saison et son numéro (l'identifiant d'épisode du fournisseur change avec le compte), puis rattachées. Un film l'est
-// dès la synchro ; un épisode quand la liste des épisodes de la série est connue (première ouverture de la série).
+// Playback positions and "watched" kept when the provider account changes (ticket #24), like My List: set
+// aside with what identifies the title from one source to another (TMDb ID, name, year) and, for an episode, its
+// season and number (the provider's episode ID changes with the account), then reattached. A movie is reattached
+// at the sync; an episode when the series' episode list is known (first opening of the series).
 
 const progressPendingSchema = `CREATE TABLE IF NOT EXISTS progress_pending (
 	profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -28,10 +28,10 @@ const progressPendingSchema = `CREATE TABLE IF NOT EXISTS progress_pending (
 	PRIMARY KEY (profile_id, kind, tmdb_id, name, year, season, number)
 )`
 
-// episodeRef : saison et numéro d'un épisode, d'après la liste d'épisodes en cache d'une série.
+// episodeRef: season and number of an episode, from a series' cached episode list.
 type episodeRef struct{ season, number int }
 
-// episodeMap lit la liste d'épisodes en cache (JSON) : identifiant du fournisseur → saison et numéro.
+// episodeMap reads the cached episode list (JSON): provider ID → season and number.
 func episodeMap(raw string) map[string]episodeRef {
 	var eps []struct {
 		ID     int64 `json:"id"`
@@ -48,7 +48,7 @@ func episodeMap(raw string) map[string]episodeRef {
 	return m
 }
 
-// pendProgress met de côté les positions de lecture (dans la transaction du changement de catalogue).
+// pendProgress sets the playback positions aside (within the catalog change transaction).
 func pendProgress(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT p.profile_id, t.kind, t.tmdb_id, t.name, t.year, t.episodes, p.episode_key,
 		p.position_s, p.duration_s, p.updated_at FROM progress p JOIN titles t ON t.id = p.title_id`)
@@ -85,7 +85,7 @@ func pendProgress(ctx context.Context, tx *sql.Tx) error {
 				maps[r.eps] = m
 			}
 			if ref, ok = m[r.key]; !ok {
-				continue // épisode inconnu (liste jamais chargée) : impossible à retrouver chez l'autre fournisseur
+				continue // unknown episode (list never loaded): impossible to find at the other provider
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO progress_pending
@@ -98,8 +98,8 @@ func pendProgress(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// RelinkProgress rattache les positions mises de côté aux titres du nouveau catalogue : films aussitôt, épisodes dès
-// que la liste d'épisodes de leur série est en cache. Les entrées sans correspondance attendent 30 jours au plus.
+// RelinkProgress reattaches the set-aside positions to the titles of the new catalog: movies right away, episodes
+// once their series' episode list is cached. Entries without a match wait 30 days at most.
 func (s *Store) RelinkProgress(ctx context.Context) (int64, error) {
 	type pending struct {
 		rowid, profile, year, pos, dur, updated int64
@@ -146,10 +146,10 @@ func (s *Store) RelinkProgress(ctx context.Context) (int64, error) {
 				}
 			}
 			if key == "" {
-				continue // liste d'épisodes pas encore chargée (ou épisode absent) : on réessaiera
+				continue // episode list not loaded yet (or episode missing): we will retry
 			}
 		}
-		// Une position plus récente déjà enregistrée sur le nouveau catalogue l'emporte.
+		// A more recent position already saved on the new catalog wins.
 		if _, err := s.db.ExecContext(ctx, `INSERT INTO progress (profile_id, title_id, episode_key, position_s, duration_s, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (profile_id, title_id, episode_key) DO UPDATE SET position_s = excluded.position_s,

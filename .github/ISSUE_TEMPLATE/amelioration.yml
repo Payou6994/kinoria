@@ -1,23 +1,23 @@
-name: Amélioration
-description: Une fonction nouvelle ou une étape de la feuille de route.
+name: Enhancement
+description: A new feature or a roadmap step.
 labels: ["enhancement"]
 body:
   - type: textarea
-    id: besoin
+    id: need
     attributes:
-      label: Besoin
-      description: Ce qu'on veut pouvoir faire, et pourquoi.
+      label: Need
+      description: What should be possible, and why.
     validations:
       required: true
   - type: textarea
-    id: pistes
+    id: leads
     attributes:
-      label: Pistes
-      description: Idées de mise en œuvre, contraintes (une seule connexion au fournisseur, aucun secret envoyé aux clients…).
+      label: Leads
+      description: Implementation ideas, constraints (a single connection to the provider, no secret sent to clients…).
   - type: textarea
-    id: fini
+    id: done
     attributes:
-      label: Fini quand
-      description: Critère vérifiable, de préférence sur le NAS ou la TV.
+      label: Done when
+      description: A verifiable criterion, preferably on the NAS or the TV.
     validations:
       required: true

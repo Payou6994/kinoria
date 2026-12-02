@@ -12,13 +12,13 @@ func TestBareEpisodes(t *testing.T) {
 		"Pilote": false, "La princesse": false, "S01E01 - Pilote": false,
 	} {
 		if got := episodeCode.MatchString(name); got != want {
-			t.Errorf("%q : %v, attendu %v", name, got, want)
+			t.Errorf("%q: %v, want %v", name, got, want)
 		}
 	}
 	if !bareEpisodes([]source.Episode{{Name: "S01E01"}, {Name: "S01E02"}}) {
-		t.Error("épisodes numérotés seulement : à compléter")
+		t.Error("numbered episodes only: to be completed")
 	}
 	if bareEpisodes([]source.Episode{{Name: "S01E01"}, {Name: "S01E02", Plot: "Résumé"}}) {
-		t.Error("un résumé suffit : rien à compléter")
+		t.Error("an overview is enough: nothing to complete")
 	}
 }

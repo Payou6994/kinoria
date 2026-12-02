@@ -9,13 +9,13 @@ import (
 	"kinoria/internal/store"
 )
 
-// Invitations (phase 4.1) : l'administrateur crée un lien ; la personne invitée l'ouvre sans compte, choisit son
-// identifiant et son mot de passe, et se retrouve connectée.
+// Invitations (phase 4.1): the administrator creates a link; the invited person opens it without an account,
+// picks a username and password, and ends up signed in.
 
-// inviteDays : durées de validité proposées (jours).
+// inviteDays: validity periods offered (days).
 var inviteDays = map[int]bool{1: true, 3: true, 7: true, 30: true}
 
-// invites : GET /api/admin/invites — invitations en attente et récentes.
+// invites: GET /api/admin/invites — pending and recent invitations.
 func (s *Server) invites(w http.ResponseWriter, r *http.Request) {
 	list, err := s.st.Invites(r.Context())
 	if err != nil {
@@ -25,7 +25,7 @@ func (s *Server) invites(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, list)
 }
 
-// createInvite : POST /api/admin/invites {note, days} — renvoie l'invitation et son jeton (montré une seule fois).
+// createInvite: POST /api/admin/invites {note, days} — returns the invitation and its token (shown only once).
 func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Note string `json:"note"`
@@ -50,7 +50,7 @@ func (s *Server) createInvite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"invite": inv, "token": token})
 }
 
-// deleteInvite : DELETE /api/admin/invites/{id}.
+// deleteInvite: DELETE /api/admin/invites/{id}.
 func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -64,12 +64,12 @@ func (s *Server) deleteInvite(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// clientKey identifie l'appareil qui essaie des jetons d'invitation (limite des essais).
+// clientKey identifies the device trying invitation tokens (attempt limit).
 func clientKey(r *http.Request) string {
 	return "invite:" + clientIP(r)
 }
 
-// inviteStatus : GET /api/invite/{token} — public : l'invitation est-elle encore valable ?
+// inviteStatus: GET /api/invite/{token} — public: is the invitation still valid?
 func (s *Server) inviteStatus(w http.ResponseWriter, r *http.Request) {
 	key := clientKey(r)
 	if s.limit.blocked(key) > 0 {
@@ -89,7 +89,7 @@ func (s *Server) inviteStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"valid": true, "expiresAt": exp.Unix()})
 }
 
-// redeemInvite : POST /api/invite/{token} {username, password} — public : crée le compte et ouvre la session.
+// redeemInvite: POST /api/invite/{token} {username, password} — public: creates the account and opens the session.
 func (s *Server) redeemInvite(w http.ResponseWriter, r *http.Request) {
 	key := clientKey(r)
 	if s.limit.blocked(key) > 0 {
@@ -100,7 +100,7 @@ func (s *Server) redeemInvite(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// Jeton vérifié avant le calcul du mot de passe (bcrypt) : un jeton faux ne coûte rien au serveur.
+	// Token checked before hashing the password (bcrypt): a wrong token costs the server nothing.
 	ok, _, err := s.st.InviteValid(r.Context(), r.PathValue("token"))
 	if err != nil {
 		fail(w, err)

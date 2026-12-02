@@ -1,5 +1,5 @@
-// Package play relaie la lecture d'un film depuis la source : tel quel quand le navigateur sait lire le fichier,
-// sinon remuxé en MP4 fragmenté par ffmpeg (vidéo recopiée, son converti en AAC).
+// Package play relays the playback of a movie from the source: as is when the browser can play the file,
+// otherwise remuxed into fragmented MP4 by ffmpeg (video copied, audio converted to AAC).
 package play
 
 import (
@@ -24,20 +24,20 @@ type Mode string
 const (
 	Direct    Mode = "direct"
 	Remux     Mode = "remux"
-	Transcode Mode = "transcode" // HEVC → H.264 par le GPU, pour les navigateurs qui ne lisent pas le HEVC
+	Transcode Mode = "transcode" // HEVC → H.264 by the GPU, for browsers that do not play HEVC
 )
 
-// Info décrit comment lire un titre.
+// Info describes how to play a title.
 type Info struct {
 	Mode      Mode   `json:"mode"`
 	Container string `json:"container"`
 	Video     string `json:"video,omitempty"`
 }
 
-// ErrNoFFmpeg : le fichier demande une conversion mais ffmpeg est absent du serveur.
+// ErrNoFFmpeg: the file needs a conversion but ffmpeg is missing from the server.
 var ErrNoFFmpeg = errors.New("ce fichier doit être converti, mais ffmpeg n'est pas installé sur le serveur")
 
-// directContainers sont lus nativement par les navigateurs (avec H.264/AAC, cas le plus courant chez les fournisseurs).
+// directContainers are played natively by browsers (with H.264/AAC, the most common case at providers).
 var directContainers = map[string]bool{"mp4": true, "m4v": true}
 
 type Player struct {
@@ -46,12 +46,12 @@ type Player struct {
 	relay  relay
 	tracks trackCache
 	subs   subStore
-	hub    Hub // diffusions de TV en direct (une connexion par chaîne, partagée)
+	hub    Hub // live TV broadcasts (one connection per channel, shared)
 
-	noTonemap sync.Map // fichiers dont le HDR n'a pas pu être converti par le GPU (clé : trackKey)
+	noTonemap sync.Map // files whose HDR could not be converted by the GPU (key: trackKey)
 
-	// OnFile, s'il est défini, reçoit la description du fichier faite par ffmpeg au démarrage d'une conversion
-	// (appelé à part, une fois par conversion) : de quoi corriger la fiche technique de la version lue.
+	// OnFile, if set, receives the file description made by ffmpeg when a conversion starts
+	// (called separately, once per conversion): enough to correct the technical details of the version played.
 	OnFile func(t source.Ref, f FileInfo)
 }
 
@@ -60,12 +60,12 @@ type cachedInfo struct {
 	at   time.Time
 }
 
-// DirectContainer indique si le navigateur lit ce conteneur sans conversion.
+// DirectContainer tells whether the browser plays this container without conversion.
 func DirectContainer(ext string) bool { return directContainers[ext] }
 
 func New() *Player { return &Player{cache: map[string]cachedInfo{}} }
 
-// Probe détermine le mode de lecture d'un film à partir de l'extension connue de la source (aucun appel au fournisseur).
+// Probe determines a movie's playback mode from the extension known to the source (no provider call).
 func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movieID int64) (Info, error) {
 	p.mu.Lock()
 	c, ok := p.cache[uuid]
@@ -91,11 +91,11 @@ func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movi
 	return info, nil
 }
 
-// RemuxArgs construit la commande ffmpeg : départ à start secondes, vidéo recopiée, son selon out (AAC stéréo par
-// défaut), MP4 fragmenté sur la sortie standard.
-// L'entrée est l'adresse du relais local (relay.go), qui accepte toujours les requêtes partielles (Range).
-// audio est l'index de la piste audio voulue (0 : la première). Le niveau de journal « info » fait décrire
-// les pistes du fichier au démarrage (voir tracks.go), sans barre de progression (-nostats).
+// RemuxArgs builds the ffmpeg command: start at start seconds, video copied, audio according to out (stereo AAC by
+// default), fragmented MP4 on standard output.
+// The input is the address of the local relay (relay.go), which always accepts partial requests (Range).
+// audio is the index of the wanted audio track (0: the first). The "info" log level makes ffmpeg describe
+// the file's tracks at startup (see tracks.go), without a progress bar (-nostats).
 func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
@@ -108,24 +108,24 @@ func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 		"-c:v", "copy")
 	args = append(args, out.args()...)
 	return append(args,
-		"-sn", "-dn", "-map_chapters", "-1", // chapitres du MKV : en MP4, une piste texte de plus
+		"-sn", "-dn", "-map_chapters", "-1", // MKV chapters: in MP4, one more text track
 		"-movflags", out.movflags(),
 		"-f", "mp4", "pipe:1")
 }
 
-// TranscodeOpts décrit la vidéo source pour le transcodage (fiche technique du film).
+// TranscodeOpts describes the source video for transcoding (the movie's technical details).
 type TranscodeOpts struct {
 	Width, Height int
-	HDR           bool     // source HDR (HDR10, HLG…) : conversion en SDR
-	Tonemap       bool     // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
-	Audio         int      // index de la piste audio (0 : la première)
-	AudioOut      AudioOut // traitement du son (AAC stéréo par défaut)
-	FPS           float64  // images par seconde du film (0 : inconnues), pour une image clé toutes les 2 s
+	HDR           bool     // HDR source (HDR10, HLG…): conversion to SDR
+	Tonemap       bool     // hardware tone mapping (tonemap_vaapi); otherwise plain conversion to 8 bits
+	Audio         int      // index of the audio track (0: the first)
+	AudioOut      AudioOut // audio processing (stereo AAC by default)
+	FPS           float64  // frames per second of the movie (0: unknown), for a keyframe every 2 s
 }
 
-// rates : débit visé, débit maximal et tampon de l'encodeur H.264 selon la hauteur de l'image. Généreux : la
-// conversion sert un navigateur sur le réseau de la maison, et le H.264 a besoin de débit pour garder le grain d'un
-// film 4K ramené en 1080p ; le maximum laisse de la marge aux scènes chargées, le tampon couvre deux secondes.
+// rates: target bitrate, maximum bitrate and buffer of the H.264 encoder depending on the picture height. Generous: the
+// conversion serves a browser on the home network, and H.264 needs bitrate to keep the grain of a
+// 4K movie brought down to 1080p; the maximum leaves room for busy scenes, the buffer covers two seconds.
 func rates(h int) (target, peak, buf string) {
 	switch {
 	case h > 0 && h <= 576:
@@ -136,7 +136,7 @@ func rates(h int) (target, peak, buf string) {
 	return "12M", "18M", "36M"
 }
 
-// gop : une image clé toutes les deux secondes, d'après la cadence du film (48 images si elle est inconnue).
+// gop: a keyframe every two seconds, based on the movie's frame rate (48 frames if unknown).
 func gop(fps float64) string {
 	if fps <= 0 {
 		return "48"
@@ -144,21 +144,21 @@ func gop(fps float64) string {
 	return strconv.Itoa(int(fps*2 + 0.5))
 }
 
-// AudioOut est le traitement du son d'une conversion.
+// AudioOut is the audio processing of a conversion.
 type AudioOut int
 
 const (
-	// AudioAAC : AAC stéréo, lu par tous les navigateurs (défaut).
+	// AudioAAC: stereo AAC, played by all browsers (default).
 	AudioAAC AudioOut = iota
-	// AudioCopy : piste recopiée telle quelle (AC3, E-AC3 et son Atmos : lus par Safari et iOS).
+	// AudioCopy: track copied as is (AC3, E-AC3 and Atmos audio: played by Safari and iOS).
 	AudioCopy
-	// AudioSurround : E-AC3 5.1 (son multicanal que Safari et iOS ne lisent pas tel quel : DTS, TrueHD…).
+	// AudioSurround: E-AC3 5.1 (multichannel audio Safari and iOS do not play as is: DTS, TrueHD…).
 	AudioSurround
-	// AudioAAC51 : AAC 5.1, lu par tous les navigateurs (Chrome, Firefox) quand le son d'origine est multicanal.
+	// AudioAAC51: AAC 5.1, played by all browsers (Chrome, Firefox) when the original audio is multichannel.
 	AudioAAC51
 )
 
-// String nomme le traitement du son (en-tête Kinoria-Audio, libellé du lecteur) : aac, copy ou surround.
+// String names the audio processing (Kinoria-Audio header, player label): aac, copy or surround.
 func (a AudioOut) String() string {
 	switch a {
 	case AudioCopy:
@@ -171,8 +171,8 @@ func (a AudioOut) String() string {
 	return "aac"
 }
 
-// movflags : MP4 fragmenté lisible au fil de l'eau. Son recopié (AC3, E-AC3) : en-tête écrit après le premier
-// fragment (delay_moov), ffmpeg devant lire les premières trames pour décrire la piste.
+// movflags: fragmented MP4 playable as a stream. Copied audio (AC3, E-AC3): header written after the first
+// fragment (delay_moov), as ffmpeg has to read the first frames to describe the track.
 func (a AudioOut) movflags() string {
 	if a == AudioCopy {
 		return "frag_keyframe+empty_moov+delay_moov+default_base_moof"
@@ -192,12 +192,12 @@ func (a AudioOut) args() []string {
 	return []string{"-c:a", "aac", "-ac", "2", "-b:a", "192k"}
 }
 
-// audioMap sélectionne la piste audio voulue ; « ? » : pas d'erreur pour un fichier sans son.
+// audioMap selects the wanted audio track; "?": no error for a file without audio.
 func audioMap(audio int) string {
 	return "0:a:" + itoa(max(audio, 0)) + "?"
 }
 
-// target réduit la définition à 1080p au plus, en gardant les proportions et des dimensions paires.
+// target reduces the resolution to 1080p at most, keeping the aspect ratio and even dimensions.
 func (o TranscodeOpts) target() (int, int) {
 	w, h := o.Width, o.Height
 	if w <= 0 || h <= 0 {
@@ -213,8 +213,8 @@ func (o TranscodeOpts) target() (int, int) {
 	return w &^ 1, h &^ 1
 }
 
-// TranscodeArgs construit la commande ffmpeg de transcodage matériel (VAAPI) : décodage HEVC par le GPU,
-// passage en SDR 8 bits, réduction à 1080p au plus, encodage H.264, son AAC stéréo, MP4 fragmenté.
+// TranscodeArgs builds the hardware transcoding ffmpeg command (VAAPI): HEVC decoding by the GPU,
+// conversion to 8-bit SDR, reduction to 1080p at most, H.264 encoding, stereo AAC audio, fragmented MP4.
 func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
@@ -239,23 +239,23 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 		"-vf", strings.Join(filters, ","),
 		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", peak, "-bufsize", buf, "-g", gop(o.FPS))
 	if o.HDR && o.Tonemap {
-		// Image ramenée en BT.709 par tonemap_vaapi : on l'écrit dans le flux H.264 (VUI) par un filtre de flux. Les
-		// options -colorspace / -color_primaries / -color_trc feraient insérer par ffmpeg une conversion de couleurs
-		// logicielle avant l'encodeur, impossible avec des images restées sur le GPU (« Function not implemented »).
+		// Picture brought to BT.709 by tonemap_vaapi: it is written into the H.264 stream (VUI) by a bitstream filter. The
+		// -colorspace / -color_primaries / -color_trc options would make ffmpeg insert a software colour
+		// conversion before the encoder, impossible with pictures kept on the GPU ("Function not implemented").
 		args = append(args, "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1")
 	}
 	args = append(args, o.AudioOut.args()...)
 	return append(args,
-		"-sn", "-dn", "-map_chapters", "-1", // chapitres du MKV : en MP4, une piste texte de plus
+		"-sn", "-dn", "-map_chapters", "-1", // MKV chapters: in MP4, one more text track
 		"-movflags", o.AudioOut.movflags(),
 		"-f", "mp4", "pipe:1")
 }
 
-// Subs demande l'extraction des sous-titres texte pendant une conversion : SID identifie la session (choisie par le
-// lecteur), Owner le compte et le titre, seuls autorisés à en lire les répliques. SID vide : pas d'extraction.
+// Subs requests text subtitle extraction during a conversion: SID identifies the session (chosen by the
+// player), Owner the account and title, the only ones allowed to read its cues. Empty SID: no extraction.
 type Subs struct{ SID, Owner string }
 
-// ServeRemux convertit le flux à la volée (vidéo recopiée). ffmpeg s'arrête avec la requête, ce qui libère la connexion chez le fournisseur.
+// ServeRemux converts the stream on the fly (video copied). ffmpeg stops with the request, which frees the provider connection.
 func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, out AudioOut, subs Subs) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
@@ -268,7 +268,7 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 	return err
 }
 
-// remember enregistre les pistes que ffmpeg décrit au démarrage d'une conversion.
+// remember records the tracks ffmpeg describes when a conversion starts.
 func (p *Player) remember(t source.Ref) func(string) {
 	return func(head string) {
 		f := parseFile(head)
@@ -281,8 +281,8 @@ func (p *Player) remember(t source.Ref) func(string) {
 	}
 }
 
-// ServeTranscode transcode le flux en H.264 avec le GPU. Si le tone mapping matériel échoue avant la première image,
-// on recommence sans (couleurs moins justes, mais lecture possible).
+// ServeTranscode transcodes the stream to H.264 with the GPU. If hardware tone mapping fails before the first
+// frame, it starts again without it (less accurate colours, but playback possible).
 func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts, subs Subs) error {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
@@ -292,43 +292,43 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
 	defer end()
 	o.Tonemap = o.HDR
-	wrote, err := runFFmpeg(w, r, "transcodage", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
+	wrote, err := runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
-		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
+		slog.Warn("transcode: retrying without tone mapping", "err", err)
 		o.Tonemap = false
-		_, err = runFFmpeg(w, r, "transcodage", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
+		_, err = runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
 		if err == nil {
-			p.noTonemap.Store(trackKey(t), true) // HDR passé sans conversion : couleurs délavées, signalées au lecteur
+			p.noTonemap.Store(trackKey(t), true) // HDR passed without conversion: washed-out colours, reported to the player
 		}
 	}
 	return err
 }
 
-// TonemapFailed indique que le GPU n'a pas su convertir le HDR de ce fichier en SDR lors d'une conversion
-// précédente : l'image transcodée est lue avec des couleurs délavées.
+// TonemapFailed tells that the GPU could not convert this file's HDR to SDR during a previous
+// conversion: the transcoded picture plays with washed-out colours.
 func (p *Player) TonemapFailed(t source.Ref) bool {
 	_, ok := p.noTonemap.Load(trackKey(t))
 	return ok
 }
 
-// runFFmpeg lance ffmpeg et envoie sa sortie au navigateur. wrote indique si des octets ont déjà été envoyés
-// (après quoi un nouvel essai n'est plus possible).
+// runFFmpeg starts ffmpeg and sends its output to the browser. wrote tells whether bytes were already sent
+// (after which a retry is no longer possible).
 func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string)) (wrote bool, err error) {
 	return runFFmpegInput(w, r, label, start, args, onHead, nil)
 }
 
-// runFFmpegInput : comme runFFmpeg, avec une entrée lue par ffmpeg sur pipe:0 (TV en direct partagée).
+// runFFmpegInput: like runFFmpeg, with an input read by ffmpeg on pipe:0 (shared live TV).
 func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string), stdin io.Reader) (wrote bool, err error) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return false, ErrNoFFmpeg
 	}
-	// Arguments construits par Kinoria (RemuxArgs, TranscodeArgs), sans shell ; l'entrée est l'adresse du relais local.
-	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg trouvé dans le PATH, arguments internes
+	// Arguments built by Kinoria (RemuxArgs, TranscodeArgs), no shell; the input is the local relay address.
+	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg found in PATH, internal arguments
 	stderr := &stderrCapture{onHead: onHead}
 	cmd.Stderr = stderr
 	cmd.Stdin = stdin
-	// Fin de ffmpeg : ne pas attendre indéfiniment la copie de l'entrée (flux en direct bloqué chez le fournisseur).
+	// End of ffmpeg: do not wait forever for the input copy (live stream stuck at the provider).
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -342,11 +342,11 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	began := time.Now()
 	fw := &flushWriter{w: w, rc: http.NewResponseController(w)}
 	fw.first = func() {
-		slog.Info(label+" démarré", "start", start, "attente", time.Since(began).Round(100*time.Millisecond))
+		slog.Info(label+" started", "start", start, "wait", time.Since(began).Round(100*time.Millisecond))
 	}
 	n, copyErr := io.Copy(fw, out)
 	waitErr := cmd.Wait()
-	slog.Info(label+" terminé", "start", start, "durée", time.Since(began).Round(time.Second), "octets", n)
+	slog.Info(label+" finished", "start", start, "duration", time.Since(began).Round(time.Second), "bytes", n)
 	if r.Context().Err() != nil {
 		return n > 0, nil
 	}
@@ -355,10 +355,10 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 		if busyReply.MatchString(msg) {
 			return n > 0, source.ErrBusy
 		}
-		slog.Warn("ffmpeg", "étape", label, "err", waitErr, "stderr", msg, "gpu", strings.Join(stderr.gpu, " | "))
+		slog.Warn("ffmpeg", "step", label, "err", waitErr, "stderr", msg, "gpu", strings.Join(stderr.gpu, " | "))
 		reason := ffmpegReason(msg)
 		if len(stderr.gpu) > 0 {
-			// La cause d'un repli du GPU en décodage logiciel est plus haut dans la sortie : elle passe en premier.
+			// The cause of a GPU fallback to software decoding is higher up in the output: it goes first.
 			reason = strings.Join(stderr.gpu, " · ") + " · " + reason
 		}
 		return n > 0, &FFmpegError{Err: waitErr, Reason: reason}
@@ -366,12 +366,12 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	return n > 0, copyErr
 }
 
-// busyReply reconnaît un refus du relais local (fournisseur saturé) dans la sortie de ffmpeg : « HTTP error 503 »,
-// « Server returned 429 … ». Pas un simple « 503 » : il se trouve aussi dans les adresses mémoire et les tailles.
+// busyReply recognises a refusal from the local relay (saturated provider) in ffmpeg's output: "HTTP error 503",
+// "Server returned 429 …". Not a plain "503": it also appears in memory addresses and sizes.
 var busyReply = regexp.MustCompile(`(?i)(HTTP error|Server returned) (429|503)\b`)
 
-// FFmpegError : ffmpeg s'est arrêté en erreur. Reason résume sa cause (dernières lignes d'erreur), montrée aux
-// administrateurs à la place de « erreur interne ».
+// FFmpegError: ffmpeg stopped with an error. Reason sums up its cause (last error lines), shown to
+// administrators instead of "internal error".
 type FFmpegError struct {
 	Err    error
 	Reason string
@@ -380,8 +380,8 @@ type FFmpegError struct {
 func (e *FFmpegError) Error() string { return "conversion interrompue : " + e.Err.Error() }
 func (e *FFmpegError) Unwrap() error { return e.Err }
 
-// ffmpegReason garde, de la sortie d'erreur de ffmpeg, les trois premières lignes qui disent pourquoi (erreur, échec,
-// fonction absente), sans les listes de formats, les lignes de fin génériques ni l'adresse du relais.
+// ffmpegReason keeps, from ffmpeg's error output, the first three lines that say why (error, failure,
+// missing function), without format lists, generic closing lines or the relay address.
 func ffmpegReason(stderr string) string {
 	var keep []string
 	for _, l := range strings.Split(stderr, "\n") {
@@ -391,7 +391,7 @@ func ffmpegReason(stderr string) string {
 			continue
 		}
 		if strings.Contains(low, "error") || strings.Contains(low, "failed") || strings.Contains(low, "not implemented") || strings.Contains(low, "invalid") {
-			// Sans l'adresse mémoire de ffmpeg (« [vf#0:0 @ 0x7f31…] ») : illisible et changeante.
+			// Without ffmpeg's memory address ("[vf#0:0 @ 0x7f31…]"): unreadable and changing.
 			if i := strings.Index(l, "] "); strings.HasPrefix(l, "[") && i > 0 {
 				l = l[i+2:]
 			}
@@ -407,7 +407,7 @@ func ffmpegReason(stderr string) string {
 type flushWriter struct {
 	w     io.Writer
 	rc    *http.ResponseController
-	first func() // appelé au premier envoi (journal du délai de démarrage)
+	first func() // called on the first write (startup delay log)
 }
 
 func (f *flushWriter) Write(p []byte) (int, error) {
@@ -420,8 +420,8 @@ func (f *flushWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// seekable : au début du film, lecture dans l'ordre (ffmpeg ne va pas chercher l'index en fin de fichier MKV, le
-// démarrage est plus rapide) ; pour une reprise en cours de film, sauts directs par requêtes partielles (Range).
+// seekable: at the start of the movie, sequential read (ffmpeg does not go looking for the index at the end of the
+// MKV file, startup is faster); to resume mid-movie, direct seeks through partial requests (Range).
 func seekable(start float64) string {
 	if start > 0 {
 		return "1"

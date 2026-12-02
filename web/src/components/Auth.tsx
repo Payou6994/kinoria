@@ -7,7 +7,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle?: string
   return (
     <div className="auth">
       <div className="auth-card">
-        <span className="brand auth-brand">kinoria{/* i18n-ignore : marque */}</span>
+        <span className="brand auth-brand">kinoria{/* i18n-ignore: brand */}</span>
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
         {children}
@@ -74,7 +74,7 @@ export function SetupPage() {
   );
 }
 
-/** Page d'un lien d'invitation : la personne invitée choisit son identifiant et son mot de passe. */
+/** Invitation link page: the invited person chooses their username and password. */
 export function InvitePage({ token }: { token: string }) {
   const [state, setState] = useState<"checking" | "valid" | "invalid">("checking");
   const [username, setUsername] = useState("");
@@ -100,7 +100,7 @@ export function InvitePage({ token }: { token: string }) {
     setBusy(true);
     try {
       const u = await auth.redeemInvite(token, username, password);
-      history.replaceState(null, "", "/"); // le lien ne sert plus
+      history.replaceState(null, "", "/"); // the link is no longer valid
       signedIn(u);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { t } from "./i18n";
 
 /**
- * Lecture HLS : Safari (iPhone, iPad, Mac) et l'application Kinoria iOS ne lisent pas les flux convertis envoyés au fil
- * de l'eau (conversions, TV en direct). Pour eux, le serveur ouvre une session HLS (?hls=1) et renvoie l'adresse de
- * sa liste de lecture, que la vidéo lit nativement. ?hls=1 dans l'adresse de la page force ce mode pour l'essayer.
+ * HLS playback: Safari (iPhone, iPad, Mac) and the Kinoria iOS application don't play converted streams sent
+ * on the fly (conversions, live TV). For them, the server opens an HLS session (?hls=1) and returns the address of
+ * its playlist, which the video plays natively. ?hls=1 in the page address forces this mode to try it.
  */
 let cached: boolean | undefined;
 
@@ -22,7 +22,7 @@ export function needsHLS(): boolean {
 interface Session {
   id: string;
   url: string;
-  audio?: string; // traitement du son : aac (converti), copy (d'origine), surround (converti en 5.1)
+  audio?: string; // audio processing: aac (converted), copy (original), surround (converted to 5.1)
 }
 
 async function open(src: string, signal: AbortSignal): Promise<Session> {
@@ -31,14 +31,14 @@ async function open(src: string, signal: AbortSignal): Promise<Session> {
   return r.json() as Promise<Session>;
 }
 
-/** Ferme la session : le serveur arrête la conversion et libère la connexion du fournisseur sans attendre. */
+/** Closes the session: the server stops the conversion and releases the provider connection without waiting. */
 function close(id: string) {
   void fetch(`/api/hls/${id}`, { method: "DELETE", keepalive: true }).catch(() => {});
 }
 
 /**
- * Adresse à donner à la vidéo pour lire src : src lui-même, ou la liste HLS d'une session ouverte pour lui (enabled).
- * Une nouvelle adresse (saut, piste, chaîne) ou un nouveau reload ferme la session précédente et en ouvre une autre.
+ * Address to give the video to play src: src itself, or the HLS playlist of a session opened for it (enabled).
+ * A new address (seek, track, channel) or a new reload closes the previous session and opens another one.
  */
 export function useHLS(src: string | undefined, enabled: boolean, reload = 0): { url?: string; error?: string; audio?: string } {
   const [state, setState] = useState<{ for?: string; url?: string; error?: string; audio?: string }>({});
@@ -61,6 +61,6 @@ export function useHLS(src: string | undefined, enabled: boolean, reload = 0): {
     };
   }, [key, src]);
   if (!enabled) return { url: src };
-  // Résultat d'une session précédente : pas encore celle de cette adresse.
+  // Result of a previous session: not yet the one for this address.
   return state.for === key ? { url: state.url, error: state.error, audio: state.audio } : {};
 }

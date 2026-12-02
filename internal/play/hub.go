@@ -8,26 +8,26 @@ import (
 	"sync/atomic"
 )
 
-// Partage d'une chaîne : le flux d'une chaîne n'est ouvert qu'une fois chez le fournisseur, quel que soit le nombre de
-// spectateurs. Chaque spectateur reçoit une copie du flux MPEG-TS (et a sa propre conversion) ; un spectateur qui
-// arrive en cours reçoit d'abord les dernières secondes gardées en mémoire, pour démarrer aussitôt. La connexion chez
-// le fournisseur se ferme quand le dernier spectateur part.
+// Channel sharing: a channel's stream is opened only once at the provider, whatever the number of
+// viewers. Each viewer gets a copy of the MPEG-TS stream (and has their own conversion); a viewer who
+// joins midway first gets the last seconds kept in memory, to start at once. The provider connection
+// closes when the last viewer leaves.
 
 const (
-	hubBacklog = 3 << 20 // octets gardés pour les nouveaux venus (quelques secondes de flux)
+	hubBacklog = 3 << 20 // bytes kept for newcomers (a few seconds of stream)
 	hubChunk   = 64 << 10
-	// Attente permise par spectateur, en octets (environ une minute de flux HD) : le fournisseur envoie souvent de
-	// petits morceaux, et un lecteur natif (Kinoria TV) met une seconde ou deux à commencer à lire ; compter en
-	// morceaux déconnectait le lecteur avant qu'il ait démarré. Au-delà, le spectateur trop lent est déconnecté.
+	// Wait allowed per viewer, in bytes (about one minute of HD stream): the provider often sends
+	// small chunks, and a native player (Kinoria TV) takes a second or two to start reading; counting in
+	// chunks disconnected the player before it had started. Beyond that, the too-slow viewer is disconnected.
 	hubMaxPending = 48 << 20
-	hubQueue      = 1 << 14 // morceaux en attente au plus (la limite en octets s'applique d'abord)
+	hubQueue      = 1 << 14 // maximum chunks waiting (the byte limit applies first)
 	tsPacket      = 188
 )
 
-// ErrSlowViewer : le spectateur ne lit pas assez vite, il est déconnecté pour ne pas freiner les autres.
+// ErrSlowViewer: the viewer does not read fast enough, it is disconnected so as not to slow down the others.
 var ErrSlowViewer = errors.New("spectateur trop lent")
 
-// Hub regroupe les diffusions en cours, une par chaîne.
+// Hub groups the broadcasts in progress, one per channel.
 type Hub struct {
 	mu sync.Mutex
 	m  map[string]*broadcast
@@ -45,18 +45,18 @@ type broadcast struct {
 	done    bool
 }
 
-// Sub est un spectateur d'une diffusion : un io.ReadCloser sur le flux MPEG-TS.
+// Sub is a viewer of a broadcast: an io.ReadCloser on the MPEG-TS stream.
 type Sub struct {
 	b       *broadcast
 	ch      chan []byte
 	pending []byte
-	queued  atomic.Int64 // octets envoyés au spectateur et pas encore lus
+	queued  atomic.Int64 // bytes sent to the viewer and not yet read
 	joined  bool
 	err     error
 	once    sync.Once
 }
 
-// Viewers renvoie le nombre de spectateurs d'une chaîne (0 si elle n'est pas diffusée).
+// Viewers returns the number of viewers of a channel (0 if it is not being broadcast).
 func (h *Hub) Viewers(key string) int {
 	h.mu.Lock()
 	b := h.m[key]
@@ -69,14 +69,14 @@ func (h *Hub) Viewers(key string) int {
 	return len(b.subs)
 }
 
-// Join rejoint la diffusion d'une chaîne, ou la démarre avec open (qui ouvre le flux chez le fournisseur et rend la
-// fonction qui libère la connexion). open n'est appelée que si la chaîne n'est pas déjà diffusée.
+// Join joins a channel's broadcast, or starts it with open (which opens the stream at the provider and returns the
+// function that frees the connection). open is only called if the channel is not already being broadcast.
 func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub, error) {
 	if s := h.existing(key); s != nil {
 		return s, nil
 	}
-	// Ouverture hors verrou : elle peut attendre qu'une autre chaîne libère sa connexion (zapping), ce qui demande
-	// justement ce verrou.
+	// Opening outside the lock: it may wait for another channel to free its connection (zapping), which needs
+	// precisely this lock.
 	body, release, err := open()
 	if err != nil {
 		return nil, err
@@ -84,7 +84,7 @@ func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if b := h.m[key]; b != nil {
-		// Un autre spectateur a ouvert la même chaîne entre-temps : on le rejoint et on rend notre connexion.
+		// Another viewer opened the same channel in the meantime: join it and give back our connection.
 		if s := b.add(); s != nil {
 			_ = body.Close()
 			if release != nil {
@@ -100,11 +100,11 @@ func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub
 	h.m[key] = b
 	s := b.add()
 	go b.run()
-	slog.Info("direct : diffusion ouverte", "chaîne", key)
+	slog.Info("live: broadcast opened", "channel", key)
 	return s, nil
 }
 
-// existing rejoint la diffusion en cours d'une chaîne (nil s'il n'y en a pas).
+// existing joins the broadcast in progress of a channel (nil if there is none).
 func (h *Hub) existing(key string) *Sub {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -114,7 +114,7 @@ func (h *Hub) existing(key string) *Sub {
 	return nil
 }
 
-// add inscrit un spectateur, avec les dernières secondes du flux (nil si la diffusion vient de se terminer).
+// add registers a viewer, with the last seconds of the stream (nil if the broadcast just ended).
 func (b *broadcast) add() *Sub {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -130,7 +130,7 @@ func (b *broadcast) add() *Sub {
 	return s
 }
 
-// run lit le flux du fournisseur et le distribue, jusqu'à sa fin ou au départ du dernier spectateur.
+// run reads the provider's stream and distributes it, until its end or the departure of the last viewer.
 func (b *broadcast) run() {
 	buf := make([]byte, hubChunk)
 	var err error
@@ -152,11 +152,11 @@ func (b *broadcast) publish(p []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.backlog = append(b.backlog, chunk...)
-	// Mémoire tampon taillée d'un coup quand elle atteint le double de sa taille (et non à chaque morceau : recopier
-	// 3 Mo à chaque lecture du flux coûtait des centaines de Mo/s de copies sur le NAS).
+	// Buffer trimmed in one go when it reaches twice its size (and not at each chunk: copying
+	// 3 MB at each stream read cost hundreds of MB/s of copies on the NAS).
 	if len(b.backlog) >= 2*hubBacklog {
 		over := len(b.backlog) - hubBacklog
-		// On retire des paquets TS entiers : le flux gardé commence toujours au début d'un paquet.
+		// Whole TS packets are removed: the kept stream always starts at the beginning of a packet.
 		over += (tsPacket - over%tsPacket) % tsPacket
 		b.backlog = append(make([]byte, 0, 2*hubBacklog), b.backlog[min(over, len(b.backlog)):]...)
 	}
@@ -176,7 +176,7 @@ func (b *broadcast) publish(p []byte) {
 	}
 }
 
-// stop termine la diffusion : spectateurs prévenus, connexion libérée.
+// stop ends the broadcast: viewers notified, connection freed.
 func (b *broadcast) stop(err error) {
 	b.hub.mu.Lock()
 	if b.hub.m[b.key] == b {
@@ -184,7 +184,7 @@ func (b *broadcast) stop(err error) {
 	}
 	b.hub.mu.Unlock()
 	b.mu.Lock()
-	left := b.done // fermée par le départ du dernier spectateur (Sub.Close), pas par le fournisseur
+	left := b.done // closed by the departure of the last viewer (Sub.Close), not by the provider
 	b.done = true
 	for s := range b.subs {
 		delete(b.subs, s)
@@ -196,13 +196,13 @@ func (b *broadcast) stop(err error) {
 		b.release()
 	}
 	if left {
-		slog.Info("direct : diffusion fermée, plus de spectateur", "chaîne", b.key)
+		slog.Info("live: broadcast closed, no viewers left", "channel", b.key)
 	} else {
-		slog.Warn("direct : diffusion interrompue par le fournisseur", "chaîne", b.key, "err", err)
+		slog.Warn("live: broadcast interrupted by the provider", "channel", b.key, "err", err)
 	}
 }
 
-// finish ferme le canal du spectateur (une seule fois) ; err est rendue après les données déjà reçues.
+// finish closes the viewer's channel (only once); err is returned after the data already received.
 func (s *Sub) finish(err error) {
 	s.once.Do(func() {
 		s.err = err
@@ -210,7 +210,7 @@ func (s *Sub) finish(err error) {
 	})
 }
 
-// Joined indique que le spectateur a rejoint une diffusion en cours (il reçoit d'abord les dernières secondes).
+// Joined tells that the viewer joined a broadcast in progress (it first gets the last seconds).
 func (s *Sub) Joined() bool { return s.joined }
 
 func (s *Sub) Read(p []byte) (int, error) {
@@ -227,11 +227,11 @@ func (s *Sub) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// Close retire le spectateur ; le dernier qui part ferme la connexion chez le fournisseur.
+// Close removes the viewer; the last one to leave closes the provider connection.
 func (s *Sub) Close() error {
 	b := s.b
-	// Même ordre de verrous que Join (diffusions, puis diffusion) : un nouveau venu ne peut pas rejoindre une
-	// diffusion que le dernier spectateur est en train de fermer.
+	// Same lock order as Join (broadcasts, then broadcast): a newcomer cannot join a
+	// broadcast the last viewer is closing.
 	b.hub.mu.Lock()
 	b.mu.Lock()
 	_, member := b.subs[s]
@@ -247,7 +247,7 @@ func (s *Sub) Close() error {
 	b.hub.mu.Unlock()
 	s.finish(io.EOF)
 	if last {
-		// La lecture en cours (run) s'arrête sur cette fermeture, puis stop libère la connexion.
+		// The read in progress (run) stops on this close, then stop frees the connection.
 		_ = b.body.Close()
 	}
 	return nil

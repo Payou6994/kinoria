@@ -8,7 +8,7 @@ import { signOut } from "../session";
 import { Avatar } from "./Profiles";
 import { t } from "../i18n";
 
-/** Liens de la barre du haut, libellés dans la langue courante (appelée au rendu). */
+/** Top bar links, labelled in the current language (called at render time). */
 const links = () =>
   [
     ["/", t("Accueil")],
@@ -19,7 +19,7 @@ const links = () =>
     ["/ma-liste", t("Ma liste")],
   ] as const;
 
-/** Onglets du bas de l'écran sur téléphone (la barre du haut n'a pas la place pour tous les liens). */
+/** Bottom tabs on phones (the top bar has no room for all the links). */
 const tabs = (): [string, string, IconName][] => [
   ["/", t("Accueil"), "home"],
   ["/series", t("Séries"), "series"],
@@ -28,7 +28,7 @@ const tabs = (): [string, string, IconName][] => [
   ["/ma-liste", t("Ma liste"), "list"],
 ];
 
-/** Liens autorisés au compte (droits : pas de films, de séries ou de TV en direct). */
+/** Links allowed for the account (permissions: no movies, series or live TV). */
 function allowed(user: User, to: string) {
   const r = user.isAdmin ? undefined : user.rights;
   return !((to === "/films" && r?.noMovies) || (to === "/series" && r?.noSeries) || (to === "/direct" && r?.noLive));
@@ -63,9 +63,9 @@ export function Header({ user }: { user: User }) {
   };
 
   return (
-    // Toute la barre forme une rangée de la navigation à la télécommande : liens, loupe, champ de recherche, compte.
+    // The whole bar forms one remote-navigation row: links, magnifier, search field, account.
     <header className={`topbar${solid ? " solid" : ""}`} data-nav-row>
-      <a className="brand" href="/" /* i18n-ignore : nom du produit */ onClick={(e) => (e.preventDefault(), navigate("/"))}>
+      <a className="brand" href="/" /* i18n-ignore: product name */ onClick={(e) => (e.preventDefault(), navigate("/"))}>
         KINORIA
       </a>
       <nav className="nav">
@@ -122,7 +122,7 @@ export function Header({ user }: { user: User }) {
   );
 }
 
-/** Menu du compte : s'ouvre au clic, se ferme au clic extérieur, avec Échap ou en changeant de page. */
+/** Account menu: opens on click, closes on outside click, with Escape or when changing page. */
 function AccountMenu({ user }: { user: User }) {
   const profile = useProfile();
   const { path } = useLocation();
@@ -145,7 +145,7 @@ function AccountMenu({ user }: { user: User }) {
   }, [open]);
 
   const switchServer = changeServer();
-  // Profil enfant (ticket #22) : changer de profil demande le mot de passe du compte ; ni compte, ni administration.
+  // Kids profile (ticket #22): switching profile asks for the account password; no account, no administration.
   const kids = !!profile?.maxAge;
   const items: [string, () => void][] = kids
     ? [
@@ -199,7 +199,7 @@ function AccountMenu({ user }: { user: User }) {
   );
 }
 
-/** Quitter un profil enfant : mot de passe du compte (maquette, « Profil et langue »). */
+/** Leaving a kids profile: account password (mock-up, "Profile and language"). */
 function KidsExit({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();

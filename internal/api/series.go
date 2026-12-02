@@ -20,10 +20,10 @@ import (
 	"kinoria/internal/tmdb"
 )
 
-// episodesTTL : durée pendant laquelle la liste d'épisodes en cache est servie sans redemander le fournisseur.
+// episodesTTL: how long the cached episode list is served without asking the provider again.
 const episodesTTL = 12 * time.Hour
 
-// seriesTitle vérifie que le titre est une série et qu'une source est configurée.
+// seriesTitle checks that the title is a series and that a source is configured.
 func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -41,7 +41,7 @@ func (s *Server) seriesTitle(w http.ResponseWriter, r *http.Request) (*store.Tit
 	return t, src, true
 }
 
-// cachedEpisodeTech : fiche technique du premier épisode décrit d'une publication, d'après les épisodes en cache.
+// cachedEpisodeTech: technical details of the first described episode of a publication, from the cached episodes.
 func (s *Server) cachedEpisodeTech(ctx context.Context, t *store.Title, key int64) (source.Tech, bool) {
 	var raw string
 	if key == t.SourceID {
@@ -61,9 +61,9 @@ func (s *Server) cachedEpisodeTech(ctx context.Context, t *store.Title, key int6
 	return source.Tech{}, false
 }
 
-// versionEpisodes renvoie les épisodes d'une autre publication de la série (version choisie) : en cache s'il est
-// récent, sinon demandés au fournisseur. Leurs identifiants ne servent qu'à la lecture : la liste affichée, la
-// progression et « vu » restent ceux de la publication principale (voir episodeOf).
+// versionEpisodes returns the episodes of another publication of the series (chosen version): from the cache if it
+// is recent, otherwise requested from the provider. Their ids are only used for playback: the displayed list,
+// progress and "watched" remain those of the main publication (see episodeOf).
 func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Source) ([]source.Episode, error) {
 	var cached []source.Episode
 	raw, at, err := s.st.StreamEpisodes(ctx, key)
@@ -86,8 +86,8 @@ func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Sour
 	return eps, nil
 }
 
-// seriesVersion renvoie la publication à lire : celle demandée (?source=), sinon la plus fidèle que l'appareil lit
-// (?best=1, ?caps=). 0 : la publication principale.
+// seriesVersion returns the publication to play: the requested one (?source=), otherwise the most faithful one the
+// device plays (?best=1, ?caps=). 0: the main publication.
 func (s *Server) seriesVersion(r *http.Request, t *store.Title, src source.Source) int64 {
 	srcs, err := s.loadSources(r.Context(), t, src)
 	srcs = s.viewer(r).filterSources(srcs)
@@ -109,8 +109,8 @@ func (s *Server) seriesVersion(r *http.Request, t *store.Title, src source.Sourc
 	return 0
 }
 
-// loadEpisodes renvoie les épisodes d'une série : depuis le cache s'il est récent, sinon redemandés au fournisseur
-// (appel lancé par l'ouverture de la série). En cas d'échec, l'ancien cache est servi s'il existe.
+// loadEpisodes returns the episodes of a series: from the cache if it is recent, otherwise requested again from the
+// provider (call triggered by opening the series). On failure, the old cache is served if it exists.
 func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.Source) ([]source.Episode, error) {
 	var cached []source.Episode
 	raw, at, err := s.st.Episodes(ctx, t.ID)
@@ -118,7 +118,7 @@ func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.So
 		_ = json.Unmarshal([]byte(raw), &cached)
 	}
 	if !at.IsZero() && time.Since(at) < episodesTTL && len(cached) > 0 {
-		// Épisodes en cache sans titres (gardés avant que TMDb ne les complète) : complétés une fois.
+		// Cached episodes without titles (kept before TMDb completed them): completed once.
 		if bareEpisodes(cached) && s.tmdbEpisodes(ctx, t, cached) {
 			s.saveEpisodes(ctx, t, cached, at)
 		}
@@ -144,10 +144,10 @@ func (s *Server) saveEpisodes(ctx context.Context, t *store.Title, eps []source.
 	}
 }
 
-// episodeCode reconnaît un titre d'épisode qui n'est qu'un numéro (« S01E01 », « Épisode 3 », « 3 »).
+// episodeCode recognizes an episode title that is only a number ("S01E01", "Épisode 3", "3").
 var episodeCode = regexp.MustCompile(`(?i)^\s*(s\d+\s*e\d+|(é|e)pisode\s*\d+|ep?\.?\s*\d+|\d+)\s*$`)
 
-// bareEpisodes : aucun épisode n'a de vrai titre ni de résumé.
+// bareEpisodes: no episode has a real title or overview.
 func bareEpisodes(eps []source.Episode) bool {
 	for _, e := range eps {
 		if e.Plot != "" || (e.Name != "" && !episodeCode.MatchString(e.Name)) {
@@ -157,11 +157,11 @@ func bareEpisodes(eps []source.Episode) bool {
 	return true
 }
 
-// tmdbTried : séries dont TMDb a déjà été interrogé pendant cette exécution (pas de nouvel appel à chaque page).
+// tmdbTried: series for which TMDb was already queried during this run (no new call on every page).
 var tmdbTried sync.Map
 
-// tmdbEpisodes complète les épisodes avec TMDb (titre, résumé, image, date, note) quand le fournisseur ne donne qu'un
-// numéro. Une saison TMDb par saison du fournisseur ; renvoie vrai si quelque chose a été complété.
+// tmdbEpisodes completes episodes with TMDb (title, overview, image, date, rating) when the provider only gives a
+// number. One TMDb season per provider season; returns true if something was completed.
 func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.Episode) bool {
 	tm := s.app.TMDB()
 	if tm == nil || t.TMDBID == "" {
@@ -185,7 +185,7 @@ func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.
 			byNum = map[int]tmdb.SeasonEpisode{}
 			list, err := tm.Season(ctx, t.TMDBID, e.Season)
 			if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
-				slog.Warn("tmdb : épisodes", "titre", t.Name, "saison", e.Season, "err", err)
+				slog.Warn("tmdb: episodes", "title", t.Name, "season", e.Season, "err", err)
 			}
 			for _, te := range list {
 				byNum[te.Number] = te
@@ -218,7 +218,7 @@ func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.
 	return changed
 }
 
-// episodes : GET /api/titles/{id}/episodes
+// episodes: GET /api/titles/{id}/episodes
 func (s *Server) episodes(w http.ResponseWriter, r *http.Request) {
 	t, src, ok := s.seriesTitle(w, r)
 	if !ok {
@@ -236,16 +236,16 @@ func (s *Server) episodes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"episodes": out})
 }
 
-// episodeView remplace l'image servie par le fournisseur (adresse à ne pas exposer, souvent en http) par le relais de Kinoria.
+// episodeView replaces the image served by the provider (address not to be exposed, often over http) with Kinoria's relay.
 func episodeView(t *store.Title, e source.Episode) source.Episode {
-	// Image TMDb : chargée directement par le navigateur (comme les affiches) ; celle du fournisseur passe par le relais.
+	// TMDb image: loaded directly by the browser (like posters); the provider's goes through the relay.
 	if e.Image != "" && !strings.HasPrefix(e.Image, "https://image.tmdb.org/") {
 		e.Image = fmt.Sprintf("/api/titles/%d/episodes/%d/image", t.ID, e.ID)
 	}
 	return e
 }
 
-// episodeImage : GET /api/titles/{id}/episodes/{eid}/image — vignette relayée depuis la source.
+// episodeImage: GET /api/titles/{id}/episodes/{eid}/image — thumbnail relayed from the source.
 func (s *Server) episodeImage(w http.ResponseWriter, r *http.Request) {
 	_, src, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
@@ -270,7 +270,7 @@ func (s *Server) episodeImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, io.LimitReader(resp.Body, 10<<20))
 }
 
-// episodeOf retrouve l'épisode demandé ({eid} : id chez la source) et l'épisode suivant (nil pour le dernier).
+// episodeOf finds the requested episode ({eid}: id at the source) and the next episode (nil for the last one).
 func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, *source.Episode, *source.Episode, bool) {
 	t, src, ok := s.seriesTitle(w, r)
 	if !ok {
@@ -300,9 +300,9 @@ func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title
 	return nil, nil, nil, nil, false
 }
 
-// useVersion fait lire l'épisode dans la version choisie : même saison et même numéro dans l'autre publication.
-// L'épisode garde son identifiant (progression, « vu ») ; seuls le flux, le format et la fiche changent. Sans
-// correspondance, la publication principale est lue.
+// useVersion plays the episode in the chosen version: same season and same number in the other publication.
+// The episode keeps its id (progress, "watched"); only the stream, the format and the details change. Without
+// a match, the main publication is played.
 func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) {
 	key := s.seriesVersion(r, t, src)
 	if key == 0 || key == t.SourceID || ep.Season <= 0 || ep.Number <= 0 {
@@ -310,7 +310,7 @@ func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, 
 	}
 	eps, err := s.versionEpisodes(r.Context(), key, src)
 	if err != nil {
-		slog.Warn("série : version indisponible", "titre", t.Name, "err", err)
+		slog.Warn("series: version unavailable", "title", t.Name, "err", err)
 		return
 	}
 	for _, v := range eps {
@@ -331,7 +331,7 @@ func episodeMode(ep *source.Episode) play.Mode {
 	return play.Remux
 }
 
-// episodePlay : GET /api/titles/{id}/episodes/{eid}/play
+// episodePlay: GET /api/titles/{id}/episodes/{eid}/play
 func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	t, src, ep, next, ok := s.episodeOf(w, r)
 	if !ok {
@@ -347,14 +347,14 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 		"mode": episodeMode(ep), "container": ep.Container, "duration": max(ep.Duration, s.play.Duration(episodeTarget(ep))),
 		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf(episodeTarget(ep)),
 	}
-	// Qualité de l'épisode lu, d'après la fiche jointe à la liste des épisodes.
+	// Quality of the episode played, from the details attached to the episode list.
 	if ep.Tech != nil {
 		out["resolution"], out["hdr"] = resolution(ep.Tech.Width, ep.Tech.Height), ep.Tech.HDR
 	}
 	writeJSON(w, out)
 }
 
-// episodeTracks : GET /api/titles/{id}/episodes/{eid}/tracks
+// episodeTracks: GET /api/titles/{id}/episodes/{eid}/tracks
 func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 	t, src, ep, _, ok := s.episodeOf(w, r)
 	if !ok {
@@ -367,14 +367,14 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.tracksOf(episodeTarget(ep)))
 }
 
-// episodeStream : GET /api/titles/{id}/episodes/{eid}/stream
+// episodeStream: GET /api/titles/{id}/episodes/{eid}/stream
 func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
 	t, src, ep0, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return
 	}
-	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
+	// A single playback per series and per user: moving to the next episode does not count twice.
 	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep0))
 	r, done, ok := s.track(w, r, fmt.Sprintf("%d:series:%d", userID(r), t.ID), label,
 		store.HistoryEntry{Kind: "series", TitleID: t.ID, Name: t.Name, Detail: episodeLabel(ep0)})
@@ -382,7 +382,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// Source occupée ou qui refuse le flux : même épisode chez une autre source (failover.go).
+	// Source busy or refusing the stream: same episode at another source (failover.go).
 	tried := map[int64]bool{}
 	for {
 		ep := *ep0
@@ -415,9 +415,9 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// serveEpisode lit un épisode : fichier d'origine (lecteur natif, MP4), sinon conversion.
+// serveEpisode plays an episode: original file (native player, MP4), otherwise conversion.
 func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, ep *source.Episode) error {
-	// direct=1 : lecteur natif (Kinoria TV), fichier d'origine sans conversion.
+	// direct=1: native player (Kinoria TV), original file without conversion.
 	if episodeMode(ep) == play.Direct || r.URL.Query().Get("direct") == "1" {
 		return play.ServeDirect(w, r, src, episodeTarget(ep))
 	}
@@ -438,7 +438,7 @@ func episodeTarget(ep *source.Episode) source.Ref {
 	return source.Ref{Kind: "episode", ID: ep.UUID, Container: ep.Container}
 }
 
-// episodeLabel : « S2E7 » (ou le nom de l'épisode s'il n'a pas de numéro).
+// episodeLabel: "S2E7" (or the episode name if it has no number).
 func episodeLabel(ep *source.Episode) string {
 	if ep.Season > 0 && ep.Number > 0 {
 		return fmt.Sprintf("S%dE%d", ep.Season, ep.Number)

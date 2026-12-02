@@ -19,7 +19,7 @@ export interface Title {
   trailer?: string;
   tmdbId?: string;
   new?: boolean;
-  /** Qualités repérées parmi les versions : « 4k », « dv », « hdr », « atmos ». */
+  /** Qualities found among the versions: "4k", "dv", "hdr", "atmos". */
   quality?: string[];
 }
 
@@ -37,16 +37,16 @@ export interface Episode {
   container: string;
 }
 
-/** « S1 · É3 » */
+/** "S1 · É3" */
 export const episodeCode = (e: Pick<Episode, "season" | "number">) => t("S{season} · É{number}", { season: e.season, number: e.number });
 
-/** Une version d'un film (le fournisseur publie souvent le même film en plusieurs qualités). */
+/** One version of a movie (the provider often publishes the same movie in several qualities). */
 export interface Source {
   id: number;
   label: string;
   resolution?: string;
   hdr?: string;
-  /** Son de la version (« Dolby TrueHD Atmos 7.1 »), si la fiche du fournisseur le donne. */
+  /** Audio of the version ("Dolby TrueHD Atmos 7.1"), if the provider's info gives it. */
   audio?: string;
   flags?: string[];
   container: string;
@@ -65,7 +65,7 @@ export interface Tech {
   audioCodec?: string;
   channels?: number;
   audioProfile?: string;
-  /** Toutes les pistes son déclarées par le fournisseur (la première est aussi décrite par audioCodec…). */
+  /** All audio tracks declared by the provider (the first one is also described by audioCodec…). */
   audio?: { codec?: string; profile?: string; channels?: number; lang?: string; title?: string }[];
   bitrate?: number;
   duration?: number;
@@ -77,9 +77,9 @@ export interface Profile {
   id: number;
   name: string;
   color: string;
-  /** Langue de l'interface du profil ; vide : celle de l'appareil. */
+  /** Interface language of the profile; empty: the device's. */
   lang?: "" | "fr" | "en";
-  /** Profil enfant : âge maximal des contenus (6, 10, 12 ou 16) ; absent : profil adulte. */
+  /** Kids profile: maximum content age (6, 10, 12 or 16); absent: adult profile. */
   maxAge?: number;
 }
 
@@ -100,13 +100,13 @@ export interface Genre {
   count: number;
 }
 
-/** Valeur de filtre disponible (langue d'origine, décennie) et nombre de titres. */
+/** Available filter value (original language, decade) and number of titles. */
 export interface Facet {
   value: string;
   count: number;
 }
 
-/** Grille « Parcourir » : type, genre, langue d'origine (ISO 639-1), décennie (« 1990 ») et tri. */
+/** "Browse" grid: type, genre, original language (ISO 639-1), decade ("1990") and sort. */
 export interface BrowseQuery {
   kind: Kind;
   genre?: string;
@@ -131,7 +131,7 @@ export class HttpError extends Error {
   }
 }
 
-/** Session expirée : l'application repasse sur l'écran de connexion. */
+/** Session expired: the application goes back to the sign-in screen. */
 export const UNAUTHORIZED = "kinoria:unauthorized";
 
 async function check(r: Response, path: string): Promise<Response> {
@@ -168,7 +168,7 @@ export interface User {
   rights?: Rights;
 }
 
-/** Droits d'un compte (sans effet pour un administrateur). */
+/** Account permissions (no effect for an administrator). */
 export interface Rights {
   noMovies?: boolean;
   noSeries?: boolean;
@@ -177,43 +177,43 @@ export interface Rights {
   deniedCategories?: string[];
 }
 
-/** Catégorie du fournisseur et nombre de titres importés à la dernière synchronisation. */
+/** Provider category and number of titles imported at the last sync. */
 export interface Category {
   name: string;
   count: number;
 }
 
-/** Catégories du fournisseur, par type (choix de l'import). */
+/** Provider categories, by type (import selection). */
 export interface Categories {
   movies: Category[];
   series: Category[];
   live: Category[];
 }
 
-/** Chaîne de TV en direct (le logo se charge depuis /api/live/{id}/logo). */
+/** Live TV channel (the logo is loaded from /api/live/{id}/logo). */
 export interface Channel {
   id: number;
   num?: number;
   name: string;
   logo?: boolean;
   archive?: boolean;
-  now?: Slot; // émission en cours (guide des programmes)
+  now?: Slot; // programme currently on air (programme guide)
   next?: Slot;
 }
 
-/** Émission du guide (dates en secondes Unix dans la liste des chaînes). */
+/** Guide programme (dates in Unix seconds in the channel list). */
 export interface Slot {
   title: string;
   start: number;
   stop: number;
 }
 
-/** Ligne de la grille des programmes : une chaîne et ses émissions sur la période. */
+/** Row of the programme grid: a channel and its programmes over the period. */
 export interface ScheduleRow extends Channel {
   programmes: Programme[];
 }
 
-/** Émission détaillée (dates ISO), pour le bandeau du lecteur. */
+/** Detailed programme (ISO dates), for the player's banner. */
 export interface Programme {
   title: string;
   start: string;
@@ -278,11 +278,11 @@ export interface AdminStatus {
   syncIntervalMin: number;
   account: { summary?: string; active?: number; max?: number; error?: string } | null;
   streams: { active: number; max: number };
-  /** Transcodage matériel (GPU) : disponible, pilote retenu, ou raison de l'échec. */
+  /** Hardware transcoding (GPU): available, selected driver, or reason for failure. */
   transcode?: { device?: string; available: boolean; message?: string; driver?: string };
-  /** Application Kinoria TV embarquée dans l'image (null : absente). */
+  /** Kinoria TV application embedded in the image (null: absent). */
   tvApp: { size: number; built: string } | null;
-  /** Relais du fournisseur depuis le démarrage : reprises, bascules, abandons et derniers événements. */
+  /** Provider relay since startup: retries, failovers, give-ups and latest events. */
   relay?: RelayStats;
 }
 
@@ -306,7 +306,7 @@ export interface TestResult {
   message: string;
 }
 
-/** Source (fournisseur), ticket #28 : la n° 1 est le compte des réglages du serveur. */
+/** Source (provider), ticket #28: no. 1 is the account from the server settings. */
 export interface ProviderSource {
   id: number;
   kind: "xtream" | "m3u";
@@ -338,7 +338,7 @@ export interface ProviderSourceInput {
 
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
-/** Lecture en cours (tableau de bord). */
+/** Playback in progress (dashboard). */
 export interface Playing {
   id: string;
   user: string;
@@ -348,7 +348,7 @@ export interface Playing {
   since: string;
 }
 
-/** Lecture terminée (historique). */
+/** Finished playback (history). */
 export interface HistoryEntry {
   id: number;
   userId?: number;
@@ -363,7 +363,7 @@ export interface HistoryEntry {
   seconds: number;
 }
 
-/** Titre ou chaîne parmi les plus regardés. */
+/** Title or channel among the most watched. */
 export interface TopItem {
   kind: "movie" | "series" | "live";
   titleId?: number;
@@ -373,7 +373,7 @@ export interface TopItem {
   seconds: number;
 }
 
-/** Invitation vue par l'administrateur (le jeton n'est donné qu'à la création). */
+/** Invitation as seen by the administrator (the token is only given at creation). */
 export interface Invite {
   id: number;
   note?: string;
@@ -437,11 +437,11 @@ export const api = {
   titles: (ids: number[], signal?: AbortSignal) => get<Title[]>("/api/titles", { ids: ids.join(",") }, signal),
   similar: (id: number, signal?: AbortSignal) => get<Title[]>(`/api/titles/${id}/similar`, {}, signal),
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
-  /** Version du serveur (page « À propos »). */
+  /** Server version ("About" page). */
   about: (signal?: AbortSignal) => get<{ version: string; commit?: string; built?: string }>("/api/about", {}, signal),
-  /** Fiche technique ; query : source=… (version choisie), best=1 ou caps=… (version par défaut de l'appareil). */
+  /** Technical info; query: source=… (chosen version), best=1 or caps=… (device's default version). */
   tech: (id: number, query: string, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech${query ? `?${query}` : ""}`, {}, signal),
-  /** Versions d'un film ; query : best=1 (lecteur natif) ou caps=… (navigateur, voir capsParam). */
+  /** Versions of a movie; query: best=1 (native player) or caps=… (browser, see capsParam). */
   sources: (id: number, query: string, signal?: AbortSignal) =>
     get<{ sources: Source[] }>(`/api/titles/${id}/sources${query ? `?${query}` : ""}`, {}, signal),
   episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
@@ -451,7 +451,7 @@ export const api = {
     (await send("POST", "/api/profiles", { name, lang, maxAge })).json() as Promise<Profile>,
   updateProfile: async (id: number, name: string, lang: string, maxAge = 0) =>
     (await send("PUT", `/api/profiles/${id}`, { name, lang, maxAge })).json() as Promise<Profile>,
-  /** Mot de passe du compte, pour quitter un profil enfant. */
+  /** Account password, to leave a kids profile. */
   verifyPassword: (password: string) => send("POST", "/api/me/verify", { password }),
   deleteProfile: (id: number) => send("DELETE", `/api/profiles/${id}`),
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
@@ -474,20 +474,20 @@ export const api = {
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
-  /** Rangées « Parce que vous avez regardé… » du profil (recommandations TMDb limitées au catalogue). */
+  /** "Because you watched…" rows of the profile (TMDb recommendations limited to the catalogue). */
   recommendations: (pid: number, signal?: AbortSignal) =>
     get<{ because: Title; items: Title[] }[]>(`/api/profiles/${pid}/recommendations`, {}, signal),
   progress: (pid: number, id: number, signal?: AbortSignal) => get<Progress[]>(`/api/profiles/${pid}/progress/${id}`, {}, signal),
   forgetProgress: (pid: number, id: number) => send("DELETE", `/api/profiles/${pid}/progress/${id}`),
   watchedIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/watched`),
-  /** Marque vu (ou pas vu) un film, ou pour une série un épisode, une saison ou la série entière. */
+  /** Marks a movie as watched (or not), or for a series an episode, a season or the whole series. */
   setWatched: (pid: number, id: number, watched: boolean, part: { episode?: number; season?: number } = {}) => {
     const q = part.episode ? `?episode=${part.episode}` : part.season !== undefined ? `?season=${part.season}` : "";
     return send(watched ? "PUT" : "DELETE", `/api/profiles/${pid}/watched/${id}${q}`);
   },
 };
 
-/** Position de lecture d'un profil dans un film, ou dans un épisode (episode = id de l'épisode). */
+/** Playback position of a profile in a movie, or in an episode (episode = episode id). */
 export interface Progress {
   titleId: number;
   episode?: string;
@@ -497,7 +497,7 @@ export interface Progress {
   updatedAt: number;
 }
 
-/** Vignette de « Reprendre » : le film ou l'épisode à lancer, et la position où reprendre. */
+/** "Continue watching" tile: the movie or episode to start, and the position to resume from. */
 export interface ResumeItem {
   title: Title;
   episode?: Episode;
@@ -506,8 +506,8 @@ export interface ResumeItem {
 }
 
 /**
- * Enregistre une position de lecture. keepalive : la requête part même si la page se ferme (sortie du lecteur).
- * Les erreurs sont ignorées : la prochaine sauvegarde rattrape.
+ * Saves a playback position. keepalive: the request goes out even if the page closes (leaving the player).
+ * Errors are ignored: the next save catches up.
  */
 export function saveProgress(pid: number, id: number, p: { episode?: number; position: number; duration: number }, keepalive = false) {
   void fetch(`/api/profiles/${pid}/progress/${id}`, {
@@ -520,15 +520,15 @@ export function saveProgress(pid: number, id: number, p: { episode?: number; pos
 
 const TMDB = "https://image.tmdb.org/t/p/";
 
-/** Réduit une image TMDb à la taille utile ; les autres URL sont renvoyées telles quelles. */
+/** Shrinks a TMDb image to the useful size; other URLs are returned unchanged. */
 export function img(url: string | undefined, size: "w300" | "w500" | "w780" | "w1280" | "original"): string | undefined {
   if (!url) return undefined;
   return url.startsWith(TMDB) ? TMDB + size + url.slice(url.indexOf("/", TMDB.length)) : url;
 }
 
 /**
- * Taille des grandes images de bannière : 1280 px suffisent jusqu'à un écran de 1920 px (TV comprise) ; l'original
- * (jusqu'à 3840 px et plusieurs Mo) seulement pour les très grands écrans.
+ * Size of large banner images: 1280 px is enough up to a 1920 px screen (TV included); the original
+ * (up to 3840 px and several MB) only for very large screens.
  */
 export const heroSize = (): "w1280" | "original" => (window.innerWidth * (window.devicePixelRatio || 1) > 1920 ? "original" : "w1280");
 

@@ -1,12 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Kotlin est intégré à AGP 9 : pas de plugin Kotlin ici (sa version est fixée dans le build.gradle.kts racine).
+// Kotlin is built into AGP 9: no Kotlin plugin here (its version is set in the root build.gradle.kts).
 plugins {
     id("com.android.application")
 }
 
-// Signature : clé fournie par la construction (variables KINORIA_TV_KEYSTORE et KINORIA_TV_PASSWORD), toujours la même
-// pour que les mises à jour s'installent par-dessus. Sans elle (construction locale), clé de débogage.
+// Signing: key provided by the build (KINORIA_TV_KEYSTORE and KINORIA_TV_PASSWORD variables), always the same so that
+// updates install over the previous version. Without it (local build), debug key.
 val keystore = System.getenv("KINORIA_TV_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
 val tvPassword = System.getenv("KINORIA_TV_PASSWORD") ?: ""
 
@@ -16,10 +16,10 @@ android {
 
     defaultConfig {
         applicationId = "app.kinoria.tv"
-        minSdk = 23 // Android 6 : exigé par le décodeur FFmpeg de Media3 (Fire TV et Android TV récentes : bien au-dessus)
+        minSdk = 23 // Android 6: required by the Media3 FFmpeg decoder (recent Fire TV and Android TV: well above)
         targetSdk = 34
         versionCode = (System.getenv("KINORIA_TV_BUILD") ?: "1").toInt()
-        // Nom de version : dernière version publiée (tag vX.Y.Z) et numéro de construction, ex. « 1.0.0-57 ».
+        // Version name: latest published release (vX.Y.Z tag) and build number, e.g. « 1.0.0-57 ».
         versionName = (System.getenv("KINORIA_VERSION") ?: "0.0.0") + "-" + (System.getenv("KINORIA_TV_BUILD") ?: "1")
     }
 
@@ -59,10 +59,10 @@ kotlin {
 }
 
 dependencies {
-    // Lecteur natif : MKV, HEVC, Dolby Vision, AC3 / E-AC3 / DTS via les décodeurs de la TV, sous-titres texte et image.
+    // Native player: MKV, HEVC, Dolby Vision, AC3 / E-AC3 / DTS through the TV decoders, text and image subtitles.
     implementation("androidx.media3:media3-exoplayer:1.9.4")
     implementation("androidx.media3:media3-ui:1.9.4")
-    // Décodeur de son de repli (FFmpeg, construit par Jellyfin pour Media3 1.9) : TrueHD, DTS, DTS-HD… décodés en
-    // multicanal quand la TV ou l'ampli ne les prend pas, au lieu d'une piste ignorée et d'un film muet.
+    // Fallback audio decoder (FFmpeg, built by Jellyfin for Media3 1.9): TrueHD, DTS, DTS-HD… decoded to multichannel
+    // when the TV or the amplifier does not take them, instead of a skipped track and a silent film.
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 }

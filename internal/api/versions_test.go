@@ -12,7 +12,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// versionsSource : chaîne 1 morte, 2 occupée ou vivante selon busy, 3 vivante.
+// versionsSource: channel 1 dead, 2 busy or alive depending on busy, 3 alive.
 type versionsSource struct {
 	source.Source
 	busy   bool
@@ -46,22 +46,22 @@ func TestVersionOpenerFallsBack(t *testing.T) {
 	}
 	b, _ := io.ReadAll(body)
 	if string(b) != "chaîne 2" || strings.Join(src.opened, ",") != "1,2" {
-		t.Fatalf("bascule : %q, ouvertures %v", b, src.opened)
+		t.Fatalf("failover: %q, opens %v", b, src.opened)
 	}
-	// Reprise : la version qui marche est essayée d'abord.
+	// Resume: the version that works is tried first.
 	src.opened = nil
 	if _, err := open(context.Background()); err != nil || strings.Join(src.opened, ",") != "2" {
-		t.Fatalf("reprise : %v, ouvertures %v", err, src.opened)
+		t.Fatalf("resume: %v, opens %v", err, src.opened)
 	}
-	// Connexion occupée : pas de bascule, le refus est rendu.
+	// Busy connection: no failover, the refusal is returned.
 	src.busy, src.opened = true, nil
 	if _, err := open(context.Background()); !errors.Is(err, source.ErrBusy) || len(src.opened) != 1 {
-		t.Fatalf("occupée : %v, ouvertures %v", err, src.opened)
+		t.Fatalf("busy: %v, opens %v", err, src.opened)
 	}
 }
 
 func TestQualityRank(t *testing.T) {
 	if !(qualityRank("TF1 FHD") < qualityRank("TF1 HD") && qualityRank("TF1 HD") < qualityRank("TF1 SD") && qualityRank("TF1 SD") < qualityRank("TF1")) {
-		t.Fatal("ordre des versions")
+		t.Fatal("version order")
 	}
 }

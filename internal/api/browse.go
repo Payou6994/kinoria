@@ -10,13 +10,13 @@ import (
 	"kinoria/internal/store"
 )
 
-// browsePage : nombre de titres par page de la grille « Parcourir ».
+// browsePage: number of titles per page of the "Browse" grid.
 const browsePage = 60
 
 var langCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 
-// browse : GET /api/browse?kind=movie|series&genre=&lang=&decade=&quality=&sort=added|popular|rating|year|name&offset=
-// Grille filtrée des pages Films et Séries, par pages de browsePage titres.
+// browse: GET /api/browse?kind=movie|series&genre=&lang=&decade=&quality=&sort=added|popular|rating|year|name&offset=
+// Filtered grid of the Movies and Series pages, in pages of browsePage titles.
 func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := store.Filter{Kind: q.Get("kind"), Genre: q.Get("genre"), Lang: q.Get("lang")}
@@ -43,20 +43,20 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	offset = max(offset, 0)
 	v := s.viewer(r)
-	f.MaxAge = v.maxAge // profil enfant : filtré en base, pour que la pagination reste juste
+	f.MaxAge = v.maxAge // kids profile: filtered in the database, so that pagination stays correct
 	items, total, err := s.st.Page(r.Context(), f, sort, browsePage, offset)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	next := offset + len(items)
-	items = v.filter(items) // compte restreint : page filtrée (total approché)
+	items = v.filter(items) // restricted account: filtered page (approximate total)
 	light(items)
 	s.markNew(r.Context(), items)
 	writeJSON(w, map[string]any{"items": items, "total": total, "next": next})
 }
 
-// facets : GET /api/facets?kind=&genre= — langues d'origine, décennies et qualités disponibles, pour les filtres.
+// facets: GET /api/facets?kind=&genre= — original languages, decades and qualities available, for the filters.
 func (s *Server) facets(w http.ResponseWriter, r *http.Request) {
 	kind := r.URL.Query().Get("kind")
 	if kind != "movie" && kind != "series" {

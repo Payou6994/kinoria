@@ -27,7 +27,7 @@ func TestProgressSurvivesAccountChange(t *testing.T) {
 	}
 	ps, _ := st.Profiles(ctx, u.ID)
 	pid := ps[0].ID
-	// Ancien fournisseur : l'épisode S01E02 a l'identifiant 501.
+	// Old provider: episode S01E02 has ID 501.
 	if err := st.SetEpisodes(ctx, 2, `[{"id":500,"season":1,"number":1},{"id":501,"season":1,"number":2}]`, now); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestProgressSurvivesAccountChange(t *testing.T) {
 	if err := st.ResetCatalog(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Nouveau fournisseur : autres identifiants de titres et d'épisodes.
+	// New provider: other title and episode IDs.
 	if err := st.Upsert(ctx, []Title{
 		{Kind: "movie", SourceID: 71, Name: "Heat", Year: 1995, TMDBID: "949"},
 		{Kind: "series", SourceID: 72, Name: "Lost", Year: 2004, TMDBID: "4607"},
@@ -49,7 +49,7 @@ func TestProgressSurvivesAccountChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n, err := st.RelinkProgress(ctx); err != nil || n != 1 {
-		t.Fatalf("film rattaché : %d, %v (l'épisode attend la liste de la série)", n, err)
+		t.Fatalf("movie reattached: %d, %v (the episode waits for the series' list)", n, err)
 	}
 	movie, _ := st.matchTitle(ctx, "movie", "949", "Heat", 1995)
 	series, _ := st.matchTitle(ctx, "series", "4607", "Lost", 2004)
@@ -59,18 +59,18 @@ func TestProgressSurvivesAccountChange(t *testing.T) {
 		return p
 	}
 	if pos(movie, "") != 3000 {
-		t.Fatal("position du film perdue")
+		t.Fatal("movie position lost")
 	}
-	// Première ouverture de la série chez le nouveau fournisseur : S01E02 a l'identifiant 9002.
+	// First opening of the series at the new provider: S01E02 has ID 9002.
 	if err := st.SetEpisodes(ctx, series, `[{"id":9001,"season":1,"number":1},{"id":9002,"season":1,"number":2}]`, now); err != nil {
 		t.Fatal(err)
 	}
 	if pos(series, "9002") != 600 {
-		t.Fatal("position de l'épisode non rattachée")
+		t.Fatal("episode position not reattached")
 	}
 	var left int
 	_ = st.db.QueryRow(`SELECT count(*) FROM progress_pending`).Scan(&left)
 	if left != 0 {
-		t.Fatalf("%d positions encore en attente", left)
+		t.Fatalf("%d positions still pending", left)
 	}
 }

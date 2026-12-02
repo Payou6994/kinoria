@@ -1,4 +1,4 @@
-// Package app tient la configuration modifiable depuis l'administration et orchestre les tâches de fond.
+// Package app holds the configuration editable from the administration and orchestrates background tasks.
 package app
 
 import (
@@ -19,7 +19,7 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// Settings est la configuration serveur stockée en base.
+// Settings is the server configuration stored in the database.
 type Settings struct {
 	XtreamURL         string
 	XtreamUser        string
@@ -29,14 +29,14 @@ type Settings struct {
 	TMDBLanguage      string
 	SyncInterval      time.Duration
 	ExcludeGenres     []string
-	ExcludeCategories []string // catégories du fournisseur à ne pas importer, par nom
-	MaxStreams        int      // lectures simultanées maximum ; 0 : limite du compte Xtream
-	VersionRules      string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
-	GuideURL          string   // guide des programmes XMLTV externe ; vide : celui du fournisseur
-	PrimaryPosition   int      // ordre de préférence de la source n° 1 parmi les sources (ticket #28)
+	ExcludeCategories []string // provider categories not to import, by name
+	MaxStreams        int      // maximum simultaneous playbacks; 0: the Xtream account's limit
+	VersionRules      string   // "pattern=LABEL" rules, one per line, applied to categories and names
+	GuideURL          string   // external XMLTV program guide; empty: the provider's
+	PrimaryPosition   int      // preference order of source #1 among the sources (ticket #28)
 }
 
-// DefaultVersionRules sont les étiquettes ajoutées aux versions quand l'administrateur n'en a pas défini.
+// DefaultVersionRules are the labels added to versions when the administrator has not defined any.
 const DefaultVersionRules = "VOSTFR|VOST=VOSTFR\nMULTI=MULTI\nVFQ|QU[EÉ]BEC=VFQ"
 
 const (
@@ -53,10 +53,10 @@ const (
 	kVersionRules  = "version_rules"
 	kGuideURL      = "guide_url"
 	kPrimaryPos    = "source1_position"
-	kLastSync      = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
+	kLastSync      = "last_sync" // date of the last successful sync (RFC 3339), not an editable setting
 )
 
-// SourceReady indique si le compte du fournisseur est configuré.
+// SourceReady reports whether the provider account is configured.
 func (s Settings) SourceReady() bool {
 	return s.XtreamURL != "" && s.XtreamUser != "" && s.XtreamPassword != ""
 }
@@ -111,7 +111,7 @@ func (s Settings) toMap() map[string]string {
 	}
 }
 
-// splitLines découpe une liste enregistrée ligne par ligne (les noms de catégorie peuvent contenir des virgules).
+// splitLines splits a list stored one item per line (category names may contain commas).
 func splitLines(v string) []string {
 	var out []string
 	for _, l := range strings.Split(v, "\n") {
@@ -132,7 +132,7 @@ func splitList(v string) []string {
 	return out
 }
 
-// Validate normalise et contrôle la configuration avant enregistrement.
+// Validate normalizes and checks the configuration before saving.
 func (s *Settings) Validate() error {
 	s.XtreamURL = strings.TrimRight(strings.TrimSpace(s.XtreamURL), "/")
 	if s.XtreamURL != "" {
@@ -166,7 +166,7 @@ func (s *Settings) Validate() error {
 	return nil
 }
 
-// App détient la configuration courante et les clients qui en dépendent.
+// App holds the current configuration and the clients that depend on it.
 type App struct {
 	st     *store.Store
 	Syncer *catalog.Syncer
@@ -174,11 +174,11 @@ type App struct {
 	mu       sync.RWMutex
 	settings Settings
 
-	enrichMu                   sync.Mutex // comptes de l'enrichissement TMDb, gardés quelques secondes
+	enrichMu                   sync.Mutex // TMDb enrichment counts, kept a few seconds
 	enrichTotal, enrichPending int
 	enrichAt                   time.Time
-	src                        source.Source // source n° 1 (compte des réglages)
-	extra                      extraState    // sources supplémentaires (n° 2, 3…)
+	src                        source.Source // source #1 (account from the settings)
+	extra                      extraState    // additional sources (#2, 3…)
 	accs                       accounts
 	tm                         *tmdb.Client
 	trend                      TaskStatus
@@ -195,7 +195,7 @@ type TaskStatus struct {
 	Error string    `json:"error,omitempty"`
 }
 
-// New charge la configuration ; sur une base vide, elle enregistre les réglages par défaut donnés.
+// New loads the configuration; on an empty database, it saves the given default settings.
 func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) {
 	m, err := st.Settings(ctx)
 	if err != nil {
@@ -225,7 +225,7 @@ func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) 
 		}
 		return srcs, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories, GuideURL: a.settings.GuideURL}
 	})
-	// L'enrichissement TMDb tourne à part (enrichLoop) : la synchro le réveille et rend la main tout de suite.
+	// TMDb enrichment runs separately (enrichLoop): the sync wakes it up and returns immediately.
 	a.Syncer.OnSynced(func(context.Context) { notify(a.wakeTMDB) })
 	return a, nil
 }
@@ -249,8 +249,8 @@ func (a *App) Settings() Settings {
 	return a.settings
 }
 
-// Source renvoie la source vue par la lecture et les fiches (nil si aucune n'est configurée) : un aiguilleur vers la
-// source de chaque flux (router), qui se comporte comme une seule source.
+// Source returns the source seen by playback and details (nil if none is configured): a dispatcher to the
+// source of each stream (router), which behaves as a single source.
 func (a *App) Source() source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -260,7 +260,7 @@ func (a *App) Source() source.Source {
 	return router{a}
 }
 
-// primary renvoie le client de la source n° 1 (compte des réglages), nil s'il n'est pas configuré.
+// primary returns the client of source #1 (account from the settings), nil if it is not configured.
 func (a *App) primary() source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -279,7 +279,7 @@ func (a *App) TrendingStatus() TaskStatus {
 	return a.trend
 }
 
-// Update enregistre la configuration et relance aussitôt synchronisation et tendance si leurs paramètres ont changé.
+// Update saves the configuration and immediately restarts sync and trending if their parameters changed.
 func (a *App) Update(ctx context.Context, s Settings) error {
 	if err := s.Validate(); err != nil {
 		return err
@@ -289,9 +289,9 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	}
 	old := a.Settings()
 	if old.SourceReady() && sourceIdentity(old) != sourceIdentity(s) {
-		// Autre source : ses identifiants n'ont rien en commun avec les titres actuels. Catalogue reconstruit,
-		// Ma liste mise de côté puis rattachée après la synchro (voir store.ResetCatalog).
-		slog.Info("changement de compte fournisseur : reconstruction du catalogue")
+		// Another source: its IDs have nothing in common with the current titles. Catalog rebuilt,
+		// My List set aside then reattached after the sync (see store.ResetCatalog).
+		slog.Info("provider account changed: rebuilding the catalog")
 		if err := a.st.ResetCatalog(ctx); err != nil {
 			return err
 		}
@@ -299,7 +299,7 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	}
 	a.apply(s)
 	if old.GuideURL != s.GuideURL {
-		// Autre guide : relu dès la prochaine synchro, sans attendre les 12 h.
+		// Another guide: reread at the next sync, without waiting 12 h.
 		if err := a.st.SetGuideAt(ctx, time.Time{}); err != nil {
 			return err
 		}
@@ -317,8 +317,8 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 	return nil
 }
 
-// FreshAccount interroge le compte Xtream sans cache (nil sans source) : sert à vérifier, avant une nouvelle
-// lecture, qu'une connexion de l'abonnement est libre (TV ou autres appareils compris).
+// FreshAccount queries the Xtream account without cache (nil without a source): used to check, before a new
+// playback, that a subscription connection is free (TV or other devices included).
 func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
 	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
@@ -336,7 +336,7 @@ func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
 	return &acc, nil
 }
 
-// sourceIdentity identifie le catalogue d'une source : changer de serveur ou de compte le reconstruit.
+// sourceIdentity identifies a source's catalog: changing server or account rebuilds it.
 func sourceIdentity(s Settings) string {
 	return "xtream|" + s.XtreamURL + "|" + s.XtreamUser
 }
@@ -348,10 +348,10 @@ func notify(ch chan struct{}) {
 	}
 }
 
-// WakeSync demande une synchronisation immédiate.
+// WakeSync requests an immediate sync.
 func (a *App) WakeSync() { notify(a.wakeSync) }
 
-// TestTMDB essaie une clé (vide : celle enregistrée).
+// TestTMDB tries a key (empty: the saved one).
 func (a *App) TestTMDB(ctx context.Context, key string) error {
 	if key = strings.TrimSpace(key); key == "" {
 		key = a.Settings().TMDBKey
@@ -364,16 +364,16 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 	return tmdb.New(key, "fr-FR").Test(ctx)
 }
 
-// Run synchronise à intervalle régulier (relance anticipée après un échec) et rafraîchit la tendance chaque jour.
-// Au démarrage, la sync n'est pas relancée si la dernière réussie date de moins d'un intervalle :
-// un simple redémarrage du conteneur ne relit plus tout le catalogue du fournisseur.
+// Run syncs at a regular interval (earlier retry after a failure) and refreshes trending every day.
+// At startup, the sync is not rerun if the last successful one is less than one interval old:
+// a mere container restart no longer rereads the provider's whole catalog.
 func (a *App) Run(ctx context.Context) {
 	go a.trendingLoop(ctx)
 	go a.enrichLoop(ctx)
-	// Qualités du catalogue (pastilles, filtre) : recalculées au démarrage, puis après chaque sync.
+	// Catalog qualities (badges, filter): recomputed at startup, then after each sync.
 	go func() {
 		if err := a.st.RefreshQuality(ctx, 0, catalog.StreamQuality); err != nil {
-			slog.Warn("qualités non recalculées", "err", err)
+			slog.Warn("qualities not recomputed", "err", err)
 		}
 	}()
 	retry := time.Minute
@@ -385,7 +385,7 @@ func (a *App) Run(ctx context.Context) {
 			startup = false
 			if last := a.lastSync(ctx); !last.IsZero() && time.Since(last) < wait {
 				skip, wait = true, wait-time.Since(last)
-				slog.Info("sync au démarrage inutile", "dernière", last.Format(time.DateTime), "prochaine dans", wait.Round(time.Minute))
+				slog.Info("startup sync not needed", "last", last.Format(time.DateTime), "next in", wait.Round(time.Minute))
 			}
 		}
 		if !skip && a.Settings().SourceReady() {
@@ -396,7 +396,7 @@ func (a *App) Run(ctx context.Context) {
 			} else {
 				retry = time.Minute
 				if err := a.st.SaveSettings(ctx, map[string]string{kLastSync: time.Now().UTC().Format(time.RFC3339)}); err != nil {
-					slog.Warn("sync : date non enregistrée", "err", err)
+					slog.Warn("sync: date not saved", "err", err)
 				}
 			}
 		}
@@ -409,7 +409,7 @@ func (a *App) Run(ctx context.Context) {
 	}
 }
 
-// lastSync renvoie la date de la dernière sync réussie (zéro si inconnue).
+// lastSync returns the date of the last successful sync (zero if unknown).
 func (a *App) lastSync(ctx context.Context) time.Time {
 	m, err := a.st.Settings(ctx)
 	if err != nil {
@@ -429,7 +429,7 @@ func (a *App) trendingLoop(ctx context.Context) {
 			if err != nil {
 				a.trend.Error = err.Error()
 				wait = time.Hour
-				slog.Warn("tmdb: tendance", "err", err)
+				slog.Warn("tmdb: trending", "err", err)
 			}
 			a.mu.Unlock()
 		}
@@ -442,8 +442,8 @@ func (a *App) trendingLoop(ctx context.Context) {
 	}
 }
 
-// enrichLoop complète les fiches TMDb en tâche de fond : au démarrage, après chaque synchro, quand la clé change, et
-// une fois par heure pour rattraper les échecs réseau. Les titres visibles passent d'abord (store.PendingEnrich).
+// enrichLoop completes TMDb details in the background: at startup, after each sync, when the key changes, and
+// once an hour to catch up on network failures. Visible titles go first (store.PendingEnrich).
 func (a *App) enrichLoop(ctx context.Context) {
 	notify(a.wakeTMDB)
 	for {
@@ -456,23 +456,23 @@ func (a *App) enrichLoop(ctx context.Context) {
 		if tm := a.TMDB(); tm != nil {
 			a.enriching.Store(true)
 			tm.Enrich(ctx, a.st)
-			// Classifications d'âge des fiches enrichies avant leur prise en charge (profils enfants, ticket #22).
+			// Age ratings of details enriched before they were supported (kids profiles, ticket #22).
 			tm.RefreshCerts(ctx, a.st)
 			a.enriching.Store(false)
 		}
 	}
 }
 
-// EnrichStatus : état de l'enrichissement TMDb pour l'administration.
+// EnrichStatus: TMDb enrichment state for the administration.
 type EnrichStatus struct {
 	Running bool `json:"running"`
-	Total   int  `json:"total"`   // titres avec un identifiant TMDb
-	Pending int  `json:"pending"` // titres encore à enrichir
+	Total   int  `json:"total"`   // titles with a TMDb ID
+	Pending int  `json:"pending"` // titles still to enrich
 }
 
 func (a *App) EnrichStatus(ctx context.Context) EnrichStatus {
-	// Les comptes parcourent tout le catalogue (un quart de seconde sur le NAS) : gardés quelques secondes, l'accueil
-	// s'en sert à chaque affichage.
+	// The counts scan the whole catalog (a quarter of a second on the NAS): kept a few seconds, the home page
+	// uses them on every display.
 	a.enrichMu.Lock()
 	defer a.enrichMu.Unlock()
 	if time.Since(a.enrichAt) > 15*time.Second {
@@ -483,7 +483,7 @@ func (a *App) EnrichStatus(ctx context.Context) EnrichStatus {
 	return EnrichStatus{Running: a.enriching.Load(), Total: a.enrichTotal, Pending: a.enrichPending}
 }
 
-// Reload relit la configuration en base (après une restauration) et relance synchronisation et tâches de fond.
+// Reload rereads the configuration from the database (after a restore) and restarts sync and background tasks.
 func (a *App) Reload(ctx context.Context) error {
 	m, err := a.st.Settings(ctx)
 	if err != nil {

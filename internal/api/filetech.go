@@ -13,10 +13,10 @@ import (
 	"kinoria/internal/source"
 )
 
-// fileSeen corrige la fiche technique d'une version de film d'après ce que ffmpeg a décrit du fichier au démarrage
-// d'une conversion (voir play.Player.OnFile) : définition, HDR et Dolby Vision réels, toutes les pistes son. Les
-// fiches du fournisseur sont souvent absentes (certaines 4K n'en ont aucune) ou déduites du nom de la catégorie ; le
-// classement des versions, les pastilles et le filtre Qualité s'appuient ensuite sur le fichier lui-même.
+// fileSeen corrects the technical details of a movie version from what ffmpeg described of the file when a
+// conversion started (see play.Player.OnFile): actual resolution, HDR and Dolby Vision, all audio tracks. Provider
+// details are often missing (some 4K ones have none) or guessed from the category name; version ranking, badges
+// and the Quality filter then rely on the file itself.
 func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
 	if t.Kind != "movie" {
 		return
@@ -44,21 +44,21 @@ func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
 		return
 	}
 	if err := s.st.SetStreamTech(ctx, "movie", key, string(b)); err != nil {
-		slog.Warn("fiche technique non corrigée", "err", err)
+		slog.Warn("technical details not corrected", "err", err)
 		return
 	}
-	// Publication principale du titre : sa fiche est aussi celle du titre (loadTech).
+	// Main publication of the title: its details are also the title's (loadTech).
 	if title, err := s.st.Get(ctx, titleID); err == nil && title != nil && title.SourceID == key {
 		_ = s.st.SetTech(ctx, titleID, string(b))
 	}
 	_ = s.st.RefreshQuality(ctx, titleID, catalog.StreamQuality)
 	if old.HDR != tc.HDR || old.Width != tc.Width {
-		slog.Info("fiche technique corrigée d'après le fichier", "titre", titleID, "définition", resolution(tc.Width, tc.Height), "hdr", tc.HDR)
+		slog.Info("technical details corrected from the file", "title", titleID, "resolution", resolution(tc.Width, tc.Height), "hdr", tc.HDR)
 	}
 }
 
-// mergeFileTech garde la fiche déclarée (débit, cadence) et la corrige par le fichier : vidéo, HDR, durée et pistes
-// son, qui font foi.
+// mergeFileTech keeps the declared details (bitrate, frame rate) and corrects them with the file: video, HDR,
+// duration and audio tracks, which are authoritative.
 func mergeFileTech(tc source.Tech, f play.FileInfo, container string) source.Tech {
 	if tc.Container == "" {
 		tc.Container = container

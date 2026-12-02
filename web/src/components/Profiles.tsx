@@ -12,7 +12,7 @@ export function Avatar({ profile, size = 32 }: { profile: Profile; size?: number
   );
 }
 
-/** Choix de la langue de l'interface (maquette, « Profil et langue ») : bloc inversé sur la langue retenue. */
+/** Interface language choice (mock-up, "Profile and language"): inverted block on the selected language. */
 function LangPicker({ value, onChange }: { value: Lang; onChange: (l: Lang) => void }) {
   return (
     <div className="lang-seg" role="radiogroup" aria-label={t("Langue de l'interface")} data-nav-row>
@@ -36,7 +36,7 @@ function LangPicker({ value, onChange }: { value: Lang; onChange: (l: Lang) => v
 
 const KIDS_AGES = [6, 10, 12, 16];
 
-/** Profil enfant (maquette, « Profil et langue ») : case à cocher, puis âge maximal en bloc inversé. */
+/** Kids profile (mock-up, "Profile and language"): checkbox, then maximum age as an inverted block. */
 function KidsPicker({ value, onChange }: { value: number; onChange: (age: number) => void }) {
   return (
     <>
@@ -65,7 +65,7 @@ function KidsPicker({ value, onChange }: { value: number; onChange: (age: number
   );
 }
 
-/** Écran « Qui regarde ? » : choix, création et fiche des profils (nom, langue, profil enfant, suppression). */
+/** "Who's watching?" screen: choosing, creating and editing profiles (name, language, kids profile, deletion). */
 export function ProfileGate() {
   const current = useProfile();
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -121,7 +121,7 @@ export function ProfileGate() {
     setError(undefined);
     try {
       const p = await api.updateProfile(editing.id, name, lang, maxAge);
-      // Profil en cours : sa nouvelle langue s'applique aussitôt.
+      // Current profile: its new language applies immediately.
       if (current?.id === p.id) setProfile(p);
       setEditing(null);
       setName("");

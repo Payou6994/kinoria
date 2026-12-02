@@ -12,7 +12,7 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// accountCache garde l'état du compte Xtream une minute : il sert à l'administration et à la limite de lectures.
+// accountCache keeps the Xtream account state for one minute: used by the administration and the playback limit.
 type accountCache struct {
 	mu  sync.Mutex
 	at  time.Time
@@ -21,7 +21,7 @@ type accountCache struct {
 	err error
 }
 
-// Account renvoie l'état du compte quand la source est Xtream (nil sinon).
+// Account returns the account state when the source is Xtream (nil otherwise).
 func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
 	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
@@ -47,8 +47,8 @@ func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
 	return &acc, nil
 }
 
-// StreamLimit renvoie le nombre maximal de lectures simultanées (0 : pas de limite imposée par Kinoria).
-// Réglage explicite, sinon limite du compte Xtream.
+// StreamLimit returns the maximum number of simultaneous playbacks (0: no limit imposed by Kinoria).
+// Explicit setting, otherwise the Xtream account's limit.
 func (a *App) StreamLimit(ctx context.Context) int {
 	if n := a.Settings().MaxStreams; n > 0 {
 		return n
@@ -59,18 +59,18 @@ func (a *App) StreamLimit(ctx context.Context) int {
 	return 0
 }
 
-// ErrPasswordForOtherHost : le mot de passe enregistré n'est réutilisé que pour le même serveur.
+// ErrPasswordForOtherHost: the saved password is only reused for the same server.
 var ErrPasswordForOtherHost = errors.New("autre serveur : saisissez le mot de passe du compte")
 
-// SameXtreamHost indique si deux adresses désignent le même serveur Xtream (hôte et port).
+// SameXtreamHost reports whether two addresses designate the same Xtream server (host and port).
 func SameXtreamHost(a, b string) bool {
 	ua, err1 := url.Parse(strings.TrimSpace(a))
 	ub, err2 := url.Parse(strings.TrimSpace(b))
 	return err1 == nil && err2 == nil && ua.Host != "" && strings.EqualFold(ua.Host, ub.Host)
 }
 
-// storedPassword reprend le mot de passe enregistré quand aucun n'est saisi, mais seulement pour le serveur
-// enregistré : il ne doit jamais partir vers une autre adresse.
+// storedPassword reuses the saved password when none is entered, but only for the saved
+// server: it must never go to another address.
 func (a *App) storedPassword(baseURL, password string) (string, error) {
 	if password != "" {
 		return password, nil
@@ -85,7 +85,7 @@ func (a *App) storedPassword(baseURL, password string) (string, error) {
 	return cur.XtreamPassword, nil
 }
 
-// TestXtream essaie un compte Xtream (mot de passe vide : celui enregistré, pour le même serveur).
+// TestXtream tries an Xtream account (empty password: the saved one, for the same server).
 func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent string) (xtream.Account, error) {
 	password, err := a.storedPassword(baseURL, password)
 	if err != nil {
@@ -103,7 +103,7 @@ func (a *App) TestXtream(ctx context.Context, baseURL, user, password, userAgent
 	return xtream.New(xtream.Config{URL: s.XtreamURL, Username: strings.TrimSpace(user), Password: password, UserAgent: userAgent}).Account(ctx)
 }
 
-// Categories liste les catégories de films et de séries de la source Xtream, triées par nom.
+// Categories lists the movie and series categories of the Xtream source, sorted by name.
 func (a *App) Categories(ctx context.Context) (movies, series, live []string, err error) {
 	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
@@ -112,8 +112,8 @@ func (a *App) Categories(ctx context.Context) (movies, series, live []string, er
 	return categoriesOf(ctx, xc)
 }
 
-// CategoriesFor lit les catégories d'un compte Xtream pas encore enregistré (assistant de premier démarrage) ;
-// un mot de passe vide reprend celui enregistré.
+// CategoriesFor reads the categories of an Xtream account not yet saved (first-run wizard);
+// an empty password reuses the saved one.
 func (a *App) CategoriesFor(ctx context.Context, baseURL, user, password, userAgent string) (movies, series, live []string, err error) {
 	if password, err = a.storedPassword(baseURL, password); err != nil {
 		return nil, nil, nil, err
@@ -139,7 +139,7 @@ func categoriesOf(ctx context.Context, xc *xtream.Client) (movies, series, live 
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	// Compte sans TV en direct : pas de catégories de chaînes, sans que ce soit une erreur.
+	// Live-TV-less account: no channel categories, without it being an error.
 	lc, _ := xc.LiveCategories(ctx)
 	return names(vc), names(sc), names(lc), nil
 }

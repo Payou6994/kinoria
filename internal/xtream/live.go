@@ -7,9 +7,9 @@ import (
 	"kinoria/internal/source"
 )
 
-// --- TV en direct ---
+// --- Live TV ---
 
-// LiveCategories renvoie les catégories de chaînes (get_live_categories).
+// LiveCategories returns the channel categories (get_live_categories).
 func (c *Client) LiveCategories(ctx context.Context) ([]Category, error) {
 	return c.categories(ctx, "get_live_categories")
 }
@@ -25,7 +25,7 @@ type rawChannel struct {
 	Archive    Int    `json:"tv_archive"`
 }
 
-// Channels lit toutes les chaînes du compte avec le nom de leur catégorie (get_live_streams, en un appel).
+// Channels reads all the account's channels with their category name (get_live_streams, in one call).
 func (c *Client) Channels(ctx context.Context) ([]source.Channel, error) {
 	cats, err := c.LiveCategories(ctx)
 	if err != nil {
@@ -42,7 +42,7 @@ func (c *Client) Channels(ctx context.Context) ([]source.Channel, error) {
 		if r.StreamID == 0 || name == "" {
 			continue
 		}
-		// Certains fournisseurs glissent des films ou des radios dans la liste : on ne garde que les chaînes.
+		// Some providers slip movies or radios into the list: only channels are kept.
 		if t := strings.ToLower(string(r.StreamType)); t != "" && t != "live" {
 			continue
 		}

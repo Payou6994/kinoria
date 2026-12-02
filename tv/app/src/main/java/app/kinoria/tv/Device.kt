@@ -6,8 +6,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 
 /**
- * Une seule application Android : interface TV (télécommande, plein écran, fréquence d'affichage calée sur le film)
- * sur un téléviseur (Fire TV, Android TV), interface tactile sur un téléphone ou une tablette.
+ * A single Android app: TV interface (remote control, full screen, display refresh rate matched to the film)
+ * on a TV set (Fire TV, Android TV), touch interface on a phone or tablet.
  */
 fun Context.isTelevision(): Boolean {
     val ui = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager

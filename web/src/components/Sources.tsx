@@ -4,7 +4,7 @@ import { nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
 import { locale, t } from "../i18n";
 
-/** Charge les versions d'un film (qualités), mises en cache par le serveur. */
+/** Loads the versions of a movie (qualities), cached by the server. */
 export function useSources(id: number, enabled: boolean): Source[] | null {
   const [sources, setSources] = useState<Source[] | null>(null);
   useEffect(() => {
@@ -12,8 +12,8 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
     const ac = new AbortController();
     setSources(null);
     api
-      // Lecteur natif (TV, iOS) : il lit tout, la version la plus fidèle est proposée d'abord ; un navigateur
-      // annonce ce qu'il sait lire.
+      // Native player (TV, iOS): it plays everything, the most faithful version is offered first; a browser
+      // announces what it can play.
       .sources(id, nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"), ac.signal)
       .then((r) => setSources(r.sources))
       .catch(() => !ac.signal.aborted && setSources([]));
@@ -22,7 +22,7 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
   return sources;
 }
 
-/** Choix de la version quand le film existe en plusieurs qualités. */
+/** Version choice when the movie exists in several qualities. */
 export function SourcePicker({ sources, value, onChange }: { sources: Source[]; value?: number; onChange: (id: number) => void }) {
   if (sources.length < 2) return null;
   return (
@@ -45,7 +45,7 @@ export function SourcePicker({ sources, value, onChange }: { sources: Source[]; 
   );
 }
 
-/** Détail d'une version au survol : son, débit et catégorie du fournisseur. */
+/** Version details on hover: audio, bitrate and provider category. */
 function sourceDetail(s: Source): string | undefined {
   const parts = [
     s.audio ? t("Son : {audio}", { audio: s.audio }) : "",

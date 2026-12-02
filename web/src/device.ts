@@ -1,13 +1,13 @@
 /**
- * Application Kinoria TV (Fire TV, Android TV) : son navigateur intégré ajoute « KinoriaTV » à l'identifiant.
- * Sur TV, pas de bandes-annonces YouTube intégrées : leur vidéo s'affiche par-dessus la page (en-tête masqué) et capte
- * la télécommande.
+ * Kinoria TV application (Fire TV, Android TV): its built-in browser adds "KinoriaTV" to the user agent.
+ * On TV, no embedded YouTube trailers: their video is drawn over the page (header hidden) and captures
+ * the remote.
  */
 export const tvApp = /KinoriaTV/.test(navigator.userAgent) || tvModeForced();
 
 /**
- * Mode TV forcé dans un navigateur d'ordinateur, pour tester l'interface de l'application TV sans la TV :
- * ?tv=1 l'active (retenu dans ce navigateur), ?tv=0 le coupe. À utiliser avec une fenêtre de 960 × 540.
+ * TV mode forced in a desktop browser, to test the TV application interface without the TV:
+ * ?tv=1 enables it (remembered in this browser), ?tv=0 turns it off. Use with a 960 × 540 window.
  */
 function tvModeForced(): boolean {
   try {
@@ -20,21 +20,21 @@ function tvModeForced(): boolean {
   }
 }
 
-/** Application Kinoria pour iPhone et iPad : sa vue web ajoute « KinoriaiOS » à l'identifiant. */
+/** Kinoria application for iPhone and iPad: its web view adds "KinoriaiOS" to the user agent. */
 export const iosApp = /KinoriaiOS/.test(navigator.userAgent);
 
 /**
- * Application Kinoria pour téléphone et tablette Android (la même que Kinoria TV, en interface tactile) : sa vue web
- * ajoute « KinoriaAndroid » à l'identifiant.
+ * Kinoria application for Android phones and tablets (the same as Kinoria TV, with a touch interface): its web view
+ * adds "KinoriaAndroid" to the user agent.
  */
 export const androidApp = /KinoriaAndroid/.test(navigator.userAgent);
 
-/** Application pour téléphone ou tablette (iOS, Android) : pont « KinoriaApp ». */
+/** Phone or tablet application (iOS, Android): "KinoriaApp" bridge. */
 const phoneApp = iosApp || androidApp;
 
 /**
- * Pont vers le lecteur natif des applications (Media3 sur Kinoria TV et Android, VLC sur iOS) : lit le fichier
- * d'origine sans conversion. Principe : le navigateur reçoit une conversion, les applications le fichier d'origine.
+ * Bridge to the applications' native player (Media3 on Kinoria TV and Android, VLC on iOS): plays the original
+ * file without conversion. Principle: the browser gets a conversion, the applications the original file.
  */
 interface NativeBridge {
   play(json: string): void;
@@ -47,8 +47,8 @@ export function nativePlayer(): NativeBridge | undefined {
 }
 
 /**
- * Bande-annonce dans l'application Kinoria TV : ouverte dans l'application YouTube de la TV (versions de l'application
- * qui le savent). undefined hors de l'application, ou si elle est trop ancienne.
+ * Trailer in the Kinoria TV application: opened in the TV's YouTube application (application versions
+ * that support it). undefined outside the application, or if it is too old.
  */
 export function tvTrailer(): ((id: string) => boolean) | undefined {
   const b = (window as unknown as { KinoriaTV?: { openTrailer?: (id: string) => boolean } }).KinoriaTV;
@@ -57,8 +57,8 @@ export function tvTrailer(): ((id: string) => boolean) | undefined {
 }
 
 /**
- * « Changer de serveur » (menu du compte) : l'application TV, iOS ou Android revient à son écran de réglage. undefined dans un
- * navigateur (le serveur y est l'adresse de la page) ou avec une application trop ancienne.
+ * "Change server" (account menu): the TV, iOS or Android application goes back to its setup screen. undefined in a
+ * browser (the server is the page's address) or with an application that is too old.
  */
 export function changeServer(): (() => void) | undefined {
   const w = window as unknown as { KinoriaTV?: { changeServer?: () => void }; KinoriaApp?: { changeServer?: () => void } };
@@ -67,7 +67,7 @@ export function changeServer(): (() => void) | undefined {
   return typeof f === "function" ? () => f.call(b) : undefined;
 }
 
-/** Application et version, lues dans l'identifiant du navigateur (« KinoriaiOS/1.0 », « KinoriaTV/1.4 »). */
+/** Application and version, read from the browser's user agent ("KinoriaiOS/1.0", "KinoriaTV/1.4"). */
 export function appVersion(): string | undefined {
   const names: Record<string, string> = { iOS: "iPhone, iPad", TV: "TV", Android: "Android" };
   const m = navigator.userAgent.match(/Kinoria(iOS|TV|Android)\/([\w.]+)/);
@@ -78,7 +78,7 @@ export function appVersion(): string | undefined {
   return undefined;
 }
 
-/** Ce que le lecteur natif renvoie à la fermeture. */
+/** What the native player returns when it closes. */
 export interface NativeResult {
   ended?: boolean;
   error?: string;

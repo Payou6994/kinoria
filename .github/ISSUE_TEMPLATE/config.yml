@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Feuille de route
+  - name: Roadmap
     url: https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B
-    about: Les six phases du projet ; chaque phase est un jalon GitHub.
+    about: The six phases of the project; each phase is a GitHub milestone.

@@ -50,13 +50,13 @@ const when = (iso?: string) =>
 const num = (n: number) => n.toLocaleString(locale());
 const dateTime = (ms: number) => new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(ms);
 
-/** Découpe une phrase traduite autour de {name} pour y insérer un élément (lien, texte en gras). */
+/** Splits a translated sentence around {name} to insert an element (link, bold text). */
 function around(sentence: string, name: string): [string, string] {
   const i = sentence.indexOf(`{${name}}`);
   return i < 0 ? [sentence, ""] : [sentence.slice(0, i), sentence.slice(i + name.length + 2)];
 }
 
-/** Lectures en cours : qui regarde quoi, sur quel appareil ; l'administrateur peut en arrêter une. */
+/** Playback in progress: who is watching what, on which device; the administrator can stop one. */
 function ActivityPanel() {
   const [list, setList] = useState<Playing[] | null>(null);
   const [error, setError] = useState<string>();
@@ -124,12 +124,12 @@ function ActivityPanel() {
   );
 }
 
-/** Heures et minutes (« 1 h 05 »). */
+/** Hours and minutes ("1 h 05"). */
 function hoursMinutes(min: number) {
   return t("{h} h {m}", { h: Math.floor(min / 60), m: String(min % 60).padStart(2, "0") });
 }
 
-/** Durée écoulée depuis une date (« 3 min », « 1 h 20 »). */
+/** Time elapsed since a date ("3 min", "1 h 20"). */
 function sinceText(iso: string) {
   const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   if (min < 1) return t("moins d'une minute");
@@ -149,7 +149,7 @@ function kindLabel(kind: string) {
   return kind;
 }
 
-/** Durée lisible (« 1 h 05 », « 12 min »). */
+/** Readable duration ("1 h 05", "12 min"). */
 function duration(sec: number) {
   const min = Math.round(sec / 60);
   if (min < 1) return t("< 1 min");
@@ -157,7 +157,7 @@ function duration(sec: number) {
   return hoursMinutes(min);
 }
 
-/** Historique des lectures (filtrable par compte) et titres les plus regardés. */
+/** Playback history (filterable by account) and most watched titles. */
 function HistoryPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [user, setUser] = useState(0);
@@ -272,7 +272,7 @@ function HistoryPage() {
   );
 }
 
-/** Une ligne du journal du relais, dans la langue de l'interface. */
+/** One line of the relay log, in the interface language. */
 function relayText(e: RelayEvent): string {
   switch (e.kind) {
     case "reprise":
@@ -286,7 +286,7 @@ function relayText(e: RelayEvent): string {
   }
 }
 
-/** Relais du fournisseur (maquette, « Relais du fournisseur ») : reprises, bascules et abandons depuis le démarrage. */
+/** Provider relay (mock-up, "Provider relay"): retries, failovers and give-ups since startup. */
 function RelayPanel({ relay }: { relay: RelayStats }) {
   const nums: [number, string][] = [
     [relay.resumes, t("Reprises")],
@@ -498,7 +498,7 @@ function Dashboard() {
   );
 }
 
-/** Fréquences de synchronisation proposées, en minutes. */
+/** Offered sync intervals, in minutes. */
 const intervals = [60, 180, 360, 720, 1440] as const;
 
 const languages = () =>
@@ -555,14 +555,14 @@ function ServerSettingsPage() {
     admin.settings().then(fill).catch((e) => setMsg({ ok: false, text: String(e) }));
   }, []);
 
-  // Changer de serveur ou de compte reconstruit le catalogue (identifiants sans rapport).
+  // Changing server or account rebuilds the catalogue (unrelated identifiers).
   const rebuild = saved && (xUrl.replace(/\/+$/, "") !== saved.xtreamUrl || xUser.trim() !== saved.xtreamUser);
   const wasConfigured = saved?.xtreamPasswordSet;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setMsg(undefined);
-    // Confirmation dans la page (les boîtes de dialogue du navigateur peuvent être bloquées).
+    // Confirmation inside the page (browser dialogs may be blocked).
     if (rebuild && wasConfigured && !confirmRebuild) {
       setConfirmRebuild(true);
       setMsg({
@@ -763,7 +763,7 @@ function ServerSettingsPage() {
   );
 }
 
-/** Sauvegarde de toute la base et restauration (remplace toutes les données). */
+/** Backup of the whole database and restore (replaces all data). */
 function BackupPanel() {
   const [file, setFile] = useState<File | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -827,7 +827,7 @@ function BackupPanel() {
   );
 }
 
-/** Préfixe de langue ou de pays d'une catégorie (« |FR| Drame », « FR | Drame » → « FR ») ; « Autres » sinon. */
+/** Language or country prefix of a category ("|FR| Drame", "FR | Drame" → "FR"); "Autres" otherwise. */
 function categoryGroup(name: string): string {
   const m = name.match(/^\s*[|│┃｜]?\s*([A-Z]{2,4}(?:-[A-Z]{2,4})?)\s*[|│┃｜]/);
   return m ? m[1] : t("Autres");
@@ -836,9 +836,9 @@ function categoryGroup(name: string): string {
 type CatState = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | ({ kind: "ready" } & Categories);
 
 /**
- * Choix des catégories du fournisseur à importer, groupées par langue ou pays ; toutes importées par défaut.
- * `load` lit les catégories (par défaut celles de la source enregistrée) ; sans `showCounts`, pas de nombre de titres
- * (assistant de premier démarrage : rien n'est encore synchronisé).
+ * Selection of the provider categories to import, grouped by language or country; all imported by default.
+ * `load` reads the categories (by default those of the saved source); without `showCounts`, no title counts
+ * (first-run wizard: nothing is synced yet).
  */
 export function CategoriesPanel({
   excluded,
@@ -898,7 +898,7 @@ export function CategoriesPanel({
     const g = categoryGroup(c.name);
     groups.set(g, [...(groups.get(g) ?? []), c]);
   }
-  // Les groupes les plus fournis d'abord (titres importés), puis par nom.
+  // Largest groups first (imported titles), then by name.
   const ordered = [...groups.entries()].sort(
     ([a, ca], [b, cb]) => cb.reduce((s, c) => s + c.count, 0) - ca.reduce((s, c) => s + c.count, 0) || a.localeCompare(b),
   );
@@ -989,7 +989,7 @@ export function CategoriesPanel({
   );
 }
 
-/** Résumé des restrictions d'un compte (vide s'il n'en a pas). */
+/** Summary of an account's restrictions (empty if it has none). */
 function rightsSummary(r?: Rights): string {
   if (!r) return "";
   const parts: string[] = [];
@@ -1000,7 +1000,7 @@ function rightsSummary(r?: Rights): string {
   return parts.join(" · ");
 }
 
-/** Droits d'un compte : types autorisés, catégories interdites, lectures simultanées. */
+/** Account permissions: allowed types, forbidden categories, simultaneous streams. */
 function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => void; onSaved: () => void }) {
   const r = user.rights ?? {};
   const [movies, setMovies] = useState(!r.noMovies);
@@ -1060,7 +1060,7 @@ function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => v
   );
 }
 
-/** Invitations : un lien à envoyer, qui permet de créer un compte une seule fois avant son expiration. */
+/** Invitations: a link to send, which allows creating an account once before it expires. */
 function InvitesPanel({ onUsed }: { onUsed: () => void }) {
   const [list, setList] = useState<Invite[]>([]);
   const [note, setNote] = useState("");
@@ -1100,7 +1100,7 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
       await navigator.clipboard.writeText(link);
       setCopied(true);
     } catch {
-      // Presse-papiers indisponible (page en HTTP) : le lien est sélectionné, à copier soi-même.
+      // Clipboard unavailable (page over HTTP): the link is selected, to be copied by hand.
       input?.select();
     }
   };

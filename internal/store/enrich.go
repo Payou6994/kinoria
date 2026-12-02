@@ -11,10 +11,10 @@ type EnrichTarget struct {
 	TMDBID string
 }
 
-// PendingEnrich liste les titres avec un id TMDb pas encore enrichis, ceux qu'on voit d'abord : la tendance TMDb
-// (Top 10, mis en avant), puis les plus récemment ajoutés (Nouveautés), puis le reste.
+// PendingEnrich lists the titles with a TMDb id not yet enriched, those seen first: TMDb trending
+// (Top 10, featured), then the most recently added (New), then the rest.
 func (s *Store) PendingEnrich(ctx context.Context, limit int) ([]EnrichTarget, error) {
-	// Un titre resté sans résumé est retenté au bout de 7 jours (TMDb se complète, surtout pour les sorties récentes).
+	// A title left without an overview is retried after 7 days (TMDb fills in over time, especially for recent releases).
 	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> ''
 AND (enriched_at = 0 OR (description = '' AND enriched_at < ?))
@@ -46,21 +46,21 @@ type Enrichment struct {
 	Directors   []string
 	Trailer     string
 	Popularity  float64
-	Votes       int    // nombre de votes TMDb de la note
-	Lang        string // langue d'origine (ISO 639-1 : fr, en, ja…)
-	Runtime     int    // durée en minutes (films), 0 si inconnue
-	CertAge     int    // âge minimal de la classification (-1 : aucune), profils enfants
-	// People : distribution et réalisation avec leurs identifiants TMDb (noms latins, ticket #23) ; non enregistré.
+	Votes       int    // number of TMDb votes behind the rating
+	Lang        string // original language (ISO 639-1: fr, en, ja…)
+	Runtime     int    // runtime in minutes (movies), 0 if unknown
+	CertAge     int    // minimum age of the rating (-1: none), kids profiles
+	// People: cast and directors with their TMDb IDs (Latin names, ticket #23); not stored.
 	People []Person
 }
 
-// Person : une personne chez TMDb.
+// Person: a person at TMDb.
 type Person struct {
 	ID   int64
 	Name string
 }
 
-// EnrichCounts renvoie le nombre de titres avec un id TMDb et le nombre restant à enrichir.
+// EnrichCounts returns the number of titles with a TMDb id and the number left to enrich.
 func (s *Store) EnrichCounts(ctx context.Context) (total, pending int, err error) {
 	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
 	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(enriched_at = 0 OR (description = '' AND enriched_at < ?)), 0)
@@ -68,7 +68,7 @@ FROM titles WHERE tmdb_id <> ''`, retry).Scan(&total, &pending)
 	return total, pending, err
 }
 
-// SetEnriched applique les métadonnées TMDb ; un champ descriptif vide garde la valeur existante.
+// SetEnriched applies the TMDb metadata; an empty descriptive field keeps the existing value.
 func (s *Store) SetEnriched(ctx context.Context, id int64, e *Enrichment) error {
 	now := time.Now().Unix()
 	if e == nil {
@@ -94,14 +94,14 @@ WHERE id = ?`,
 	return err
 }
 
-// Runtime renvoie la durée d'un film chez TMDb, en secondes (0 si inconnue).
+// Runtime returns a movie's runtime at TMDb, in seconds (0 if unknown).
 func (s *Store) Runtime(ctx context.Context, id int64) (int, error) {
 	var min int
 	err := s.db.QueryRowContext(ctx, `SELECT runtime FROM titles WHERE id = ?`, id).Scan(&min)
 	return min * 60, err
 }
 
-// SetTrending remplace le classement « tendance » d'un type (ids TMDb dans l'ordre).
+// SetTrending replaces the "trending" ranking of a type (TMDb ids in order).
 func (s *Store) SetTrending(ctx context.Context, kind string, tmdbIDs []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -119,18 +119,18 @@ func (s *Store) SetTrending(ctx context.Context, kind string, tmdbIDs []string) 
 	return tx.Commit()
 }
 
-// Trending renvoie les titres du catalogue présents dans la tendance TMDb, dans l'ordre, sans doublon de version
-// (la plus ancienne fiche d'un même titre TMDb, trouvée par l'index titles_tmdb).
+// Trending returns the catalog titles present in TMDb trending, in order, without duplicate versions
+// (the oldest record of the same TMDb title, found through the titles_tmdb index).
 func (s *Store) Trending(ctx context.Context, f Filter, limit int) ([]Title, error) {
 	w, args := f.where()
-	// Les conditions « tmdb_id <> '' » rendent l'index partiel titles_tmdb utilisable (sinon : une recherche par titre).
+	// The "tmdb_id <> ''" conditions make the partial index titles_tmdb usable (otherwise: one lookup per title).
 	q := `SELECT ` + cols + ` FROM trending JOIN titles ON tr_kind = kind AND tr_tmdb = tmdb_id AND tmdb_id <> ''
 WHERE ` + w + ` AND NOT EXISTS (SELECT 1 FROM titles o WHERE o.kind = titles.kind AND o.tmdb_id = titles.tmdb_id AND o.tmdb_id <> '' AND o.id < titles.id)
 ORDER BY tr_rank LIMIT ?`
 	return s.query(ctx, q, append(args, limit)...)
 }
 
-// Tech renvoie la fiche technique mise en cache d'un titre (JSON brut, vide si jamais récupérée).
+// Tech returns a title's cached technical sheet (raw JSON, empty if never fetched).
 func (s *Store) Tech(ctx context.Context, id int64) (string, error) {
 	var v string
 	err := s.db.QueryRowContext(ctx, `SELECT tech FROM titles WHERE id = ?`, id).Scan(&v)
@@ -142,7 +142,7 @@ func (s *Store) SetTech(ctx context.Context, id int64, tech string) error {
 	return err
 }
 
-// Episodes renvoie la liste d'épisodes d'une série en cache (JSON) et sa date d'enregistrement.
+// Episodes returns a series' cached episode list (JSON) and its save date.
 func (s *Store) Episodes(ctx context.Context, id int64) (string, time.Time, error) {
 	var v string
 	var at int64
@@ -153,7 +153,7 @@ func (s *Store) Episodes(ctx context.Context, id int64) (string, time.Time, erro
 	return v, time.Unix(at, 0), nil
 }
 
-// Sources renvoie les sources d'un film en cache (JSON) et leur date d'enregistrement.
+// Sources returns a movie's cached sources (JSON) and their save date.
 func (s *Store) Sources(ctx context.Context, id int64) (string, time.Time, error) {
 	var v string
 	var at int64
@@ -173,7 +173,7 @@ func (s *Store) SetEpisodes(ctx context.Context, id int64, episodes string, at t
 	if _, err := s.db.ExecContext(ctx, `UPDATE titles SET episodes = ?, episodes_at = ? WHERE id = ?`, episodes, at.Unix(), id); err != nil {
 		return err
 	}
-	// Positions d'épisodes mises de côté au changement de compte : rattachées dès que leur série est connue.
+	// Episode positions set aside at the account change: reattached as soon as their series is known.
 	var pending int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM progress_pending WHERE season <> 0 OR number <> 0`).Scan(&pending); err == nil && pending > 0 {
 		_, err = s.RelinkProgress(ctx)

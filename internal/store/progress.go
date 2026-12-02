@@ -5,22 +5,22 @@ import (
 	"time"
 )
 
-// Progress est la position de lecture d'un profil dans un film, ou dans un épisode d'une série (Episode = id de
-// l'épisode chez la source).
+// Progress is a profile's playback position in a movie, or in an episode of a series (Episode = the episode's id
+// at the source).
 type Progress struct {
 	TitleID   int64  `json:"titleId"`
 	Episode   string `json:"episode,omitempty"`
-	Position  int    `json:"position"` // secondes
-	Duration  int    `json:"duration"` // secondes (0 si inconnue)
+	Position  int    `json:"position"` // seconds
+	Duration  int    `json:"duration"` // seconds (0 if unknown)
 	Finished  bool   `json:"finished"`
-	UpdatedAt int64  `json:"updatedAt"` // millisecondes
+	UpdatedAt int64  `json:"updatedAt"` // milliseconds
 }
 
-// MinResume : en dessous de cette position (secondes), on considère que la lecture n'a pas vraiment commencé.
+// MinResume: below this position (seconds), playback is considered not to have really started.
 const MinResume = 30
 
-// Finished indique qu'un film ou un épisode a été vu jusqu'au générique : il reste moins de 5 % de la durée,
-// et au moins 90 secondes sont tolérées pour les épisodes courts.
+// Finished reports that a movie or an episode was watched up to the credits: less than 5% of the runtime remains,
+// and at least 90 seconds are tolerated for short episodes.
 func Finished(position, duration int) bool {
 	if duration <= 0 {
 		return false
@@ -29,8 +29,8 @@ func Finished(position, duration int) bool {
 	return duration-position <= rest
 }
 
-// SaveProgress enregistre la position de lecture d'un profil. Une position proche du début n'efface pas une position
-// plus avancée (lecture relancée puis quittée aussitôt), sauf si le titre était fini : on le revoit alors du début.
+// SaveProgress saves a profile's playback position. A position near the start does not erase a more advanced
+// position (playback restarted then left right away), unless the title was finished: it is then rewatched from the start.
 func (s *Store) SaveProgress(ctx context.Context, profile, title int64, episode string, position, duration int) error {
 	position, duration = max(0, position), max(0, duration)
 	var oldPos, oldDur int
@@ -55,14 +55,14 @@ func (s *Store) SaveProgress(ctx context.Context, profile, title int64, episode 
 	return err
 }
 
-// TitleProgress renvoie les positions d'un profil dans un titre, la plus récente d'abord.
+// TitleProgress returns a profile's positions in a title, most recent first.
 func (s *Store) TitleProgress(ctx context.Context, profile, title int64) ([]Progress, error) {
 	return s.progress(ctx, `SELECT title_id, episode_key, position_s, duration_s, updated_at FROM progress
 		WHERE profile_id = ? AND title_id = ? ORDER BY updated_at DESC`, profile, title)
 }
 
-// LatestProgress renvoie, pour chaque titre commencé par le profil, sa position la plus récente (le dernier épisode
-// regardé pour une série), du plus récent au plus ancien.
+// LatestProgress returns, for each title started by the profile, its most recent position (the last episode
+// watched for a series), from most recent to oldest.
 func (s *Store) LatestProgress(ctx context.Context, profile int64, limit int) ([]Progress, error) {
 	return s.progress(ctx, `SELECT title_id, episode_key, position_s, duration_s, updated_at FROM (
 			SELECT *, row_number() OVER (PARTITION BY title_id ORDER BY updated_at DESC, rowid DESC) AS n
@@ -70,7 +70,7 @@ func (s *Store) LatestProgress(ctx context.Context, profile int64, limit int) ([
 		) WHERE n = 1 ORDER BY updated_at DESC LIMIT ?`, profile, limit)
 }
 
-// DeleteProgress oublie la progression d'un profil dans un titre (retrait de « Reprendre »).
+// DeleteProgress forgets a profile's progress in a title (removal from "Continue watching").
 func (s *Store) DeleteProgress(ctx context.Context, profile, title int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM progress WHERE profile_id = ? AND title_id = ?`, profile, title)
 	return err
@@ -94,10 +94,10 @@ func (s *Store) progress(ctx context.Context, q string, args ...any) ([]Progress
 	return out, rows.Err()
 }
 
-// MarkWatched marque comme vus un film (clé "") ou des épisodes (clés = id des épisodes), dans l'ordre donné.
-// durations donne la durée connue de chaque clé (0 si inconnue : une durée déjà enregistrée est alors gardée).
-// Chaque marque est datée une milliseconde après la précédente : le dernier épisode de la liste devient le plus
-// récent, ce que « Reprendre » utilise pour proposer la suite.
+// MarkWatched marks as watched a movie (key "") or episodes (keys = episode ids), in the given order.
+// durations gives the known runtime of each key (0 if unknown: an already saved runtime is then kept).
+// Each mark is dated one millisecond after the previous one: the last episode of the list becomes the most
+// recent, which "Continue watching" uses to offer what comes next.
 func (s *Store) MarkWatched(ctx context.Context, profile, title int64, keys []string, durations []int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -124,8 +124,8 @@ func (s *Store) MarkWatched(ctx context.Context, profile, title int64, keys []st
 	return tx.Commit()
 }
 
-// Unwatch efface la progression d'un profil sur des clés d'un titre (toutes si keys est vide) : le film ou les
-// épisodes redeviennent « pas vus ».
+// Unwatch erases a profile's progress on keys of a title (all if keys is empty): the movie or the
+// episodes become "not watched" again.
 func (s *Store) Unwatch(ctx context.Context, profile, title int64, keys []string) error {
 	if len(keys) == 0 {
 		return s.DeleteProgress(ctx, profile, title)
@@ -143,8 +143,8 @@ func (s *Store) Unwatch(ctx context.Context, profile, title int64, keys []string
 	return tx.Commit()
 }
 
-// WatchedTitles renvoie les titres vus par un profil : films finis, séries dont tous les épisodes connus (en cache)
-// sont finis.
+// WatchedTitles returns the titles watched by a profile: finished movies, series whose known episodes (cached)
+// are all finished.
 func (s *Store) WatchedTitles(ctx context.Context, profile int64) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT p.title_id, t.kind, p.position_s, p.duration_s,

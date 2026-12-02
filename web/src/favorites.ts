@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { useProfile } from "./profile";
 
-// Chaînes favorites du profil courant, gardées en mémoire et synchronisées avec le serveur (comme Ma liste).
+// Favourite channels of the current profile, kept in memory and synced with the server (like My list).
 const listeners = new Set<() => void>();
 let ids: number[] = [];
 let loadedFor = 0;
@@ -19,7 +19,7 @@ async function load(pid: number) {
     const server = await api.channelFavorites(pid);
     if (loadedFor === pid) set(server);
   } catch {
-    /* favoris indisponibles : vides jusqu'au prochain chargement */
+    /* favourites unavailable: empty until the next load */
   }
 }
 

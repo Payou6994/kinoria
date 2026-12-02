@@ -1,7 +1,7 @@
-# Dependabot : mises à jour des dépendances par pull request, chaque lundi.
-# Par écosystème, deux PR au plus : une pour les versions mineures et correctives (sans risque attendu), une pour les
-# versions majeures (à tester : elles vont souvent ensemble, ex. Vite et son plugin React). Les correctifs de sécurité
-# arrivent aussi regroupés, dès qu'une faille est publiée.
+# Dependabot: dependency updates as pull requests, every Monday.
+# Per ecosystem, at most two PRs: one for minor and patch versions (no risk expected), one for major versions (to be
+# tested: they often go together, e.g. Vite and its React plugin). Security fixes also arrive grouped, as soon as a
+# vulnerability is published.
 version: 2
 updates:
   - package-ecosystem: gomod

@@ -6,14 +6,14 @@ import (
 	"strings"
 )
 
-// Rule ajoute une étiquette (VOSTFR, MULTI…) aux versions dont la catégorie ou le nom correspond au motif.
+// Rule adds a label (VOSTFR, MULTI…) to versions whose category or name matches the pattern.
 type Rule struct {
 	Pattern *regexp.Regexp
 	Label   string
 }
 
-// ParseRules lit des règles « motif=ÉTIQUETTE », une par ligne (motif : expression régulière, sans tenir compte de la
-// casse). Les lignes vides et celles qui commencent par # sont ignorées.
+// ParseRules reads "pattern=LABEL" rules, one per line (pattern: case-insensitive regular expression).
+// Empty lines and those starting with # are ignored.
 func ParseRules(text string) ([]Rule, error) {
 	var out []Rule
 	for i, line := range strings.Split(text, "\n") {
@@ -35,7 +35,7 @@ func ParseRules(text string) ([]Rule, error) {
 	return out, nil
 }
 
-// Labels renvoie les étiquettes des règles qui correspondent au texte, sans doublon, dans l'ordre des règles.
+// Labels returns the labels of the rules matching the text, without duplicates, in rule order.
 func Labels(rules []Rule, text string) []string {
 	var out []string
 	for _, r := range rules {

@@ -1,4 +1,4 @@
-/** Profils : « Qui regarde ? », ajout et fiche d'un profil. */
+/** Profiles: "Who's watching?", adding and editing a profile. */
 export const profiles: Record<string, string> = {
   "Langue de l'interface": "Interface language",
   "Ajouter un profil": "Add a profile",

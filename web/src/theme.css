@@ -1,13 +1,13 @@
-/* Identité Kinoria « Avant-première » (ticket #86) : salle éteinte en noir neutre (ne teinte pas l'image), ivoire,
-   vermillon en aplats seulement (jamais en texte fin : il « bave » sur les dalles LCD), Archivo étroit en capitales
-   pour les rubriques et les boutons, titres en casse normale, Source Serif 4 pour les résumés, angles vifs, focus
-   blanc « projecteur ». Maquette : https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT */
+/* Kinoria "Avant-première" identity (ticket #86): darkened theatre in neutral black (doesn't tint the picture), ivory,
+   vermilion as solid fills only (never in thin text: it "bleeds" on LCD panels), condensed Archivo in capitals
+   for section headings and buttons, titles in normal case, Source Serif 4 for synopses, sharp corners, white
+   "spotlight" focus. Mock-up: https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT */
 
-/* Feuille de style unique de Kinoria. Première partie : mise en page de base (anciennement styles.css) ; seconde
-   partie : identité « Avant-première » et composants, qui l'emportent (l'ordre compte). */
+/* Kinoria's single stylesheet. First part: base layout (formerly styles.css); second
+   part: "Avant-première" identity and components, which take precedence (order matters). */
 
 :root {
-  /* Couleurs de base ; les jetons du style sont redéfinis plus bas (:root « Avant-première »). */
+  /* Base colours; the style tokens are redefined further down (:root "Avant-première"). */
   --bg: #070708;
   --panel: #121214;
   --fg: #f5f2e9;
@@ -20,9 +20,9 @@
 
 * { box-sizing: border-box; }
 
-/* overflow-x: clip sur toute la page : les rangées défilantes ne doivent pas élargir la mise en page (le navigateur de
-   la TV élargit sinon la zone d'affichage, ce qui pousse la loupe et le compte hors de l'écran). « clip » et non
-   « hidden » : hidden ferait du corps de page une zone de défilement, ce qui casse les éléments collants (sticky). */
+/* overflow-x: clip on the whole page: scrolling rows must not widen the layout (otherwise the TV browser
+   widens the viewport, which pushes the magnifier and the account off screen). "clip" and not
+   "hidden": hidden would make the page body a scroll container, which breaks sticky elements. */
 html, body { margin: 0; background: var(--bg); color: var(--fg); overflow-x: clip; }
 body {
   font-family: "Archivo Variable", "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -36,7 +36,7 @@ img { display: block; }
 .pad { padding: 18vh var(--gutter); text-align: center; }
 .error { color: var(--error, #ff8fa3); }
 
-/* ---------- En-tête ---------- */
+/* ---------- Header ---------- */
 .topbar {
   position: fixed; inset: 0 0 auto; z-index: 30; height: 68px;
   display: flex; align-items: center; gap: 2.4vw; padding: 0 var(--gutter);
@@ -60,7 +60,7 @@ img { display: block; }
 .searchbox.open input { width: min(220px, 40vw); }
 .avatar { width: 32px; height: 32px; border-radius: 0; display: grid; place-items: center; color: #111; font-weight: 800; flex: none; }
 
-/* ---------- Bannière ---------- */
+/* ---------- Banner ---------- */
 .hero { position: relative; height: 56.25vw; max-height: 88vh; min-height: 420px; overflow: hidden; }
 .hero-skeleton { background: linear-gradient(90deg, #121214, #1c1c20, #121214); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
@@ -94,7 +94,7 @@ img { display: block; }
 .btn-more:hover { background: rgba(109, 109, 110, 0.45); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-/* ---------- Rangées ---------- */
+/* ---------- Rows ---------- */
 .rows { position: relative; z-index: 2; padding-bottom: 6rem; }
 .rows.over-hero { margin-top: -9vw; }
 main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
@@ -120,7 +120,7 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
 .row-arrow svg { transition: transform 0.15s; }
 .row-arrow:hover svg { transform: scale(1.25); }
 
-/* ---------- Vignettes ---------- */
+/* ---------- Tiles ---------- */
 .card {
   position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
   border-radius: 0; background: #121214;
@@ -134,7 +134,7 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
-/* ---------- Aperçu au survol ---------- */
+/* ---------- Hover preview ---------- */
 .preview {
   position: absolute; z-index: 40; border-radius: 0; overflow: hidden; background: var(--panel);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.75);
@@ -159,9 +159,9 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .badge { border: 1px solid rgba(255, 255, 255, 0.4); padding: 0 0.4em; font-size: 0.75rem; border-radius: 0; }
 .preview-genres { margin: 0; font-size: 0.85rem; color: #ddd; }
 
-/* ---------- Page titre ---------- */
-/* Le bloc d'infos suit le flux (aligné en bas) : si le texte est long (petit écran, TV 960 × 540), l'image s'agrandit
-   au lieu de faire passer le texte sous l'en-tête. */
+/* ---------- Title page ---------- */
+/* The info block follows the flow (aligned at the bottom): if the text is long (small screen, TV 960 × 540), the image grows
+   instead of pushing the text under the header. */
 .title-hero {
   height: auto; max-height: none; min-height: clamp(480px, 52vw, 92vh);
   display: flex; flex-direction: column; justify-content: flex-end;
@@ -172,7 +172,7 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .title-synopsis { font-size: clamp(0.95rem, 1.2vw, 1.2rem); line-height: 1.5; margin: 0 0 1.4rem; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.6); }
 .title-genres { margin: 1.2rem 0 0; font-size: 0.95rem; }
 .title-page .rows.over-hero { margin-top: -4vw; }
-/* ---------- Pages Films / Séries ---------- */
+/* ---------- Movies / Series pages ---------- */
 .subheader {
   position: absolute; top: 68px; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 2rem;
   padding: 0.6rem var(--gutter);
@@ -193,7 +193,7 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .genre-list a { display: block; padding: 0.2rem 1rem; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .genre-list a:hover { text-decoration: underline; }
 
-/* ---------- Recherche / Ma liste ---------- */
+/* ---------- Search / My list ---------- */
 .page { padding: 110px var(--gutter) 5rem; min-height: 100vh; }
 .page-title { font-size: clamp(1.5rem, 2.4vw, 2.2rem); margin: 0 0 1.5rem; }
 .grid { display: grid; gap: 3.2vw 0.4vw; grid-template-columns: repeat(var(--grid-cols, 6), minmax(0, 1fr)); }
@@ -224,7 +224,7 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
   .nav a:nth-child(n + 4) { display: none; }
 }
 
-/* ---------- Images : fondu et chargement ---------- */
+/* ---------- Images: fade and loading ---------- */
 img.fade { opacity: 0; transition: opacity 0.4s ease; }
 img.fade.loaded { opacity: 1; }
 .skeleton, .skeleton-title {
@@ -234,7 +234,7 @@ img.fade.loaded { opacity: 1; }
 .skeleton-title { width: 220px; height: 1.3rem; border-radius: 0; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
-/* ---------- Logos et badges ---------- */
+/* ---------- Logos and badges ---------- */
 .title-logo { display: block; width: auto; max-width: 100%; max-height: 11vw; min-height: 60px; object-fit: contain; object-position: left bottom; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5)); }
 .title-hero .title-logo { max-height: 13vw; }
 .card-logo-wrap { position: absolute; inset: auto 0 0; padding: 1.4em 0.6em 0.55em; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); }
@@ -257,18 +257,18 @@ img.fade.loaded { opacity: 1; }
 .top-poster img { width: 100%; height: 100%; object-fit: cover; }
 .top-card:focus-visible .top-poster, .top-card:hover .top-poster { outline: 2px solid #fff; outline-offset: 2px; }
 
-/* ---------- Bandes-annonces ---------- */
+/* ---------- Trailers ---------- */
 .trailer { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1s ease; pointer-events: none; }
 .trailer.visible { opacity: 1; }
 .trailer iframe { position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; border: 0; transform: translate(-50%, -50%) scale(1.35); }
 .hero .trailer iframe { width: 100vw; height: 56.25vw; min-height: 100%; min-width: 177.78vh; }
 
-/* ---------- Page titre : personnes ---------- */
+/* ---------- Title page: people ---------- */
 .title-facts { margin-top: 1.4rem; font-size: 0.95rem; line-height: 1.5; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.7); }
 .title-facts p { margin: 0 0 0.3rem; }
 .title-people a:hover, .title-people a:focus-visible { text-decoration: underline; }
 
-/* ---------- Profils ---------- */
+/* ---------- Profiles ---------- */
 .gate { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem; padding: 2rem var(--gutter); text-align: center; }
 .gate h1 { font-size: clamp(2rem, 3.5vw, 3.4rem); font-weight: 600; margin: 0; }
 .gate-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 2vw; list-style: none; margin: 0; padding: 0; }
@@ -294,13 +294,13 @@ img.fade.loaded { opacity: 1; }
 .profile-dropdown button { display: block; width: 100%; padding: 0.4rem 1rem; text-align: left; font-size: 0.9rem; }
 .profile-dropdown button:hover { text-decoration: underline; }
 
-/* ---------- Focus clavier / télécommande ---------- */
+/* ---------- Keyboard / remote focus ---------- */
 .card:focus-visible { outline: 3px solid #fff; outline-offset: 0; transform: scale(1.06); z-index: 2; transition: transform 0.2s; }
 .btn:focus-visible, .round:focus-visible, .genre-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .nav a:focus-visible { outline: none; color: #fff; text-decoration: underline; text-underline-offset: 6px; }
 .row-track:focus-within { z-index: 3; position: relative; }
 /* ======================================================================================================
-   Identité « Avant-première »
+   "Avant-première" identity
    ====================================================================================================== */
 
 
@@ -377,7 +377,7 @@ body { font-family: var(--ui); }
 .genre-list, .profile-dropdown { border-radius: 0; background: rgba(18, 18, 20, 0.97); }
 .btn-outline { border-radius: 0; }
 
-/* ---------- Connexion / premier démarrage ---------- */
+/* ---------- Sign-in / first run ---------- */
 .auth {
   min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem;
   background: radial-gradient(ellipse at 30% 20%, rgba(255, 90, 54, 0.14), transparent 55%), radial-gradient(ellipse at 80% 90%, rgba(255, 90, 54, 0.1), transparent 50%), var(--bg);
@@ -451,7 +451,7 @@ body { font-family: var(--ui); }
 
 .panel.auth-form > .btn { align-self: flex-start; }
 
-/* ---------- Lecteur ---------- */
+/* ---------- Player ---------- */
 .player { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; cursor: default; }
 .player.hide-ui { cursor: none; }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
@@ -481,7 +481,7 @@ body { font-family: var(--ui); }
 @media (max-width: 640px) { .player-name { display: none; } }
 .player-format { padding: 0.2rem 0.6rem; border-radius: 0; font-size: 0.8rem; background: rgba(255, 255, 255, 0.12); color: #ddd; }
 
-/* ---------- Informations techniques ---------- */
+/* ---------- Technical information ---------- */
 .badge-res { border-color: rgba(255, 90, 54, 0.6); color: var(--fg); font-weight: 700; }
 .badge-res.uhd { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .tech { position: relative; }
@@ -494,7 +494,7 @@ body { font-family: var(--ui); }
 .tech-panel .facts { font-size: 0.9rem; }
 .facts-row { display: contents; }
 .small { font-size: 0.8rem; margin: 0.8rem 0 0; }
-/* Épisodes d'une série */
+/* Episodes of a series */
 .episodes { padding: 0 var(--gutter); margin-bottom: 2.5rem; position: relative; }
 .episodes-head { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 2rem; margin-bottom: 1rem; }
 .episodes-head h2 { font-family: var(--display); font-size: 1.5rem; margin: 0; }
@@ -519,7 +519,7 @@ body { font-family: var(--ui); }
   .episode-num { display: none; }
 }
 
-/* Menu des pistes audio du lecteur */
+/* Player audio track menu */
 .player-menu-wrap { position: relative; }
 .player-menu-wrap.push { margin-left: auto; }
 .player-menu { position: absolute; right: 0; bottom: calc(100% + 0.5rem); min-width: 260px; max-width: 80vw; padding: 0.5rem; border-radius: 0; background: rgba(18, 18, 20, 0.95); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); z-index: 5; }
@@ -530,10 +530,10 @@ body { font-family: var(--ui); }
 .player-menu-item.active svg { visibility: visible; }
 .player-menu-item:hover, .player-menu-item:focus-visible { background: rgba(255, 255, 255, 0.1); }
 
-/* Choix de la version d'un film */
+/* Movie version choice */
 .source-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0 0; }
 
-/* Administration : source et catégories */
+/* Administration: source and categories */
 .cat-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 0.75rem 0 0.5rem; }
 .cat-filter { width: min(100%, 320px); }
 .cat-summary { margin: 0.25rem 0 0.75rem; font-weight: 600; }
@@ -549,7 +549,7 @@ body { font-family: var(--ui); }
 .field small { display: block; margin-top: 0.3rem; }
 .field textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 
-/* Assistant de premier démarrage */
+/* First-run wizard */
 .setup { min-height: 100vh; display: grid; place-items: start center; padding: 6vh var(--gutter, 16px) 4rem; }
 .setup-card { width: min(100%, 520px); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 0; padding: 2rem; display: grid; gap: 0.9rem; }
 .setup-card.wide { width: min(100%, 920px); }
@@ -564,7 +564,7 @@ body { font-family: var(--ui); }
 .setup-steps li.done { color: inherit; }
 .setup-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
 
-/* ---------- Reprise de lecture ---------- */
+/* ---------- Resume playback ---------- */
 .progress-bar { display: block; height: 4px; background: rgba(255, 255, 255, 0.28); border-radius: 0; overflow: hidden; }
 .progress-bar > span { display: block; height: 100%; background: var(--accent); }
 .card-bar, .episode-bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0; }
@@ -586,7 +586,7 @@ body { font-family: var(--ui); }
 .resume-card:hover .resume-forget, .resume-forget:focus-visible { opacity: 1; }
 @media (hover: none) { .resume-forget { opacity: 0.85; } }
 
-/* ---------- Vu / pas vu ---------- */
+/* ---------- Watched / not watched ---------- */
 .card-seen {
   position: absolute; top: 0.4rem; right: 0.4rem; display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.1rem 0.45rem 0.1rem 0.3rem;
   border-radius: 0; background: rgba(7, 7, 8, 0.78); color: #fff; font-size: clamp(0.6rem, 0.72vw, 0.78rem); font-weight: 700;
@@ -615,12 +615,12 @@ body { font-family: var(--ui); }
 }
 .episodes-season-mark:hover { color: #fff; border-color: rgba(255, 255, 255, 0.5); }
 
-/* ---------- Sous-titres ---------- */
+/* ---------- Subtitles ---------- */
 .player video::cue { background: rgba(0, 0, 0, 0.62); color: #fff; font-family: var(--body, Inter, sans-serif); font-size: clamp(1.1rem, 2.8vw, 2.4rem); line-height: 1.3; text-shadow: 0 1px 2px #000; }
 .player-menu { max-height: 70vh; overflow-y: auto; }
 .player-menu-title + .player-menu-item ~ .player-menu-title { margin-top: 0.75rem; }
 
-/* ---------- Filtres Films / Séries ---------- */
+/* ---------- Movies / Series filters ---------- */
 .subheader { flex-wrap: wrap; row-gap: 0.6rem; }
 .filters { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.5rem; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .filter { flex: none; }
@@ -641,14 +641,14 @@ body { font-family: var(--ui); }
   .catalog-grid { padding-top: 200px; }
 }
 
-/* ---------- Sélection à la télécommande (en-tête) ---------- */
+/* ---------- Remote selection (header) ---------- */
 .icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 0; }
 .profile-dropdown button:focus-visible { outline: none; background: rgba(255, 255, 255, 0.12); color: #fff; }
 .searchbox input:focus-visible { outline: none; }
 
 .tv-install-url { font-family: ui-monospace, Consolas, monospace; font-size: 1.15rem; color: var(--fg); user-select: all; word-break: break-all; }
 
-/* ---------- TV en direct ---------- */
+/* ---------- Live TV ---------- */
 .live-cats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.4rem; }
 .live-cat {
   display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.9rem; border-radius: 0;
@@ -705,7 +705,7 @@ body { font-family: var(--ui); }
 }
 .live-next { font-size: 0.82rem; }
 
-/* ---------- Guide des programmes ---------- */
+/* ---------- Programme guide ---------- */
 .live-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1.4rem; margin-bottom: 1rem; }
 .live-head .page-title { margin: 0; }
 .live-views { display: flex; gap: 0.5rem; }
@@ -764,11 +764,11 @@ body { font-family: var(--ui); }
 .history-head h3 { margin: 0; }
 .backup-restore-title { margin-top: 1.4rem; }
 .backup-restore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-/* Lignes du guide hors de l'écran : ni mise en page ni dessin tant qu'on n'y arrive pas (~1 000 chaînes). */
+/* Guide lines off screen: no layout or painting until we get there (~1,000 channels). */
 .guide-row { content-visibility: auto; contain-intrinsic-size: auto 56px; }
 
-/* Boutons de la fiche sur une seule ligne : le principal garde son texte, les secondaires sont des icônes dont le
-   libellé se déplie à la sélection (télécommande) ou au survol. */
+/* Details page buttons on a single line: the main one keeps its text, the secondary ones are icons whose
+   label unfolds on selection (remote) or on hover. */
 .title-hero .hero-actions { flex-wrap: nowrap; align-items: center; }
 .title-hero .hero-actions .btn { white-space: nowrap; flex: none; }
 .btn-icon { gap: 0; padding: 0.6rem 0.75rem; }
@@ -777,10 +777,10 @@ body { font-family: var(--ui); }
 .btn-icon.is-on { color: var(--fg); }
 @media (max-width: 799px) { .title-hero .hero-actions { flex-wrap: wrap; } }
 
-/* ---------- Mode TV (application Kinoria TV) ----------
-   Le navigateur des téléviseurs a un processeur graphique modeste : pas d'ombres floues ni de filtres sur les
-   vignettes (repeintes à chaque déplacement), pas de flou d'arrière-plan, animations courtes et limitées à la
-   transformation (calculée par le processeur graphique). */
+/* ---------- TV mode (Kinoria TV application) ----------
+   TV browsers have a modest GPU: no blurred shadows or filters on the
+   tiles (repainted on every move), no backdrop blur, short animations limited to
+   transforms (computed by the GPU). */
 .tv .card, .tv .card:hover { box-shadow: none; transition: none; }
 .tv .card:focus-visible { box-shadow: none; outline: 3px solid var(--accent); transition: transform 0.12s; }
 .tv .card-logo, .tv .title-logo { filter: none; }
@@ -791,8 +791,8 @@ body { font-family: var(--ui); }
 .tv .channel-art { transition: border-color 0.1s; }
 .tv .channel:focus-visible .channel-art { transform: none; }
 
-/* ---------- Téléphone : onglets en bas de l'écran ----------
-   La barre du haut garde la marque, la recherche et le compte ; les rubriques passent en onglets au pouce. */
+/* ---------- Phone: tabs at the bottom of the screen ----------
+   The top bar keeps the brand, search and account; the sections become thumb-friendly tabs. */
 .tabbar { display: none; }
 @media (max-width: 640px) and (hover: none), (max-width: 499px) {
   .topbar .nav { display: none; }
@@ -809,7 +809,7 @@ body { font-family: var(--ui); }
   body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 }
 
-/* Démarrage refusé par le navigateur (iPhone, iPad) : un toucher lance la lecture. */
+/* Playback start refused by the browser (iPhone, iPad): a tap starts playback. */
 .player-start {
   position: absolute; top: 50%; left: 50%; z-index: 4; transform: translate(-50%, -50%); display: grid; place-items: center;
   width: 96px; height: 96px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -817,10 +817,10 @@ body { font-family: var(--ui); }
 .player-start:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 
 /* ======================================================================================================
-   Avant-première : composants (ticket #86). En dernier : l'emporte sur les règles plus haut.
+   Avant-première: components (ticket #86). Last: overrides the rules above.
    ====================================================================================================== */
 
-/* Boutons : capitales étroites, aplat vermillon pour l'action principale, contour ivoire pour les autres. */
+/* Buttons: condensed capitals, vermilion fill for the main action, ivory outline for the others. */
 .btn { font-family: var(--ui); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; font-size: clamp(0.85rem, 1vw, 1rem); padding: 0.75rem 1.6rem; transition: transform 0.18s ease-out; }
 .btn-play, .btn-play:hover { background: var(--accent); color: var(--on-accent); filter: none; }
 .btn-more { background: rgba(7, 7, 8, 0.35); color: var(--fg); box-shadow: inset 0 0 0 2px var(--fg); backdrop-filter: none; }
@@ -833,7 +833,7 @@ body { font-family: var(--ui); }
 .round { border-color: rgba(245, 242, 233, 0.6); background: rgba(7, 7, 8, 0.55); }
 .round.white { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 
-/* Focus « projecteur » : un seul anneau blanc, très visible à 3 m, le même partout. */
+/* "Spotlight" focus: a single white ring, highly visible at 3 m, the same everywhere. */
 :focus-visible { outline: 4px solid var(--focus); outline-offset: 4px; }
 .btn:focus-visible, .round:focus-visible, .genre-btn:focus-visible, .filter:focus-visible, .filter-reset:focus-visible,
 .icon-btn:focus-visible, .profile-btn:focus-visible, .player-start:focus-visible, .live-fav:focus-visible,
@@ -841,7 +841,7 @@ body { font-family: var(--ui); }
 .card { box-shadow: none; transition: transform 0.18s ease-out, box-shadow 0.18s ease-out; }
 .card:hover { box-shadow: 0 0 0 2px rgba(245, 242, 233, 0.6); }
 .card:focus-visible { outline: none; z-index: 3; transform: scale(1.1); box-shadow: 0 0 0 4px var(--focus), 0 24px 60px 4px rgba(245, 242, 233, 0.18); }
-/* Voisines éteintes par une seule couche posée sur la rangée (un seul dessin à chaque déplacement : léger pour la TV). */
+/* Neighbours dimmed by a single layer laid over the row (a single paint on each move: light for the TV). */
 .row-track:focus-within { position: relative; }
 .row-track:has(.card:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 2; background: rgba(7, 7, 8, 0.5); pointer-events: none; }
 .row-item:has(.card:focus-visible) { position: relative; z-index: 3; }
@@ -852,7 +852,7 @@ body { font-family: var(--ui); }
 .player-btn:hover, .player-btn:focus-visible { color: var(--fg); outline: 3px solid var(--focus); outline-offset: 2px; transform: none; }
 .player-menu-item:hover, .player-menu-item:focus-visible { background: var(--fg); color: var(--bg); outline: none; }
 
-/* Onglets et choix (saisons, versions, catégories) : bloc inversé pour la valeur active. */
+/* Tabs and choices (seasons, versions, categories): inverted block for the active value. */
 .season-tab, .live-cat, .cat-only, .episodes-season-mark { border-radius: 0; border: 1px solid var(--line); background: transparent; color: var(--fg); font-weight: 700; letter-spacing: 0.04em; }
 .season-tab.active, .live-cat.active { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .season-tab:hover, .season-tab:focus-visible, .live-cat:hover { background: rgba(245, 242, 233, 0.12); color: var(--fg); }
@@ -861,7 +861,7 @@ body { font-family: var(--ui); }
 .tabbar a.active { color: var(--fg); box-shadow: inset 0 3px 0 var(--accent); }
 .filter { border-radius: 0; border-color: var(--line); background-color: rgba(7, 7, 8, 0.8); font-weight: 600; }
 
-/* Rubriques : capitales étroites. */
+/* Section headings: condensed capitals. */
 .panel h2, .panel h3, .tech-panel h3, .episodes-head h2, .player-menu-title, .admin-title, .admin-nav h1, .setup-card h1, .auth-card h1 {
   font-family: var(--ui); font-weight: 800; font-stretch: 75%; text-transform: uppercase; letter-spacing: 0.02em;
 }
@@ -876,11 +876,11 @@ body { font-family: var(--ui); }
 .field input:focus, .field select:focus, .gate-form input:focus { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus); }
 .check input { accent-color: var(--accent); }
 
-/* Résumés en serif (lecture longue) ; sur la TV (3 m), le serif en petit corps se lit mal : Archivo, un peu plus grand. */
+/* Synopses in serif (long reading); on the TV (3 m), small serif text reads poorly: Archivo, slightly larger. */
 .hero-synopsis, .title-synopsis, .episode-plot, .live-now-desc, .guide-detail-desc { font-family: var(--serif); }
 .tv .hero-synopsis, .tv .title-synopsis, .tv .episode-plot, .tv .live-now-desc, .tv .guide-detail-desc { font-family: var(--ui); font-weight: 500; font-size: 1.08em; }
 
-/* Pastilles de qualité colorées par format : seulement sur la fiche et dans le lecteur (vignettes : sobres). */
+/* Quality chips coloured by format: only on the details page and in the player (tiles: understated). */
 .badge { border-radius: 0; border-color: var(--line); font-weight: 700; letter-spacing: 0.04em; }
 .badge-res, .badge-q { display: inline-flex; align-items: center; gap: 0.4em; border: 0; padding: 0.15em 0.55em; background: var(--panel-2); color: var(--q4k); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .badge-res::before, .badge-q::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -892,7 +892,7 @@ body { font-family: var(--ui); }
 .card-seen svg { color: var(--fg); }
 .card-new, .new-badge { background: var(--accent); color: var(--on-accent); border-radius: 0; }
 
-/* Barres de progression et de lecture : aplat vermillon. */
+/* Progress and playback bars: vermilion fill. */
 .progress-bar { border-radius: 0; }
 .progress-bar > span, .player-progress-fill, .channel-now-bar span { background: var(--accent); border-radius: 0; }
 .player-progress { border-radius: 0; height: 8px; }
@@ -903,7 +903,7 @@ body { font-family: var(--ui); }
 .player-spinner { border-top-color: var(--fg); }
 .player-start { border-radius: 0; background: var(--fg); color: var(--bg); box-shadow: none; }
 
-/* Erreurs : rose avec une icône (jamais de rouge qui se confonde avec le vermillon). */
+/* Errors: pink with an icon (never a red that could be confused with vermilion). */
 .error, .link.danger { color: var(--error); }
 p.error, .player-error p { display: flex; gap: 0.5em; align-items: flex-start; }
 p.error::before, .player-error p::before {
@@ -914,27 +914,27 @@ p.error::before, .player-error p::before {
 .player-error p { justify-content: center; }
 .success { color: var(--ok); }
 
-/* « En direct » : point ivoire qui pulse (pas de rouge). */
+/* "Live": pulsing ivory dot (no red). */
 .live-player .live-badge { display: inline-flex; align-items: center; gap: 0.45em; background: transparent; color: var(--fg); padding: 0; }
 .live-player .live-badge::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--fg); animation: pulse 1.2s ease-in-out infinite; }
 .guide-now { background: var(--fg); }
 .guide-prog.live { background: rgba(245, 242, 233, 0.14); box-shadow: inset 3px 0 0 var(--accent); }
 .pulse { background: var(--fg); }
 
-/* Lancement d'un film : fondu au noir (la navigation, elle, coupe franc). */
+/* Starting a movie: fade to black (navigation, on the other hand, cuts straight). */
 .player { animation: fade-from-black 0.6s ease-out; }
 @keyframes fade-from-black { from { filter: brightness(0); } to { filter: brightness(1); } }
 
-/* Réduction des animations demandée par le système. */
+/* Reduced motion requested by the system. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   .card:focus-visible { transform: none; }
 }
 
-/* Mode TV : pas d'ombre floue sur la vignette sélectionnée (repeinte à chaque déplacement). */
+/* TV mode: no blurred shadow on the selected tile (repainted on every move). */
 .tv .card:focus-visible { box-shadow: 0 0 0 4px var(--focus); outline: none; transition: transform 0.12s; }
 
-/* États vides et erreurs (maquette, « États vides et erreurs ») : mot-clé, phrase, explication, au moins une action. */
+/* Empty states and errors (mock-up, "Empty states and errors"): keyword, sentence, explanation, at least one action. */
 .empty-state { display: flex; flex-direction: column; gap: 0.5rem; max-width: 34rem; padding: 1.4rem 1.5rem; background: var(--panel); border: 1px solid var(--line); text-align: left; }
 .pad .empty-state { margin: 0 auto; }
 .empty-kicker { font-weight: 800; font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
@@ -944,18 +944,18 @@ p.error::before, .player-error p::before {
 .empty-actions, .player-error-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.6rem; }
 .player-error-actions { justify-content: center; }
 
-/* À propos (maquette, « À propos »). */
+/* About (mock-up, "About"). */
 .about { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: flex-start; padding: 1.4rem; background: var(--panel); border: 1px solid var(--line); }
 .about img { border-radius: 16px; }
 .about .brand { font-size: 1.6rem; }
 .about .facts { margin: 0.8rem 0 0.4rem; font-variant-numeric: tabular-nums; }
 
-/* Sous-titres en image (PGS) : signalés, non sélectionnables dans le navigateur. */
+/* Image subtitles (PGS): flagged, not selectable in the browser. */
 .player-menu-item.is-unavailable { margin: 0; color: var(--muted); cursor: default; }
 .player-menu-item.is-unavailable:hover { background: transparent; color: var(--muted); }
 .player-menu-note { margin: 0.3rem 0.6rem 0.4rem; max-width: 32ch; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
 
-/* Fiche d'un profil et choix de la langue (maquette, « Profil et langue ») */
+/* Profile settings and language choice (mock-up, "Profile and language") */
 .lab { font-weight: 800; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted, #a9a598); }
 .lang-seg { display: grid; grid-template-columns: 1fr 1fr; box-shadow: inset 0 0 0 1px rgba(245, 242, 233, 0.16); }
 .lang-seg button { height: 42px; border: 0; background: transparent; color: var(--muted, #a9a598); font: inherit; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
@@ -965,12 +965,12 @@ p.error::before, .player-error p::before {
 .profile-sheet-head h1 { margin: 0; }
 .btn-danger-outline { background: transparent; color: var(--error, #ff8fa3); box-shadow: inset 0 0 0 2px var(--error, #ff8fa3); }
 
-/* Profil enfant (maquette, « Profil et langue ») */
+/* Kids profile (mock-up, "Profile and language") */
 .lang-seg.seg4 { grid-template-columns: repeat(4, 1fr); }
 .kid-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; background: var(--fg, #f5f2e9); color: var(--bg, #070708); font-weight: 800; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; vertical-align: middle; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--fg, #f5f2e9); }
-/* Relais du fournisseur (administration ; maquette, « Relais du fournisseur ») */
+/* Provider relay (administration; mock-up, "Provider relay") */
 .relay { display: flex; flex-direction: column; gap: 12px; }
 .relay-nums { display: flex; flex-wrap: wrap; gap: 10px; }
 .relay-num { display: flex; flex-direction: column; min-width: 110px; padding: 10px 12px; background: #1c1c20; }
@@ -980,7 +980,7 @@ p.error::before, .player-error p::before {
 .relay-log li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 10px; }
 .relay-log time { color: var(--muted, #a9a598); font-variant-numeric: tabular-nums; }
 
-/* Sources (administration ; maquette, « Sources ») */
+/* Sources (administration; mock-up, "Sources") */
 .srcs { display: flex; flex-direction: column; gap: 8px; }
 .src { display: grid; grid-template-columns: 2rem 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; background: #121214; border: 1px solid rgba(245, 242, 233, 0.14); }
 .src-rank { font-weight: 900; font-size: 1.2rem; font-variant-numeric: tabular-nums; color: var(--muted, #a9a598); }

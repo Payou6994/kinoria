@@ -8,22 +8,22 @@ import (
 	"time"
 )
 
-// Profils enfants (ticket #22). L'interface indique le profil en cours (en-tête X-Kinoria-Profile) ; pour un profil
-// enfant, le catalogue est limité à son âge (viewer), le direct aux chaînes jeunesse, et l'administration comme la
-// gestion des profils sont refusées. Quitter le profil enfant demande le mot de passe du compte (verifyPassword).
+// Kids profiles (ticket #22). The UI tells the current profile (X-Kinoria-Profile header); for a kids profile,
+// the catalog is limited to its age (viewer), live TV to kids channels, and both the administration and profile
+// management are refused. Leaving the kids profile requires the account password (verifyPassword).
 
 const profileHeader = "X-Kinoria-Profile"
 
-// Chaînes visibles d'un profil enfant : catégorie jeunesse, ou chaîne d'une marque jeunesse ; jamais une catégorie
-// sport ou adultes (« Disney+ Events » y diffuse du sport). Les mots génériques (« enfants ») ne valent que pour la
-// catégorie : « Mariés, deux enfants » n'est pas une chaîne jeunesse.
+// Channels visible to a kids profile: kids category, or a channel of a kids brand; never a sports or adult
+// category ("Disney+ Events" broadcasts sports). Generic words ("enfants") only count for the category:
+// "Mariés, deux enfants" is not a kids channel.
 var (
 	kidsCategory = regexp.MustCompile(`(?i)\b(kids?|enfants?|jeunesse|junior|cartoons?|dessins? anim)`)
 	kidsBrand    = regexp.MustCompile(`(?i)\b(kids?|junior|jr|gulli|tiji|piwi|canal ?j|boomerang|cartoon|nick(elodeon)?|disney (channel|junior|jr)|baby ?tv|toons?|teletoon|mattel)\b`)
 	notKids      = regexp.MustCompile(`(?i)(\bsports?\b|\badult|\bxxx\b|\+18|18\+)`)
 )
 
-// kidsChannel indique si une chaîne convient à un profil enfant.
+// kidsChannel tells whether a channel suits a kids profile.
 func kidsChannel(category, name string) bool {
 	if notKids.MatchString(category) || notKids.MatchString(name) {
 		return false
@@ -31,7 +31,7 @@ func kidsChannel(category, name string) bool {
 	return kidsCategory.MatchString(category) || kidsBrand.MatchString(name)
 }
 
-// kidsAge : âge maximal du profil en cours de la requête (0 : adulte, ou profil absent ou d'un autre compte).
+// kidsAge: maximum age of the request's current profile (0: adult, or profile missing or from another account).
 func (s *Server) kidsAge(r *http.Request) int {
 	u := currentUser(r)
 	h := strings.TrimSpace(r.Header.Get(profileHeader))
@@ -49,7 +49,7 @@ func (s *Server) kidsAge(r *http.Request) int {
 	return age
 }
 
-// kidsRefused répond 403 si la requête vient d'un profil enfant (administration, gestion des profils).
+// kidsRefused answers 403 if the request comes from a kids profile (administration, profile management).
 func (s *Server) kidsRefused(w http.ResponseWriter, r *http.Request) bool {
 	if s.kidsAge(r) == 0 {
 		return false
@@ -58,7 +58,7 @@ func (s *Server) kidsRefused(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// verifyPassword : POST /api/me/verify {password} — vérifie le mot de passe du compte (quitter un profil enfant).
+// verifyPassword: POST /api/me/verify {password} — checks the account password (leaving a kids profile).
 func (s *Server) verifyPassword(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Password string `json:"password"`

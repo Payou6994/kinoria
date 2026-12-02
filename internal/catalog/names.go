@@ -7,17 +7,17 @@ import (
 	"unicode"
 )
 
-// Nettoyage des noms pour les sources que Kinoria regroupe lui-même (Xtream). Leçons tirées d'autres projets :
-// barres verticales Unicode (│┃｜) utilisées comme séparateurs, étiquettes de qualité dans le nom, et prudence :
-// un titre court (« 65 », « AKA », « IF ») ne doit jamais être vidé par le nettoyage.
+// Name cleanup for the sources Kinoria groups itself (Xtream). Lessons learned from other projects:
+// Unicode vertical bars (│┃｜) used as separators, quality labels in the name, and caution:
+// a short title ("65", "AKA", "IF") must never be emptied by the cleanup.
 
 var pipes = strings.NewReplacer("│", "|", "┃", "|", "｜", "|", "¦", "|")
 
-// qualityTag reconnaît une étiquette de qualité ou de langue, seule ou entre crochets/parenthèses.
+// qualityTag recognizes a quality or language label, alone or in brackets/parentheses.
 var qualityTag = regexp.MustCompile(`(?i)[\[(]?\b(4K|UHD|2160P|1080P|720P|480P|FHD|FULL ?HD|HD|SD|HDR10\+?|HDR|DOLBY ?VISION|DV|DOVI|HEVC|X265|H265|X264|H264|VOSTFR|VOST|MULTI|VFF|VFQ|VFI|VF|VO|TRUEFRENCH|SUBFRENCH)\b[\])]?`)
 
-// StripTags retire du nom les étiquettes de qualité ou de langue (« Hurlevent 4K », « Film [VOSTFR] ») et les renvoie.
-// Si le reste ne contient plus de lettre ni de chiffre, le nom est gardé tel quel.
+// StripTags removes quality or language labels from the name ("Hurlevent 4K", "Film [VOSTFR]") and returns them.
+// If the rest no longer contains a letter or digit, the name is kept as is.
 func StripTags(name string) (string, []string) {
 	var tags []string
 	out := qualityTag.ReplaceAllStringFunc(name, func(m string) string {
@@ -43,14 +43,14 @@ func hasWord(s string) bool {
 	return false
 }
 
-// DisplayName nettoie un nom brut de fournisseur pour l'affichage : préfixe (« FR | »), année finale, étiquettes.
+// DisplayName cleans a raw provider name for display: prefix ("FR | "), trailing year, labels.
 func DisplayName(raw string, year int) (string, []string) {
 	n := CleanName(pipes.Replace(raw), year)
 	return StripTags(n)
 }
 
-// IdentKey renvoie la clé de regroupement d'un titre : l'identifiant TMDb déclaré par la source, sinon IMDb, sinon le
-// nom normalisé et l'année. Jamais d'identifiant deviné par une recherche : un mauvais regroupement ne se défait pas.
+// IdentKey returns a title's grouping key: the TMDb ID declared by the source, otherwise IMDb, otherwise the
+// normalized name and year. Never an ID guessed by a search: a wrong grouping cannot be undone.
 func IdentKey(tmdb, imdb, name string, year int) string {
 	if t := strings.TrimSpace(tmdb); t != "" && t != "0" {
 		return "tmdb:" + t
@@ -74,8 +74,8 @@ var accents = strings.NewReplacer(
 	"ü", "u", "ú", "u", "ÿ", "y", "ñ", "n", "œ", "oe", "æ", "ae", "ß", "ss",
 )
 
-// normalize réduit un nom à ses lettres et chiffres, en minuscules et sans accents, pour comparer deux publications du
-// même titre (« Spider-Man », « Spider Man » et « SPIDER MAN » donnent la même clé).
+// normalize reduces a name to its letters and digits, lowercase and without accents, to compare two publications of
+// the same title ("Spider-Man", "Spider Man" and "SPIDER MAN" give the same key).
 func normalize(s string) string {
 	s = accents.Replace(strings.ToLower(s))
 	var b strings.Builder
@@ -99,7 +99,7 @@ func itoa(n int) string {
 	return string(d)
 }
 
-// YearFromName lit une année plausible écrite en fin de nom, entre parenthèses ou crochets (« Film (2016) », « Film [2016] 4K »).
+// YearFromName reads a plausible year written at the end of a name, in parentheses or brackets ("Film (2016)", "Film [2016] 4K").
 func YearFromName(raw string) int {
 	n, _ := StripTags(pipes.Replace(raw))
 	if m := trailingYear.FindStringSubmatch(n); m != nil {

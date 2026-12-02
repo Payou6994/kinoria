@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// Jetons de lecture : le lecteur natif de l'application iOS (VLC) ne sait pas joindre le cookie de session à ses
-// requêtes. La page lui demande un jeton pour une adresse de flux précise ; ajouté à l'adresse (?t=), il vaut session
-// pour cette seule adresse, pour ce compte et pendant quelques heures.
+// Playback tokens: the native player of the iOS app (VLC) cannot attach the session cookie to its requests.
+// The page requests a token for a specific stream address; appended to the address (?t=), it acts as a session
+// for that address only, for that account and for a few hours.
 
 const playTokenTTL = 12 * time.Hour
 
@@ -36,7 +36,7 @@ func (p *playTokens) issue(uid int64, path string) string {
 		p.m = map[string]playToken{}
 	}
 	now := time.Now()
-	for k, v := range p.m { // jetons expirés : supprimés au passage
+	for k, v := range p.m { // expired tokens: removed along the way
 		if now.After(v.exp) {
 			delete(p.m, k)
 		}
@@ -45,7 +45,7 @@ func (p *playTokens) issue(uid int64, path string) string {
 	return tok
 }
 
-// revoke retire les jetons d'un compte (déconnexion, changement de mot de passe, compte modifié par l'administrateur).
+// revoke removes an account's tokens (sign-out, password change, account modified by the administrator).
 func (p *playTokens) revoke(uid int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -56,7 +56,7 @@ func (p *playTokens) revoke(uid int64) {
 	}
 }
 
-// check renvoie le compte du jeton s'il est valable pour cette adresse.
+// check returns the token's account if it is valid for this address.
 func (p *playTokens) check(tok, path string) (int64, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -67,13 +67,13 @@ func (p *playTokens) check(tok, path string) (int64, bool) {
 	return v.uid, true
 }
 
-// streamPath indique si path est une adresse de flux qu'un jeton peut ouvrir (film, épisode, chaîne).
+// streamPath tells whether path is a stream address a token can open (movie, episode, channel).
 func streamPath(path string) bool {
 	return strings.HasPrefix(path, "/api/titles/") && strings.HasSuffix(path, "/stream") ||
 		strings.HasPrefix(path, "/api/live/") && strings.HasSuffix(path, "/stream")
 }
 
-// playTokenHandler : GET /api/play-token?path=/api/titles/{id}/stream — jeton de lecture pour cette adresse.
+// playTokenHandler: GET /api/play-token?path=/api/titles/{id}/stream — playback token for this address.
 func (s *Server) playTokenHandler(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	if !streamPath(path) {

@@ -3,9 +3,9 @@ import { admin, type ProviderSource, type ProviderSourceInput, type TestResult }
 import { locale, t, tn } from "../i18n";
 
 /**
- * Sources (plusieurs fournisseurs, ticket #28 ; maquette, « Sources ») : l'ordre est la préférence ; un film ou une
- * chaîne présents chez plusieurs sources se lisent chez la première qui a une connexion libre et répond. La source
- * n° 1 est le compte réglé plus haut.
+ * Sources (several providers, ticket #28; mock-up, "Sources"): the order is the preference; a movie or a
+ * channel available from several sources is played from the first one that has a free connection and responds. Source
+ * no. 1 is the account set above.
  */
 export function SourcesPanel() {
   const [list, setList] = useState<ProviderSource[] | null>(null);
@@ -127,7 +127,7 @@ export function SourcesPanel() {
   );
 }
 
-/** Ajout ou modification d'une source (Xtream ou liste M3U), avec essai avant d'enregistrer. */
+/** Adding or editing a source (Xtream or M3U list), with a test before saving. */
 function SourceForm({ initial, onDone }: { initial?: ProviderSource; onDone: () => void }) {
   const [v, setV] = useState<ProviderSourceInput>({
     kind: initial?.kind ?? "xtream",

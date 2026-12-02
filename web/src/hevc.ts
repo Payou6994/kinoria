@@ -1,7 +1,7 @@
 /**
- * Indique si le navigateur lit la vidéo HEVC (H.265), en 8 et en 10 bits.
- * Sinon le serveur transcode en H.264. Pour tester le transcodage depuis un navigateur qui lit le HEVC,
- * ouvrir le lecteur avec ?transcode=1.
+ * Tells whether the browser plays HEVC (H.265) video, in 8 and 10 bits.
+ * Otherwise the server transcodes to H.264. To test transcoding from a browser that plays HEVC,
+ * open the player with ?transcode=1.
  */
 let cached: boolean | undefined;
 
@@ -10,24 +10,24 @@ export function browserPlaysHEVC(): boolean {
   if (cached !== undefined) return cached;
   const v = document.createElement("video");
   const ok = (type: string) => v.canPlayType(type) !== "" || (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(type));
-  // Main (8 bits) et Main 10 (10 bits, films HDR).
+  // Main (8 bits) and Main 10 (10 bits, HDR movies).
   cached = ok('video/mp4; codecs="hvc1.1.6.L150.B0"') && ok('video/mp4; codecs="hvc1.2.4.L153.B0"');
   return cached;
 }
 
-/** Le navigateur lit-il le son Dolby (AC3, E-AC3) dans un MP4 ? Safari et Edge oui ; Chrome et Firefox non. */
+/** Does the browser play Dolby audio (AC3, E-AC3) in an MP4? Safari and Edge yes; Chrome and Firefox no. */
 export function browserPlaysDolby(): boolean {
   const v = document.createElement("video");
   return v.canPlayType('audio/mp4; codecs="ac-3"') !== "" && v.canPlayType('audio/mp4; codecs="ec-3"') !== "";
 }
 
-/** Paramètres à ajouter aux adresses de lecture : le navigateur ne lit pas le HEVC (hevc=0), ni le son Dolby (ac3=0). */
+/** Parameters to add to playback addresses: the browser doesn't play HEVC (hevc=0), nor Dolby audio (ac3=0). */
 export const hevcParam = () => [browserPlaysHEVC() ? "" : "hevc=0", browserPlaysDolby() ? "" : "ac3=0"].filter(Boolean).join("&");
 
 /**
- * Capacités annoncées au serveur pour choisir la version par défaut d'un film (?caps=4k,dv) :
- * 4k quand le navigateur lit le HEVC sur un écran d'au moins 2160 lignes, dv quand il décode le Dolby Vision.
- * Sans elles, le serveur propose au plus du 1080p sans Dolby Vision.
+ * Capabilities announced to the server to pick a movie's default version (?caps=4k,dv):
+ * 4k when the browser plays HEVC on a screen of at least 2160 lines, dv when it decodes Dolby Vision.
+ * Without them, the server offers at most 1080p without Dolby Vision.
  */
 export function capsParam(): string {
   const caps: string[] = [];

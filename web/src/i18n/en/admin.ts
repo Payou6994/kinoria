@@ -7,7 +7,7 @@ export const admin: Record<string, string> = {
   "Comptes": "Accounts",
   "Historique": "History",
 
-  // Lectures en cours, historique
+  // Playback in progress, history
   "Lectures en cours": "Now playing",
   "Personne ne regarde en ce moment.": "Nobody is watching right now.",
   "Qui": "Who",
@@ -40,7 +40,7 @@ export const admin: Record<string, string> = {
   "Quand": "When",
   "Durée": "Duration",
 
-  // Tableau de bord
+  // Dashboard
   "Synchronisation lancée.": "Sync started.",
   "Chargement…": "Loading…",
   "Lecture du catalogue du fournisseur": "Reading the provider's catalogue",
@@ -81,7 +81,7 @@ export const admin: Record<string, string> = {
   "toutes les {n} h": "every {n} h",
   "toutes les {n} min": "every {n} min",
 
-  // Serveur
+  // Server
   "Français": "French",
   "Anglais": "English",
   "Allemand": "German",
@@ -126,7 +126,7 @@ export const admin: Record<string, string> = {
     "The pattern is matched against each version's provider category and name, case-insensitively. Example: VOSTFR|VOST=VOSTFR",
   "Confirmer et enregistrer": "Confirm and save",
 
-  // Sauvegarde
+  // Backup
   "Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger.":
     "Backup restored. Sign in again with an account from the backup; the page will reload.",
   "Sauvegarde": "Backup",
@@ -140,7 +140,7 @@ export const admin: Record<string, string> = {
   "Restauration…": "Restoring…",
   "Confirmer : remplacer toutes les données": "Confirm: replace all data",
 
-  // Catégories
+  // Categories
   "Autres": "Other",
   "Catégories importées": "Imported categories",
   "Chargement des catégories du fournisseur…": "Loading provider categories…",
@@ -161,7 +161,7 @@ export const admin: Record<string, string> = {
   "Garder seulement": "Keep only",
   "exclue": "excluded",
 
-  // Droits
+  // Permissions
   "films": "movies",
   "séries": "TV shows",
   "TV en direct": "Live TV",
@@ -199,7 +199,7 @@ export const admin: Record<string, string> = {
   "Expirée": "Expired",
   "En attente, jusqu'au {date}": "Pending, until {date}",
 
-  // Comptes
+  // Accounts
   "Compte créé.": "Account created.",
   "Compte supprimé.": "Account deleted.",
   "Supprimer le compte {name} et ses profils ? C'est définitif.": "Delete the account {name} and its profiles? This can't be undone.",

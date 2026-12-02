@@ -17,17 +17,17 @@ import (
 	"kinoria/internal/source"
 )
 
-// Le client Xtream est une source.Source. Chaque entrée du catalogue est une publication (stream_id ou series_id) :
-// Kinoria regroupe lui-même les publications d'un même titre (Grouped renvoie faux).
+// The Xtream client is a source.Source. Each catalogue entry is a publication (stream_id or series_id):
+// Kinoria itself groups the publications of the same title (Grouped returns false).
 var _ source.Source = (*Client)(nil)
 
 func (c *Client) Kind() string { return "xtream" }
 
-// batchSize : taille des lots transmis à la synchro (la liste complète arrive en une seule réponse).
+// batchSize: size of the batches passed to the sync (the full list arrives in a single response).
 const batchSize = 1000
 
-// Each lit tout le catalogue d'un type en un appel (comme Jellyfin.Xtream), plus la liste des
-// catégories pour en connaître les noms.
+// Each reads the whole catalogue of a type in one call (like Jellyfin.Xtream), plus the list of
+// categories to know their names.
 func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, int) error) error {
 	var items []source.Item
 	if kind == "series" {
@@ -77,8 +77,8 @@ func (c *Client) Each(ctx context.Context, kind string, fn func([]source.Item, i
 	return nil
 }
 
-// NoCategory nomme les publications que le fournisseur ne range dans aucune catégorie connue : elles restent ainsi
-// visibles et excluables dans l'administration.
+// NoCategory names the publications the provider puts in no known category: they thus stay
+// visible and excludable in the administration.
 const NoCategory = "Sans catégorie"
 
 func categoryName(names map[string]string, id string) string {
@@ -88,7 +88,7 @@ func categoryName(names map[string]string, id string) string {
 	return NoCategory
 }
 
-// rating ramène une note du fournisseur sur 10 (certains l'envoient sur 100).
+// rating brings a provider rating to a scale of 10 (some send it out of 100).
 func rating(v float64) float64 {
 	for v > 10 {
 		v /= 10
@@ -104,10 +104,10 @@ func categoryNames(cats []Category) map[string]string {
 	return m
 }
 
-// Versions : sans objet, les versions sont les publications regroupées par Kinoria (table streams).
+// Versions: not applicable, versions are the publications grouped by Kinoria (streams table).
 func (c *Client) Versions(context.Context, int64) ([]source.Version, error) { return nil, nil }
 
-// Tech lit la fiche d'une publication (movieKey = stream_id ; versionID ignoré). Appel au fournisseur.
+// Tech reads the details of a publication (movieKey = stream_id; versionID ignored). Provider call.
 func (c *Client) Tech(ctx context.Context, movieKey, _ int64) (source.Tech, error) {
 	in, err := c.MovieInfo(ctx, movieKey)
 	if err != nil {
@@ -116,7 +116,7 @@ func (c *Client) Tech(ctx context.Context, movieKey, _ int64) (source.Tech, erro
 	return in.Tech, nil
 }
 
-// Episodes lit les épisodes d'une publication de série (seriesKey = series_id). Appel au fournisseur.
+// Episodes reads the episodes of a series publication (seriesKey = series_id). Provider call.
 func (c *Client) Episodes(ctx context.Context, seriesKey int64) ([]source.Episode, error) {
 	info, err := c.SeriesInfo(ctx, seriesKey)
 	if err != nil {
@@ -136,8 +136,8 @@ func (c *Client) Episodes(ctx context.Context, seriesKey int64) ([]source.Episod
 	return out, nil
 }
 
-// Stream lit un film ou un épisode (ref.ID = stream_id ou id d'épisode, ref.Container = extension). Après une
-// redirection vers un serveur de diffusion, les sauts suivants vont directement à l'adresse finale.
+// Stream plays a movie or an episode (ref.ID = stream_id or episode id, ref.Container = extension). After a
+// redirect to a streaming server, later seeks go straight to the final address.
 func (c *Client) Stream(ref source.Ref) source.Stream {
 	return &stream{c: c, ref: ref}
 }
@@ -163,7 +163,7 @@ func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
 		if err == nil || ctx.Err() != nil {
 			return resp, err
 		}
-		// Adresse de diffusion expirée : on repart de l'adresse du compte.
+		// Streaming address expired: start again from the account address.
 	}
 	start := s.c.StreamURL(s.ref.Kind, id, s.ref.Container)
 	resp, err := s.c.openURL(ctx, start, rng)
@@ -178,14 +178,14 @@ func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
 	return resp, nil
 }
 
-// imageClient : images servies par le fournisseur lui-même (même hôte que le compte, éventuellement sur le réseau
-// local : relais installé à côté de Kinoria).
+// imageClient: images served by the provider itself (same host as the account, possibly on the local
+// network: relay installed next to Kinoria).
 var imageClient = &http.Client{Timeout: 20 * time.Second}
 
-// publicImageClient : images d'autres sites (logos de chaînes, affiches indiquées par le catalogue). Ces adresses
-// viennent du fournisseur : elles ne doivent pas servir à faire sonder par le serveur son propre réseau local. La
-// connexion est refusée vers une adresse locale, privée ou réservée, y compris après une redirection ou un nom qui
-// s'y résout (contrôle au moment de se connecter, sur l'adresse réelle).
+// publicImageClient: images from other sites (channel logos, posters given by the catalogue). These addresses
+// come from the provider: they must not be used to make the server probe its own local network. The
+// connection is refused to a local, private or reserved address, including after a redirect or a name that
+// resolves to one (checked when connecting, on the actual address).
 var publicImageClient = &http.Client{
 	Timeout: 20 * time.Second,
 	Transport: &http.Transport{
@@ -197,7 +197,7 @@ var publicImageClient = &http.Client{
 	},
 }
 
-// errLocalAddress : image d'un autre site que le fournisseur, sur une adresse locale.
+// errLocalAddress: image from a site other than the provider, on a local address.
 var errLocalAddress = errors.New("adresse locale refusée")
 
 func publicOnly(_, address string, _ syscall.RawConn) error {
@@ -217,15 +217,15 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// sameHost indique si l'adresse u est sur l'hôte du compte du fournisseur.
+// sameHost tells whether address u is on the provider account's host.
 func (c *Client) sameHost(u string) bool {
 	a, err1 := url.Parse(u)
 	b, err2 := url.Parse(c.base)
 	return err1 == nil && err2 == nil && a.Hostname() != "" && strings.EqualFold(a.Hostname(), b.Hostname())
 }
 
-// Image relaie une image : celles du fournisseur (vignettes d'épisodes) depuis son hôte, les autres (logos, affiches)
-// seulement depuis Internet.
+// Image relays an image: the provider's (episode thumbnails) from its host, the others (logos, posters)
+// only from the Internet.
 func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

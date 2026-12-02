@@ -2,13 +2,13 @@ export const titlePath = (id: number) => `/titre/${id}`;
 export const personPath = (name: string) => `/personne?nom=${encodeURIComponent(name)}`;
 export const playPath = (id: number, episode?: number, source?: number) =>
   (episode ? `/lecture/${id}/episode/${episode}` : `/lecture/${id}`) + (source ? `?source=${source}` : "");
-/** Adresse de lecture avec une position de départ imposée (t=0 : recommencer du début). */
+/** Playback address with a forced start position (t=0: start over from the beginning). */
 export const startAt = (path: string, t: number) => `${path}${path.includes("?") ? "&" : "?"}t=${Math.floor(t)}`;
-/** Liste de zapping « favoris » de la TV en direct (sinon : nom de la catégorie). */
+/** "Favourites" zapping list of live TV (otherwise: category name). */
 export const FAVORITES = "★";
-/** Liste « toutes les chaînes », celle sur laquelle s'ouvre la page En direct. */
+/** "All channels" list, the one the Live page opens on. */
 export const ALL_CHANNELS = "*";
-/** Page des chaînes, ouverte sur une catégorie, en grille de chaînes ou en guide des programmes. */
+/** Channels page, opened on a category, as a channel grid or as the programme guide. */
 export const livePagePath = (cat?: string, guide = false) => {
   const q = new URLSearchParams();
   if (cat) q.set("cat", cat);
@@ -16,5 +16,5 @@ export const livePagePath = (cat?: string, guide = false) => {
   const s = q.toString();
   return s ? `/direct?${s}` : "/direct";
 };
-/** Lecteur d'une chaîne, avec sa liste de zapping (nom de catégorie, ou FAVORITES). */
+/** Player for a channel, with its zapping list (category name, or FAVORITES). */
 export const livePath = (id: number, list: string) => `/direct/${id}?liste=${encodeURIComponent(list)}`;

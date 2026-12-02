@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// upstream imite le flux d'une chaîne : des données envoyées à la demande, jusqu'à sa fermeture.
+// upstream mimics a channel's stream: data sent on demand, until it is closed.
 type upstream struct {
 	pr *io.PipeReader
 	pw *io.PipeWriter
@@ -36,7 +36,7 @@ func readN(t *testing.T, r io.Reader, n int) []byte {
 			t.Fatal(err)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("lecture bloquée")
+		t.Fatal("read blocked")
 	}
 	return buf
 }
@@ -56,19 +56,19 @@ func TestHubSharesOneConnection(t *testing.T) {
 	first := bytes.Repeat([]byte{0x47}, tsPacket*2)
 	go up.pw.Write(first)
 	if got := readN(t, a, len(first)); !bytes.Equal(got, first) {
-		t.Fatal("premier spectateur : données différentes")
+		t.Fatal("first viewer: different data")
 	}
 
-	// Deuxième spectateur : même connexion, il reçoit d'abord ce qui a déjà été diffusé, puis la suite.
+	// Second viewer: same connection, it first gets what was already broadcast, then the rest.
 	b, err := h.Join("9001", open)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if opens.Load() != 1 || h.Viewers("9001") != 2 {
-		t.Fatalf("ouvertures %d, spectateurs %d", opens.Load(), h.Viewers("9001"))
+		t.Fatalf("opens %d, viewers %d", opens.Load(), h.Viewers("9001"))
 	}
 	if got := readN(t, b, len(first)); !bytes.Equal(got, first) {
-		t.Fatal("nouveau venu : début du flux absent")
+		t.Fatal("newcomer: start of the stream missing")
 	}
 	next := bytes.Repeat([]byte{1}, 1000)
 	go up.pw.Write(next)
@@ -78,16 +78,16 @@ func TestHubSharesOneConnection(t *testing.T) {
 		go func(s *Sub) {
 			defer wg.Done()
 			if got := readN(t, s, len(next)); !bytes.Equal(got, next) {
-				t.Error("suite du flux différente")
+				t.Error("rest of the stream differs")
 			}
 		}(s)
 	}
 	wg.Wait()
 
-	// Le premier part : la diffusion continue. Le dernier part : connexion fermée et libérée.
+	// The first one leaves: the broadcast goes on. The last one leaves: connection closed and freed.
 	a.Close()
 	if releases.Load() != 0 || h.Viewers("9001") != 1 {
-		t.Fatalf("après le départ du premier : libérations %d, spectateurs %d", releases.Load(), h.Viewers("9001"))
+		t.Fatalf("after the first one left: releases %d, viewers %d", releases.Load(), h.Viewers("9001"))
 	}
 	b.Close()
 	deadline := time.Now().Add(2 * time.Second)
@@ -95,14 +95,14 @@ func TestHubSharesOneConnection(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if releases.Load() != 1 || h.Viewers("9001") != 0 {
-		t.Fatalf("après le départ du dernier : libérations %d, spectateurs %d", releases.Load(), h.Viewers("9001"))
+		t.Fatalf("after the last one left: releases %d, viewers %d", releases.Load(), h.Viewers("9001"))
 	}
 
-	// Nouveau spectateur ensuite : nouvelle connexion.
+	// New viewer afterwards: new connection.
 	up = newUpstream()
 	c, err := h.Join("9001", open)
 	if err != nil || opens.Load() != 2 {
-		t.Fatalf("réouverture : %v, ouvertures %d", err, opens.Load())
+		t.Fatalf("reopening: %v, opens %d", err, opens.Load())
 	}
 	c.Close()
 }
@@ -126,11 +126,11 @@ func TestHubBacklogKeepsWholePackets(t *testing.T) {
 	n := len(b.backlog)
 	b.mu.Unlock()
 	if n == 0 || n > 2*hubBacklog {
-		t.Fatalf("mémoire tampon : %d octets", n)
+		t.Fatalf("buffer: %d bytes", n)
 	}
 }
 
-// Zapping : l'ouverture de la chaîne suivante attend la libération de la précédente, sans blocage.
+// Zapping: opening the next channel waits for the previous one to be freed, without deadlock.
 func TestHubZapWaitsForRelease(t *testing.T) {
 	var h Hub
 	freed := make(chan struct{})
@@ -141,7 +141,7 @@ func TestHubZapWaitsForRelease(t *testing.T) {
 	go func() {
 		s, err := h.Join("b", func() (io.ReadCloser, func(), error) {
 			select {
-			case <-freed: // la connexion de « a » est rendue
+			case <-freed: // the connection of "a" is given back
 				return newUpstream(), nil, nil
 			case <-time.After(2 * time.Second):
 				return nil, nil, io.ErrUnexpectedEOF
@@ -152,19 +152,19 @@ func TestHubZapWaitsForRelease(t *testing.T) {
 		}
 		joined <- err
 	}()
-	time.Sleep(50 * time.Millisecond) // « b » attend sa connexion
-	a.Close()                         // le spectateur quitte « a »
+	time.Sleep(50 * time.Millisecond) // "b" waits for its connection
+	a.Close()                         // the viewer leaves "a"
 	select {
 	case err := <-joined:
 		if err != nil {
-			t.Fatalf("chaîne suivante : %v", err)
+			t.Fatalf("next channel: %v", err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatal("blocage au zapping")
+		t.Fatal("deadlock when zapping")
 	}
 }
 
-// Lecteur natif : la chaîne passe telle quelle (MPEG-TS), par la diffusion partagée.
+// Native player: the channel goes through as is (MPEG-TS), via the shared broadcast.
 func TestServeLiveDirect(t *testing.T) {
 	p := New()
 	open := func() (io.ReadCloser, func(), error) {
@@ -175,27 +175,27 @@ func TestServeLiveDirect(t *testing.T) {
 		t.Fatal(err)
 	}
 	if w.Header().Get("Content-Type") != "video/mp2t" || w.Body.String() != "TS-PAQUETS" {
-		t.Fatalf("flux : %q %q", w.Header().Get("Content-Type"), w.Body.String())
+		t.Fatalf("stream: %q %q", w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
 
-// Un lecteur qui tarde à lire (lecteur natif qui démarre) reste connecté tant que l'attente ne dépasse pas
-// hubMaxPending, même si le fournisseur envoie beaucoup de petits morceaux ; au-delà, il est déconnecté.
+// A player slow to read (native player starting up) stays connected as long as the wait does not exceed
+// hubMaxPending, even if the provider sends many small chunks; beyond that, it is disconnected.
 func TestSlowStartViewerKept(t *testing.T) {
 	b := &broadcast{hub: &Hub{m: map[string]*broadcast{}}, subs: map[*Sub]struct{}{}}
 	s := b.add()
-	small := make([]byte, 1316) // sept paquets TS, taille courante d'une lecture réseau
-	for range 2000 {            // 2,6 Mo en 2 000 morceaux : bien plus que l'ancienne limite de 256 morceaux
+	small := make([]byte, 1316) // seven TS packets, a common size for a network read
+	for range 2000 {            // 2.6 MB in 2,000 chunks: far more than the old limit of 256 chunks
 		b.publish(small)
 	}
 	if _, ok := b.subs[s]; !ok {
-		t.Fatal("spectateur déconnecté alors qu'il attend moins de hubMaxPending")
+		t.Fatal("viewer disconnected although it waits less than hubMaxPending")
 	}
 	big := make([]byte, 1<<20)
 	for range hubMaxPending>>20 + 1 {
 		b.publish(big)
 	}
 	if _, ok := b.subs[s]; ok {
-		t.Fatal("spectateur gardé au-delà de hubMaxPending")
+		t.Fatal("viewer kept beyond hubMaxPending")
 	}
 }

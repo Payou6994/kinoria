@@ -14,26 +14,26 @@ func TestChannels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Film glissé dans la liste et entrée sans nom écartés.
+	// Movie slipped into the list and entry without a name discarded.
 	if len(chs) != 5 {
-		t.Fatalf("%d chaînes : %+v", len(chs), chs)
+		t.Fatalf("%d channels: %+v", len(chs), chs)
 	}
 	tf1 := chs[0]
 	if tf1.Key != 5001 || tf1.Num != 1 || tf1.Name != "FR | TF1 HD" || tf1.Category != "FR | GÉNÉRALISTES" || tf1.EPGID != "TF1.fr" ||
 		!tf1.Archive || tf1.Logo != "http://logos.example/tf1.png" {
-		t.Errorf("TF1 : %+v", tf1)
+		t.Errorf("TF1: %+v", tf1)
 	}
 	if f2 := chs[1]; f2.Key != 5002 || f2.EPGID != "" || f2.Archive {
-		t.Errorf("France 2 : %+v", f2)
+		t.Errorf("France 2: %+v", f2)
 	}
 	if chs[4].Category != NoCategory {
-		t.Errorf("catégorie inconnue : %q", chs[4].Category)
+		t.Errorf("unknown category: %q", chs[4].Category)
 	}
 }
 
 func TestLiveStreamURL(t *testing.T) {
 	c := New(Config{URL: "http://p.example", Username: "u", Password: "p"})
 	if got := c.StreamURL("live", 5001, "ts"); got != "http://p.example/live/u/p/5001.ts" {
-		t.Errorf("adresse : %s", got)
+		t.Errorf("address: %s", got)
 	}
 }

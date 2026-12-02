@@ -1,5 +1,5 @@
-# Le dossier des données (KINORIA_DATA) se crée avant le premier lancement et doit appartenir à PUID:PGID
-# (mkdir -p data, en étant cet utilisateur).
+# The data folder (KINORIA_DATA) must be created before the first start and owned by PUID:PGID
+# (mkdir -p data, as that user).
 services:
   kinoria:
     image: ghcr.io/payou6994/kinoria:latest

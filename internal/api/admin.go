@@ -18,7 +18,7 @@ import (
 )
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	// Corps lu en 15 s au plus : une connexion lente ne garde pas le serveur occupé (routes publiques comprises).
+	// Body read in 15 s at most: a slow connection does not keep the server busy (public routes included).
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Second))
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
 		http.Error(w, "JSON invalide", http.StatusBadRequest)
@@ -27,7 +27,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-// settingsView n'expose jamais le mot de passe Xtream ni la clé TMDb.
+// settingsView never exposes the Xtream password or the TMDb key.
 type settingsView struct {
 	XtreamURL           string   `json:"xtreamUrl"`
 	XtreamUser          string   `json:"xtreamUser"`
@@ -43,7 +43,7 @@ type settingsView struct {
 	GuideURL            string   `json:"guideUrl"`
 }
 
-// settingsInput : un secret absent (nil) reste inchangé, une chaîne vide l'efface.
+// settingsInput: a missing secret (nil) stays unchanged, an empty string erases it.
 type settingsInput struct {
 	XtreamURL           string   `json:"xtreamUrl"`
 	XtreamUser          string   `json:"xtreamUser"`
@@ -56,7 +56,7 @@ type settingsInput struct {
 	TMDBLanguage        string   `json:"tmdbLanguage"`
 	SyncIntervalMinutes int      `json:"syncIntervalMinutes"`
 	ExcludeGenres       []string `json:"excludeGenres"`
-	GuideURL            *string  `json:"guideUrl"` // absent : inchangé
+	GuideURL            *string  `json:"guideUrl"` // missing: unchanged
 }
 
 func view(s app.Settings) settingsView {
@@ -92,7 +92,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
 		GuideURL: cur.GuideURL,
 	}
-	// Adresse renvoyée masquée telle quelle : on garde celle enregistrée (identifiants compris).
+	// Address sent back masked as is: keep the stored one (credentials included).
 	if in.GuideURL != nil && *in.GuideURL != maskURL(cur.GuideURL) {
 		next.GuideURL = *in.GuideURL
 	}
@@ -104,7 +104,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if in.XtreamPassword != nil {
 		next.XtreamPassword = *in.XtreamPassword
 	} else if cur.XtreamPassword != "" && !app.SameXtreamHost(in.XtreamURL, cur.XtreamURL) {
-		// Autre serveur : le mot de passe enregistré n'y part pas sans être saisi à nouveau.
+		// Another server: the stored password is not sent there unless typed again.
 		http.Error(w, app.ErrPasswordForOtherHost.Error(), http.StatusBadRequest)
 		return
 	}
@@ -152,7 +152,7 @@ func (s *Server) testXtream(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, testResult{OK: true, Message: tr(r, accountSummary(acc))})
 }
 
-// accountSummary : « compte actif · expire le 29/09/2027 · 1 connexion sur 2 ».
+// accountSummary: "compte actif · expire le 29/09/2027 · 1 connexion sur 2".
 func accountSummary(a xtream.Account) string {
 	parts := []string{"compte " + strings.ToLower(firstNonEmpty(a.Status, "actif"))}
 	if a.Trial {
@@ -176,8 +176,8 @@ func firstNonEmpty(v ...string) string {
 	return ""
 }
 
-// categoriesPreview : POST /api/admin/test/xtream/categories — catégories d'un compte pas encore enregistré
-// (assistant de premier démarrage : le tri est choisi avant la première synchronisation).
+// categoriesPreview: POST /api/admin/test/xtream/categories — categories of an account not saved yet
+// (first-run wizard: the selection is chosen before the first sync).
 func (s *Server) categoriesPreview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL       string `json:"url"`
@@ -192,7 +192,7 @@ func (s *Server) categoriesPreview(w http.ResponseWriter, r *http.Request) {
 	s.writeCategories(w, r, movies, series, live, err)
 }
 
-// categories : GET /api/admin/categories — catégories de la source Xtream, pour choisir celles à importer.
+// categories: GET /api/admin/categories — categories of the Xtream source, to choose which ones to import.
 func (s *Server) categories(w http.ResponseWriter, r *http.Request) {
 	movies, series, live, err := s.app.Categories(r.Context())
 	s.writeCategories(w, r, movies, series, live, err)
@@ -205,7 +205,7 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 	}
 	type category struct {
 		Name  string `json:"name"`
-		Count int    `json:"count"` // titres importés (0 pour une catégorie exclue)
+		Count int    `json:"count"` // imported titles (0 for an excluded category)
 	}
 	withCounts := func(kind string, names []string) []category {
 		var counts map[string]int
@@ -218,7 +218,7 @@ func (s *Server) writeCategories(w http.ResponseWriter, r *http.Request, movies,
 		for _, n := range names {
 			out = append(out, category{Name: n, Count: counts[n]})
 		}
-		// Publications hors de toute catégorie connue (voir xtream.NoCategory) : proposées comme une catégorie de plus.
+		// Publications outside any known category (see xtream.NoCategory): offered as one more category.
 		if n, ok := counts[xtream.NoCategory]; ok || slices.Contains(s.app.Settings().ExcludeCategories, xtream.NoCategory) {
 			out = append(out, category{Name: xtream.NoCategory, Count: n})
 		}
@@ -248,7 +248,7 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set := s.app.Settings()
-	// Textes lisibles (erreurs, avertissements, matériel) traduits à l'envoi ; les états gardent le français.
+	// Readable texts (errors, warnings, hardware) translated when sent; states keep the French.
 	syncSt := s.app.Syncer.Status()
 	syncSt.Phase, syncSt.Error = tr(r, syncSt.Phase), tr(r, syncSt.Error)
 	if syncSt.Warnings != nil {
@@ -336,7 +336,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	if in.Password != nil && userError(w, s.st.SetPassword(r.Context(), id, *in.Password)) {
 		return
 	}
-	s.tokens.revoke(id) // compte modifié : ses jetons de lecture en cours ne valent plus
+	s.tokens.revoke(id) // account modified: its current playback tokens are no longer valid
 	if in.Rights != nil {
 		rt := *in.Rights
 		if rt.MaxStreams < 0 || rt.MaxStreams > 20 {
@@ -373,7 +373,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// userError traduit les erreurs métier des comptes en réponses HTTP ; renvoie true si une erreur a été écrite.
+// userError turns account business errors into HTTP responses; returns true if an error was written.
 func userError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
@@ -390,7 +390,7 @@ func userError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// accountStatus : état du compte Xtream pour le tableau de bord (nil sans source).
+// accountStatus: Xtream account status for the dashboard (nil without a source).
 func (s *Server) accountStatus(r *http.Request) any {
 	acc, err := s.app.Account(r.Context())
 	switch {
@@ -402,11 +402,11 @@ func (s *Server) accountStatus(r *http.Request) any {
 	return map[string]any{"summary": tr(r, accountSummary(*acc)), "active": acc.ActiveCons, "max": acc.MaxConnections, "expires": acc.Expires}
 }
 
-// secretParam : paramètres d'adresse qui portent un secret (guides XMLTV des fournisseurs : username, password…).
+// secretParam: address parameters that carry a secret (provider XMLTV guides: username, password…).
 var secretParam = regexp.MustCompile(`(?i)^(pass|password|pwd|token|key|api_?key|secret|username|user)$`)
 
-// maskURL masque les secrets d'une adresse avant de l'envoyer à l'interface : mot de passe de l'hôte et valeurs des
-// paramètres sensibles remplacés par « *** ». Le reste reste lisible pour que l'administrateur s'y retrouve.
+// maskURL masks the secrets of an address before sending it to the UI: host password and values of
+// sensitive parameters replaced by "***". The rest stays readable so the administrator can find their way.
 func maskURL(raw string) string {
 	u, err := url.Parse(raw)
 	if raw == "" || err != nil {

@@ -85,7 +85,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const progress = progressRows ?? [];
   const pid = useProfile()?.id ?? 0;
   const seen = useWatched(true).has(title.id);
-  // Vu / pas vu : le film, ou toute la série (ou une saison, un épisode depuis la liste des épisodes).
+  // Watched / not watched: the movie, or the whole series (or a season, an episode from the episode list).
   const markWatched = (on: boolean, part: { episode?: number; season?: number } = {}) => {
     if (!pid) return;
     api
@@ -96,18 +96,18 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
       })
       .catch(() => {});
   };
-  // Bouton principal : reprise du film, ou de la série à l'épisode en cours (sinon le suivant, sinon le premier).
+  // Main button: resumes the movie, or the series at the current episode (otherwise the next, otherwise the first).
   const target = series && Array.isArray(episodes) ? seriesTarget(episodes, progress) : undefined;
   const playEp = target?.episode;
   const row = series ? progress.find((p) => p.episode === String(playEp?.id)) : progress.find((p) => !p.episode);
-  const resuming = series ? !!target?.resume : resumeAt(row) > 0; // i18n-ignore : comparaison, pas du texte
+  const resuming = series ? !!target?.resume : resumeAt(row) > 0; // i18n-ignore: comparison, not text
   const canPlay = !series || !!playEp;
   const left = resuming && row?.duration ? Math.max(1, Math.round((row.duration - row.position) / 60)) : 0;
   const sources = useSources(title.id, true);
   const [sourceId, setSourceId] = useState<number>();
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
-  // Fiche de la version choisie ; sans choix, celle que l'appareil lit par défaut.
+  // Info for the chosen version; without a choice, the one the device plays by default.
   const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"));
 
   return (
