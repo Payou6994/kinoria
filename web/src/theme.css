@@ -954,3 +954,13 @@ p.error::before, .player-error p::before {
 .player-menu-item.is-unavailable { margin: 0; color: var(--muted); cursor: default; }
 .player-menu-item.is-unavailable:hover { background: transparent; color: var(--muted); }
 .player-menu-note { margin: 0.3rem 0.6rem 0.4rem; max-width: 32ch; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+
+/* Fiche d'un profil et choix de la langue (maquette, « Profil et langue ») */
+.lab { font-weight: 800; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted, #a9a598); }
+.lang-seg { display: grid; grid-template-columns: 1fr 1fr; box-shadow: inset 0 0 0 1px rgba(245, 242, 233, 0.16); }
+.lang-seg button { height: 42px; border: 0; background: transparent; color: var(--muted, #a9a598); font: inherit; font-weight: 800; font-size: 0.82rem; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.lang-seg button.on { background: var(--fg, #f5f2e9); color: var(--bg, #070708); }
+.lang-seg button:focus-visible { outline: 4px solid #fff; outline-offset: -4px; }
+.profile-sheet-head { display: flex; align-items: center; gap: 12px; }
+.profile-sheet-head h1 { margin: 0; }
+.btn-danger-outline { background: transparent; color: var(--error, #ff8fa3); box-shadow: inset 0 0 0 2px var(--error, #ff8fa3); }

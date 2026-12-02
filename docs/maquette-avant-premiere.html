@@ -210,6 +210,19 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(245,242,233,.25);border-top-color:var(--fg);animation:spin .9s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* Fiche d'un profil (Gérer les profils) : nom, langue, suppression */
+.pedit{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.pedit-box{width:min(100%,360px);display:flex;flex-direction:column;gap:8px;padding:18px;background:var(--s1);border:1px solid var(--line)}
+.pedit-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.pedit-head .pf{width:56px;height:56px;font-size:1.5rem}
+.seg{display:grid;grid-template-columns:1fr 1fr;box-shadow:inset 0 0 0 1px var(--line)}
+.seg span{display:grid;place-items:center;height:42px;font:800 .82rem var(--ft);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.seg span.on{background:var(--fg);color:var(--bg)}
+.seg span.focus{outline:4px solid var(--focus);outline-offset:-4px}
+.pedit-box .btn{height:42px;padding:0 18px;font-size:.82rem}
+.btn-danger{background:transparent;color:var(--er);box-shadow:inset 0 0 0 2px var(--er)}
+.pedit .note{flex:1;min-width:220px}
+
 /* Menu du compte */
 .menu-demo{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .menu{display:flex;flex-direction:column;min-width:220px;background:var(--s1);border:1px solid var(--line);padding:8px 0}
@@ -339,6 +352,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <div class="tabs"><div class="tab on"><svg><use href="#i-home"/></svg><span>Accueil</span></div><div class="tab"><svg><use href="#i-search"/></svg><span>Recherche</span></div><div class="tab"><svg><use href="#i-live"/></svg><span>Direct</span></div><div class="tab"><svg><use href="#i-list"/></svg><span>Ma liste</span></div></div>
    </div>
   </div>
+  <p class="note">Le lecteur natif (TV, iPhone, Android) reprend ce bandeau : titre et pastilles de qualité, barre vermillon sur ivoire. Sur un téléphone, il passe en paysage plein écran ; un toucher affiche les commandes, le geste Retour le ferme.</p>
  </section>
 
  <section aria-labelledby="t-tv">
@@ -359,6 +373,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
   <div class="sec-h"><h2 id="t-brand">Icônes et bannière</h2><span class="eyebrow">« k. » : la marque réduite à son initiale</span></div>
   <div class="icons">
    <div class="icon"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAFf0lEQVR42u3dbWhVdRzAcd+5mdPuckNRHMupJGilqalLDB9KCEkUKpWMIq20SEv0RQlmYSWaVArZA2KUlWSJpaWYWiMfRlraZDY116YzzcfqdZ0eKIqIeXbuvbv/+4Hv+7Ptfrj73XN+59w2bdsWSLFr408ggASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJIAkgASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAEkAKY8AzZ0za/Om9S1vyeJFXsJ8BPTKyuU/X/y+5UWGvIQAAQQQQAABJIAEEEAAAQQQQAJIAAEEEEAAASSABBBAAAEEEEACSAABBBBAAAEEEEACSAABBBBAAAEkgNJe/2uvmf/YvASbOWN6QUEhQHkBaM6jD5/7oSGRX+GPtm3dWFZW5h0ofEA9ely55eMNCdKJevbphe3aXeZfWPiApt45+eTxwwnSaWqsG3/rODNQ+IA6d+781purkn3j2Vm1tXevXobo8AGNvXnMsSM1yepZ/sLSDh06+hQWOKBUKvX8ssXJ0jnV9O2Uybf7GB8+oCFDBu/ftytZPXurq/r16+s8UOCACgvbRSdmfjzflKyeVa+9VFxc7ERi4ID69Lnqs+2bk6Vz9vR306fd40x0+IAeuH/a6ZPHktVTc6B64MDrXMoIHFC3bt02rF+bLJ2otW+/XlJS6lpY4IAmThjfWH8oWToXz52YPeshF1MDB9SpU8mrL69I/I3nyDf7b6gc5mp84IBuHDH80MF9ievZ+MG6Ll26WOcIGVBRUYdFTy1InE5U9PnfPlDggKJVnj27diROp+FY7ZjRIy2UBQ4o8VWeXF/oASibqzwBLPQAlJ1VnmAWegDKwipPSAs9AGV6lSewhR6AMrfKE+RCD0AZWuUJdaEHoEys8gS80ANQeld5gl/oASiNqzz5sNADULpWefJkoSffAaVjlSevFnryGlA6rmrl20JPXgNKU9HIXNa9OxwAxW/J4kVwANSi8vwqKUAt7URDXc+KCkQAil90WrKoqIgSgAxDABmGAMpRQIYhgAxDABmGAMppQIYhgAxDABmGAMppQIYhgAxDADW7PTu3H607YBgCKE4LFzzevn3RiBHDL5w9bhgC6BL6+qvdlZVD/zrc7FkPGoYAam7RDamp1L/v3krT7fGGoaAAHak7MGb0qP88YnHxFem4V9UwFA6g6LbR0tL/u//m6n5903HjWJ4PQyEAaqivjW7uac5xJ91xm2EIoH/03rtrunbt2vxDL1v6jGEIoD/bse2jSz109MF++yebDEMAxX9Ka3l5ef3Rg4YhgOI/J3r0qJHpeARMHg5D+fuk+nlzHzEMAdSirzpYt/YNwxBA8X+MkpKSmv3VhiGA4jdgQP8zp+oNQwDF766pUwxDALWoFS8+ZxgCKH7RI8OrPt1iGAIofhUVPdLxqLzghyGA/m7s2Jt+unDSMARQ/KKHlBuGAIpfQUHhhvffMQwBFL/o66Fqa/a2nmFoYnnpL5MGNb/Vw3oClE1AUdcPHhQ9qLWVDEMA5R6gqGn33t1KhiGAchJQmha3YwxDAOUqoI4dL9/9+basD0MA5SqgqN69ezU1Hs7uMARQDgOKGjfuluwOQwDlNqCoJ5+Yn8VhCKCcBxR9jeamD9dlaxgCKOcBRUW3ntXVfpmVYQigEABFVQ4bev5MY+aHIYACARQ1c8Z9mR+GAAoHUNTqVSszPAwBFBSgVCr1RXVVJochgIIC1Pb3b6c/1XQ0Y8MQQKEB+u1FnTA+Y8MQQLITLQEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgAqVX1KyVPydYT/S2CAAAAAElFTkSuQmCC" width="96" height="96" alt="Icône k. ivoire et vermillon" style="border-radius:22px">iPhone, iPad</div>
+   <div class="icon"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAFf0lEQVR42u3dbWhVdRzAcd+5mdPuckNRHMupJGilqalLDB9KCEkUKpWMIq20SEv0RQlmYSWaVArZA2KUlWSJpaWYWiMfRlraZDY116YzzcfqdZ0eKIqIeXbuvbv/+4Hv+7Ptfrj73XN+59w2bdsWSLFr408ggASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJIAkgASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAEkAKY8AzZ0za/Om9S1vyeJFXsJ8BPTKyuU/X/y+5UWGvIQAAQQQQAABJIAEEEAAAQQQQAJIAAEEEEAAASSABBBAAAEEEEACSAABBBBAAAEEEEACSAABBBBAAAEkgNJe/2uvmf/YvASbOWN6QUEhQHkBaM6jD5/7oSGRX+GPtm3dWFZW5h0ofEA9ely55eMNCdKJevbphe3aXeZfWPiApt45+eTxwwnSaWqsG3/rODNQ+IA6d+781purkn3j2Vm1tXevXobo8AGNvXnMsSM1yepZ/sLSDh06+hQWOKBUKvX8ssXJ0jnV9O2Uybf7GB8+oCFDBu/ftytZPXurq/r16+s8UOCACgvbRSdmfjzflKyeVa+9VFxc7ERi4ID69Lnqs+2bk6Vz9vR306fd40x0+IAeuH/a6ZPHktVTc6B64MDrXMoIHFC3bt02rF+bLJ2otW+/XlJS6lpY4IAmThjfWH8oWToXz52YPeshF1MDB9SpU8mrL69I/I3nyDf7b6gc5mp84IBuHDH80MF9ievZ+MG6Ll26WOcIGVBRUYdFTy1InE5U9PnfPlDggKJVnj27diROp+FY7ZjRIy2UBQ4o8VWeXF/oASibqzwBLPQAlJ1VnmAWegDKwipPSAs9AGV6lSewhR6AMrfKE+RCD0AZWuUJdaEHoEys8gS80ANQeld5gl/oASiNqzz5sNADULpWefJkoSffAaVjlSevFnryGlA6rmrl20JPXgNKU9HIXNa9OxwAxW/J4kVwANSi8vwqKUAt7URDXc+KCkQAil90WrKoqIgSgAxDABmGAMpRQIYhgAxDABmGAMppQIYhgAxDABmGAMppQIYhgAxDADW7PTu3H607YBgCKE4LFzzevn3RiBHDL5w9bhgC6BL6+qvdlZVD/zrc7FkPGoYAam7RDamp1L/v3krT7fGGoaAAHak7MGb0qP88YnHxFem4V9UwFA6g6LbR0tL/u//m6n5903HjWJ4PQyEAaqivjW7uac5xJ91xm2EIoH/03rtrunbt2vxDL1v6jGEIoD/bse2jSz109MF++yebDEMAxX9Ka3l5ef3Rg4YhgOI/J3r0qJHpeARMHg5D+fuk+nlzHzEMAdSirzpYt/YNwxBA8X+MkpKSmv3VhiGA4jdgQP8zp+oNQwDF766pUwxDALWoFS8+ZxgCKH7RI8OrPt1iGAIofhUVPdLxqLzghyGA/m7s2Jt+unDSMARQ/KKHlBuGAIpfQUHhhvffMQwBFL/o66Fqa/a2nmFoYnnpL5MGNb/Vw3oClE1AUdcPHhQ9qLWVDEMA5R6gqGn33t1KhiGAchJQmha3YwxDAOUqoI4dL9/9+basD0MA5SqgqN69ezU1Hs7uMARQDgOKGjfuluwOQwDlNqCoJ5+Yn8VhCKCcBxR9jeamD9dlaxgCKOcBRUW3ntXVfpmVYQigEABFVQ4bev5MY+aHIYACARQ1c8Z9mR+GAAoHUNTqVSszPAwBFBSgVCr1RXVVJochgIIC1Pb3b6c/1XQ0Y8MQQKEB+u1FnTA+Y8MQQLITLQEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgAqVX1KyVPydYT/S2CAAAAAElFTkSuQmCC" width="96" height="96" alt="Icône k. ronde (Android)" style="border-radius:50%">Android (masque du téléphone)</div>
    <div class="icon"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAAFf0lEQVR42u3dbWhVdRzAcd+5mdPuckNRHMupJGilqalLDB9KCEkUKpWMIq20SEv0RQlmYSWaVArZA2KUlWSJpaWYWiMfRlraZDY116YzzcfqdZ0eKIqIeXbuvbv/+4Hv+7Ptfrj73XN+59w2bdsWSLFr408ggASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJIAkgASQABJAEkACSAAJIAkgASSABJAEkAASQAJIAEkAKY8AzZ0za/Om9S1vyeJFXsJ8BPTKyuU/X/y+5UWGvIQAAQQQQAABJIAEEEAAAQQQQAJIAAEEEEAAASSABBBAAAEEEEACSAABBBBAAAEEEEACSAABBBBAAAEkgNJe/2uvmf/YvASbOWN6QUEhQHkBaM6jD5/7oSGRX+GPtm3dWFZW5h0ofEA9ely55eMNCdKJevbphe3aXeZfWPiApt45+eTxwwnSaWqsG3/rODNQ+IA6d+781purkn3j2Vm1tXevXobo8AGNvXnMsSM1yepZ/sLSDh06+hQWOKBUKvX8ssXJ0jnV9O2Uybf7GB8+oCFDBu/ftytZPXurq/r16+s8UOCACgvbRSdmfjzflKyeVa+9VFxc7ERi4ID69Lnqs+2bk6Vz9vR306fd40x0+IAeuH/a6ZPHktVTc6B64MDrXMoIHFC3bt02rF+bLJ2otW+/XlJS6lpY4IAmThjfWH8oWToXz52YPeshF1MDB9SpU8mrL69I/I3nyDf7b6gc5mp84IBuHDH80MF9ievZ+MG6Ll26WOcIGVBRUYdFTy1InE5U9PnfPlDggKJVnj27diROp+FY7ZjRIy2UBQ4o8VWeXF/oASibqzwBLPQAlJ1VnmAWegDKwipPSAs9AGV6lSewhR6AMrfKE+RCD0AZWuUJdaEHoEys8gS80ANQeld5gl/oASiNqzz5sNADULpWefJkoSffAaVjlSevFnryGlA6rmrl20JPXgNKU9HIXNa9OxwAxW/J4kVwANSi8vwqKUAt7URDXc+KCkQAil90WrKoqIgSgAxDABmGAMpRQIYhgAxDABmGAMppQIYhgAxDABmGAMppQIYhgAxDADW7PTu3H607YBgCKE4LFzzevn3RiBHDL5w9bhgC6BL6+qvdlZVD/zrc7FkPGoYAam7RDamp1L/v3krT7fGGoaAAHak7MGb0qP88YnHxFem4V9UwFA6g6LbR0tL/u//m6n5903HjWJ4PQyEAaqivjW7uac5xJ91xm2EIoH/03rtrunbt2vxDL1v6jGEIoD/bse2jSz109MF++yebDEMAxX9Ka3l5ef3Rg4YhgOI/J3r0qJHpeARMHg5D+fuk+nlzHzEMAdSirzpYt/YNwxBA8X+MkpKSmv3VhiGA4jdgQP8zp+oNQwDF766pUwxDALWoFS8+ZxgCKH7RI8OrPt1iGAIofhUVPdLxqLzghyGA/m7s2Jt+unDSMARQ/KKHlBuGAIpfQUHhhvffMQwBFL/o66Fqa/a2nmFoYnnpL5MGNb/Vw3oClE1AUdcPHhQ9qLWVDEMA5R6gqGn33t1KhiGAchJQmha3YwxDAOUqoI4dL9/9+basD0MA5SqgqN69ezU1Hs7uMARQDgOKGjfuluwOQwDlNqCoJ5+Yn8VhCKCcBxR9jeamD9dlaxgCKOcBRUW3ntXVfpmVYQigEABFVQ4bev5MY+aHIYACARQ1c8Z9mR+GAAoHUNTqVSszPAwBFBSgVCr1RXVVJochgIIC1Pb3b6c/1XQ0Y8MQQKEB+u1FnTA+Y8MQQLITLQEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgACSABJAEkgASQAJIAEkACSAAJIAkgASSABJAEkAASQAJIAkgAqVX1KyVPydYT/S2CAAAAAElFTkSuQmCC" width="64" height="64" alt="" style="border-radius:14px">Application web</div>
    <div class="icon"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAABFklEQVR42mNgZ+egKWIYtWDUAlpYICQktGv7RgiaO3sa9S0QFRX7+uklBJ0/c3TUAlItAMZQSVF+XU0FBJmaGFPTAhtrqyuXTkGk3r99kp2VTjUfcHNzN9ZXf/n4AiJ+49o5CwtzqgWRro7O0cN74ILr1y4XFxenWhzk5Wa+ffUQwv384Xl5aRE1IxkN7di2nsqpCBPl52ZR34Jrl0/D2e/fPLEkLnqJsuD1ywc52RlAwTWrlsAFr185KyYqRuWMJiIiCs8BQLRqxSLq52QjQ8M3Lx+SGhmk5eT4uGjMyODk4PgfZQZEvSaKVCiLpkzqQ4sMki3AX+Hw8vItWTQHrqAwPwdowUFXLSDK1pQerfRHLRiSFgAAZY3MGNmL47cAAAAASUVORK5CYII=" width="32" height="32" alt="">Onglet (favicon)</div>
    <div class="icon"><span class="banner">kinoria</span>Bannière Fire TV (« k. » centré)</div>
@@ -379,6 +394,21 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
   <p class="cap" style="margin:0">Carré à angles vifs, initiale sombre. L'orange et le rouge sont exclus : ils se confondraient avec le vermillon des actions et le rose des erreurs.</p>
  </section>
 
+ <section aria-labelledby="t-lang">
+  <div class="sec-h"><h2 id="t-lang">Profil et langue</h2><span class="eyebrow">français ou anglais, par profil</span></div>
+  <div class="pedit">
+   <div class="pedit-box" aria-label="Fiche du profil">
+    <div class="pedit-head"><i class="pf" style="background:#a98bff;display:grid;place-items:center;font-style:normal;font-weight:800;color:#140603">M</i><b style="font:800 1.1rem var(--ft)">Marie</b></div>
+    <span class="lab">Nom</span>
+    <div class="field">Marie</div>
+    <span class="lab">Langue de l'interface</span>
+    <div class="seg" role="radiogroup"><span>Français</span><span class="on focus">English</span></div>
+    <div class="btns"><span class="btn btn-play">Enregistrer</span><span class="btn btn-danger">Supprimer le profil</span></div>
+   </div>
+   <p class="note">« Gérer les profils » : chaque profil porte un crayon carré ; il s'ouvre sur sa fiche (nom, langue, suppression) au lieu d'être supprimé d'emblée. La langue choisie vaut pour toute l'interface de ce profil, sur chaque support (web, TV, Android, iPhone), lecteurs natifs compris. Choix en bloc inversé, comme les onglets. Avant le choix d'un profil (connexion, assistant de premier démarrage, écran de réglage des applications), l'interface suit la langue de l'appareil. Un nouveau profil prend la langue de l'appareil ; la suppression reste en rose, avec confirmation.</p>
+  </div>
+ </section>
+
  <section aria-labelledby="t-states">
   <div class="sec-h"><h2 id="t-states">États</h2><span class="eyebrow">l'erreur n'est jamais vermillon</span></div>
   <div class="states">
@@ -387,7 +417,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
   </div>
  </section>
  <section aria-labelledby="t-setup">
-  <div class="sec-h"><h2 id="t-setup">Réglage du serveur</h2><span class="eyebrow">applications TV et iPhone</span></div>
+  <div class="sec-h"><h2 id="t-setup">Réglage du serveur</h2><span class="eyebrow">applications TV, iPhone et Android</span></div>
   <div class="setups">
    <div class="tvframe" aria-label="Application TV : écran de réglage">
     <div class="setup-box">
@@ -428,8 +458,18 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     </div>
     <span class="tag">iPhone</span>
    </div>
+   <div class="phone setup-phone" aria-label="Application Android : écran de réglage">
+    <div class="setup-box">
+     <span class="brand">kinoria</span>
+     <span class="lab">Adresse du serveur</span>
+     <div class="field focus">http://192.168.1.1:8085</div>
+     <p class="help">Sur le réseau de la maison, ou l'adresse publique de votre serveur.</p>
+     <div class="btns"><span class="btn btn-play wide">Se connecter</span></div>
+    </div>
+    <span class="tag">Android</span>
+   </div>
   </div>
-  <p class="note">Même écran sur la TV et l'iPhone : marque « kinoria. », rubrique en capitales, champ carré bordé d'ivoire (blanc quand il est sélectionné), bouton vermillon, aide en texte atténué. Pendant la connexion, un indicateur ivoire ; en cas d'échec, l'erreur rose avec son icône et deux actions. Plus de geste caché : « Changer de serveur » est dans le menu du compte de l'application.</p>
+  <p class="note">Même écran sur la TV, l'iPhone et Android (une seule application Android : interface TV sur un téléviseur, tactile sur un téléphone ou une tablette) : marque « kinoria. », rubrique en capitales, champ carré bordé d'ivoire (blanc quand il est sélectionné), bouton vermillon, aide en texte atténué. Pendant la connexion, un indicateur ivoire ; en cas d'échec, l'erreur rose avec son icône et deux actions. Plus de geste caché : « Changer de serveur » est dans le menu du compte de l'application.</p>
  </section>
 
  <section aria-labelledby="t-menu">
@@ -443,7 +483,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <span class="menu-item">À propos</span>
     <span class="menu-item">Se déconnecter</span>
    </div>
-   <p class="note">« Changer de serveur » n'apparaît que dans les applications TV et iPhone (sur le web, le serveur est l'adresse de la page). L'entrée sélectionnée passe en bloc inversé, comme les onglets.</p>
+   <p class="note">« Changer de serveur » n'apparaît que dans les applications TV, iPhone et Android (sur le web, le serveur est l'adresse de la page). L'entrée sélectionnée passe en bloc inversé, comme les onglets.</p>
   </div>
  </section>
 

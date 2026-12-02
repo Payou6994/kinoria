@@ -39,7 +39,8 @@ jobs:
 
       - name: Front
         working-directory: web
-        run: npm ci && npm run build
+        # npm run i18n : aucun texte d'interface en dur, chaque texte traduit (ticket #20).
+        run: npm ci && npm run i18n && npm run build
 
       - name: Vet & test
         run: |

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { iosApp, nativePlayer, type NativeResult } from "../device";
+import { currentLang, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
 import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
@@ -50,16 +51,16 @@ async function explain(url: string, mediaError: MediaError | null): Promise<stri
   const ac = new AbortController();
   try {
     const r = await fetch(url, { signal: ac.signal, headers: { Range: "bytes=0-0" } });
-    if (!r.ok) return (await r.text()).trim() || `Erreur du serveur (HTTP ${r.status}).`;
+    if (!r.ok) return (await r.text()).trim() || t("Erreur du serveur (HTTP {status}).", { status: r.status });
   } catch {
-    return "Le serveur ne répond pas.";
+    return t("Le serveur ne répond pas.");
   } finally {
     ac.abort();
   }
   if (mediaError?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || mediaError?.code === MediaError.MEDIA_ERR_DECODE) {
-    return "Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari, Edge ou Chrome sous Windows.";
+    return t("Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari, Edge ou Chrome sous Windows.");
   }
-  return "La lecture s'est interrompue.";
+  return t("La lecture s'est interrompue.");
 }
 
 /** Lecteur plein écran d'un film, ou d'un épisode de série quand episode (id chez la source) est donné. */
@@ -204,6 +205,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         episode: episode ?? 0,
         audioLang: preferredAudioLang() ?? "",
         subtitleLang: preferredSubtitleLang() ?? "",
+        lang: currentLang(),
       }),
     ),
     );
@@ -282,7 +284,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     const ac = new AbortController();
     let tries = 0;
     const timer = window.setInterval(() => {
-      if (++tries > 5) return window.clearInterval(timer);
+      if (++tries > 5) return window.clearInterval(timer); // i18n-ignore
       fetch(`${base}/tracks${source ? `?source=${source}` : ""}`, { signal: ac.signal })
         .then(async (r) => {
           if (!r.ok) return;
@@ -322,7 +324,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     setMenu(false);
     setPreferredSubtitle(index < 0 ? "off" : (tracks.find((t) => t.kind === "subtitle" && t.index === index)?.lang ?? "off"));
     setSub(index);
-    if (index >= 0 && !sid && remux) {
+    if (index >= 0 && !sid && remux) { // i18n-ignore
       setSid(newSubtitleSession());
       setTime(0);
       setOffset(current);
@@ -334,7 +336,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   useEffect(() => {
     const v = video.current;
     if (!v || !sid || sub < 0 || !src) return;
-    const tt = v.addTextTrack("subtitles", "Sous-titres");
+    const tt = v.addTextTrack("subtitles", t("Sous-titres"));
     tt.mode = "showing";
     let from = 0;
     let done = false;
@@ -494,7 +496,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // En conversion, video.duration ne reflète que ce qui est déjà reçu : on préfère la durée du catalogue, puis celle de la fiche technique.
   const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
   const pct = total ? Math.min(100, (current / total) * 100) : 0;
-  const t = info?.title;
+  const movie = info?.title;
 
   // Sauvegarde de la position (reprise de lecture) : toutes les 15 s pendant la lecture, à la pause, à la fin et à la
   // sortie du lecteur. Rien n'est envoyé tant que la vidéo n'a pas démarré.
@@ -572,7 +574,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
 
   return (
     <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
-      {t?.backdrop && waiting && !error && <img className="player-backdrop" src={img(t.backdrop, "w1280")} alt="" />}
+      {movie?.backdrop && waiting && !error && <img className="player-backdrop" src={img(movie.backdrop, "w1280")} alt="" />}
       {src && hls.url && !error && (
         <video
           key={`${src}#${reload}`}
@@ -631,12 +633,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       )}
 
       <div className="player-top">
-        <button className="player-btn" onClick={onExit} aria-label="Retour">
+        <button className="player-btn" onClick={onExit} aria-label={t("Retour")}>
           <Icon name="left" size={30} />
         </button>
-        {t && (
+        {movie && (
           <span className="player-title">
-            {t.name}
+            {movie.name}
             {info?.episode && (
               <span className="player-episode">
                 {" "}
@@ -652,39 +654,39 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             title={
               info.mode === "transcode"
                 ? info.tonemapOff
-                  ? "Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste."
-                  : "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR"
+                  ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
+                  : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
                 : remux
                   ? soundOut === "copy"
-                    ? "Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)"
+                    ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
                     : soundOut === "surround"
-                      ? "Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1"
+                      ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
                       : soundOut === "aac51"
-                        ? "Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4"
-                        : "Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4"
-                  : "Fichier lu tel quel par le navigateur"
+                        ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
+                        : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
+                  : t("Fichier lu tel quel par le navigateur")
             }
           >
             {info.container.toUpperCase()}
             {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
             {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode"
               ? info.tonemapOff
-                ? "transcodage · HDR non converti"
-                : "transcodage"
+                ? t("transcodage · HDR non converti")
+                : t("transcodage")
               : remux
                 ? soundOut === "copy"
-                  ? "vidéo et son d'origine"
+                  ? t("vidéo et son d'origine")
                   : soundOut === "surround" || soundOut === "aac51"
-                    ? "vidéo d'origine · son 5.1 converti"
-                    : "vidéo d'origine · son converti"
-                : "lecture directe"}
+                    ? t("vidéo d'origine · son 5.1 converti")
+                    : t("vidéo d'origine · son converti")
+                : t("lecture directe")}
           </span>
         )}
       </div>
 
-      {(waiting || !info) && !error && !blocked && <div className="player-spinner" role="status" aria-label="Chargement" />}
+      {(waiting || !info) && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {blocked && !error && (
-        <button className="player-start" data-nav-item onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
+        <button className="player-start" data-nav-item onClick={() => void video.current?.play()} aria-label={t("Lancer la lecture")}>
           <Icon name="play" size={44} />
         </button>
       )}
@@ -694,10 +696,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           <p>{error}</p>
           <div className="player-error-actions">
             <button className="btn btn-play" onClick={retry} autoFocus data-nav-item>
-              Réessayer
+              {t("Réessayer")}
             </button>
             <button className="btn btn-more" onClick={onExit} data-nav-item>
-              Retour
+              {t("Retour")}
             </button>
           </div>
         </div>
@@ -709,11 +711,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             className="player-progress"
             role="slider"
             tabIndex={0}
-            aria-label="Position"
+            aria-label={t("Position")}
             aria-valuemin={0}
             aria-valuemax={Math.round(total)}
             aria-valuenow={Math.round(current)}
-            aria-valuetext={`${fmt(current)} sur ${fmt(total)}`}
+            aria-valuetext={t("{current} sur {total}", { current: fmt(current), total: fmt(total) })}
             onKeyDown={(e) => {
               // Clavier : flèches ±10 s, Page précédente / suivante ±1 min, Début / Fin.
               const step = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
@@ -735,38 +737,38 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             <div className="player-progress-knob" style={{ left: `${pct}%` }} />
           </div>
           <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={toggle} aria-label={playing ? "Pause" : "Lecture"}>
+            <button className="player-btn" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
               <Icon name={playing ? "pause" : "play"} size={32} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => seek(current - 10)} aria-label="Reculer de 10 secondes">
+            <button className="player-btn" data-nav-item onClick={() => seek(current - 10)} aria-label={t("Reculer de 10 secondes")}>
               <Icon name="back10" size={30} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => seek(current + 10)} aria-label="Avancer de 10 secondes">
+            <button className="player-btn" data-nav-item onClick={() => seek(current + 10)} aria-label={t("Avancer de 10 secondes")}>
               <Icon name="fwd10" size={30} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>
+            <button className="player-btn" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
               <Icon name={muted ? "mute" : "sound"} size={28} />
             </button>
             <span className="player-time">
               {fmt(current)} / {total ? fmt(total) : "--:--"}
             </span>
-            <span className="player-name">{info?.episode ? `${t?.name} · ${episodeCode(info.episode)}` : t?.name}</span>
+            <span className="player-name">{info?.episode ? `${movie?.name} · ${episodeCode(info.episode)}` : movie?.name}</span>
             {(audioTracks.length > 1 || hasSubs || imageSubs.length > 0) && (
               <div className="player-menu-wrap push">
                 <button
                   className="player-btn" data-nav-item
                   onClick={() => setMenu((m) => !m)}
-                  aria-label="Audio et sous-titres"
+                  aria-label={t("Audio et sous-titres")}
                   aria-expanded={menu}
-                  title="Audio et sous-titres"
+                  title={t("Audio et sous-titres")}
                 >
                   <Icon name="audio" size={28} />
                 </button>
                 {menu && (
-                  <div className="player-menu" role="menu" aria-label="Audio et sous-titres" data-nav-row>
+                  <div className="player-menu" role="menu" aria-label={t("Audio et sous-titres")} data-nav-row>
                     {audioTracks.length > 1 && (
                       <>
-                        <p className="player-menu-title">Audio</p>
+                        <p className="player-menu-title">{t("Audio")}</p>
                         {audioTracks.map((tr) => (
                           <button
                             key={tr.index}
@@ -783,7 +785,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                     )}
                     {hasSubs && (
                       <>
-                        <p className="player-menu-title">Sous-titres</p>
+                        <p className="player-menu-title">{t("Sous-titres")}</p>
                         {[-1, ...textSubs.map((t) => t.index)].map((i) => (
                           <button
                             key={i}
@@ -793,21 +795,21 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                             onClick={() => changeSub(i)}
                           >
                             <Icon name="check" size={18} />
-                            <span>{i < 0 ? "Désactivés" : subtitleLabel(textSubs.find((t) => t.index === i)!)}</span>
+                            <span>{i < 0 ? t("Désactivés") : subtitleLabel(textSubs.find((t) => t.index === i)!)}</span>
                           </button>
                         ))}
                       </>
                     )}
                     {imageSubs.length > 0 && (
                       <>
-                        <p className="player-menu-title">Sous-titres en image</p>
+                        <p className="player-menu-title">{t("Sous-titres en image")}</p>
                         {imageSubs.map((t) => (
                           <p key={t.index} className="player-menu-item is-unavailable" aria-disabled="true">
                             <span>{subtitleLabel(t)}</span>
                           </p>
                         ))}
                         <p className="player-menu-note">
-                          Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.
+                          {t("Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.")}
                         </p>
                       </>
                     )}
@@ -819,13 +821,13 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               <button
                 data-nav-item className={`player-btn${audioTracks.length > 1 || hasSubs ? "" : " push"}`}
                 onClick={playNext}
-                aria-label="Épisode suivant"
-                title={`Épisode suivant : ${episodeCode(next)}`}
+                aria-label={t("Épisode suivant")}
+                title={t("Épisode suivant : {code}", { code: episodeCode(next) })}
               >
                 <Icon name="next" size={28} />
               </button>
             )}
-            <button data-nav-item className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label="Plein écran">
+            <button data-nav-item className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label={t("Plein écran")}>
               <Icon name="fullscreen" size={28} />
             </button>
           </div>

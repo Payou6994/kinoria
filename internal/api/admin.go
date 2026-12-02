@@ -142,10 +142,10 @@ func (s *Server) testXtream(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, err := s.app.TestXtream(r.Context(), in.URL, in.User, in.Password, in.UserAgent)
 	if err != nil {
-		writeJSON(w, testResult{Message: err.Error()})
+		writeJSON(w, testResult{Message: tr(r, err.Error())})
 		return
 	}
-	writeJSON(w, testResult{OK: true, Message: accountSummary(acc)})
+	writeJSON(w, testResult{OK: true, Message: tr(r, accountSummary(acc))})
 }
 
 // accountSummary : « compte actif · expire le 29/09/2027 · 1 connexion sur 2 ».
@@ -231,10 +231,10 @@ func (s *Server) testTMDB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.app.TestTMDB(r.Context(), in.Key); err != nil {
-		writeJSON(w, testResult{Message: err.Error()})
+		writeJSON(w, testResult{Message: tr(r, err.Error())})
 		return
 	}
-	writeJSON(w, testResult{OK: true, Message: "clé TMDb valide"})
+	writeJSON(w, testResult{OK: true, Message: tr(r, "clé TMDb valide")})
 }
 
 func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
@@ -244,15 +244,29 @@ func (s *Server) adminStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set := s.app.Settings()
+	// Textes lisibles (erreurs, avertissements, matériel) traduits à l'envoi ; les états gardent le français.
+	syncSt := s.app.Syncer.Status()
+	syncSt.Phase, syncSt.Error = tr(r, syncSt.Phase), tr(r, syncSt.Error)
+	if syncSt.Warnings != nil {
+		ws := make([]string, len(syncSt.Warnings))
+		for i, msg := range syncSt.Warnings {
+			ws[i] = tr(r, msg)
+		}
+		syncSt.Warnings = ws
+	}
+	trending := s.app.TrendingStatus()
+	trending.Error = tr(r, trending.Error)
+	hw := s.hardware()
+	hw.Message = tr(r, hw.Message)
 	writeJSON(w, map[string]any{
 		"titles":          counts,
-		"sync":            s.app.Syncer.Status(),
-		"trending":        s.app.TrendingStatus(),
+		"sync":            syncSt,
+		"trending":        trending,
 		"enrich":          s.app.EnrichStatus(r.Context()),
 		"sourceReady":     set.SourceReady(),
 		"tmdbReady":       set.TMDBKey != "",
 		"syncIntervalMin": int(set.SyncInterval.Minutes()),
-		"transcode":       s.hardware(),
+		"transcode":       hw,
 		"account":         s.accountStatus(r),
 		"tvApp":           tvAppInfo(),
 		"streams":         map[string]int{"active": s.streams.active(), "max": s.app.StreamLimit(r.Context())},
@@ -375,9 +389,9 @@ func (s *Server) accountStatus(r *http.Request) any {
 	acc, err := s.app.Account(r.Context())
 	switch {
 	case err != nil:
-		return map[string]any{"error": err.Error()}
+		return map[string]any{"error": tr(r, err.Error())}
 	case acc == nil:
 		return nil
 	}
-	return map[string]any{"summary": accountSummary(*acc), "active": acc.ActiveCons, "max": acc.MaxConnections, "expires": acc.Expires}
+	return map[string]any{"summary": tr(r, accountSummary(*acc)), "active": acc.ActiveCons, "max": acc.MaxConnections, "expires": acc.Expires}
 }

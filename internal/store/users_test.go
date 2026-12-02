@@ -68,7 +68,7 @@ func TestUsersAndSessions(t *testing.T) {
 	if ps, _ := st.Profiles(ctx, bob.ID); len(ps) != 1 || ps[0].Name != "bob" {
 		t.Fatalf("profil par défaut du nouveau compte : %v", ps)
 	}
-	if _, err := st.CreateProfile(ctx, admin.ID, "carla"); err != nil {
+	if _, err := st.CreateProfile(ctx, admin.ID, "carla", ""); err != nil {
 		t.Fatal(err)
 	}
 	carla, err := st.CreateUser(ctx, "carla", "motdepasse4", false)

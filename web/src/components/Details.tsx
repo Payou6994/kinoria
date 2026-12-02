@@ -16,13 +16,14 @@ import { Row } from "./Row";
 import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
+import { t } from "../i18n";
 
 
 function People({ label, names }: { label: string; names?: string[] }) {
   if (!names?.length) return null;
   return (
     <p className="title-people">
-      <span className="muted">{label} : </span>
+      <span className="muted">{t("{label} :", { label })} </span>
       {names.map((n, i) => (
         <Fragment key={n}>
           {i > 0 && ", "}
@@ -63,10 +64,10 @@ export function TitlePage({ id }: { id: number }) {
     return (
       <div className="pad">
         <EmptyState
-          kicker="Introuvable"
-          title="Ce titre n'est plus disponible"
-          text="Le fournisseur l'a retiré du catalogue, ou votre compte n'y a pas accès."
-          actions={[{ label: "Retour à l'accueil", onClick: () => navigate("/"), primary: true }]}
+          kicker={t("Introuvable")}
+          title={t("Ce titre n'est plus disponible")}
+          text={t("Le fournisseur l'a retiré du catalogue, ou votre compte n'y a pas accès.")}
+          actions={[{ label: t("Retour à l'accueil"), onClick: () => navigate("/"), primary: true }]}
         />
       </div>
     );
@@ -99,7 +100,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const target = series && Array.isArray(episodes) ? seriesTarget(episodes, progress) : undefined;
   const playEp = target?.episode;
   const row = series ? progress.find((p) => p.episode === String(playEp?.id)) : progress.find((p) => !p.episode);
-  const resuming = series ? !!target?.resume : resumeAt(row) > 0;
+  const resuming = series ? !!target?.resume : resumeAt(row) > 0; // i18n-ignore : comparaison, pas du texte
   const canPlay = !series || !!playEp;
   const left = resuming && row?.duration ? Math.max(1, Math.round((row.duration - row.position) / 60)) : 0;
   const sources = useSources(title.id, true);
@@ -118,10 +119,10 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-info">
           <TitleArt title={title} className="hero-title" />
           <p className="title-meta">
-            {title.new && <span className="new-badge">Nouveau</span>}
+            {title.new && <span className="new-badge">{t("Nouveau")}</span>}
             {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
             {title.year ? <span>{title.year}</span> : null}
-            <span className="badge">{series ? "Série" : "Film"}</span>
+            <span className="badge">{series ? t("Série") : t("Film")}</span>
             {choice ? (
               <>
                 {choice.resolution && <span className={`badge badge-res${choice.resolution === "4K" ? " uhd" : ""}`}>{choice.resolution}</span>}
@@ -132,17 +133,17 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <TechBadges tech={tech} />
             )}
           </p>
-          <p className="title-synopsis">{title.description || "Pas de résumé disponible."}</p>
-          {trailerError && <p className="error" role="alert">Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).</p>}
+          <p className="title-synopsis">{title.description || t("Pas de résumé disponible.")}</p>
+          {trailerError && <p className="error" role="alert">{t("Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).")}</p>}
           <div className="hero-actions">
             <button
               className="btn btn-play"
               disabled={!canPlay}
-              title={`${resuming ? "Reprendre" : "Lecture"}${playEp ? ` : ${episodeCode(playEp)}` : ""}`}
+              title={playEp ? (resuming ? t("Reprendre : {episode}", { episode: episodeCode(playEp) }) : t("Lecture : {episode}", { episode: episodeCode(playEp) })) : resuming ? t("Reprendre") : t("Lecture")}
               onClick={() => navigate(playPath(title.id, playEp?.id, choice?.id))}
               data-nav-item
             >
-              <Icon name="play" size={24} /> {resuming ? "Reprendre" : "Lecture"}
+              <Icon name="play" size={24} /> {resuming ? t("Reprendre") : t("Lecture")}
               {playEp ? ` ${episodeCode(playEp)}` : ""}
             </button>
             {title.trailer && tvTrailer() && (
@@ -153,42 +154,42 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
                 }}
                 data-nav-item
               >
-                <Icon name="play" size={24} /> Bande-annonce
+                <Icon name="play" size={24} /> {t("Bande-annonce")}
               </button>
             )}
             {resuming && (
               <button
                 className="btn btn-more btn-icon"
-                title="Reprendre du début"
-                aria-label="Recommencer"
+                title={t("Reprendre du début")}
+                aria-label={t("Recommencer")}
                 onClick={() => navigate(startAt(playPath(title.id, playEp?.id, choice?.id), 0))}
                 data-nav-item
               >
                 <Icon name="back10" size={24} />
-                <span className="btn-label">Recommencer</span>
+                <span className="btn-label">{t("Recommencer")}</span>
               </button>
             )}
             <button
               className="btn btn-more btn-icon"
               onClick={() => list.toggle(title.id)}
-              title={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
-              aria-label={list.has(title.id) ? "Dans ma liste" : "Ma liste"}
+              title={list.has(title.id) ? t("Retirer de ma liste") : t("Ajouter à ma liste")}
+              aria-label={list.has(title.id) ? t("Dans ma liste") : t("Ma liste")}
               data-nav-item
             >
               <Icon name={list.has(title.id) ? "check" : "plus"} size={24} />
-              <span className="btn-label">{list.has(title.id) ? "Dans ma liste" : "Ma liste"}</span>
+              <span className="btn-label">{list.has(title.id) ? t("Dans ma liste") : t("Ma liste")}</span>
             </button>
             <button
               className={`btn btn-more btn-icon${seen ? " is-on" : ""}`}
               onClick={() => markWatched(!seen)}
               disabled={series && !Array.isArray(episodes)}
-              title={seen ? "Marquer comme pas vu" : series ? "Marquer toute la série comme vue" : "Marquer comme vu"}
+              title={seen ? t("Marquer comme pas vu") : series ? t("Marquer toute la série comme vue") : t("Marquer comme vu")}
               aria-pressed={seen}
-              aria-label={seen ? "Vu" : "Marquer comme vu"}
+              aria-label={seen ? t("Vu") : t("Marquer comme vu")}
               data-nav-item
             >
               <Icon name={seen ? "check" : "eye"} size={24} />
-              <span className="btn-label">{seen ? "Vu" : "Marquer comme vu"}</span>
+              <span className="btn-label">{seen ? t("Vu") : t("Marquer comme vu")}</span>
             </button>
             {!series && <TechButton tech={tech} />}
           </div>
@@ -197,16 +198,16 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <span className="progress-bar">
                 <span style={{ width: `${watched(row) * 100}%` }} />
               </span>
-              {left > 0 && <span className="muted">Il reste {left} min</span>}
+              {left > 0 && <span className="muted">{t("Il reste {n} min", { n: left })}</span>}
             </div>
           )}
           {sources && <SourcePicker sources={sources} value={choice?.id} onChange={setSourceId} />}
           <div className="title-facts">
-            <People label="Distribution" names={title.cast?.slice(0, 6)} />
-            <People label={series ? "Création" : "Réalisation"} names={title.directors} />
+            <People label={t("Distribution")} names={title.cast?.slice(0, 6)} />
+            <People label={series ? t("Création") : t("Réalisation")} names={title.directors} />
             {genres.length > 0 && (
               <p>
-                <span className="muted">Genres : </span>
+                <span className="muted">{t("Genres :")} </span>
                 {genres.join(", ")}
               </p>
             )}
@@ -216,7 +217,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
       </section>
       <div className="rows over-hero">
         {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} source={sourceId} />}
-        {similar.length > 0 && <Row row={{ id: "similar", title: "Titres similaires", items: similar }} />}
+        {similar.length > 0 && <Row row={{ id: "similar", title: t("Titres similaires"), items: similar }} />}
       </div>
     </article>
   );

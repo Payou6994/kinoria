@@ -6,6 +6,7 @@ import { ALL_CHANNELS, FAVORITES, livePagePath, livePath } from "../paths";
 import { useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
 import { LiveGuide } from "./LiveGuide";
+import { locale, t } from "../i18n";
 
 // TV en direct : une rangée de catégories (Favoris, puis celles du fournisseur) et la grille des chaînes choisies.
 // Choisir une chaîne la lance (LivePlayer) ; on zappe ensuite dans la même catégorie. Les favoris s'ajoutent pendant
@@ -37,9 +38,15 @@ export function commonPrefix(groups: ChannelGroup[]) {
   return cut > 0 ? p.slice(0, cut) : "";
 }
 
-const hm = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+// Formateur des heures, refait au changement de langue de l'interface.
+let hm: { loc: string; f: Intl.DateTimeFormat } | undefined;
+function hourFormat() {
+  const loc = locale();
+  if (hm?.loc !== loc) hm = { loc, f: new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" }) };
+  return hm.f;
+}
 /** Heure d'une émission (secondes Unix ou date ISO). */
-export const clock = (t: number | string) => hm.format(typeof t === "number" ? t * 1000 : new Date(t));
+export const clock = (t: number | string) => hourFormat().format(typeof t === "number" ? t * 1000 : new Date(t));
 
 /** Part écoulée d'une émission, entre 0 et 1. */
 export function elapsed(start: number, stop: number, now = Date.now() / 1000) {
@@ -77,7 +84,7 @@ export function ChannelLogo({ channel }: { channel: Channel }) {
 }
 
 function ChannelTile({ channel, favorite, onPlay }: { channel: Channel; favorite: boolean; onPlay: () => void }) {
-  const label = `Regarder ${channel.name}${favorite ? " (favorite)" : ""}`;
+  const label = favorite ? t("Regarder {name} (favorite)", { name: channel.name }) : t("Regarder {name}", { name: channel.name });
   return (
     <button className={`channel${favorite ? " favorite" : ""}`} data-nav-item onClick={onPlay} aria-label={label} title={label}>
       <span className="channel-art">
@@ -130,13 +137,13 @@ export function LivePage() {
   const favChannels = favorites.ids.map((id) => byId.get(id)).filter((c): c is Channel => !!c);
   const prefix = useMemo(() => commonPrefix(groups ?? []), [groups]);
 
-  if (error) return <section className="page"><p className="muted">Impossible de charger les chaînes.</p></section>;
+  if (error) return <section className="page"><p className="muted">{t("Impossible de charger les chaînes.")}</p></section>;
   if (!groups) return <section className="page" />;
   if (groups.length === 0) {
     return (
       <section className="page">
-        <h1 className="page-title">En direct</h1>
-        <p className="muted">Aucune chaîne : le compte ne propose pas la TV en direct, ou toutes ses catégories sont exclues dans l'administration.</p>
+        <h1 className="page-title">{t("En direct")}</h1>
+        <p className="muted">{t("Aucune chaîne : le compte ne propose pas la TV en direct, ou toutes ses catégories sont exclues dans l'administration.")}</p>
       </section>
     );
   }
@@ -159,17 +166,17 @@ export function LivePage() {
   return (
     <section className="page live-page">
       <div className="live-head" data-nav-row>
-        <h1 className="page-title">En direct</h1>
-        <div className="live-views" role="tablist" aria-label="Affichage">
+        <h1 className="page-title">{t("En direct")}</h1>
+        <div className="live-views" role="tablist" aria-label={t("Affichage")}>
           <button className={`live-cat${guide ? "" : " active"}`} data-nav-item role="tab" aria-selected={!guide} onClick={() => setCurrent(selected, false)}>
-            Chaînes
+            {t("Chaînes")}
           </button>
           <button className={`live-cat${guide ? " active" : ""}`} data-nav-item role="tab" aria-selected={guide} onClick={() => setCurrent(selected, true)}>
-            Guide des programmes
+            {t("Guide des programmes")}
           </button>
         </div>
       </div>
-      <div className="live-cats" data-nav-row role="tablist" aria-label="Catégories de chaînes">
+      <div className="live-cats" data-nav-row role="tablist" aria-label={t("Catégories de chaînes")}>
         <button
           className={`live-cat${selected === ALL_CHANNELS ? " active" : ""}`}
           data-nav-item
@@ -177,7 +184,7 @@ export function LivePage() {
           aria-selected={selected === ALL_CHANNELS}
           onClick={() => setCurrent(ALL_CHANNELS)}
         >
-          Toutes <span className="live-cat-count">{byId.size}</span>
+          {t("Toutes")} <span className="live-cat-count">{byId.size}</span>
         </button>
         <button
           className={`live-cat${selected === FAVORITES ? " active" : ""}`}
@@ -186,7 +193,7 @@ export function LivePage() {
           aria-selected={selected === FAVORITES}
           onClick={() => setCurrent(FAVORITES)}
         >
-          <Icon name="star" size={14} /> Favoris{favChannels.length ? ` (${favChannels.length})` : ""}
+          <Icon name="star" size={14} /> {t("Favoris")}{favChannels.length ? ` (${favChannels.length})` : ""}
         </button>
         {groups.map((g) => (
           <button
@@ -205,7 +212,7 @@ export function LivePage() {
       {guide ? (
         <LiveGuide list={selected} pid={profile?.id ?? 0} onPlay={play} />
       ) : shown.length === 0 ? (
-        <p className="muted">Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».</p>
+        <p className="muted">{t("Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».")}</p>
       ) : (
         <div className="channel-grid" data-nav-row role="tabpanel">
           {shown.map((c) => (

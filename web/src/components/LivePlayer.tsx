@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
+import { t } from "../i18n";
 
 // Lecteur de TV en direct : plein écran, zapping dans la liste d'où l'on vient (catégorie ou favoris).
 // ↑ / ↓ et les touches chaîne + / − de la télécommande changent de chaîne ; la chaîne ne s'ouvre qu'après une courte
@@ -136,7 +137,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     try {
       const r = await fetch(src, { signal: ac.signal });
       if (!r.ok) {
-        setError((await r.text()).trim() || "Chaîne indisponible.");
+        setError((await r.text()).trim() || t("Chaîne indisponible."));
         return;
       }
     } catch {
@@ -144,7 +145,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     } finally {
       ac.abort();
     }
-    setError("Cette chaîne ne peut pas être lue ici (format de diffusion non pris en charge par ce lecteur).");
+    setError(t("Cette chaîne ne peut pas être lue ici (format de diffusion non pris en charge par ce lecteur)."));
   }, [src]);
 
   useEffect(() => {
@@ -206,9 +207,9 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         // Un direct ne se termine pas : une fin de flux est une coupure (lecture arrêtée, panne), on l'explique.
         onEnded={() => video.current?.getAttribute("src") && void onError()}
       />
-      {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label="Chargement" />}
+      {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {blocked && !error && (
-        <button className="player-start" onClick={() => void video.current?.play()} aria-label="Lancer la lecture">
+        <button className="player-start" onClick={() => void video.current?.play()} aria-label={t("Lancer la lecture")}>
           <Icon name="play" size={44} />
         </button>
       )}
@@ -217,19 +218,19 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
           <p>{error}</p>
           <div className="player-error-actions">
             <button className="btn btn-play" onClick={() => location.reload()} autoFocus data-nav-item>
-              Réessayer
+              {t("Réessayer")}
             </button>
             <button className="btn btn-more" onClick={onExit} data-nav-item>
-              Retour aux chaînes
+              {t("Retour aux chaînes")}
             </button>
           </div>
         </div>
       )}
       <div className="player-top">
-        <button className="player-btn" onClick={onExit} aria-label="Retour aux chaînes">
+        <button className="player-btn" onClick={onExit} aria-label={t("Retour aux chaînes")}>
           <Icon name="left" size={28} />
         </button>
-        <span className="live-badge">EN DIRECT</span>
+        <span className="live-badge">{t("EN DIRECT")}</span>
       </div>
       {shown && (
         <div className="live-banner" role="status" aria-live="polite">
@@ -255,11 +256,11 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
                 {guide.now.description && <span className="live-now-desc">{guide.now.description}</span>}
               </span>
             ) : (
-              <span className="muted live-banner-hint">↑ ↓ chaîne précédente / suivante</span>
+              <span className="muted live-banner-hint">{t("↑ ↓ chaîne précédente / suivante")}</span>
             )}
             {guide.next && (
               <span className="muted live-next">
-                Ensuite {clock(guide.next.start)} · {guide.next.title}
+                {t("Ensuite {time}", { time: clock(guide.next.start) })} · {guide.next.title}
               </span>
             )}
           </span>
@@ -273,7 +274,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
             }}
             aria-pressed={fav}
           >
-            <Icon name="star" size={18} /> {fav ? "Favori" : "Ajouter aux favoris"}
+            <Icon name="star" size={18} /> {fav ? t("Favori") : t("Ajouter aux favoris")}
           </button>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 
 /**
  * Bande-annonce YouTube en boucle, sans commandes, via youtube-nocookie pour limiter le suivi.
@@ -59,7 +60,7 @@ export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
       <iframe
         ref={frame}
         src={`https://www.youtube-nocookie.com/embed/${id}?${params}`}
-        title="Bande-annonce"
+        title={t("Bande-annonce")}
         allow="autoplay; encrypted-media"
         referrerPolicy="strict-origin-when-cross-origin"
         tabIndex={-1}
