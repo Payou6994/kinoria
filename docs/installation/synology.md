@@ -83,7 +83,9 @@ Panneau de configuration › Portail de connexion › Avancé › **Proxy invers
 - Source : HTTPS, `kinoria.votre-domaine.fr`, port 443
 - Destination : HTTP, `localhost`, port 8085
 
-Ajoutez un certificat (Sécurité › Certificat, Let's Encrypt) pour ce nom. Pas de WebSocket nécessaire.
+Ajoutez un certificat (Sécurité › Certificat, Let's Encrypt) pour ce nom. Pas de WebSocket nécessaire. Dans
+l'onglet « En-tête personnalisé » de la règle, ajoutez `X-Forwarded-Proto` = `https` (cookie de session marqué
+« Secure ») ; cochez HSTS dans Sécurité › Avancé si tout votre NAS passe en HTTPS.
 
 ## Sauvegarde
 

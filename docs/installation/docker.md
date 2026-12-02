@@ -80,7 +80,9 @@ La base est migrée automatiquement au démarrage.
 ## 5. Accès depuis l'extérieur
 
 Derrière un proxy inverse avec HTTPS (Caddy, Traefik, Nginx Proxy Manager…), vers le port 8085. Pas de WebSocket ;
-prévoyez des délais de lecture longs (un film dure plusieurs heures). Exemple Caddy :
+prévoyez des délais de lecture longs (un film dure plusieurs heures). Le proxy doit transmettre
+`X-Forwarded-Proto: https` (cookie de session marqué « Secure ») et `X-Forwarded-For` (limite des essais de connexion
+par appareil) ; l'en-tête HSTS se règle sur le proxy. Caddy et Traefik le font d'office. Exemple Caddy :
 
 ```
 kinoria.exemple.fr {

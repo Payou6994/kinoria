@@ -100,6 +100,21 @@ func (s *Server) redeemInvite(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	// Jeton vérifié avant le calcul du mot de passe (bcrypt) : un jeton faux ne coûte rien au serveur.
+	ok, _, err := s.st.InviteValid(r.Context(), r.PathValue("token"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !ok {
+		s.limit.failed(key)
+		http.Error(w, store.ErrInviteInvalid.Error(), http.StatusGone)
+		return
+	}
+	if !takeSlot(r) {
+		return
+	}
+	defer releaseSlot()
 	u, err := s.st.RedeemInvite(r.Context(), r.PathValue("token"), in.Username, in.Password)
 	switch {
 	case errors.Is(err, store.ErrInviteInvalid):

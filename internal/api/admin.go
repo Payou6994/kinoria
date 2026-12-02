@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -69,7 +71,7 @@ func view(s app.Settings) settingsView {
 		XtreamURL: s.XtreamURL, XtreamUser: s.XtreamUser, XtreamPasswordSet: s.XtreamPassword != "",
 		XtreamUserAgent: s.XtreamUserAgent, MaxStreams: s.MaxStreams, ExcludeCategories: cats, VersionRules: s.VersionRules,
 		TMDBKeySet: s.TMDBKey != "", TMDBLanguage: s.TMDBLanguage, SyncIntervalMinutes: int(s.SyncInterval.Minutes()), ExcludeGenres: ex,
-		GuideURL: s.GuideURL,
+		GuideURL: maskURL(s.GuideURL),
 	}
 }
 
@@ -89,7 +91,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		TMDBKey: cur.TMDBKey, TMDBLanguage: in.TMDBLanguage, SyncInterval: time.Duration(in.SyncIntervalMinutes) * time.Minute,
 		GuideURL: cur.GuideURL,
 	}
-	if in.GuideURL != nil {
+	// Adresse renvoyée masquée telle quelle : on garde celle enregistrée (identifiants compris).
+	if in.GuideURL != nil && *in.GuideURL != maskURL(cur.GuideURL) {
 		next.GuideURL = *in.GuideURL
 	}
 	for _, g := range in.ExcludeGenres {
@@ -331,6 +334,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	if in.Password != nil && userError(w, s.st.SetPassword(r.Context(), id, *in.Password)) {
 		return
 	}
+	s.tokens.revoke(id) // compte modifié : ses jetons de lecture en cours ne valent plus
 	if in.Rights != nil {
 		rt := *in.Rights
 		if rt.MaxStreams < 0 || rt.MaxStreams > 20 {
@@ -394,4 +398,31 @@ func (s *Server) accountStatus(r *http.Request) any {
 		return nil
 	}
 	return map[string]any{"summary": tr(r, accountSummary(*acc)), "active": acc.ActiveCons, "max": acc.MaxConnections, "expires": acc.Expires}
+}
+
+// secretParam : paramètres d'adresse qui portent un secret (guides XMLTV des fournisseurs : username, password…).
+var secretParam = regexp.MustCompile(`(?i)^(pass|password|pwd|token|key|api_?key|secret|username|user)$`)
+
+// maskURL masque les secrets d'une adresse avant de l'envoyer à l'interface : mot de passe de l'hôte et valeurs des
+// paramètres sensibles remplacés par « *** ». Le reste reste lisible pour que l'administrateur s'y retrouve.
+func maskURL(raw string) string {
+	u, err := url.Parse(raw)
+	if raw == "" || err != nil {
+		return raw
+	}
+	if _, has := u.User.Password(); has {
+		u.User = url.UserPassword(u.User.Username(), "***")
+	}
+	q := u.Query()
+	changed := false
+	for k := range q {
+		if secretParam.MatchString(k) {
+			q.Set(k, "***")
+			changed = true
+		}
+	}
+	if changed {
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
 }
