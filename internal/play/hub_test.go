@@ -178,3 +178,24 @@ func TestServeLiveDirect(t *testing.T) {
 		t.Fatalf("flux : %q %q", w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
+
+// Un lecteur qui tarde à lire (lecteur natif qui démarre) reste connecté tant que l'attente ne dépasse pas
+// hubMaxPending, même si le fournisseur envoie beaucoup de petits morceaux ; au-delà, il est déconnecté.
+func TestSlowStartViewerKept(t *testing.T) {
+	b := &broadcast{hub: &Hub{m: map[string]*broadcast{}}, subs: map[*Sub]struct{}{}}
+	s := b.add()
+	small := make([]byte, 1316) // sept paquets TS, taille courante d'une lecture réseau
+	for range 2000 {             // 2,6 Mo en 2 000 morceaux : bien plus que l'ancienne limite de 256 morceaux
+		b.publish(small)
+	}
+	if _, ok := b.subs[s]; !ok {
+		t.Fatal("spectateur déconnecté alors qu'il attend moins de hubMaxPending")
+	}
+	big := make([]byte, 1<<20)
+	for range hubMaxPending>>20 + 1 {
+		b.publish(big)
+	}
+	if _, ok := b.subs[s]; ok {
+		t.Fatal("spectateur gardé au-delà de hubMaxPending")
+	}
+}
