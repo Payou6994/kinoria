@@ -152,6 +152,11 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 	} else if n > 0 {
 		slog.Info("Ma liste rattachée au nouveau catalogue", "titres", n)
 	}
+	if n, err := s.st.RelinkProgress(ctx); err != nil {
+		slog.Warn("sync : rattachement des positions de lecture", "err", err)
+	} else if n > 0 {
+		slog.Info("positions de lecture rattachées au nouveau catalogue", "lectures", n)
+	}
 	if err := s.st.Optimize(ctx); err != nil {
 		slog.Warn("sync : statistiques de la base", "err", err)
 	}
