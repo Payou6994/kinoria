@@ -185,7 +185,7 @@ func TestSlowStartViewerKept(t *testing.T) {
 	b := &broadcast{hub: &Hub{m: map[string]*broadcast{}}, subs: map[*Sub]struct{}{}}
 	s := b.add()
 	small := make([]byte, 1316) // sept paquets TS, taille courante d'une lecture réseau
-	for range 2000 {             // 2,6 Mo en 2 000 morceaux : bien plus que l'ancienne limite de 256 morceaux
+	for range 2000 {            // 2,6 Mo en 2 000 morceaux : bien plus que l'ancienne limite de 256 morceaux
 		b.publish(small)
 	}
 	if _, ok := b.subs[s]; !ok {
