@@ -11,7 +11,8 @@ Centre de paquets › **Container Manager** › Installer. Il crée le dossier p
 ## 2. Créer le dossier de Kinoria
 
 File Station › `docker` › Créer un dossier **kinoria**, puis dedans un dossier **data** (la base de Kinoria, le seul
-dossier à sauvegarder).
+dossier à sauvegarder). Créez-le avec l'utilisateur DSM dont Kinoria prendra l'identité (étape 3) : il en sera
+propriétaire, Kinoria pourra y écrire.
 
 ## 3. Trouver votre identifiant d'utilisateur
 
@@ -29,21 +30,11 @@ Container Manager › **Projet** › Créer :
 
 ```yaml
 services:
-  kinoria-init:
-    image: alpine:3.20
-    command: ["sh", "-c", "chown 1026:100 /data"]
-    volumes:
-      - /volume1/docker/kinoria/data:/data
-    restart: "no"
-
   kinoria:
     image: ghcr.io/payou6994/kinoria:latest
     container_name: kinoria
     restart: unless-stopped
     user: "1026:100"
-    depends_on:
-      kinoria-init:
-        condition: service_completed_successfully
     ports:
       - "8085:8080"
     volumes:
@@ -52,8 +43,9 @@ services:
       TZ: Europe/Paris
 ```
 
-Suivant, puis Terminé : Container Manager télécharge l'image et démarre le projet. `kinoria-init` s'arrête aussitôt
-après avoir préparé le dossier : c'est normal.
+Suivant, puis Terminé : Container Manager télécharge l'image et démarre le projet. Si le journal du conteneur
+indique que la base ne peut pas être créée (« permission denied »), le dossier `data` n'appartient pas à l'utilisateur
+`1026:100` : File Station › clic droit sur `data` › Propriétés › Permission, donnez-lui Lecture/Écriture.
 
 > Si votre volume n'est pas `volume1`, adaptez les chemins (File Station › clic droit sur `docker` › Propriétés).
 

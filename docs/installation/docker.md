@@ -17,6 +17,7 @@ d'office celle de la machine.
 mkdir -p ~/kinoria && cd ~/kinoria
 curl -fsSLO https://raw.githubusercontent.com/Payou6994/kinoria/main/compose.example.yaml
 curl -fsSL https://raw.githubusercontent.com/Payou6994/kinoria/main/.env.example -o .env
+mkdir -p data  # dossier de la base, créé par vous : il vous appartient
 id -u; id -g   # à reporter dans .env (PUID, PGID)
 ```
 
@@ -36,8 +37,8 @@ docker compose -f compose.example.yaml up -d
 docker compose -f compose.example.yaml logs -f kinoria   # Ctrl+C pour quitter
 ```
 
-Le service `kinoria-init` crée le dossier de données avec le bon propriétaire, puis s'arrête : c'est normal.
-Kinoria répond sur le port **8085** : ouvrez `http://<adresse-de-la-machine>:8085` et suivez l'assistant
+Kinoria tourne avec votre utilisateur (`PUID:PGID`) : le dossier `data` doit lui appartenir (créé à l'étape 1, ou
+`sudo chown 1000:1000 data`). Kinoria répond sur le port **8085** : ouvrez `http://<adresse-de-la-machine>:8085` et suivez l'assistant
 (administrateur, fournisseur, TMDb, catégories). Faites-le aussitôt, avant d'exposer Kinoria à l'extérieur : tant
 qu'aucun administrateur n'existe, le premier venu le crée.
 
