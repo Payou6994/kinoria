@@ -48,6 +48,8 @@ type Player struct {
 	subs   subStore
 	hub    Hub // diffusions de TV en direct (une connexion par chaîne, partagée)
 
+	noTonemap sync.Map // fichiers dont le HDR n'a pas pu être converti par le GPU (clé : trackKey)
+
 	// OnFile, s'il est défini, reçoit la description du fichier faite par ffmpeg au démarrage d'une conversion
 	// (appelé à part, une fois par conversion) : de quoi corriger la fiche technique de la version lue.
 	OnFile func(t source.Ref, f FileInfo)
@@ -118,6 +120,28 @@ type TranscodeOpts struct {
 	Tonemap       bool     // tone mapping matériel (tonemap_vaapi) ; sinon simple passage en 8 bits
 	Audio         int      // index de la piste audio (0 : la première)
 	AudioOut      AudioOut // traitement du son (AAC stéréo par défaut)
+	FPS           float64  // images par seconde du film (0 : inconnues), pour une image clé toutes les 2 s
+}
+
+// rates : débit visé, débit maximal et tampon de l'encodeur H.264 selon la hauteur de l'image. Généreux : la
+// conversion sert un navigateur sur le réseau de la maison, et le H.264 a besoin de débit pour garder le grain d'un
+// film 4K ramené en 1080p ; le maximum laisse de la marge aux scènes chargées, le tampon couvre deux secondes.
+func rates(h int) (target, peak, buf string) {
+	switch {
+	case h > 0 && h <= 576:
+		return "3M", "4500k", "9M"
+	case h > 0 && h <= 720:
+		return "6M", "9M", "18M"
+	}
+	return "12M", "18M", "36M"
+}
+
+// gop : une image clé toutes les deux secondes, d'après la cadence du film (48 images si elle est inconnue).
+func gop(fps float64) string {
+	if fps <= 0 {
+		return "48"
+	}
+	return strconv.Itoa(int(fps*2 + 0.5))
 }
 
 // AudioOut est le traitement du son d'une conversion.
@@ -208,18 +232,12 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 		scale = fmt.Sprintf("scale_vaapi=w=%d:h=%d:format=nv12", w, h)
 	}
 	filters = append(filters, scale)
-	rate := "8M"
-	switch {
-	case h > 0 && h <= 576:
-		rate = "2500k"
-	case h > 0 && h <= 720:
-		rate = "4M"
-	}
+	rate, peak, buf := rates(h)
 	args = append(args,
 		"-i", input,
 		"-map", "0:v:0", "-map", audioMap(o.Audio),
 		"-vf", strings.Join(filters, ","),
-		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", rate, "-bufsize", rate, "-g", "48")
+		"-c:v", "h264_vaapi", "-profile:v", "high", "-b:v", rate, "-maxrate", peak, "-bufsize", buf, "-g", gop(o.FPS))
 	if o.HDR && o.Tonemap {
 		// Image ramenée en BT.709 par tonemap_vaapi : on l'écrit dans le flux H.264 (VUI) par un filtre de flux. Les
 		// options -colorspace / -color_primaries / -color_trc feraient insérer par ffmpeg une conversion de couleurs
@@ -279,8 +297,18 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 		slog.Warn("transcodage : nouvel essai sans tone mapping", "err", err)
 		o.Tonemap = false
 		_, err = runFFmpeg(w, r, "transcodage", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
+		if err == nil {
+			p.noTonemap.Store(trackKey(t), true) // HDR passé sans conversion : couleurs délavées, signalées au lecteur
+		}
 	}
 	return err
+}
+
+// TonemapFailed indique que le GPU n'a pas su convertir le HDR de ce fichier en SDR lors d'une conversion
+// précédente : l'image transcodée est lue avec des couleurs délavées.
+func (p *Player) TonemapFailed(t source.Ref) bool {
+	_, ok := p.noTonemap.Load(trackKey(t))
+	return ok
 }
 
 // runFFmpeg lance ffmpeg et envoie sa sortie au navigateur. wrote indique si des octets ont déjà été envoyés

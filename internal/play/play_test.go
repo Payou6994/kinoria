@@ -207,3 +207,15 @@ func TestBusyReply(t *testing.T) {
 		t.Fatal("faux refus sur une adresse ou un compteur")
 	}
 }
+
+// Débit généreux en 1080p, tampon de deux secondes, image clé toutes les deux secondes d'après la cadence.
+func TestTranscodeRates(t *testing.T) {
+	a := strings.Join(TranscodeArgs("u", "d", 0, TranscodeOpts{Width: 3840, Height: 2160, FPS: 23.976}), " ")
+	if !strings.Contains(a, "-b:v 12M -maxrate 18M -bufsize 36M -g 48") {
+		t.Fatalf("1080p : %s", a)
+	}
+	b := strings.Join(TranscodeArgs("u", "d", 0, TranscodeOpts{Width: 1280, Height: 720, FPS: 50}), " ")
+	if !strings.Contains(b, "-b:v 6M -maxrate 9M -bufsize 18M -g 100") {
+		t.Fatalf("720p 50 i/s : %s", b)
+	}
+}

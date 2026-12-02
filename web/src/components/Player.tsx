@@ -33,6 +33,8 @@ interface PlayInfo {
   tracks?: Track[];
   resolution?: string;
   hdr?: string;
+  /** HDR que le GPU n'a pas su convertir lors d'une conversion précédente : couleurs délavées. */
+  tonemapOff?: boolean;
 }
 
 const fmt = (s: number) => {
@@ -649,7 +651,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             className="player-format"
             title={
               info.mode === "transcode"
-                ? "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC) ; son converti en stéréo AAC"
+                ? info.tonemapOff
+                  ? "Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste."
+                  : "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR"
                 : remux
                   ? soundOut === "copy"
                     ? "Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)"
@@ -664,7 +668,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             {info.container.toUpperCase()}
             {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
             {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode"
-              ? "transcodage"
+              ? info.tonemapOff
+                ? "transcodage · HDR non converti"
+                : "transcodage"
               : remux
                 ? soundOut === "copy"
                   ? "vidéo et son d'origine"

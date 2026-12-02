@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Source } from "../api";
 import { nativePlayer } from "../device";
-import { capsParam } from "../hevc";
+import { capsParam, hevcParam } from "../hevc";
 
 /** Charge les versions d'un film (qualités), mises en cache par le serveur. */
 export function useSources(id: number, enabled: boolean): Source[] | null {
@@ -13,7 +13,7 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
     api
       // Lecteur natif (TV, iOS) : il lit tout, la version la plus fidèle est proposée d'abord ; un navigateur
       // annonce ce qu'il sait lire.
-      .sources(id, nativePlayer() ? "best=1" : capsParam(), ac.signal)
+      .sources(id, nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"), ac.signal)
       .then((r) => setSources(r.sources))
       .catch(() => !ac.signal.aborted && setSources([]));
     return () => ac.abort();
