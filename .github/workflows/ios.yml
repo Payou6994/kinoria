@@ -1,15 +1,11 @@
 name: ios
 
-# Application Kinoria pour iPhone et iPad : construite sur un Mac de GitHub à chaque changement de ios/, puis publiée
+# Application Kinoria pour iPhone et iPad : construite sur un Mac de GitHub, à la demande, puis publiée
 # dans la version GitHub « ios ». Sans compte Apple Developer configuré (secrets ci-dessous), l'application n'est pas
 # signée : elle s'installe avec un outil de chargement (Sideloadly, AltStore) et un identifiant Apple, qui la signe
-# pour 7 jours. Les minutes macOS comptent dix fois dans le quota GitHub d'un dépôt privé : construction limitée à ios/.
+# pour 7 jours. Les minutes macOS comptent dix fois dans le quota GitHub d'un dépôt privé : construction seulement à
+# la demande (Actions › ios › Run workflow), jamais automatique.
 on:
-  push:
-    branches: [main]
-    paths: ["ios/**", ".github/workflows/ios.yml"]
-  pull_request:
-    paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:

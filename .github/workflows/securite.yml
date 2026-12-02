@@ -69,6 +69,8 @@ jobs:
 
   image:
     name: Image Docker (Trivy)
+    # Construction de l'image : après fusion sur main et chaque lundi, pas à chaque pull request (minutes GitHub).
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
