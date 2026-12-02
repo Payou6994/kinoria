@@ -195,7 +195,8 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 		v := describe(ver, s.versionRules())
 		res, hdr = v.Resolution, v.HDR
 	}
-	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t,
+	// tonemapOff : HDR que le GPU n'a pas su convertir lors d'une conversion précédente (couleurs délavées).
+	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t, "tonemapOff": info.Mode == play.Transcode && hdr != "" && s.play.TonemapFailed(target),
 		"tracks": s.tracksOf(target), "resolution": res, "hdr": hdr})
 }
 
@@ -231,7 +232,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
 		err = s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out}, subsParam(r, t.ID, 0))
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, subsParam(r, t.ID, 0))
 	default:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
@@ -242,6 +243,15 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		playError(w, err)
 	}
+}
+
+// fps lit une cadence de la fiche technique (« 23,976 », « 25 ») ; 0 si elle est illisible.
+func fps(s string) float64 {
+	v, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+	if err != nil || v <= 0 || v > 300 {
+		return 0
+	}
+	return v
 }
 
 // setBitrate annonce le débit du fichier (kb/s, fiche technique) à la session HLS, qui en tire le BANDWIDTH de sa

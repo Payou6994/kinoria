@@ -15,7 +15,7 @@ import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
 import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
-import { capsParam } from "../hevc";
+import { capsParam, hevcParam } from "../hevc";
 
 
 function People({ label, names }: { label: string; names?: string[] }) {
@@ -107,7 +107,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
   // Fiche de la version choisie ; sans choix, celle que l'appareil lit par défaut.
-  const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? "best=1" : capsParam());
+  const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"));
 
   return (
     <article className="title-page">

@@ -146,3 +146,23 @@ func TestHevcAdvice(t *testing.T) {
 		}
 	}
 }
+
+// Navigateur sans HEVC : une version H.264 passe devant une version HEVC (lue sans transcodage), si elle existe.
+func TestPickPrefersH264WithoutHEVC(t *testing.T) {
+	src := func(id int64, codec string, w, h, kbps int) movieSource {
+		return movieSource{Version: source.Version{ID: id, Container: "mkv"}, Tech: source.Tech{VideoCodec: codec, Width: w, Height: h, Bitrate: kbps}}
+	}
+	srcs := []movieSource{src(1, "hevc", 1920, 1080, 6000), src(2, "h264", 1920, 1080, 4000)}
+	if v := sourceViews(srcs, nil, deviceCaps{}, 0); !v[0].Default || v[0].ID != 1 {
+		t.Fatalf("navigateur avec HEVC : %+v", v)
+	}
+	v := sourceViews(srcs, nil, deviceCaps{noHEVC: true}, 0)
+	for _, x := range v {
+		if x.Default && x.ID != 2 {
+			t.Fatalf("sans HEVC, la version H.264 attendue : %+v", v)
+		}
+	}
+	if c := capsOf(httptest.NewRequest("GET", "/x?hevc=0", nil)); !c.noHEVC {
+		t.Fatal("hevc=0 non lu")
+	}
+}

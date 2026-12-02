@@ -38,9 +38,10 @@ type sourceView struct {
 	Bitrate    int      `json:"bitrate,omitempty"` // kb/s
 	Default    bool     `json:"default,omitempty"`
 
-	res, hdr, sound, channels int  // rangs de classement (plus grand = plus fidèle)
-	duration                  int  // secondes, d'après la fiche (0 si inconnue)
-	off                       bool // durée très différente de celle du film : sans doute un autre film ou une version coupée
+	res, hdr, sound, channels int    // rangs de classement (plus grand = plus fidèle)
+	duration                  int    // secondes, d'après la fiche (0 si inconnue)
+	codec                     string // codec vidéo d'après la fiche (« hevc », « h264 »), vide si inconnu
+	off                       bool   // durée très différente de celle du film : sans doute un autre film ou une version coupée
 }
 
 // loadSources renvoie les versions d'un film avec leur fiche technique.
@@ -137,7 +138,7 @@ func channelsName(n int) string {
 
 // describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
 func describe(ver movieSource, rules []catalog.Rule) sourceView {
-	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration}
+	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration, codec: ver.Tech.Clean().VideoCodec}
 	tc := ver.Tech.Clean()
 	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
 	v.Resolution = resolution(tc.Width, tc.Height)
@@ -334,6 +335,7 @@ func distinguish(views []sourceView) {
 // un navigateur annonce le reste par ?caps=4k,dv.
 type deviceCaps struct {
 	all, uhd, dv bool
+	noHEVC       bool // le navigateur ne lit pas le HEVC (?hevc=0) : une version H.264 évite le transcodage
 }
 
 func capsOf(r *http.Request) deviceCaps {
@@ -341,7 +343,7 @@ func capsOf(r *http.Request) deviceCaps {
 	if q.Get("best") == "1" {
 		return deviceCaps{all: true}
 	}
-	var c deviceCaps
+	c := deviceCaps{noHEVC: q.Get("hevc") == "0"}
 	for _, k := range strings.Split(q.Get("caps"), ",") {
 		switch strings.TrimSpace(k) {
 		case "4k":
@@ -360,7 +362,15 @@ func (c deviceCaps) allows(v sourceView) bool {
 
 // pick rend l'index de la version par défaut parmi des versions déjà classées : la première que l'appareil lit,
 // à défaut la plus fidèle (les versions de durée suspecte, classées en dernier, ne sont prises qu'en dernier recours).
+// Un navigateur sans HEVC prend d'abord une version H.264 qu'il lit telle quelle, plutôt qu'un transcodage.
 func (c deviceCaps) pick(views []sourceView) int {
+	if c.noHEVC {
+		for i, v := range views {
+			if c.allows(v) && !v.off && v.codec != "" && v.codec != "hevc" {
+				return i
+			}
+		}
+	}
 	for i, v := range views {
 		if c.allows(v) && !v.off {
 			return i
