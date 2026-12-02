@@ -21,7 +21,7 @@ func TestProgressRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := st.CreateProfile(ctx, u.ID, "Moi")
+	p, err := st.CreateProfile(ctx, u.ID, "Moi", "")
 	if err != nil {
 		t.Fatal(err)
 	}

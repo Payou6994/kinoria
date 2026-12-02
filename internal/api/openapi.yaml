@@ -1566,6 +1566,8 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 30
+                lang:
+                  $ref: "#/components/schemas/Lang"
       responses:
         "201":
           description: Profil créé.
@@ -1583,6 +1585,43 @@ paths:
           $ref: "#/components/responses/Conflict"
 
   /api/profiles/{pid}:
+    put:
+      tags: [Profils]
+      operationId: updateProfile
+      summary: Renommer un profil, changer sa langue
+      parameters:
+        - $ref: "#/components/parameters/ProfileID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 30
+                lang:
+                  $ref: "#/components/schemas/Lang"
+      responses:
+        "200":
+          description: Profil modifié.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Nom déjà pris.
     delete:
       tags: [Profils]
       operationId: deleteProfile
@@ -2625,6 +2664,13 @@ components:
         color:
           type: string
           description: Couleur de l'avatar.
+        lang:
+          $ref: "#/components/schemas/Lang"
+
+    Lang:
+      type: string
+      enum: ["", fr, en]
+      description: Langue de l'interface du profil ; vide, celle de l'appareil.
 
     Title:
       type: object

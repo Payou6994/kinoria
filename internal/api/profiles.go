@@ -39,20 +39,42 @@ func (s *Server) profiles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createProfile(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name string `json:"name"`
+		Lang string `json:"lang"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	p, err := s.st.CreateProfile(r.Context(), currentUser(r).ID, in.Name)
+	p, err := s.st.CreateProfile(r.Context(), currentUser(r).ID, in.Name, in.Lang)
+	profileReply(w, p, err, http.StatusCreated)
+}
+
+// updateProfile : PUT /api/profiles/{pid} — nom et langue de l'interface du profil.
+func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.ownedProfile(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+		Lang string `json:"lang"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	p, err := s.st.UpdateProfile(r.Context(), pid, in.Name, in.Lang)
+	profileReply(w, p, err, http.StatusOK)
+}
+
+func profileReply(w http.ResponseWriter, p *store.Profile, err error, status int) {
 	switch {
 	case errors.Is(err, store.ErrInvalid):
-		http.Error(w, "nom invalide (1 à 30 caractères)", http.StatusBadRequest)
+		http.Error(w, "nom invalide (1 à 30 caractères) ou langue inconnue", http.StatusBadRequest)
 	case errors.Is(err, store.ErrConflict):
 		http.Error(w, "ce nom de profil est déjà pris", http.StatusConflict)
 	case err != nil:
 		fail(w, err)
 	default:
-		w.WriteHeader(http.StatusCreated)
+		w.WriteHeader(status)
 		writeJSON(w, p)
 	}
 }

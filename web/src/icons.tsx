@@ -26,6 +26,8 @@ const paths = {
   tv: "M3.5 6h17v11h-17V6ZM8 21h8M12 17v4",
   list: "M5 6h14M5 12h14M5 18h9",
   warning: "M12 3.5 2.5 20h19L12 3.5ZM12 10v4.5M12 17.3v.01",
+  // Crayon carré (fiche d'un profil, « Gérer les profils ») : maquette, « Profil et langue ».
+  edit: "M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4",
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Profile } from "./api";
+import { setLang } from "./i18n";
 
 const KEY = "kinoria.profile";
 const listeners = new Set<() => void>();
@@ -24,6 +25,8 @@ export function setProfile(p: Profile | null) {
     /* stockage indisponible : le choix vaut pour la session */
   }
   listeners.forEach((l) => l());
+  // Langue du profil (vide : celle de l'appareil) ; sans profil, celle de l'appareil.
+  setLang(p?.lang);
 }
 
 export function useProfile() {
