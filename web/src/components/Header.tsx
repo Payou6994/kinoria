@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { User } from "../api";
+import { api, type User } from "../api";
 import { changeServer } from "../device";
 import { Icon, type IconName } from "../icons";
 import { setProfile, useProfile } from "../profile";
@@ -127,6 +127,7 @@ function AccountMenu({ user }: { user: User }) {
   const profile = useProfile();
   const { path } = useLocation();
   const [open, setOpen] = useState(false);
+  const [exiting, setExiting] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => setOpen(false), [path]);
@@ -144,14 +145,21 @@ function AccountMenu({ user }: { user: User }) {
   }, [open]);
 
   const switchServer = changeServer();
-  const items: [string, () => void][] = [
-    [t("Changer de profil"), () => setProfile(null)],
-    [t("Mon compte"), () => navigate("/compte")],
-    ...(user.isAdmin ? ([[t("Administration"), () => navigate("/admin")]] as [string, () => void][]) : []),
-    ...(switchServer ? ([[t("Changer de serveur"), switchServer]] as [string, () => void][]) : []),
-    [t("À propos"), () => navigate("/a-propos")],
-    [t("Se déconnecter"), () => void signOut()],
-  ];
+  // Profil enfant (ticket #22) : changer de profil demande le mot de passe du compte ; ni compte, ni administration.
+  const kids = !!profile?.maxAge;
+  const items: [string, () => void][] = kids
+    ? [
+        [t("Changer de profil"), () => setExiting(true)],
+        [t("À propos"), () => navigate("/a-propos")],
+      ]
+    : [
+        [t("Changer de profil"), () => setProfile(null)],
+        [t("Mon compte"), () => navigate("/compte")],
+        ...(user.isAdmin ? ([[t("Administration"), () => navigate("/admin")]] as [string, () => void][]) : []),
+        ...(switchServer ? ([[t("Changer de serveur"), switchServer]] as [string, () => void][]) : []),
+        [t("À propos"), () => navigate("/a-propos")],
+        [t("Se déconnecter"), () => void signOut()],
+      ];
 
   return (
     <div className="profile-menu" ref={ref}>
@@ -186,6 +194,42 @@ function AccountMenu({ user }: { user: User }) {
           ))}
         </div>
       )}
+      {exiting && <KidsExit onDone={() => setExiting(false)} />}
+    </div>
+  );
+}
+
+/** Quitter un profil enfant : mot de passe du compte (maquette, « Profil et langue »). */
+function KidsExit({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string>();
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(undefined);
+    try {
+      await api.verifyPassword(password);
+      onDone();
+      setProfile(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  return (
+    <div className="confirm" role="dialog" aria-label={t("Quitter le profil enfant")}>
+      <form className="gate-form" onSubmit={submit}>
+        <span className="lab">{t("Quitter le profil enfant")}</span>
+        <input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label={t("Mot de passe")} />
+        <p className="muted">{t("Mot de passe du compte, pour passer à un autre profil.")}</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="gate-actions">
+          <button className="btn btn-play" type="submit" disabled={!password}>
+            {t("Continuer")}
+          </button>
+          <button className="btn btn-outline" type="button" onClick={onDone}>
+            {t("Annuler")}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -84,6 +84,10 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			http.Error(w, "réservé aux administrateurs", http.StatusForbidden)
 			return
 		}
+		// Profil enfant : pas d'administration, même sur le compte d'un administrateur (ticket #22).
+		if strings.HasPrefix(r.URL.Path, "/api/admin/") && s.kidsRefused(w, r) {
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }

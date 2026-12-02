@@ -12,4 +12,12 @@ export const profiles: Record<string, string> = {
   "Qui regarde ?": "Who's watching?",
   "Modifier {name}": "Edit {name}",
   "Ajouter": "Add",
+  "Profil enfant": "Kids profile",
+  "Âge maximal": "Maximum age",
+  "{n} ans": "{n} years",
+  "Films et séries classés jusqu'à cet âge ; sans classification, seulement les titres « Familial » ou « Enfants ». En direct : chaînes jeunesse. Pas d'administration ; quitter ce profil demande le mot de passe du compte.":
+    "Movies and shows rated up to this age; without a rating, only \"Family\" or \"Kids\" titles. Live TV: kids channels. No administration; leaving this profile asks for the account password.",
+  "Enfant": "Kids",
+  "Quitter le profil enfant": "Leave the kids profile",
+  "Mot de passe du compte, pour passer à un autre profil.": "Account password, to switch to another profile.",
 };

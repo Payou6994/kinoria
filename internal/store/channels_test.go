@@ -18,7 +18,7 @@ func TestChannelsAndFavorites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := st.CreateProfile(ctx, u.ID, "Salon", "")
+	p, err := st.CreateProfile(ctx, u.ID, "Salon", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -49,6 +49,7 @@ type Enrichment struct {
 	Votes       int    // nombre de votes TMDb de la note
 	Lang        string // langue d'origine (ISO 639-1 : fr, en, ja…)
 	Runtime     int    // durée en minutes (films), 0 si inconnue
+	CertAge     int    // âge minimal de la classification (-1 : aucune), profils enfants
 	// People : distribution et réalisation avec leurs identifiants TMDb (noms latins, ticket #23) ; non enregistré.
 	People []Person
 }
@@ -85,10 +86,11 @@ UPDATE titles SET
 	logo = ?, cast_names = ?, directors = ?, trailer = ?, popularity = ?, tmdb_poster = ?,
 	orig_lang   = CASE WHEN ? <> '' THEN ? ELSE orig_lang END,
 	runtime     = CASE WHEN ? > 0 THEN ? ELSE runtime END,
+	cert_age = ?, cert_at = ?,
 	enriched_at = ?
 WHERE id = ?`,
 		e.Description, e.Description, e.Genres, e.Genres, e.Votes, e.Rating, e.Votes, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
-		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, e.Runtime, e.Runtime, now, id)
+		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, e.Runtime, e.Runtime, e.CertAge, now, now, id)
 	return err
 }
 

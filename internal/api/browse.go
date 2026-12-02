@@ -42,13 +42,15 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	}
 	offset, _ := strconv.Atoi(q.Get("offset"))
 	offset = max(offset, 0)
+	v := s.viewer(r)
+	f.MaxAge = v.maxAge // profil enfant : filtré en base, pour que la pagination reste juste
 	items, total, err := s.st.Page(r.Context(), f, sort, browsePage, offset)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	next := offset + len(items)
-	items = s.viewer(r).filter(items) // compte restreint : page filtrée (total approché)
+	items = v.filter(items) // compte restreint : page filtrée (total approché)
 	light(items)
 	s.markNew(r.Context(), items)
 	writeJSON(w, map[string]any{"items": items, "total": total, "next": next})

@@ -433,6 +433,8 @@ func (a *App) enrichLoop(ctx context.Context) {
 		if tm := a.TMDB(); tm != nil {
 			a.enriching.Store(true)
 			tm.Enrich(ctx, a.st)
+			// Classifications d'âge des fiches enrichies avant leur prise en charge (profils enfants, ticket #22).
+			tm.RefreshCerts(ctx, a.st)
 			a.enriching.Store(false)
 		}
 	}
