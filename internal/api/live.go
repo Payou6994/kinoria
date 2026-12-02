@@ -337,43 +337,76 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// Versions de secours de la chaîne (même identifiant de guide, FHD → HD → SD), essayées quand elle ne répond pas.
-	candidates := []store.Channel{c}
+	// Versions de la chaîne (même identifiant de guide) : celles de la même source servent de secours sous la même
+	// connexion (FHD → HD → SD) ; celles d'autres sources prennent le relais quand cette source n'a plus de connexion
+	// libre (plusieurs fournisseurs, ticket #28).
+	var others []store.Channel
 	if vs, err := s.st.ChannelVersions(r.Context(), c); err == nil {
 		viewer := s.viewer(r)
-		slices.SortStableFunc(vs, func(a, b store.Channel) int { return qualityRank(a.Name) - qualityRank(b.Name) })
 		for _, v := range vs {
 			if viewer.allowsChannel(v) {
-				candidates = append(candidates, v)
+				others = append(others, v)
 			}
 		}
 	}
-	open := func() (io.ReadCloser, func(), error) {
-		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)
-		if err != nil {
-			return nil, nil, err
+	tried := map[int64]bool{}
+	for {
+		sid, _ := store.DecodeKey(c.Key)
+		tried[sid] = true
+		candidates := []store.Channel{c}
+		var elsewhere []store.Channel
+		for _, v := range others {
+			if vs, _ := store.DecodeKey(v.Key); vs == sid {
+				candidates = append(candidates, v)
+			} else if !tried[vs] {
+				elsewhere = append(elsewhere, v)
+			}
 		}
-		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte. Coupée ou bloquée par le
-		// fournisseur, la chaîne est rouverte sous la même réservation (play.Resilient : jamais deux connexions).
-		body, err := play.NewResilient(c.Name, versionOpener(src, candidates))
-		if err != nil {
-			release()
-			return nil, nil, err
+		slices.SortStableFunc(candidates[1:], func(a, b store.Channel) int { return qualityRank(a.Name) - qualityRank(b.Name) })
+		ch := c
+		open := func() (io.ReadCloser, func(), error) {
+			release, err := s.liveLease(r, ch.Key, "la chaîne "+ch.Name)
+			if err != nil {
+				return nil, nil, err
+			}
+			// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte. Coupée ou bloquée par
+			// le fournisseur, la chaîne est rouverte sous la même réservation (play.Resilient : jamais deux connexions).
+			body, err := play.NewResilient(ch.Name, versionOpener(src, candidates))
+			if err != nil {
+				release()
+				return nil, nil, err
+			}
+			return body, release, nil
 		}
-		return body, release, nil
-	}
-	if r.URL.Query().Get("direct") == "1" {
-		// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
-		err = s.play.ServeLiveDirect(w, r, strconv.FormatInt(c.Key, 10), open)
-	} else {
-		err = s.play.ServeLive(w, r, strconv.FormatInt(c.Key, 10), open)
-	}
-	var refused errLiveRefused
-	switch {
-	case errors.As(err, &refused):
-		http.Error(w, refused.msg, http.StatusConflict)
-	case err != nil:
-		playError(w, err)
+		if r.URL.Query().Get("direct") == "1" {
+			// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
+			err = s.play.ServeLiveDirect(w, r, strconv.FormatInt(ch.Key, 10), open)
+		} else {
+			err = s.play.ServeLive(w, r, strconv.FormatInt(ch.Key, 10), open)
+		}
+		var refused errLiveRefused
+		busy := errors.As(err, &refused) || errors.Is(err, source.ErrBusy)
+		if busy && !started(w) && len(elsewhere) > 0 {
+			// Même chaîne chez une autre source, la mieux placée dans l'ordre de préférence.
+			slices.SortStableFunc(elsewhere, func(a, b store.Channel) int {
+				sa, _ := store.DecodeKey(a.Key)
+				sb, _ := store.DecodeKey(b.Key)
+				if d := s.app.SourceRank(sa) - s.app.SourceRank(sb); d != 0 {
+					return d
+				}
+				return qualityRank(a.Name) - qualityRank(b.Name)
+			})
+			slog.Info("direct : source occupée, autre source", "chaîne", c.Name, "version", elsewhere[0].Name)
+			c = elsewhere[0]
+			continue
+		}
+		switch {
+		case errors.As(err, &refused):
+			http.Error(w, refused.msg, http.StatusConflict)
+		case err != nil:
+			playError(w, err)
+		}
+		return
 	}
 }
 

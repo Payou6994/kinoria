@@ -206,42 +206,66 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	info, tc, target, err := s.plan(r, t, src)
-	if err != nil {
-		playError(w, err)
-		return
-	}
 	label := fmt.Sprintf("le film « %s »", t.Name)
 	r, done, ok := s.track(w, r, fmt.Sprintf("%d:movie:%d", userID(r), t.ID), label, store.HistoryEntry{Kind: "movie", TitleID: t.ID, Name: t.Name})
 	if !ok {
 		return
 	}
 	defer done()
-	release, ok := s.lease(w, r, fmt.Sprintf("movie:%d", t.ID), label)
-	if !ok {
+	// Une source occupée ou qui refuse le flux : bascule sur le même film chez une autre source (failover.go).
+	tried := map[int64]bool{}
+	for {
+		info, tc, target, err := s.plan(r, t, src)
+		if err != nil {
+			playError(w, err)
+			return
+		}
+		sid := refSource(target)
+		release, msg, busy := s.tryLease(r, fmt.Sprintf("movie:%d", t.ID), label, sid)
+		if release == nil {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
+				r = withSource(r, alt)
+				continue
+			}
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
+		err = s.serveMovie(w, r, t, src, info, tc, target)
+		release()
+		if errors.Is(err, source.ErrBusy) && !started(w) {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); ok {
+				r = withSource(r, alt)
+				continue
+			}
+		}
+		if err != nil {
+			playError(w, err)
+		}
 		return
 	}
-	defer release()
+}
+
+// serveMovie lit un film selon le mode choisi (direct, conversion, transcodage).
+func (s *Server) serveMovie(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, info play.Info, tc source.Tech, target source.Ref) error {
 	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 	start = max(start, 0)
 	switch info.Mode {
 	case play.Direct:
-		err = play.ServeDirect(w, r, src, target)
+		return play.ServeDirect(w, r, src, target)
 	case play.Transcode:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
-		err = s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
+		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
 			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, subsParam(r, t.ID, 0))
 	default:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String()) // traitement du son, repris par la session HLS (libellé)
 		setBitrate(w, tc.Bitrate)
-		err = s.play.ServeRemux(w, r, src, target, start, audio, out, subsParam(r, t.ID, 0))
-	}
-	if err != nil {
-		playError(w, err)
+		return s.play.ServeRemux(w, r, src, target, start, audio, out, subsParam(r, t.ID, 0))
 	}
 }
 

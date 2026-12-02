@@ -370,44 +370,68 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 // episodeStream : GET /api/titles/{id}/episodes/{eid}/stream
 func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
-	t, src, ep, _, ok := s.episodeOf(w, r)
+	t, src, ep0, _, ok := s.episodeOf(w, r)
 	if !ok {
 		return
 	}
-	s.useVersion(r, t, src, ep)
 	// Une seule lecture par série et par utilisateur : passer à l'épisode suivant ne compte pas double.
-	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep))
+	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep0))
 	r, done, ok := s.track(w, r, fmt.Sprintf("%d:series:%d", userID(r), t.ID), label,
-		store.HistoryEntry{Kind: "series", TitleID: t.ID, Name: t.Name, Detail: episodeLabel(ep)})
+		store.HistoryEntry{Kind: "series", TitleID: t.ID, Name: t.Name, Detail: episodeLabel(ep0)})
 	if !ok {
 		return
 	}
 	defer done()
-	release, ok := s.lease(w, r, fmt.Sprintf("series:%d", t.ID), label)
-	if !ok {
+	// Source occupée ou qui refuse le flux : même épisode chez une autre source (failover.go).
+	tried := map[int64]bool{}
+	for {
+		ep := *ep0
+		s.useVersion(r, t, src, &ep)
+		target := episodeTarget(&ep)
+		sid := refSource(target)
+		release, msg, busy := s.tryLease(r, fmt.Sprintf("series:%d", t.ID), label, sid)
+		if release == nil {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
+				r = withSource(r, alt)
+				continue
+			}
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
+		err := s.serveEpisode(w, r, t, src, &ep)
+		release()
+		if errors.Is(err, source.ErrBusy) && !started(w) {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); ok {
+				r = withSource(r, alt)
+				continue
+			}
+		}
+		if err != nil {
+			playError(w, err)
+		}
 		return
 	}
-	defer release()
-	var err error
+}
+
+// serveEpisode lit un épisode : fichier d'origine (lecteur natif, MP4), sinon conversion.
+func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, ep *source.Episode) error {
 	// direct=1 : lecteur natif (Kinoria TV), fichier d'origine sans conversion.
 	if episodeMode(ep) == play.Direct || r.URL.Query().Get("direct") == "1" {
-		err = play.ServeDirect(w, r, src, episodeTarget(ep))
-	} else {
-		start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
-		target := episodeTarget(ep)
-		audio := s.audioParam(r, target)
-		var tc source.Tech
-		if ep.Tech != nil {
-			tc = *ep.Tech
-		}
-		out := s.appleAudio(r, target, audio, tc)
-		w.Header().Set("Kinoria-Audio", out.String())
-		setBitrate(w, tc.Bitrate)
-		err = s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
+		return play.ServeDirect(w, r, src, episodeTarget(ep))
 	}
-	if err != nil {
-		playError(w, err)
+	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
+	target := episodeTarget(ep)
+	audio := s.audioParam(r, target)
+	var tc source.Tech
+	if ep.Tech != nil {
+		tc = *ep.Tech
 	}
+	out := s.appleAudio(r, target, audio, tc)
+	w.Header().Set("Kinoria-Audio", out.String())
+	setBitrate(w, tc.Bitrate)
+	return s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
 }
 
 func episodeTarget(ep *source.Episode) source.Ref {

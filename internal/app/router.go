@@ -58,6 +58,10 @@ func (r router) Episodes(ctx context.Context, seriesKey int64) ([]source.Episode
 	eps, err := src.Episodes(ctx, k)
 	for i := range eps {
 		eps[i].ID = store.EncodeKey(sid, eps[i].ID)
+		// L'UUID sert à ouvrir l'épisode (Ref.ID) : marqué de la même source quand c'est l'identifiant numérique.
+		if n, err := strconv.ParseInt(eps[i].UUID, 10, 64); err == nil {
+			eps[i].UUID = strconv.FormatInt(store.EncodeKey(sid, n), 10)
+		}
 	}
 	return eps, err
 }

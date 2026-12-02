@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"kinoria/internal/store"
 )
 
 // leaseGrace : une lecture qui vient de fermer sa dernière requête reste « en cours » ce temps-là pour elle-même.
@@ -27,10 +29,12 @@ type streamLeases struct {
 	m      map[string]int       // clé de lecture → requêtes ouvertes
 	who    map[string]holder    // clé de lecture → qui regarde quoi (message quand tout est pris)
 	recent map[string]time.Time // clé de lecture → fermeture de sa dernière requête
+	sids   map[string]int64     // clé de lecture → source (n° 1, 2…) de la connexion, pour les lectures fermées
 }
 
 // holder décrit une lecture en cours : utilisateur et titre ou chaîne.
 type holder struct {
+	sid   int64 // source dont la lecture occupe une connexion (plusieurs fournisseurs, ticket #28)
 	uid   int64
 	user  string
 	what  string // « le film « Inception » », « la chaîne TF1 »…
@@ -43,23 +47,35 @@ func (l *streamLeases) active() int {
 	return len(l.m)
 }
 
-// acquire réserve une lecture ; faux si la limite est atteinte (max ≤ 0 : pas de limite). h décrit la lecture pour
-// les autres spectateurs (gardé tant qu'elle dure).
+// acquire réserve une lecture ; faux si la limite de sa source (h.sid) est atteinte (max ≤ 0 : pas de limite). h décrit
+// la lecture pour les autres spectateurs (gardé tant qu'elle dure).
 func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.m == nil {
-		l.m, l.who = map[string]int{}, map[string]holder{}
+		l.m, l.who, l.sids = map[string]int{}, map[string]holder{}, map[string]int64{}
 	}
-	if l.m[key] == 0 && max > 0 && len(l.m) >= max {
+	if l.m[key] == 0 && max > 0 && l.countSource(h.sid) >= max {
 		return false
 	}
 	if l.m[key] == 0 {
 		h.since = time.Now()
 		l.who[key] = h
+		l.sids[key] = h.sid
 	}
 	l.m[key]++
 	return true
+}
+
+// countSource compte les lectures en cours chez une source (verrou tenu).
+func (l *streamLeases) countSource(sid int64) int {
+	n := 0
+	for _, h := range l.who {
+		if h.sid == sid {
+			n++
+		}
+	}
+	return n
 }
 
 // userCount compte les lectures en cours ouvertes par un compte.
@@ -89,11 +105,13 @@ func (s *Server) userLimit(r *http.Request, key string) string {
 }
 
 // busyMessage explique un refus : qui occupe les connexions, et quoi. others : connexions prises hors de Kinoria.
-func (l *streamLeases) busyMessage(max int, detail bool) string {
+func (l *streamLeases) busyMessage(sid int64, max int, detail bool) string {
 	l.mu.Lock()
 	var hs []holder
 	for _, h := range l.who {
-		hs = append(hs, h)
+		if h.sid == sid {
+			hs = append(hs, h)
+		}
 	}
 	l.mu.Unlock()
 	sort.Slice(hs, func(i, j int) bool { return hs[i].since.Before(hs[j].since) })
@@ -164,44 +182,52 @@ func (l *streamLeases) release(key string) {
 	}
 }
 
-// lease réserve une lecture pour la requête ; en cas de refus, la réponse est déjà écrite et ok vaut faux.
-// label décrit la lecture pour les autres spectateurs (« le film « Inception » »).
-func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label string) (release func(), ok bool) {
+// lease réserve une lecture chez la source sid pour la requête ; en cas de refus, la réponse est déjà écrite et ok
+// vaut faux. label décrit la lecture pour les autres spectateurs (« le film « Inception » »).
+func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label string, sid int64) (release func(), ok bool) {
+	release, msg, _ := s.tryLease(r, what, label, sid)
+	if release == nil {
+		http.Error(w, msg, http.StatusConflict)
+		return nil, false
+	}
+	return release, true
+}
+
+// tryLease réserve une lecture chez la source sid ; sinon rend le message du refus et busy (vrai : la source est
+// occupée, une autre source peut prendre le relais ; faux : limite propre au compte Kinoria).
+func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (release func(), msg string, busy bool) {
 	u := currentUser(r)
 	uid, name := int64(0), "quelqu'un"
 	if u != nil {
 		uid, name = u.ID, u.Username
 	}
-	key := fmt.Sprintf("%d:%s", uid, what)
+	key := fmt.Sprintf("%d:%d:%s", uid, sid, what)
 	if msg := s.userLimit(r, key); msg != "" {
-		http.Error(w, msg, http.StatusConflict)
-		return nil, false
+		return nil, msg, false
 	}
 	if !s.streams.holds(key) {
 		// Nouvelle lecture avec une source Xtream : le compte compte toutes les connexions de l'abonnement, y compris
 		// celles que Kinoria ne voit pas (TV en direct, autres appareils). On vérifie qu'il en reste une.
-		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 &&
-			acc.ActiveCons-s.streams.recentlyClosed() >= acc.MaxConnections {
-			http.Error(w, s.streams.busyMessage(acc.MaxConnections, isAdmin(r)), http.StatusConflict)
-			return nil, false
+		if acc, err := s.app.AccountFor(r.Context(), sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
+			acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
+			return nil, s.streams.busyMessage(sid, acc.MaxConnections, isAdmin(r)), true
 		}
 	}
-	max := s.app.StreamLimit(r.Context())
-	if !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
-		http.Error(w, s.streams.busyMessage(max, isAdmin(r)), http.StatusConflict)
-		return nil, false
+	max := s.app.StreamLimitFor(r.Context(), sid)
+	if !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
+		return nil, s.streams.busyMessage(sid, max, isAdmin(r)), true
 	}
-	return func() { s.streams.release(key) }, true
+	return func() { s.streams.release(key) }, "", false
 }
 
 // recentlyClosed compte les lectures fermées par Kinoria depuis moins de accountLag et pas reprises depuis : le
 // fournisseur les compte peut-être encore parmi les connexions actives.
-func (l *streamLeases) recentlyClosed() int {
+func (l *streamLeases) recentlyClosed(sid int64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := 0
 	for k, at := range l.recent {
-		if l.m[k] == 0 && time.Since(at) < accountLag {
+		if l.m[k] == 0 && l.sids[k] == sid && time.Since(at) < accountLag {
 			n++
 		}
 	}
@@ -229,17 +255,18 @@ func (s *Server) liveLease(r *http.Request, channel int64, label string) (func()
 	}
 	// On vérifie qu'il reste une connexion à l'abonnement (TV ou autre appareil hors Kinoria), sans compter les
 	// lectures que Kinoria vient de fermer (zapping, autre film) : le fournisseur les compte encore un moment.
+	sid, _ := store.DecodeKey(channel)
 	if !s.streams.holds(key) {
-		if acc, err := s.app.FreshAccount(r.Context()); err == nil && acc != nil && acc.MaxConnections > 0 &&
-			acc.ActiveCons-s.streams.recentlyClosed() >= acc.MaxConnections {
-			return nil, errLiveRefused{s.streams.busyMessage(acc.MaxConnections, isAdmin(r))}
+		if acc, err := s.app.AccountFor(r.Context(), sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
+			acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
+			return nil, errLiveRefused{s.streams.busyMessage(sid, acc.MaxConnections, isAdmin(r))}
 		}
 	}
-	max := s.app.StreamLimit(r.Context())
+	max := s.app.StreamLimitFor(r.Context(), sid)
 	deadline := time.Now().Add(liveWait)
-	for !s.streams.acquire(key, max, holder{uid: uid, user: name, what: label}) {
+	for !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
 		if time.Now().After(deadline) || r.Context().Err() != nil {
-			return nil, errLiveRefused{s.streams.busyMessage(max, isAdmin(r))}
+			return nil, errLiveRefused{s.streams.busyMessage(sid, max, isAdmin(r))}
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
