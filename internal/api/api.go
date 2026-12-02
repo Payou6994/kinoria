@@ -458,20 +458,21 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	s.titlesJSON(w, r, items, err)
 }
 
-// Version et Built : version du serveur (commit) et date de construction, fixées à la construction de l'image
-// (-ldflags "-X kinoria/internal/api.Version=… -X kinoria/internal/api.Built=…") ; « dev » en local.
+// Version, Commit et Built : version du serveur (1.0.0 pour une version publiée, edge-<commit> pour main, « dev » en
+// local), commit et date de construction, fixés à la construction de l'image (-ldflags "-X kinoria/internal/api.…").
 var (
 	Version = "dev"
+	Commit  = ""
 	Built   = ""
 )
 
 // about : GET /api/about — version du serveur, pour la page « À propos ».
 func (s *Server) about(w http.ResponseWriter, r *http.Request) {
-	v := Version
-	if len(v) > 7 {
-		v = v[:7] // commit court
+	c := Commit
+	if len(c) > 7 {
+		c = c[:7] // commit court
 	}
-	writeJSON(w, map[string]string{"version": v, "built": Built})
+	writeJSON(w, map[string]string{"version": Version, "commit": c, "built": Built})
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

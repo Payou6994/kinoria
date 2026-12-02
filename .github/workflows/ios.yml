@@ -21,6 +21,12 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # étiquettes vX.Y.Z : numéro de version de l'application
+      - name: Version
+        run: |
+          v=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
+          echo "KINORIA_VERSION=${v#v}" >> "$GITHUB_ENV"
 
       - name: Projet Xcode (XcodeGen)
         run: |
@@ -34,7 +40,7 @@ jobs:
           xcodebuild -project Kinoria.xcodeproj -scheme Kinoria -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath build/Kinoria.xcarchive \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION="$KINORIA_VERSION" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             archive | tail -n 40
           mkdir -p build/Payload

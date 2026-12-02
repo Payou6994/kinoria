@@ -124,6 +124,9 @@ docker compose -f compose.example.yaml pull kinoria
 docker compose -f compose.example.yaml up -d kinoria
 ```
 
+Versions: `latest` follows the released versions (`1.0.0`, `1.1.0`…, see the GitHub releases and their notes);
+`edge` follows the `main` branch between releases, for testing. Pin a version with `ghcr.io/payou6994/kinoria:1.0`.
+
 Seul le conteneur Kinoria est recréé ; la base est migrée automatiquement au démarrage.
 
 ### Sauvegarde

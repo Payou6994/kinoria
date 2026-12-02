@@ -412,7 +412,7 @@ export function PersonPage({ name }: { name: string }) {
 }
 /** Page « À propos » (maquette, rubrique « À propos ») : version du serveur et de l'application, adresse, lecture. */
 export function AboutPage() {
-  const [about, setAbout] = useState<{ version: string; built?: string } | null>(null);
+  const [about, setAbout] = useState<{ version: string; commit?: string; built?: string } | null>(null);
   useEffect(() => {
     const ac = new AbortController();
     api.about(ac.signal).then(setAbout).catch(() => setAbout({ version: t("inconnue") }));
@@ -431,6 +431,7 @@ export function AboutPage() {
               <dt>{t("Serveur")}</dt>
               <dd>
                 {about ? about.version : "…"}
+                {about?.commit && !about.version.includes(about.commit) ? ` (${about.commit})` : ""}
                 {built && !isNaN(built.getTime()) ? ` · ${built.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })}` : ""}
               </dd>
             </div>
