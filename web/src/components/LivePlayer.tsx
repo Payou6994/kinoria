@@ -5,7 +5,7 @@ import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
-import { nativePlayer, tvApp, type NativeResult } from "../device";
+import { androidApp, nativePlayer, tvApp, type NativeResult } from "../device";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
 
 // Lecteur de TV en direct : plein écran, zapping dans la liste d'où l'on vient (catégorie ou favoris).
@@ -99,9 +99,9 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   );
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
-  // Kinoria TV : la chaîne est lue par le lecteur natif, telle quelle (son 5.1 d'origine, désentrelacement par la
-  // TV) ; les touches chaîne + / − du lecteur reviennent ici pour zapper dans la même liste.
-  const native = tvApp ? nativePlayer() : undefined;
+  // Kinoria TV et Android : la chaîne est lue par le lecteur natif, telle quelle (son 5.1 d'origine, désentrelacement
+  // par l'appareil) ; chaîne + / − (ou un glissement sur téléphone) reviennent ici pour zapper dans la même liste.
+  const native = tvApp || androidApp ? nativePlayer() : undefined;
   const nativeFor = useRef(0);
   const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
   nativeDone.current = (r) => {

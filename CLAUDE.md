@@ -23,7 +23,8 @@ Réponses, commentaires de code et documentation en français ; messages de comm
   `source.Source` ; les flux suivent la redirection vers le serveur de diffusion, réutilisée entre les sauts.
 - `internal/play` : lecture directe (MP4, Range relayé) ou remux ffmpeg à la volée (MKV/TS → MP4 fragmenté, son AAC).
 - `internal/api` : routes HTTP, authentification par cookie de session (bcrypt), administration (`/api/admin/*`).
-- `tv/` : application Kinoria TV (Kotlin, une activité WebView plein écran) pour Fire TV / Android TV. Touches de la
+- `tv/` : application Android (Kotlin, une activité WebView plein écran) : interface TV sur Fire TV / Android TV,
+  interface tactile sur téléphone et tablette (`isTelevision()`, identifiant « KinoriaAndroid », pont « KinoriaApp »). Touches de la
   télécommande traduites pour l'interface (lecture/pause = k, avance = l, retour = j ; Retour passe d'abord par
   `window.kinoriaBack`), évènements `kinoria-hide` / `kinoria-show` à la mise en arrière-plan. APK signé construit par
   `.github/workflows/tv.yml` (secrets KINORIA_TV_KEYSTORE / KINORIA_TV_PASSWORD), publié dans la version GitHub « tv ».

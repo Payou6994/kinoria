@@ -336,7 +336,7 @@ function Dashboard() {
         )}
       </div>
       <div className="panel">
-        <h3>Application TV</h3>
+        <h3>Application Android</h3>
         {s.tvApp ? (
           <>
             <p>
@@ -344,13 +344,17 @@ function Dashboard() {
               Options pour les développeurs › Applications de sources inconnues, puis y saisir :
             </p>
             <p className="tv-install-url">{`${location.origin}/kinoria-tv.apk`}</p>
+            <p>
+              Sur un téléphone ou une tablette Android : ouvrir cette adresse dans le navigateur et autoriser l'installation
+              d'applications provenant de ce navigateur. La même application prend l'interface tactile.
+            </p>
             <p className="muted">
               Version du {new Date(s.tvApp.built).toLocaleDateString("fr-FR")} · {(s.tvApp.size / 1048576).toFixed(1)} Mo. Au premier lancement,
               saisir l'adresse du serveur : {location.origin}
             </p>
           </>
         ) : (
-          <p className="muted">Cette installation ne contient pas l'application TV.</p>
+          <p className="muted">Cette installation ne contient pas l'application Android.</p>
         )}
       </div>
       <div className="panel">
