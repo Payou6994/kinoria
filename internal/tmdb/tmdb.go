@@ -51,6 +51,7 @@ type details struct {
 		Name string `json:"name"`
 	} `json:"genres"`
 	CreatedBy []struct {
+		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"created_by"`
 	Images struct {
@@ -61,9 +62,11 @@ type details struct {
 	} `json:"images"`
 	Credits struct {
 		Cast []struct {
+			ID   int64  `json:"id"`
 			Name string `json:"name"`
 		} `json:"cast"`
 		Crew []struct {
+			ID   int64  `json:"id"`
 			Name string `json:"name"`
 			Job  string `json:"job"`
 		} `json:"crew"`
@@ -124,20 +127,20 @@ func langRank(lang string, fr, en, other int) int {
 	}
 	return other
 }
-func (d *details) people() (cast, directors []string) {
+func (d *details) people() (cast, directors []store.Person) {
 	for i, c := range d.Credits.Cast {
 		if i == 10 {
 			break
 		}
-		cast = append(cast, c.Name)
+		cast = append(cast, store.Person{ID: c.ID, Name: c.Name})
 	}
 	for _, c := range d.Credits.Crew {
 		if c.Job == "Director" {
-			directors = append(directors, c.Name)
+			directors = append(directors, store.Person{ID: c.ID, Name: c.Name})
 		}
 	}
 	for _, c := range d.CreatedBy {
-		directors = append(directors, c.Name)
+		directors = append(directors, store.Person{ID: c.ID, Name: c.Name})
 	}
 	if len(directors) > 3 {
 		directors = directors[:3]
@@ -201,7 +204,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		cast, dirs := d.people()
 		e := &store.Enrichment{
 			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
-			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
+			Cast: personNames(cast), Directors: personNames(dirs), People: append(cast, dirs...), Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
 			Lang: d.OriginalLang, Runtime: d.Runtime, CertAge: d.ReleaseDates.age(),
 		}
 		if kind == "series" {
@@ -275,6 +278,9 @@ func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 						batchFailed++
 						mu.Unlock()
 						continue
+					}
+					if e != nil {
+						c.latinize(ctx, st, e) // noms en caractères latins (ticket #23)
 					}
 					if err := st.SetEnriched(ctx, t.ID, e); err != nil {
 						slog.Error("tmdb: écriture", "id", t.ID, "err", err)
