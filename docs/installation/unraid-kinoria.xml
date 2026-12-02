@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Modèle Unraid de Kinoria (Docker › Add Container › Template). Guide : docs/installation/unraid.md -->
+<Container version="2">
+  <Name>kinoria</Name>
+  <Repository>ghcr.io/payou6994/kinoria:latest</Repository>
+  <Registry>https://github.com/Payou6994/kinoria/pkgs/container/kinoria</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Payou6994/kinoria/issues</Support>
+  <Project>https://github.com/Payou6994/kinoria</Project>
+  <Overview>Interface de streaming auto-hébergée pour les films, séries et chaînes d'un compte Xtream Codes : fiches TMDb, versions 4K et HDR, profils, reprise de lecture, applications TV, Android et iPhone qui lisent le fichier d'origine. Tout se règle dans l'interface au premier démarrage.</Overview>
+  <Category>MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/Payou6994/kinoria/main/web/public/icons/icon-512.png</Icon>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <Config Name="Interface web" Target="8080" Default="8085" Mode="tcp" Description="Port de l'interface et de l'API" Type="Port" Display="always" Required="true" Mask="false">8085</Config>
+  <Config Name="Données" Target="/data" Default="/mnt/user/appdata/kinoria" Mode="rw" Description="Base de Kinoria (kinoria.db) : le seul dossier à sauvegarder. Doit appartenir à 99:100." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/kinoria</Config>
+  <Config Name="Fuseau horaire" Target="TZ" Default="Europe/Paris" Mode="" Description="Fuseau horaire (guide des programmes, historique)" Type="Variable" Display="always" Required="false" Mask="false">Europe/Paris</Config>
+  <Config Name="GPU Intel" Target="/dev/dri" Default="" Mode="" Description="Facultatif : /dev/dri pour le transcodage matériel (ajouter --group-add GID aux paramètres, GID de /dev/dri/renderD128 : ls -ln /dev/dri)" Type="Device" Display="advanced" Required="false" Mask="false"></Config>
+</Container>
