@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"kinoria/internal/source"
 )
@@ -47,7 +48,15 @@ func (s fakeDirectStream) Open(_ context.Context, rng string) (*http.Response, e
 	return &http.Response{StatusCode: 206, Header: h, Body: io.NopCloser(body)}, nil
 }
 
+// fastResume : reprises sans attente pendant les tests.
+func fastResume(t *testing.T) {
+	saved := resumeBackoff
+	resumeBackoff = []time.Duration{time.Millisecond}
+	t.Cleanup(func() { resumeBackoff = saved })
+}
+
 func TestServeDirectRanges(t *testing.T) {
+	fastResume(t)
 	const data = "0123456789abcdefghij"
 	cases := []struct {
 		rng, body, cr string

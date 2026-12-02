@@ -132,7 +132,39 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, end, size))
 	}
 	w.WriteHeader(status)
-	_, _ = io.Copy(w, resp.Body)
+	n, err := io.Copy(w, resp.Body)
+	// Réponse partielle coupée en cours par le fournisseur : on redemande la suite (même connexion libérée d'abord),
+	// pour que ffmpeg reçoive tous les octets annoncés sans relancer lui-même la lecture.
+	if status != http.StatusPartialContent || length <= 0 || r.Context().Err() != nil {
+		return
+	}
+	pos, end := from+n, from+length-1
+	body := resp.Body
+	for tries := 0; pos <= end && tries < directRetries; tries++ {
+		if err == nil {
+			err = io.ErrUnexpectedEOF
+		}
+		slog.Warn("relais : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
+		body.Close()
+		if !resumeWait(r.Context(), tries) {
+			return
+		}
+		next, oerr := t.stream.Open(r.Context(), fmt.Sprintf("bytes=%d-%d", pos, end))
+		if oerr != nil {
+			slog.Warn("relais : reprise impossible", "octet", pos, "err", oerr)
+			return
+		}
+		if first, _, _ := responseSpan(next); next.StatusCode != http.StatusPartialContent || first != pos {
+			next.Body.Close()
+			slog.Warn("relais : reprise refusée par le fournisseur", "statut", next.StatusCode)
+			return
+		}
+		body = next.Body
+		var m int64
+		m, err = io.Copy(w, io.LimitReader(body, end-pos+1))
+		pos += m
+	}
+	body.Close()
 }
 
 // rangeStart lit le premier octet demandé dans « bytes=N-… » (0 si absent ou illisible).
