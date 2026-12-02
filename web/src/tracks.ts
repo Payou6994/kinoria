@@ -1,3 +1,5 @@
+import { currentLang, t } from "./i18n";
+
 /** Pistes audio et sous-titres annoncées par le serveur (lues par ffmpeg au démarrage d'une conversion). */
 export interface Track {
   kind: "audio" | "subtitle";
@@ -20,17 +22,24 @@ const iso2: Record<string, string> = {
   cze: "cs", hun: "hu", ron: "ro", rum: "ro",
 };
 
-let names: Intl.DisplayNames | undefined;
-try {
-  names = new Intl.DisplayNames(["fr"], { type: "language" });
-} catch {
-  names = undefined;
+// Noms des langues dans la langue de l'interface (un formateur par langue).
+const names = new Map<string, Intl.DisplayNames | undefined>();
+function displayNames(): Intl.DisplayNames | undefined {
+  const l = currentLang();
+  if (!names.has(l)) {
+    try {
+      names.set(l, new Intl.DisplayNames([l], { type: "language" }));
+    } catch {
+      names.set(l, undefined);
+    }
+  }
+  return names.get(l);
 }
 
 export function languageName(code?: string): string {
-  if (!code) return "Langue inconnue";
+  if (!code) return t("Langue inconnue");
   const c = iso2[code] ?? code;
-  const n = names?.of(c);
+  const n = displayNames()?.of(c);
   return n && n !== c ? n.charAt(0).toUpperCase() + n.slice(1) : code.toUpperCase();
 }
 
@@ -58,7 +67,7 @@ function channels(c?: string) {
   if (!c) return "";
   if (c.startsWith("5.1")) return "5.1";
   if (c.startsWith("7.1")) return "7.1";
-  if (c === "stereo") return "stéréo";
+  if (c === "stereo") return t("stéréo");
   if (c === "mono") return "mono";
   return c;
 }
@@ -112,11 +121,11 @@ export function isTextSubtitle(t: Track): boolean {
 }
 
 /** « Français · Forcés » */
-export function subtitleLabel(t: Track): string {
-  const lang = languageName(t.lang);
-  const title = trackTitle(t, lang);
-  const forced = t.forced && !/forc/i.test(title);
-  return [lang, title, forced ? "forcés" : ""].filter(Boolean).join(" · ");
+export function subtitleLabel(tk: Track): string {
+  const lang = languageName(tk.lang);
+  const title = trackTitle(tk, lang);
+  const forced = tk.forced && !/forc/i.test(title);
+  return [lang, title, forced ? t("forcés") : ""].filter(Boolean).join(" · ");
 }
 
 const SUB_PREF = "kinoria.subtitleLang"; // code de langue, ou « off »

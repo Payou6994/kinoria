@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -196,6 +197,19 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	// Assistant déjà fait : refus immédiat, sans calcul de mot de passe (bcrypt) qu'un inconnu pourrait multiplier.
+	if n, err := s.st.UserCount(r.Context()); err != nil || n > 0 {
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		http.Error(w, store.ErrAlreadySetup.Error(), http.StatusConflict)
+		return
+	}
+	if !takeSlot(r) {
+		return
+	}
+	defer releaseSlot()
 	u, err := s.st.Setup(r.Context(), in.Username, in.Password)
 	switch {
 	case errors.Is(err, store.ErrAlreadySetup):
@@ -225,22 +239,23 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// ailleurs ; un appareil qui essaie beaucoup d'identifiants est freiné à part.
 	ip := clientIP(r)
 	key := ip + "|" + strings.ToLower(strings.TrimSpace(in.Username))
-	if d := max(s.limit.blocked(key), s.limit.blocked("ip:"+ip)); d > 0 {
-		w.Header().Set("Retry-After", d.Round(time.Second).String())
+	user := "user:" + strings.ToLower(strings.TrimSpace(in.Username))
+	if d := max(s.limit.blocked(key), s.limit.blocked("ip:"+ip), s.limit.blocked(user)); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
 		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
 		return
 	}
 	// Vérifications de mot de passe (bcrypt, coûteuses) limitées en parallèle : un afflux d'essais ne sature pas le NAS.
-	select {
-	case loginSlots <- struct{}{}:
-		defer func() { <-loginSlots }()
-	case <-r.Context().Done():
+	if !takeSlot(r) {
 		return
 	}
+	defer releaseSlot()
 	u, err := s.st.Authenticate(r.Context(), in.Username, in.Password)
 	if errors.Is(err, store.ErrBadCredential) {
 		s.limit.failed(key)
 		s.limit.failedN("ip:"+ip, 20)
+		// Par identifiant, toutes adresses confondues : des essais venus de nombreuses adresses sont freinés aussi.
+		s.limit.failedN(user, 50)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
@@ -249,6 +264,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.limit.reset(key)
+	s.limit.reset("ip:" + ip)
 	if err := s.startSession(w, r, u); err != nil {
 		fail(w, err)
 		return
@@ -259,6 +275,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.st.DeleteSession(r.Context(), c.Value)
+	}
+	if u := currentUser(r); u != nil {
+		s.tokens.revoke(u.ID) // jetons de lecture du lecteur natif : ils ne survivent pas à la session
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- effacement du cookie, mêmes attributs
 	w.WriteHeader(http.StatusNoContent)
@@ -277,10 +296,25 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	if _, err := s.st.Authenticate(r.Context(), u.Username, in.Current); err != nil {
+	// Essais du mot de passe actuel limités (session volée : pas de recherche du mot de passe par ce biais).
+	key := "pwd:" + strconv.FormatInt(u.ID, 10)
+	if d := s.limit.blocked(key); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
+		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
+		return
+	}
+	if !takeSlot(r) {
+		return
+	}
+	_, err := s.st.Authenticate(r.Context(), u.Username, in.Current)
+	releaseSlot()
+	if err != nil {
+		s.limit.failed(key)
 		http.Error(w, "mot de passe actuel incorrect", http.StatusForbidden)
 		return
 	}
+	s.limit.reset(key)
+	s.tokens.revoke(u.ID)
 	if err := s.st.SetPassword(r.Context(), u.ID, in.New); err != nil {
 		if errors.Is(err, store.ErrWeakPassword) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -295,3 +329,15 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// takeSlot réserve une des places de calcul de mot de passe (bcrypt, coûteux) ; faux si la requête est abandonnée.
+func takeSlot(r *http.Request) bool {
+	select {
+	case loginSlots <- struct{}{}:
+		return true
+	case <-r.Context().Done():
+		return false
+	}
+}
+
+func releaseSlot() { <-loginSlots }

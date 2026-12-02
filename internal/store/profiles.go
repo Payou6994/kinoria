@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -12,6 +13,15 @@ type Profile struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	Lang  string `json:"lang"` // langue de l'interface : fr, en ; vide : celle de l'appareil
+}
+
+// Langs : langues de l'interface.
+var Langs = []string{"fr", "en"}
+
+// validLang : langue connue, ou vide (celle de l'appareil).
+func validLang(l string) bool {
+	return l == "" || slices.Contains(Langs, l)
 }
 
 var (
@@ -24,7 +34,7 @@ var (
 var palette = []string{"#f5f2e9", "#a98bff", "#5fd4ff", "#ffc857", "#8fd694", "#c9b8a0"}
 
 func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name FROM profiles WHERE user_id = ? ORDER BY id`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, lang FROM profiles WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +42,7 @@ func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
 	out := []Profile{}
 	for rows.Next() {
 		var p Profile
-		if err := rows.Scan(&p.ID, &p.Name); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Lang); err != nil {
 			return nil, err
 		}
 		p.Color = palette[int(p.ID-1)%len(palette)]
@@ -41,12 +51,12 @@ func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) CreateProfile(ctx context.Context, userID int64, name string) (*Profile, error) {
+func (s *Store) CreateProfile(ctx context.Context, userID int64, name, lang string) (*Profile, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 30 {
+	if name == "" || len([]rune(name)) > 30 || !validLang(lang) {
 		return nil, ErrInvalid
 	}
-	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, created_at) VALUES (?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, time.Now().Unix())
+	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, lang, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, lang, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +67,26 @@ func (s *Store) CreateProfile(ctx context.Context, userID int64, name string) (*
 	if err != nil {
 		return nil, err
 	}
-	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)]}, nil
+	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang}, nil
+}
+
+// UpdateProfile renomme un profil et change sa langue.
+func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string) (*Profile, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 30 || !validLang(lang) {
+		return nil, ErrInvalid
+	}
+	var taken int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM profiles WHERE name = ? AND id <> ?`, name, id).Scan(&taken); err != nil {
+		return nil, err
+	}
+	if taken > 0 {
+		return nil, ErrConflict
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET name = ?, lang = ? WHERE id = ?`, name, lang, id); err != nil {
+		return nil, err
+	}
+	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang}, nil
 }
 
 func (s *Store) DeleteProfile(ctx context.Context, id int64) error {

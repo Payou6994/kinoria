@@ -179,7 +179,11 @@ func (s *Server) recordHistory(p playing) {
 
 // activityList : GET /api/admin/activity — lectures en cours.
 func (s *Server) activityList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.activity.list())
+	list := s.activity.list() // copies : la traduction ne touche pas l'activité en mémoire
+	for i := range list {
+		list[i].What = tr(r, list[i].What)
+	}
+	writeJSON(w, list)
 }
 
 // activityStop : DELETE /api/admin/activity/{id} — arrête une lecture.

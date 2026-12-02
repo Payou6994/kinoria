@@ -10,9 +10,13 @@ journaux. Kinoria respecte le nombre de connexions simultanées du compte.
 
 ## Installation
 
+Guides pas à pas : [Docker](docs/installation/docker.md), [Synology](docs/installation/synology.md),
+[Unraid](docs/installation/unraid.md). En résumé :
+
 ### Ce qu'il faut
 
-- Une machine qui fait tourner Docker (NAS, serveur, PC) en **amd64**.
+- Une machine qui fait tourner Docker (NAS, serveur, PC, Raspberry Pi 4 ou 5) en **amd64** ou **arm64** : l'image
+  existe pour les deux, Docker prend celle de la machine.
 - Un compte **Xtream Codes** : adresse du serveur, utilisateur, mot de passe (fournis par votre abonnement).
 - Facultatif mais conseillé : une **clé TMDb** gratuite ([themoviedb.org](https://www.themoviedb.org/settings/api)) pour
   les résumés, affiches, logos, bandes-annonces et le Top 10.
@@ -58,8 +62,8 @@ vers le port 8085. Aucun réglage particulier : pas de WebSocket, les lectures p
 
 ### 4. Transcodage matériel (facultatif)
 
-Les navigateurs qui ne lisent pas le HEVC reçoivent une version H.264 transcodée par le GPU Intel (VAAPI). Pour
-l'activer, donnez au conteneur l'accès au GPU :
+Les navigateurs qui ne lisent pas le HEVC reçoivent une version H.264 transcodée par le GPU Intel (VAAPI, machines
+amd64 ; ailleurs la conversion reste logicielle). Pour l'activer, donnez au conteneur l'accès au GPU :
 
 ```yaml
     devices:
@@ -148,4 +152,14 @@ Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && n
 3. TV en direct : chaînes, guide des programmes.
 4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
 5. Clients : application installable (PWA), application iOS, transcodage matériel, Android TV, API documentée.
-6. Publication : image multi-architecture, interface en anglais.
+6. Publication : image multi-architecture (amd64, arm64) et guides d'installation, interface en anglais.
+
+## Licence
+
+Kinoria est un logiciel libre sous licence **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)) : vous
+pouvez l'utiliser, l'étudier, le modifier et le redistribuer ; une version modifiée proposée à d'autres, y compris
+comme service en ligne, doit l'être avec son code source sous la même licence.
+
+Composants tiers, chacun sous sa propre licence : ffmpeg (LGPL/GPL, dans l'image Docker), AndroidX Media3 (Apache
+2.0) et son décodeur FFmpeg (Jellyfin, GPL-3.0), AetherEngine (LGPL-3.0, application iOS), React (MIT), polices Archivo et Source Serif 4
+(SIL Open Font License), modules Go et npm listés dans `go.mod` et `web/package.json`.

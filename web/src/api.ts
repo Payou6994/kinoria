@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export type Kind = "movie" | "series";
 
 export interface Title {
@@ -36,7 +38,7 @@ export interface Episode {
 }
 
 /** « S1 · É3 » */
-export const episodeCode = (e: Pick<Episode, "season" | "number">) => `S${e.season} · É${e.number}`;
+export const episodeCode = (e: Pick<Episode, "season" | "number">) => t("S{season} · É{number}", { season: e.season, number: e.number });
 
 /** Une version d'un film (le fournisseur publie souvent le même film en plusieurs qualités). */
 export interface Source {
@@ -75,6 +77,8 @@ export interface Profile {
   id: number;
   name: string;
   color: string;
+  /** Langue de l'interface du profil ; vide : celle de l'appareil. */
+  lang?: "" | "fr" | "en";
 }
 
 export interface Row {
@@ -388,7 +392,9 @@ export const api = {
   episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
   profiles: () => get<Profile[]>("/api/profiles"),
-  createProfile: async (name: string) => (await send("POST", "/api/profiles", { name })).json() as Promise<Profile>,
+  createProfile: async (name: string, lang: string) => (await send("POST", "/api/profiles", { name, lang })).json() as Promise<Profile>,
+  updateProfile: async (id: number, name: string, lang: string) =>
+    (await send("PUT", `/api/profiles/${id}`, { name, lang })).json() as Promise<Profile>,
   deleteProfile: (id: number) => send("DELETE", `/api/profiles/${id}`),
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),

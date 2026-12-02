@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { auth } from "../api";
+import { t } from "../i18n";
 import { signedIn } from "../session";
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-card">
-        <span className="brand auth-brand">kinoria</span>
+        <span className="brand auth-brand">kinoria{/* i18n-ignore : marque */}</span>
         <h1>{title}</h1>
         {subtitle && <p className="muted">{subtitle}</p>}
         {children}
@@ -42,7 +43,7 @@ export function SetupPage() {
     e.preventDefault();
     setError(undefined);
     if (password !== confirm) {
-      setError("Les deux mots de passe ne correspondent pas.");
+      setError(t("Les deux mots de passe ne correspondent pas."));
       return;
     }
     setBusy(true);
@@ -56,14 +57,17 @@ export function SetupPage() {
   };
 
   return (
-    <Shell title="Bienvenue sur Kinoria" subtitle="Créez le compte administrateur du serveur. Vous configurerez ensuite la source (compte Xtream) et TMDb.">
+    <Shell
+      title={t("Bienvenue sur Kinoria")}
+      subtitle={t("Créez le compte administrateur du serveur. Vous configurerez ensuite la source (compte Xtream) et TMDb.")}
+    >
       <form className="auth-form" onSubmit={submit}>
-        <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
-        <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
-        <Field label="Confirmer le mot de passe" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+        <Field label={t("Identifiant")} value={username} onChange={setUsername} autoFocus autoComplete="username" />
+        <Field label={t("Mot de passe (8 caractères minimum)")} type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <Field label={t("Confirmer le mot de passe")} type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
-          Créer le compte administrateur
+          {t("Créer le compte administrateur")}
         </button>
       </form>
     </Shell>
@@ -90,7 +94,7 @@ export function InvitePage({ token }: { token: string }) {
     e.preventDefault();
     setError(undefined);
     if (password !== confirm) {
-      setError("Les deux mots de passe ne correspondent pas.");
+      setError(t("Les deux mots de passe ne correspondent pas."));
       return;
     }
     setBusy(true);
@@ -108,22 +112,25 @@ export function InvitePage({ token }: { token: string }) {
   if (state === "checking") return <div className="auth" />;
   if (state === "invalid") {
     return (
-      <Shell title="Invitation" subtitle="Ce lien d'invitation n'est plus valable : il a déjà servi ou a expiré. Demandez-en un nouveau.">
+      <Shell
+        title={t("Invitation")}
+        subtitle={t("Ce lien d'invitation n'est plus valable : il a déjà servi ou a expiré. Demandez-en un nouveau.")}
+      >
         <a className="btn btn-more btn-block" href="/">
-          Se connecter
+          {t("Se connecter")}
         </a>
       </Shell>
     );
   }
   return (
-    <Shell title="Bienvenue sur Kinoria" subtitle="Vous êtes invité : choisissez votre identifiant et votre mot de passe.">
+    <Shell title={t("Bienvenue sur Kinoria")} subtitle={t("Vous êtes invité : choisissez votre identifiant et votre mot de passe.")}>
       <form className="auth-form" onSubmit={submit}>
-        <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
-        <Field label="Mot de passe (8 caractères minimum)" type="password" value={password} onChange={setPassword} autoComplete="new-password" />
-        <Field label="Confirmer le mot de passe" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+        <Field label={t("Identifiant")} value={username} onChange={setUsername} autoFocus autoComplete="username" />
+        <Field label={t("Mot de passe (8 caractères minimum)")} type="password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <Field label={t("Confirmer le mot de passe")} type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
-          Créer mon compte
+          {t("Créer mon compte")}
         </button>
       </form>
     </Shell>
@@ -150,13 +157,13 @@ export function LoginPage() {
   };
 
   return (
-    <Shell title="Connexion">
+    <Shell title={t("Connexion")}>
       <form className="auth-form" onSubmit={submit}>
-        <Field label="Identifiant" value={username} onChange={setUsername} autoFocus autoComplete="username" />
-        <Field label="Mot de passe" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
+        <Field label={t("Identifiant")} value={username} onChange={setUsername} autoFocus autoComplete="username" />
+        <Field label={t("Mot de passe")} type="password" value={password} onChange={setPassword} autoComplete="current-password" />
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn btn-play btn-block" type="submit" disabled={busy}>
-          Se connecter
+          {t("Se connecter")}
         </button>
       </form>
     </Shell>
@@ -175,7 +182,7 @@ export function AccountPage({ username }: { username: string }) {
       await auth.changePassword(current, next);
       setCurrent("");
       setNext("");
-      setMsg({ ok: true, text: "Mot de passe modifié. Les autres appareils ont été déconnectés." });
+      setMsg({ ok: true, text: t("Mot de passe modifié. Les autres appareils ont été déconnectés.") });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     }
@@ -183,15 +190,15 @@ export function AccountPage({ username }: { username: string }) {
 
   return (
     <section className="page narrow">
-      <h1 className="page-title">Mon compte</h1>
-      <p className="muted">Connecté en tant que {username}.</p>
+      <h1 className="page-title">{t("Mon compte")}</h1>
+      <p className="muted">{t("Connecté en tant que {username}.", { username })}</p>
       <form className="panel auth-form" onSubmit={submit}>
-        <h2>Changer de mot de passe</h2>
-        <Field label="Mot de passe actuel" type="password" value={current} onChange={setCurrent} autoComplete="current-password" />
-        <Field label="Nouveau mot de passe (8 caractères minimum)" type="password" value={next} onChange={setNext} autoComplete="new-password" />
+        <h2>{t("Changer de mot de passe")}</h2>
+        <Field label={t("Mot de passe actuel")} type="password" value={current} onChange={setCurrent} autoComplete="current-password" />
+        <Field label={t("Nouveau mot de passe (8 caractères minimum)")} type="password" value={next} onChange={setNext} autoComplete="new-password" />
         {msg && <p className={msg.ok ? "success" : "error"}>{msg.text}</p>}
         <button className="btn btn-play" type="submit">
-          Enregistrer
+          {t("Enregistrer")}
         </button>
       </form>
     </section>

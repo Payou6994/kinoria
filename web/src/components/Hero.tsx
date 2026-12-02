@@ -7,6 +7,7 @@ import { tvApp } from "../device";
 import { useProfile } from "../profile";
 import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
+import { t } from "../i18n";
 
 export function TitleArt({ title, className }: { title: Title; className: string }) {
   const [broken, setBroken] = useState(false);
@@ -39,7 +40,7 @@ export function useHeroTrailer(title: Title) {
   const playing = !tvApp && !!title.trailer && inView && !ended;
   const trailer = playing ? <Trailer id={title.trailer!} delay={3500} muted={muted} onEnd={onEnd} /> : null;
   const soundButton = playing ? (
-    <button className="round sound" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Activer le son" : "Couper le son"}>
+    <button className="round sound" onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
       <Icon name={muted ? "mute" : "sound"} size={18} />
     </button>
   ) : null;
@@ -58,18 +59,18 @@ export function Hero({ title }: { title: Title }) {
       <div className="hero-info">
         <TitleArt title={title} className="hero-title" />
         <p className="hero-meta">
-          {title.new && <span className="new-badge">Nouveau</span>}
-          {title.kind === "series" ? "Série" : "Film"}
+          {title.new && <span className="new-badge">{t("Nouveau")}</span>}
+          {title.kind === "series" ? t("Série") : t("Film")}
           {title.year ? ` · ${title.year}` : ""}
           {genres.length > 0 && ` · ${genres.join(" · ")}`}
         </p>
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">
-          <button className="btn btn-play" title="Lecture" onClick={() => void playTitle(title, profile?.id)} data-nav-item>
-            <Icon name="play" size={24} /> Lecture
+          <button className="btn btn-play" title={t("Lecture")} onClick={() => void playTitle(title, profile?.id)} data-nav-item>
+            <Icon name="play" size={24} /> {t("Lecture")}
           </button>
           <button className="btn btn-more" onClick={() => navigate(titlePath(title.id))} data-nav-item>
-            <Icon name="info" size={24} /> Plus d'infos
+            <Icon name="info" size={24} /> {t("Plus d'infos")}
           </button>
         </div>
       </div>

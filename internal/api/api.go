@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,6 +121,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/person", s.person)
 	mux.HandleFunc("GET /api/profiles", s.profiles)
 	mux.HandleFunc("POST /api/profiles", s.createProfile)
+	mux.HandleFunc("PUT /api/profiles/{pid}", s.updateProfile)
 	mux.HandleFunc("DELETE /api/profiles/{pid}", s.deleteProfile)
 	mux.HandleFunc("GET /api/profiles/{pid}/list", s.myList)
 	mux.HandleFunc("GET /api/profiles/{pid}/list/ids", s.myListIDs)
@@ -146,7 +148,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /kinoria-tv.apk", s.tvApp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return securityHeaders(versioned(compress(s.withAuth(mux))))
+	return securityHeaders(versioned(compress(translated(s.withAuth(mux)))))
 }
 
 type row struct {
@@ -239,6 +241,13 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 	if rows == nil {
 		rows = []row{}
+	}
+	if lang(r) == "en" {
+		// Rangées du cache partagé : titres traduits sur une copie.
+		rows = slices.Clone(rows)
+		for i := range rows {
+			rows[i].Title = tr(r, rows[i].Title)
+		}
 	}
 	writeJSON(w, map[string]any{"featured": featured, "rows": rows})
 }

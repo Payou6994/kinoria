@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { watched } from "../progress";
 import { navigate } from "../router";
+import { t } from "../i18n";
 
 /** Charge les épisodes d'une série (mis en cache par le serveur). */
 export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "error" {
@@ -21,7 +22,7 @@ export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "e
   return eps;
 }
 
-const minutes = (s?: number) => (s ? `${Math.max(1, Math.round(s / 60))} min` : "");
+const minutes = (s?: number) => (s ? t("{n} min", { n: Math.max(1, Math.round(s / 60)) }) : "");
 
 /** Saisons (onglets) et liste des épisodes ; un clic lance la lecture. */
 export function Episodes({
@@ -45,9 +46,9 @@ export function Episodes({
   const [season, setSeason] = useState<number>();
   const current = season ?? seasons[0];
 
-  if (episodes === "error") return <p className="episodes-note muted">Impossible de charger les épisodes pour le moment.</p>;
-  if (!episodes) return <p className="episodes-note muted">Chargement des épisodes…</p>;
-  if (!episodes.length) return <p className="episodes-note muted">Aucun épisode disponible pour cette série.</p>;
+  if (episodes === "error") return <p className="episodes-note muted">{t("Impossible de charger les épisodes pour le moment.")}</p>;
+  if (!episodes) return <p className="episodes-note muted">{t("Chargement des épisodes…")}</p>;
+  if (!episodes.length) return <p className="episodes-note muted">{t("Aucun épisode disponible pour cette série.")}</p>;
 
   const list = episodes.filter((e) => e.season === current);
   const done = (e: Episode) => !!progress.find((p) => p.episode === String(e.id))?.finished;
@@ -55,9 +56,9 @@ export function Episodes({
   return (
     <section className="episodes" data-nav-row>
       <div className="episodes-head">
-        <h2>Épisodes</h2>
+        <h2>{t("Épisodes")}</h2>
         {seasons.length > 1 && (
-          <div className="season-tabs" role="tablist" aria-label="Saisons">
+          <div className="season-tabs" role="tablist" aria-label={t("Saisons")}>
             {seasons.map((s) => (
               <button
                 key={s}
@@ -67,7 +68,7 @@ export function Episodes({
                 onClick={() => setSeason(s)}
                 data-nav-item
               >
-                {s === 0 ? "Bonus" : `Saison ${s}`}
+                {s === 0 ? t("Bonus") : t("Saison {n}", { n: s })}
               </button>
             ))}
           </div>
@@ -76,11 +77,11 @@ export function Episodes({
           <button
             className="episodes-season-mark"
             onClick={() => onWatched(!seasonSeen, { season: current })}
-            title={seasonSeen ? "Marquer la saison comme pas vue" : "Marquer la saison comme vue"}
+            title={seasonSeen ? t("Marquer la saison comme pas vue") : t("Marquer la saison comme vue")}
             data-nav-item
           >
             <Icon name={seasonSeen ? "check" : "eye"} size={18} />
-            {seasonSeen ? "Saison vue" : "Marquer la saison comme vue"}
+            {seasonSeen ? t("Saison vue") : t("Marquer la saison comme vue")}
           </button>
         )}
       </div>
@@ -106,7 +107,7 @@ export function Episodes({
                 </span>
                 <span className="episode-text">
                   <span className="episode-title">
-                    <span>{e.name || `Épisode ${e.number}`}</span>
+                    <span>{e.name || t("Épisode {n}", { n: e.number })}</span>
                     <span className="muted">{minutes(e.duration)}</span>
                   </span>
                   {e.plot && <span className="episode-plot muted">{e.plot}</span>}
@@ -118,8 +119,8 @@ export function Episodes({
                   className={`episode-mark${done(e) ? " on" : ""}`}
                   onClick={() => onWatched(!done(e), { episode: e.id })}
                   aria-pressed={done(e)}
-                  aria-label={`${done(e) ? "Marquer comme pas vu" : "Marquer comme vu"} : épisode ${e.number}`}
-                  title={done(e) ? "Vu · marquer comme pas vu" : "Marquer comme vu"}
+                  aria-label={done(e) ? t("Marquer comme pas vu : épisode {n}", { n: e.number }) : t("Marquer comme vu : épisode {n}", { n: e.number })}
+                  title={done(e) ? t("Vu · marquer comme pas vu") : t("Marquer comme vu")}
                 >
                   <Icon name="check" size={18} />
                 </button>

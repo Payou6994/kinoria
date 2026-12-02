@@ -10,6 +10,7 @@ import { useMyList } from "./mylist";
 import { useProfile } from "./profile";
 import { useWatched } from "./watched";
 import { navigate } from "./router";
+import { locale, t, tn } from "./i18n";
 
 // Pages déjà chargées : affichage immédiat au retour, rafraîchies après 10 min.
 const homeCache = new Map<string, { home: Home; at: number }>();
@@ -57,7 +58,7 @@ export function Browse({ query }: { query: HomeQuery }) {
       <div className={`rows${home?.featured ? " over-hero" : ""}`}>
         {home && !kind && !genre && !view && <ContinueRow />}
         {home?.rows.map((r) => <Row key={r.id} row={r} />)}
-        {home && home.rows.length === 0 && <p className="muted pad">Aucun titre ici pour l'instant.</p>}
+        {home && home.rows.length === 0 && <p className="muted pad">{t("Aucun titre ici pour l'instant.")}</p>}
       </div>
     </>
   );
@@ -75,14 +76,16 @@ export interface CatalogFilters {
 /** Libellés des qualités du filtre. */
 const QUALITIES: Record<string, string> = { "4k": "4K", dv: "Dolby Vision", hdr: "HDR", atmos: "Dolby Atmos" };
 
-const SORTS = [
-  ["", "Suggestions"],
-  ["added", "Ajouts récents"],
-  ["popular", "Populaires"],
-  ["rating", "Mieux notés"],
-  ["year", "Les plus récents"],
-  ["name", "De A à Z"],
-] as const;
+/** Tris de la page, libellés dans la langue courante (appelée au rendu). */
+const sorts = () =>
+  [
+    ["", t("Suggestions")],
+    ["added", t("Ajouts récents")],
+    ["popular", t("Populaires")],
+    ["rating", t("Mieux notés")],
+    ["year", t("Les plus récents")],
+    ["name", t("De A à Z")],
+  ] as const;
 
 function catalogUrl(base: string, f: CatalogFilters) {
   const q = new URLSearchParams();
@@ -143,9 +146,9 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
       ) : (
         <h1>{label}</h1>
       )}
-      <div className="filters" role="group" aria-label="Filtres" data-nav-row>
-        <select className="filter" data-nav-item value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || undefined })} aria-label="Genre">
-          <option value="">Tous les genres</option>
+      <div className="filters" role="group" aria-label={t("Filtres")} data-nav-row>
+        <select className="filter" data-nav-item value={filters.genre ?? ""} onChange={(e) => set({ genre: e.target.value || undefined })} aria-label={t("Genre")}>
+          <option value="">{t("Tous les genres")}</option>
           {genres.map((g) => (
             <option key={g.name} value={g.name}>
               {g.name}
@@ -153,24 +156,24 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
           ))}
           {filters.genre && !genres.some((g) => g.name === filters.genre) && <option value={filters.genre}>{filters.genre}</option>}
         </select>
-        <select className="filter" data-nav-item value={filters.lang ?? ""} onChange={(e) => set({ lang: e.target.value || undefined })} aria-label="Langue d'origine">
-          <option value="">Toutes les langues</option>
+        <select className="filter" data-nav-item value={filters.lang ?? ""} onChange={(e) => set({ lang: e.target.value || undefined })} aria-label={t("Langue d'origine")}>
+          <option value="">{t("Toutes les langues")}</option>
           {langs.map((l) => (
             <option key={l.value} value={l.value}>
               {languageName(l.value)}
             </option>
           ))}
         </select>
-        <select className="filter" data-nav-item value={filters.decade ?? ""} onChange={(e) => set({ decade: e.target.value || undefined })} aria-label="Période">
-          <option value="">Toutes les années</option>
+        <select className="filter" data-nav-item value={filters.decade ?? ""} onChange={(e) => set({ decade: e.target.value || undefined })} aria-label={t("Période")}>
+          <option value="">{t("Toutes les années")}</option>
           {facets.decades.map((d) => (
             <option key={d.value} value={d.value}>
-              Années {d.value}
+              {t("Années {decade}", { decade: d.value })}
             </option>
           ))}
         </select>
-        <select className="filter" data-nav-item value={filters.quality ?? ""} onChange={(e) => set({ quality: e.target.value || undefined })} aria-label="Qualité">
-          <option value="">Toutes les qualités</option>
+        <select className="filter" data-nav-item value={filters.quality ?? ""} onChange={(e) => set({ quality: e.target.value || undefined })} aria-label={t("Qualité")}>
+          <option value="">{t("Toutes les qualités")}</option>
           {facets.qualities.map((q) => (
             <option key={q.value} value={q.value}>
               {QUALITIES[q.value] ?? q.value}
@@ -180,9 +183,9 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
             <option value={filters.quality}>{QUALITIES[filters.quality] ?? filters.quality}</option>
           )}
         </select>
-        <select className="filter" data-nav-item value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label="Tri">
+        <select className="filter" data-nav-item value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label={t("Tri")}>
           {/* « Suggestions » (rangées) n'a de sens que sans langue, période ni qualité. */}
-          {SORTS.filter(([v]) => v || !(filters.lang || filters.decade || filters.quality)).map(([v, l]) => (
+          {sorts().filter(([v]) => v || !(filters.lang || filters.decade || filters.quality)).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
@@ -190,7 +193,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
         </select>
         {any && (
           <button className="filter-reset" data-nav-item onClick={() => navigate(base, { replace: true })}>
-            Effacer
+            {t("Effacer")}
           </button>
         )}
       </div>
@@ -247,14 +250,14 @@ function BrowseGrid({ query }: { query: BrowseQuery }) {
     <section className="page catalog-grid">
       {total !== null && (
         <p className="muted catalog-count">
-          {total === 0 ? "Aucun titre ne correspond à ces filtres." : `${new Intl.NumberFormat("fr-FR").format(total)} titre${total > 1 ? "s" : ""}`}
+          {total === 0 ? t("Aucun titre ne correspond à ces filtres.") : tn(total, "{n} titre", "{n} titres")}
         </p>
       )}
       <Grid items={items} />
       {more && (
         <div ref={sentinel} className="catalog-more">
           <button className="btn btn-more" onClick={() => load(next)} disabled={loading}>
-            {loading ? "Chargement…" : "Afficher plus"}
+            {loading ? t("Chargement…") : t("Afficher plus")}
           </button>
         </div>
       )}
@@ -293,10 +296,10 @@ export function SearchPage({ q }: { q: string }) {
     <section className="page">
       {items && items.length === 0 && q.trim().length >= 2 ? (
         <EmptyState
-          kicker="Recherche"
-          title={`Aucun résultat pour « ${q.trim()} »`}
-          text="Essayez un autre mot, un acteur ou un réalisateur."
-          actions={[{ label: "Effacer la recherche", onClick: () => navigate("/recherche") }]}
+          kicker={t("Recherche")}
+          title={t("Aucun résultat pour « {q} »", { q: q.trim() })}
+          text={t("Essayez un autre mot, un acteur ou un réalisateur.")}
+          actions={[{ label: t("Effacer la recherche"), onClick: () => navigate("/recherche") }]}
         />
       ) : (
         <Grid items={items ?? []} />
@@ -325,7 +328,7 @@ function ContinueRow() {
   };
   return (
     <Row
-      row={{ id: "continue", title: `Reprendre avec ${profile.name}`, items: items.map((it) => it.title) }}
+      row={{ id: "continue", title: t("Reprendre avec {name}", { name: profile.name }), items: items.map((it) => it.title) }}
       renderItem={(_, i) => <ResumeCard item={items[i]} onForget={() => forget(items[i].title.id)} />}
     />
   );
@@ -346,13 +349,13 @@ export function MyListPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title">Ma liste</h1>
+      <h1 className="page-title">{t("Ma liste")}</h1>
       {items && items.length === 0 ? (
         <EmptyState
-          kicker="Ma liste"
-          title="Votre liste est vide"
-          text="Ajoutez des films et des séries avec le bouton « + » de leur fiche."
-          actions={[{ label: "Parcourir les films", onClick: () => navigate("/films") }]}
+          kicker={t("Ma liste")}
+          title={t("Votre liste est vide")}
+          text={t("Ajoutez des films et des séries avec le bouton « + » de leur fiche.")}
+          actions={[{ label: t("Parcourir les films"), onClick: () => navigate("/films") }]}
         />
       ) : (
         <Grid items={items ?? []} />
@@ -374,10 +377,10 @@ export function PersonPage({ name }: { name: string }) {
   return (
     <section className="page">
       <h1 className="page-title">
-        <span className="muted">Avec </span>
+        <span className="muted">{t("Avec")} </span>
         {name}
       </h1>
-      {items && items.length === 0 ? <p className="muted">Aucun titre du catalogue.</p> : <Grid items={items ?? []} />}
+      {items && items.length === 0 ? <p className="muted">{t("Aucun titre du catalogue.")}</p> : <Grid items={items ?? []} />}
     </section>
   );
 }
@@ -386,7 +389,7 @@ export function AboutPage() {
   const [about, setAbout] = useState<{ version: string; built?: string } | null>(null);
   useEffect(() => {
     const ac = new AbortController();
-    api.about(ac.signal).then(setAbout).catch(() => setAbout({ version: "inconnue" }));
+    api.about(ac.signal).then(setAbout).catch(() => setAbout({ version: t("inconnue") }));
     return () => ac.abort();
   }, []);
   const app = appVersion();
@@ -396,33 +399,33 @@ export function AboutPage() {
       <div className="about">
         <img src="/icons/icon-192.png" width={72} height={72} alt="" />
         <div>
-          <span className="brand">kinoria</span>
+          <span className="brand" /* i18n-ignore : nom du produit */>kinoria</span>
           <dl className="facts">
             <div className="facts-row">
-              <dt>Serveur</dt>
+              <dt>{t("Serveur")}</dt>
               <dd>
                 {about ? about.version : "…"}
-                {built && !isNaN(built.getTime()) ? ` · ${built.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}
+                {built && !isNaN(built.getTime()) ? ` · ${built.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" })}` : ""}
               </dd>
             </div>
             {app && (
               <div className="facts-row">
-                <dt>Application</dt>
+                <dt>{t("Application")}</dt>
                 <dd>{app}</dd>
               </div>
             )}
             <div className="facts-row">
-              <dt>Adresse</dt>
+              <dt>{t("Adresse")}</dt>
               <dd>{location.origin}</dd>
             </div>
             <div className="facts-row">
-              <dt>Lecture</dt>
-              <dd>{nativePlayer() ? "Fichier d'origine (lecteur natif)" : "Dans le navigateur, conversion par le serveur si besoin"}</dd>
+              <dt>{t("Mode de lecture")}</dt>
+              <dd>{nativePlayer() ? t("Fichier d'origine (lecteur natif)") : t("Dans le navigateur, conversion par le serveur si besoin")}</dd>
             </div>
           </dl>
           <div className="empty-actions">
             <a className="btn btn-more" href="/api/openapi.yaml" target="_blank" rel="noreferrer" data-nav-item>
-              Documentation de l'API
+              {t("Documentation de l'API")}
             </a>
           </div>
         </div>

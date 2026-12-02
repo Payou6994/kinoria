@@ -59,8 +59,15 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	pos, end := int64(0), int64(-1) // plage à livrer (end < 0 : relais tel quel, sans reprise)
 	defer func() { body.Close() }() // le corps change à chaque reprise
 	switch {
-	case status != http.StatusOK && status != http.StatusPartialContent, total <= 0:
-		// Réponse d'erreur ou taille inconnue : relayée telle quelle.
+	case status != http.StatusOK && status != http.StatusPartialContent:
+		// Réponse d'erreur du fournisseur : son code seulement, jamais son corps (certains serveurs y recopient
+		// l'adresse du flux, identifiants du compte compris).
+		w.Header().Del("Content-Type")
+		w.Header().Del("Content-Length")
+		http.Error(w, fmt.Sprintf("le fournisseur refuse la lecture (HTTP %d)", status), status)
+		return nil
+	case total <= 0:
+		// Taille inconnue : relayée telle quelle.
 		for _, k := range []string{"Content-Length", "Content-Range"} {
 			if v := h.Get(k); v != "" {
 				w.Header().Set(k, v)

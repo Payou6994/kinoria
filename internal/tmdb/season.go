@@ -36,7 +36,7 @@ func (c *Client) Season(ctx context.Context, tvID string, season int) ([]SeasonE
 		return nil, err
 	}
 	c.authorize(req, url.Values{"language": {c.lang}})
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, err
 	}

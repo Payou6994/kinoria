@@ -228,6 +228,8 @@ func migrate(db *sql.DB) error {
 		// Séries : épisodes de chaque publication en cache (choix de version, voir api/series.go).
 		`ALTER TABLE streams ADD COLUMN episodes TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
+		// Langue de l'interface du profil (fr, en ; vide : celle de l'appareil).
+		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
 		pendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
