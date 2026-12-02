@@ -964,3 +964,9 @@ p.error::before, .player-error p::before {
 .profile-sheet-head { display: flex; align-items: center; gap: 12px; }
 .profile-sheet-head h1 { margin: 0; }
 .btn-danger-outline { background: transparent; color: var(--error, #ff8fa3); box-shadow: inset 0 0 0 2px var(--error, #ff8fa3); }
+
+/* Profil enfant (maquette, « Profil et langue ») */
+.lang-seg.seg4 { grid-template-columns: repeat(4, 1fr); }
+.kid-tag { display: inline-block; margin-left: 8px; padding: 1px 6px; background: var(--fg, #f5f2e9); color: var(--bg, #070708); font-weight: 800; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; vertical-align: middle; }
+.check { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--fg, #f5f2e9); }

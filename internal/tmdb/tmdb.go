@@ -41,9 +41,13 @@ type details struct {
 	VoteCount    int     `json:"vote_count"`
 	Popularity   float64 `json:"popularity"`
 	Runtime      int     `json:"runtime"` // minutes (films)
-	PosterPath   string  `json:"poster_path"`
-	BackdropPath string  `json:"backdrop_path"`
-	Genres       []struct {
+	Adult        bool    `json:"adult"`
+	// Classifications d'âge (profils enfants) : films (release_dates), séries (content_ratings).
+	ReleaseDates   releaseDates   `json:"release_dates"`
+	ContentRatings contentRatings `json:"content_ratings"`
+	PosterPath     string         `json:"poster_path"`
+	BackdropPath   string         `json:"backdrop_path"`
+	Genres         []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
 	CreatedBy []struct {
@@ -149,7 +153,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 	lang := strings.SplitN(c.lang, "-", 2)[0]
 	q := url.Values{
 		"language":               {c.lang},
-		"append_to_response":     {"images,credits,videos"},
+		"append_to_response":     {"images,credits,videos," + map[bool]string{true: "content_ratings", false: "release_dates"}[kind == "series"]},
 		"include_image_language": {lang + ",en,null"},
 		"include_video_language": {lang + ",en"},
 	}
@@ -198,7 +202,13 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		e := &store.Enrichment{
 			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
 			Cast: cast, Directors: dirs, Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
-			Lang: d.OriginalLang, Runtime: d.Runtime,
+			Lang: d.OriginalLang, Runtime: d.Runtime, CertAge: d.ReleaseDates.age(),
+		}
+		if kind == "series" {
+			e.CertAge = d.ContentRatings.age()
+		}
+		if d.Adult {
+			e.CertAge = 18
 		}
 		if l := d.pickLogo(); l != "" {
 			e.Logo = imgBase + "w500" + l

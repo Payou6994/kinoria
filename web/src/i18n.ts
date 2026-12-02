@@ -37,6 +37,15 @@ function storedProfileLang(): Lang | undefined {
   }
 }
 
+function storedProfileId(): number | undefined {
+  try {
+    const p = JSON.parse(localStorage.getItem("kinoria.profile") ?? "null") as { id?: number } | null;
+    return typeof p?.id === "number" ? p.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 let lang: Lang = storedProfileLang() ?? deviceLang();
 const listeners = new Set<() => void>();
 document.documentElement.lang = lang;
@@ -81,13 +90,16 @@ export function locale(): string {
   return lang === "fr" ? "fr-FR" : "en-GB";
 }
 
-// Appels /api : la langue de l'interface part avec chaque requête, pour les messages du serveur.
+// Appels /api : la langue de l'interface part avec chaque requête, pour les messages du serveur, ainsi que le profil en
+// cours (X-Kinoria-Profile : catalogue limité d'un profil enfant, ticket #22).
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
   if (url.startsWith("/api/") || url.startsWith(`${location.origin}/api/`)) {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     headers.set("Accept-Language", lang);
+    const pid = storedProfileId();
+    if (pid) headers.set("X-Kinoria-Profile", String(pid));
     return nativeFetch(input, { ...init, headers });
   }
   return nativeFetch(input, init);

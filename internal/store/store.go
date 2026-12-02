@@ -34,6 +34,7 @@ type Title struct {
 	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
 	New         bool     `json:"new,omitempty"`
 	Quality     []string `json:"quality,omitempty"` // « 4k », « dv », « hdr », « atmos » (voir catalog.StreamQuality)
+	CertAge     int      `json:"-"`                 // âge minimal de la classification TMDb (-1 : inconnu)
 	// ProviderPoster : affiche du fournisseur, quand TMDb n'en donne pas. Son adresse ne va jamais au navigateur :
 	// Poster vaut alors le relais de Kinoria (/api/titles/{id}/poster).
 	ProviderPoster string `json:"-"`
@@ -168,6 +169,8 @@ func migrate(db *sql.DB) error {
 		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // durée du film chez TMDb, en minutes
 		{"quality", "TEXT NOT NULL DEFAULT ''"},     // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
 		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // nom sans casse ni accents pour la recherche (searchFold)
+		{"cert_age", "INTEGER NOT NULL DEFAULT -1"}, // âge minimal de la classification TMDb (-1 : inconnu), profils enfants
+		{"cert_at", "INTEGER NOT NULL DEFAULT 0"},   // date de lecture de la classification (0 : jamais)
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -230,6 +233,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
 		// Langue de l'interface du profil (fr, en ; vide : celle de l'appareil).
 		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
+		// Profil enfant : âge maximal des contenus (0 : profil adulte), ticket #22.
+		`ALTER TABLE profiles ADD COLUMN max_age INTEGER NOT NULL DEFAULT 0`,
 		pendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
@@ -292,7 +297,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration, quality`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration, quality, cert_age`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -305,7 +310,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		var t Title
 		var cast, dirs, tmdbPoster, quality string
 		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
-			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration, &quality); err != nil {
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration, &quality, &t.CertAge); err != nil {
 			return nil, err
 		}
 		if quality != "" {
@@ -340,6 +345,7 @@ type Filter struct {
 	MinYear int
 	MaxYear int
 	Quality string // « 4k », « dv », « hdr » ou « atmos »
+	MaxAge  int    // profil enfant : âge maximal (0 : pas de limite), voir KidsAllowed
 }
 
 func (f Filter) where() (string, []any) {
@@ -368,6 +374,11 @@ func (f Filter) where() (string, []any) {
 	if f.MaxYear > 0 {
 		w = append(w, "year > 0 AND year <= ?")
 		args = append(args, f.MaxYear)
+	}
+	if f.MaxAge > 0 {
+		kw, ka := kidsWhere(f.MaxAge)
+		w = append(w, kw)
+		args = append(args, ka...)
 	}
 	return strings.Join(w, " AND "), args
 }

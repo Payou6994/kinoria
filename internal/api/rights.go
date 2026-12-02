@@ -29,13 +29,14 @@ type hiddenEntry struct {
 // viewer décrit ce que le compte de la requête a le droit de voir.
 type viewer struct {
 	rights store.Rights
+	maxAge int            // profil enfant : âge maximal des contenus (0 : adulte)
 	hidden map[int64]bool // titres dont toutes les versions sont dans des catégories interdites
 	denied map[string]bool
 }
 
 func (s *Server) viewer(r *http.Request) viewer {
 	rights := currentUser(r).Effective()
-	v := viewer{rights: rights, denied: map[string]bool{}}
+	v := viewer{rights: rights, maxAge: s.kidsAge(r), denied: map[string]bool{}}
 	for _, c := range rights.DeniedCategories {
 		v.denied[c] = true
 	}
@@ -70,13 +71,15 @@ func (v viewer) allows(t *store.Title) bool {
 		return false
 	case t.Kind == "movie" && v.rights.NoMovies, t.Kind == "series" && v.rights.NoSeries:
 		return false
+	case !store.KidsAllowed(t, v.maxAge):
+		return false
 	}
 	return !v.hidden[t.ID]
 }
 
 // filter garde les titres autorisés (sans copie quand le compte n'a pas de restriction).
 func (v viewer) filter(items []store.Title) []store.Title {
-	if !v.rights.Restricted() {
+	if !v.restricted() {
 		return items
 	}
 	out := make([]store.Title, 0, len(items))
@@ -104,5 +107,11 @@ func (v viewer) filterSources(srcs []movieSource) []movieSource {
 
 // allowsChannel indique si le compte peut voir et regarder cette chaîne.
 func (v viewer) allowsChannel(c store.Channel) bool {
+	if v.maxAge > 0 && !kidsChannel(c.Category, c.Name) {
+		return false
+	}
 	return !v.rights.NoLive && !v.denied[c.Category]
 }
+
+// restricted : un filtrage est nécessaire (droits du compte ou profil enfant).
+func (v viewer) restricted() bool { return v.rights.Restricted() || v.maxAge > 0 }

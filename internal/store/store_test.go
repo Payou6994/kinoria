@@ -93,11 +93,11 @@ func TestProfilesListAndPerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := st.CreateProfile(ctx, admin.ID, " Jérémy ", "")
+	p, err := st.CreateProfile(ctx, admin.ID, " Jérémy ", "", 0)
 	if err != nil || p.Name != "Jérémy" {
 		t.Fatalf("CreateProfile = %+v, %v", p, err)
 	}
-	if _, err := st.CreateProfile(ctx, admin.ID, "Jérémy", ""); err != ErrConflict {
+	if _, err := st.CreateProfile(ctx, admin.ID, "Jérémy", "", 0); err != ErrConflict {
 		t.Fatalf("doublon : %v", err)
 	}
 	if err := st.SetInList(ctx, p.ID, 1, true); err != nil {
@@ -153,14 +153,14 @@ func TestProfileLang(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := st.CreateProfile(ctx, u.ID, "Marie", "en")
+	p, err := st.CreateProfile(ctx, u.ID, "Marie", "en", 0)
 	if err != nil || p.Lang != "en" {
 		t.Fatalf("création : %v %+v", err, p)
 	}
-	if _, err := st.CreateProfile(ctx, u.ID, "Paul", "de"); err != ErrInvalid {
+	if _, err := st.CreateProfile(ctx, u.ID, "Paul", "de", 0); err != ErrInvalid {
 		t.Fatalf("langue inconnue acceptée : %v", err)
 	}
-	if _, err := st.UpdateProfile(ctx, p.ID, "Marie", "fr"); err != nil {
+	if _, err := st.UpdateProfile(ctx, p.ID, "Marie", "fr", 0); err != nil {
 		t.Fatal(err)
 	}
 	ps, err := st.Profiles(ctx, u.ID)

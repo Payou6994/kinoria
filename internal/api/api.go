@@ -74,6 +74,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PUT /api/me/password", s.changeMyPassword)
+	mux.HandleFunc("POST /api/me/verify", s.verifyPassword)
 	mux.HandleFunc("GET /api/admin/status", s.adminStatus)
 	mux.HandleFunc("POST /api/admin/sync", s.adminSync)
 	mux.HandleFunc("GET /api/admin/settings", s.getSettings)
@@ -219,7 +220,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		s.markNew(ctx, []store.Title{*featured})
 	}
 	// Compte restreint : rangées filtrées (le cache est commun à tous les comptes), rangées trop courtes retirées.
-	if v := s.viewer(r); v.rights.Restricted() {
+	if v := s.viewer(r); v.restricted() {
 		kept := make([]row, 0, len(rows))
 		for _, rw := range rows {
 			if items := v.filter(rw.Items); len(items) >= 4 {

@@ -222,6 +222,11 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .pedit-box .btn{height:42px;padding:0 18px;font-size:.82rem}
 .btn-danger{background:transparent;color:var(--er);box-shadow:inset 0 0 0 2px var(--er)}
 .pedit .note{flex:1;min-width:220px}
+.seg4{grid-template-columns:repeat(4,1fr)}
+.kid-tag{display:inline-block;margin-left:8px;padding:1px 6px;background:var(--fg);color:var(--bg);font:800 .6rem var(--ft);letter-spacing:.12em;text-transform:uppercase;vertical-align:middle}
+.check{display:flex;align-items:center;gap:10px;font:600 .9rem var(--ft)}
+.check i{width:20px;height:20px;box-shadow:inset 0 0 0 2px var(--fg);display:grid;place-items:center;font-style:normal;font-weight:900;font-size:.8rem}
+.check i.on{background:var(--fg);color:var(--bg)}
 
 /* Menu du compte */
 .menu-demo{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
@@ -404,6 +409,20 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <span class="lab">Langue de l'interface</span>
     <div class="seg" role="radiogroup"><span>Français</span><span class="on focus">English</span></div>
     <div class="btns"><span class="btn btn-play">Enregistrer</span><span class="btn btn-danger">Supprimer le profil</span></div>
+   </div>
+   <div class="pedit-box" aria-label="Fiche d'un profil enfant">
+    <div class="pedit-head"><i class="pf" style="background:#ffc857;display:grid;place-items:center;font-style:normal;font-weight:800;color:#140603">L</i><b style="font:800 1.1rem var(--ft)">Léo<span class="kid-tag">Enfant</span></b></div>
+    <span class="check"><i class="on">✓</i>Profil enfant</span>
+    <span class="lab">Âge maximal</span>
+    <div class="seg seg4" role="radiogroup"><span>6 ans</span><span class="on focus">10 ans</span><span>12 ans</span><span>16 ans</span></div>
+    <p class="help">Films et séries classés jusqu'à cet âge (classification TMDb) ; sans classification, seulement les titres « Familial » ou « Enfants ». En direct : chaînes jeunesse. Pas d'administration ; quitter ce profil demande le mot de passe du compte.</p>
+    <div class="btns"><span class="btn btn-play">Enregistrer</span></div>
+   </div>
+   <div class="pedit-box" aria-label="Quitter un profil enfant">
+    <span class="lab">Quitter le profil enfant</span>
+    <div class="field focus">••••••••</div>
+    <p class="help">Mot de passe du compte, pour passer à un autre profil.</p>
+    <div class="btns"><span class="btn btn-play">Continuer</span><span class="btn btn-more">Annuler</span></div>
    </div>
    <p class="note">« Gérer les profils » : chaque profil porte un crayon carré ; il s'ouvre sur sa fiche (nom, langue, suppression) au lieu d'être supprimé d'emblée. La langue choisie vaut pour toute l'interface de ce profil, sur chaque support (web, TV, Android, iPhone), lecteurs natifs compris. Choix en bloc inversé, comme les onglets. Avant le choix d'un profil (connexion, assistant de premier démarrage, écran de réglage des applications), l'interface suit la langue de l'appareil. Un nouveau profil prend la langue de l'appareil ; la suppression reste en rose, avec confirmation.</p>
   </div>

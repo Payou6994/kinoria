@@ -14,7 +14,14 @@ type Profile struct {
 	Name  string `json:"name"`
 	Color string `json:"color"`
 	Lang  string `json:"lang"` // langue de l'interface : fr, en ; vide : celle de l'appareil
+	// MaxAge : profil enfant, âge maximal des contenus (6, 10, 12 ou 16) ; 0 : profil adulte.
+	MaxAge int `json:"maxAge,omitempty"`
 }
+
+// KidsAges : âges proposés pour un profil enfant.
+var KidsAges = []int{6, 10, 12, 16}
+
+func validAge(a int) bool { return a == 0 || slices.Contains(KidsAges, a) }
 
 // Langs : langues de l'interface.
 var Langs = []string{"fr", "en"}
@@ -34,7 +41,7 @@ var (
 var palette = []string{"#f5f2e9", "#a98bff", "#5fd4ff", "#ffc857", "#8fd694", "#c9b8a0"}
 
 func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, lang FROM profiles WHERE user_id = ? ORDER BY id`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, lang, max_age FROM profiles WHERE user_id = ? ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +49,7 @@ func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
 	out := []Profile{}
 	for rows.Next() {
 		var p Profile
-		if err := rows.Scan(&p.ID, &p.Name, &p.Lang); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Lang, &p.MaxAge); err != nil {
 			return nil, err
 		}
 		p.Color = palette[int(p.ID-1)%len(palette)]
@@ -51,12 +58,12 @@ func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) CreateProfile(ctx context.Context, userID int64, name, lang string) (*Profile, error) {
+func (s *Store) CreateProfile(ctx context.Context, userID int64, name, lang string, maxAge int) (*Profile, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 30 || !validLang(lang) {
+	if name == "" || len([]rune(name)) > 30 || !validLang(lang) || !validAge(maxAge) {
 		return nil, ErrInvalid
 	}
-	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, lang, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, lang, time.Now().Unix())
+	r, err := s.db.ExecContext(ctx, `INSERT INTO profiles (user_id, name, lang, max_age, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`, userID, name, lang, maxAge, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -67,13 +74,13 @@ func (s *Store) CreateProfile(ctx context.Context, userID int64, name, lang stri
 	if err != nil {
 		return nil, err
 	}
-	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang}, nil
+	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang, MaxAge: maxAge}, nil
 }
 
-// UpdateProfile renomme un profil et change sa langue.
-func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string) (*Profile, error) {
+// UpdateProfile renomme un profil, change sa langue et son âge maximal (profil enfant).
+func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string, maxAge int) (*Profile, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 30 || !validLang(lang) {
+	if name == "" || len([]rune(name)) > 30 || !validLang(lang) || !validAge(maxAge) {
 		return nil, ErrInvalid
 	}
 	var taken int
@@ -83,10 +90,20 @@ func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string) 
 	if taken > 0 {
 		return nil, ErrConflict
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET name = ?, lang = ? WHERE id = ?`, name, lang, id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE profiles SET name = ?, lang = ?, max_age = ? WHERE id = ?`, name, lang, maxAge, id); err != nil {
 		return nil, err
 	}
-	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang}, nil
+	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang, MaxAge: maxAge}, nil
+}
+
+// ProfileMaxAge renvoie l'âge maximal d'un profil d'un compte (0 : adulte, ou profil inconnu de ce compte).
+func (s *Store) ProfileMaxAge(ctx context.Context, userID, id int64) (int, error) {
+	var age int
+	err := s.db.QueryRowContext(ctx, `SELECT max_age FROM profiles WHERE id = ? AND user_id = ?`, id, userID).Scan(&age)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return age, err
 }
 
 func (s *Store) DeleteProfile(ctx context.Context, id int64) error {

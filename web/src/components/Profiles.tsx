@@ -34,7 +34,38 @@ function LangPicker({ value, onChange }: { value: Lang; onChange: (l: Lang) => v
   );
 }
 
-/** Écran « Qui regarde ? » : choix, création et fiche des profils (nom, langue, suppression). */
+const KIDS_AGES = [6, 10, 12, 16];
+
+/** Profil enfant (maquette, « Profil et langue ») : case à cocher, puis âge maximal en bloc inversé. */
+function KidsPicker({ value, onChange }: { value: number; onChange: (age: number) => void }) {
+  return (
+    <>
+      <label className="check">
+        <input type="checkbox" checked={value > 0} onChange={(e) => onChange(e.target.checked ? 10 : 0)} data-nav-item />
+        {t("Profil enfant")}
+      </label>
+      {value > 0 && (
+        <>
+          <span className="lab">{t("Âge maximal")}</span>
+          <div className="lang-seg seg4" role="radiogroup" aria-label={t("Âge maximal")} data-nav-row>
+            {KIDS_AGES.map((a) => (
+              <button key={a} type="button" role="radio" aria-checked={a === value} className={a === value ? "on" : undefined} onClick={() => onChange(a)} data-nav-item>
+                {t("{n} ans", { n: a })}
+              </button>
+            ))}
+          </div>
+          <p className="muted">
+            {t(
+              "Films et séries classés jusqu'à cet âge ; sans classification, seulement les titres « Familial » ou « Enfants ». En direct : chaînes jeunesse. Pas d'administration ; quitter ce profil demande le mot de passe du compte.",
+            )}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Écran « Qui regarde ? » : choix, création et fiche des profils (nom, langue, profil enfant, suppression). */
 export function ProfileGate() {
   const current = useProfile();
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -44,6 +75,7 @@ export function ProfileGate() {
   const [confirm, setConfirm] = useState(false);
   const [name, setName] = useState("");
   const [lang, setLangChoice] = useState<Lang>(deviceLang());
+  const [maxAge, setMaxAge] = useState(0);
   const [error, setError] = useState<string>();
 
   const reload = () =>
@@ -65,7 +97,7 @@ export function ProfileGate() {
     e.preventDefault();
     setError(undefined);
     try {
-      const p = await api.createProfile(name, lang);
+      const p = await api.createProfile(name, lang, maxAge);
       setName("");
       setAdding(false);
       setProfile(p);
@@ -79,6 +111,7 @@ export function ProfileGate() {
     setConfirm(false);
     setName(p.name);
     setLangChoice(p.lang === "fr" || p.lang === "en" ? p.lang : deviceLang());
+    setMaxAge(p.maxAge ?? 0);
     setEditing(p);
   };
 
@@ -87,7 +120,7 @@ export function ProfileGate() {
     if (!editing) return;
     setError(undefined);
     try {
-      const p = await api.updateProfile(editing.id, name, lang);
+      const p = await api.updateProfile(editing.id, name, lang, maxAge);
       // Profil en cours : sa nouvelle langue s'applique aussitôt.
       if (current?.id === p.id) setProfile(p);
       setEditing(null);
@@ -116,6 +149,7 @@ export function ProfileGate() {
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Nom")} maxLength={30} />
           <span className="lab">{t("Langue de l'interface")}</span>
           <LangPicker value={lang} onChange={setLangChoice} />
+          <KidsPicker value={maxAge} onChange={setMaxAge} />
           {error && <p className="error" role="alert">{error}</p>}
           <div className="gate-actions">
             <button className="btn btn-play" type="submit" disabled={!name.trim()}>
@@ -138,12 +172,16 @@ export function ProfileGate() {
         <form className="gate-form profile-sheet" onSubmit={save}>
           <div className="profile-sheet-head">
             <Avatar profile={editing} size={56} />
-            <h1>{editing.name}</h1>
+            <h1>
+              {editing.name}
+              {!!editing.maxAge && <span className="kid-tag">{t("Enfant")}</span>}
+            </h1>
           </div>
           <span className="lab">{t("Nom")}</span>
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={30} aria-label={t("Nom")} />
           <span className="lab">{t("Langue de l'interface")}</span>
           <LangPicker value={lang} onChange={setLangChoice} />
+          <KidsPicker value={maxAge} onChange={setMaxAge} />
           {error && <p className="error" role="alert">{error}</p>}
           <div className="gate-actions">
             <button className="btn btn-play" type="submit" disabled={!name.trim()}>
@@ -193,7 +231,10 @@ export function ProfileGate() {
                   <Icon name="edit" size={44} />
                 </span>
               )}
-              <span className="gate-name">{p.name}</span>
+              <span className="gate-name">
+                {p.name}
+                {!!p.maxAge && <span className="kid-tag">{t("Enfant")}</span>}
+              </span>
             </button>
           </li>
         ))}
@@ -205,6 +246,7 @@ export function ProfileGate() {
               onClick={() => {
                 setName("");
                 setLangChoice(deviceLang());
+                setMaxAge(0);
                 setAdding(true);
               }}
             >

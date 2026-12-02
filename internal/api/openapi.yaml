@@ -215,6 +215,32 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api/me/verify:
+    post:
+      tags: [Compte]
+      operationId: verifyPassword
+      summary: Vérifier le mot de passe du compte
+      description: Pour quitter un profil enfant. Essais limités.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+      responses:
+        "204":
+          description: Mot de passe correct.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Mot de passe incorrect.
+        "429":
+          description: Trop d'essais.
+
   /api/me/password:
     put:
       tags: [Compte]
@@ -2666,6 +2692,10 @@ components:
           description: Couleur de l'avatar.
         lang:
           $ref: "#/components/schemas/Lang"
+        maxAge:
+          type: integer
+          enum: [0, 6, 10, 12, 16]
+          description: Profil enfant, âge maximal des contenus ; 0 ou absent, profil adulte.
 
     Lang:
       type: string
