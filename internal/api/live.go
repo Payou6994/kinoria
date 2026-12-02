@@ -350,7 +350,12 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		}
 		return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, release, nil
 	}
-	err = s.play.ServeLive(w, r, strconv.FormatInt(c.Key, 10), open)
+	if r.URL.Query().Get("direct") == "1" {
+		// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
+		err = s.play.ServeLiveDirect(w, r, strconv.FormatInt(c.Key, 10), open)
+	} else {
+		err = s.play.ServeLive(w, r, strconv.FormatInt(c.Key, 10), open)
+	}
 	var refused errLiveRefused
 	switch {
 	case errors.As(err, &refused):

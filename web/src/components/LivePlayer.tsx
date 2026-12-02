@@ -5,6 +5,7 @@ import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
+import { nativePlayer, tvApp, type NativeResult } from "../device";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
 import { t } from "../i18n";
 
@@ -99,9 +100,55 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   );
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
+  // Kinoria TV : la chaîne est lue par le lecteur natif, telle quelle (son 5.1 d'origine, désentrelacement par la
+  // TV) ; les touches chaîne + / − du lecteur reviennent ici pour zapper dans la même liste.
+  const native = tvApp ? nativePlayer() : undefined;
+  const nativeFor = useRef(0);
+  const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
+  nativeDone.current = (r) => {
+    if (r.zap && channels.length > 1) {
+      const i = channels.findIndex((c) => c.id === playingId);
+      const next = channels[(i + r.zap + channels.length) % channels.length];
+      setShownId(next.id);
+      setPlayingId(next.id);
+      navigate(livePath(next.id, list), { replace: true });
+    } else if (r.error) {
+      setWaiting(false);
+      setError(r.error);
+    } else onExit();
+  };
+  useEffect(() => {
+    if (!native) return;
+    const w = window as unknown as { kinoriaPlayerDone?: (json: string) => void };
+    w.kinoriaPlayerDone = (json: string) => {
+      try {
+        nativeDone.current(JSON.parse(json) as NativeResult & { zap?: number });
+      } catch {
+        nativeDone.current({});
+      }
+    };
+    return () => {
+      delete w.kinoriaPlayerDone;
+    };
+  }, [native]);
+  const playingChannel = channels.find((c) => c.id === playingId);
+  useEffect(() => {
+    if (!native || !playingChannel || nativeFor.current === playingId) return;
+    nativeFor.current = playingId;
+    setError(undefined);
+    native.play(
+      JSON.stringify({
+        url: `${location.origin}/api/live/${playingId}/stream?direct=1`,
+        title: playingChannel.name,
+        subtitle: guide.now?.title ?? "",
+        live: true,
+      }),
+    );
+  }, [native, playingChannel, playingId, guide.now?.title]);
+
   // Nouvelle chaîne : on repart d'un lecteur vide. L'ancien flux est coupé explicitement (sinon le navigateur peut
   // garder sa requête ouverte un moment, et avec elle la connexion chez le fournisseur).
-  const src = `/api/live/${playingId}/stream`;
+  const src = native ? undefined : `/api/live/${playingId}/stream`;
   // Safari, iPhone, iPad : la chaîne passe par une session HLS (voir hls.ts).
   const hls = useHLS(src, needsHLS());
   useEffect(() => {
@@ -134,6 +181,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     setWaiting(false);
     // Le lecteur ne donne pas le message du serveur : on le relit (refus immédiat, sans flux, s'il y en a un).
     const ac = new AbortController();
+    if (!src) return;
     try {
       const r = await fetch(src, { signal: ac.signal });
       if (!r.ok) {

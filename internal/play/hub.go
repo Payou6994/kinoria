@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 )
 
 // Partage d'une chaîne : le flux d'une chaîne n'est ouvert qu'une fois chez le fournisseur, quel que soit le nombre de
@@ -15,8 +16,12 @@ import (
 const (
 	hubBacklog = 3 << 20 // octets gardés pour les nouveaux venus (quelques secondes de flux)
 	hubChunk   = 64 << 10
-	hubQueue   = 256 // morceaux en attente par spectateur ; au-delà, le spectateur trop lent est déconnecté
-	tsPacket   = 188
+	// Attente permise par spectateur, en octets (environ une minute de flux HD) : le fournisseur envoie souvent de
+	// petits morceaux, et un lecteur natif (Kinoria TV) met une seconde ou deux à commencer à lire ; compter en
+	// morceaux déconnectait le lecteur avant qu'il ait démarré. Au-delà, le spectateur trop lent est déconnecté.
+	hubMaxPending = 48 << 20
+	hubQueue      = 1 << 14 // morceaux en attente au plus (la limite en octets s'applique d'abord)
+	tsPacket      = 188
 )
 
 // ErrSlowViewer : le spectateur ne lit pas assez vite, il est déconnecté pour ne pas freiner les autres.
@@ -45,6 +50,7 @@ type Sub struct {
 	b       *broadcast
 	ch      chan []byte
 	pending []byte
+	queued  atomic.Int64 // octets envoyés au spectateur et pas encore lus
 	joined  bool
 	err     error
 	once    sync.Once
@@ -155,8 +161,14 @@ func (b *broadcast) publish(p []byte) {
 		b.backlog = append(make([]byte, 0, 2*hubBacklog), b.backlog[min(over, len(b.backlog)):]...)
 	}
 	for s := range b.subs {
+		if s.queued.Load()+int64(len(chunk)) > hubMaxPending {
+			delete(b.subs, s)
+			s.finish(ErrSlowViewer)
+			continue
+		}
 		select {
 		case s.ch <- chunk:
+			s.queued.Add(int64(len(chunk)))
 		default:
 			delete(b.subs, s)
 			s.finish(ErrSlowViewer)
@@ -207,6 +219,7 @@ func (s *Sub) Read(p []byte) (int, error) {
 		if !ok {
 			return 0, s.err
 		}
+		s.queued.Add(-int64(len(chunk)))
 		s.pending = chunk
 	}
 	n := copy(p, s.pending)

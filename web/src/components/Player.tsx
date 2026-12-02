@@ -209,7 +209,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       }),
     ),
     );
-  }, [native, info, resume, base, source, best, pid, id, episode]);
+  }, [native, info, resume, base, source, best, pid, id, episode, reload]);
 
   // Retour du lecteur natif : épisode suivant en fin d'épisode, message en cas d'erreur, sinon retour à la page.
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
@@ -528,6 +528,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const retry = () => {
     const at = positionRef.current;
     setError(undefined);
+    // Lecteur natif (TV, iPhone) : on le relance avec la même version.
+    if (native) nativeStarted.current = false;
     if (remux) {
       setTime(0);
       setOffset(at);

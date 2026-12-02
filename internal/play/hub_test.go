@@ -3,6 +3,8 @@ package play
 import (
 	"bytes"
 	"io"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -159,5 +161,41 @@ func TestHubZapWaitsForRelease(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("blocage au zapping")
+	}
+}
+
+// Lecteur natif : la chaîne passe telle quelle (MPEG-TS), par la diffusion partagée.
+func TestServeLiveDirect(t *testing.T) {
+	p := New()
+	open := func() (io.ReadCloser, func(), error) {
+		return io.NopCloser(strings.NewReader("TS-PAQUETS")), func() {}, nil
+	}
+	w := httptest.NewRecorder()
+	if err := p.ServeLiveDirect(w, httptest.NewRequest("GET", "/api/live/1/stream?direct=1", nil), "1", open); err != nil {
+		t.Fatal(err)
+	}
+	if w.Header().Get("Content-Type") != "video/mp2t" || w.Body.String() != "TS-PAQUETS" {
+		t.Fatalf("flux : %q %q", w.Header().Get("Content-Type"), w.Body.String())
+	}
+}
+
+// Un lecteur qui tarde à lire (lecteur natif qui démarre) reste connecté tant que l'attente ne dépasse pas
+// hubMaxPending, même si le fournisseur envoie beaucoup de petits morceaux ; au-delà, il est déconnecté.
+func TestSlowStartViewerKept(t *testing.T) {
+	b := &broadcast{hub: &Hub{m: map[string]*broadcast{}}, subs: map[*Sub]struct{}{}}
+	s := b.add()
+	small := make([]byte, 1316) // sept paquets TS, taille courante d'une lecture réseau
+	for range 2000 {            // 2,6 Mo en 2 000 morceaux : bien plus que l'ancienne limite de 256 morceaux
+		b.publish(small)
+	}
+	if _, ok := b.subs[s]; !ok {
+		t.Fatal("spectateur déconnecté alors qu'il attend moins de hubMaxPending")
+	}
+	big := make([]byte, 1<<20)
+	for range hubMaxPending>>20 + 1 {
+		b.publish(big)
+	}
+	if _, ok := b.subs[s]; ok {
+		t.Fatal("spectateur gardé au-delà de hubMaxPending")
 	}
 }
