@@ -86,10 +86,17 @@ couper) ; flèches du clavier = télécommande. La vraie TV (adb) ne sert qu'aux
 
 Sans compte Xtream configuré, l'administrateur arrive sur l'assistant de premier démarrage (fournisseur, TMDb, catégories).
 
-## Déploiement
+## Versioning and deployment
 
-Un push sur `main` déclenche `.github/workflows/image.yml` : tests, build du front, image `ghcr.io/<owner>/kinoria:latest` (amd64).
-Côté serveur, recréer le conteneur avec pull de l'image.
+- Semantic versions `MAJOR.MINOR.PATCH`, first public release 1.0.0. A release is a `vX.Y.Z` tag on `main`, created
+  only when the user asks to publish a version.
+- `image.yml`: a merge on `main` publishes `ghcr.io/<owner>/kinoria:edge` (and `sha-…`); a `vX.Y.Z` tag publishes
+  `X.Y.Z`, `X.Y` and `latest` (amd64 + arm64). The NAS uses `latest`: it only changes with a release.
+- `release.yml`: the tag creates the GitHub release, notes generated in English from merged pull request titles
+  (`.github/release.yml`), with the current Kinoria TV / Android APK attached.
+- Version shown in About: `1.0.0` for a release, `edge-<commit>` for main, `dev` locally (`api.Version`,
+  `api.Commit`). APK and iOS app: last release tag plus build number (`1.0.0-57`).
+- Server side: recreate the container with an image pull.
 
 ## Feuille de route
 

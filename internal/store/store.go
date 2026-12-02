@@ -97,6 +97,10 @@ func Open(path string) (*Store, error) {
 	for _, p := range []string{"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"} {
 		q.Add("_pragma", p)
 	}
+	// Transactions taken for writing from the start (BEGIN IMMEDIATE): a transaction that reads then writes would
+	// otherwise fail at once with SQLITE_BUSY if another connection wrote in between (busy_timeout does not apply to
+	// that upgrade), e.g. the background index statistics at startup.
+	q.Set("_txlock", "immediate")
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err

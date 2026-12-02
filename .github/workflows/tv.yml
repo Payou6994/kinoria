@@ -24,6 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # étiquettes vX.Y.Z : numéro de version de l'APK
+      - name: Version
+        run: |
+          v=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
+          echo "KINORIA_VERSION=${v#v}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v6
         with:
