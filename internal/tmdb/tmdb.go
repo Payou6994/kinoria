@@ -160,7 +160,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 	c.authorize(req, q)
 
 	for attempt := 0; ; attempt++ {
-		resp, err := c.http.Do(req)
+		resp, err := c.do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -220,7 +220,7 @@ func (c *Client) overview(ctx context.Context, path, id, lang string) string {
 		return ""
 	}
 	c.authorize(req, url.Values{"language": {lang}})
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return ""
 	}
@@ -304,7 +304,7 @@ func (c *Client) trending(ctx context.Context, kind string) ([]string, error) {
 			return nil, err
 		}
 		c.authorize(req, q)
-		resp, err := c.http.Do(req)
+		resp, err := c.do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -351,7 +351,7 @@ func (c *Client) Test(ctx context.Context) error {
 		return err
 	}
 	c.authorize(req, url.Values{})
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return err
 	}
@@ -374,4 +374,15 @@ func (c *Client) authorize(req *http.Request, q url.Values) {
 	}
 	req.URL.RawQuery = q.Encode()
 	req.Header.Set("Accept", "application/json")
+}
+
+// do envoie la requête ; une erreur réseau ne garde que l'hôte, pas l'adresse complète (la clé v3 est dans la
+// requête : api_key=…), pour qu'elle n'aille ni dans les journaux ni à l'interface.
+func (c *Client) do(req *http.Request) (*http.Response, error) {
+	resp, err := c.http.Do(req)
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return nil, fmt.Errorf("tmdb %s %s : %w", ue.Op, req.URL.Host, ue.Err)
+	}
+	return resp, err
 }

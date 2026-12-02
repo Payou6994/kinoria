@@ -45,6 +45,17 @@ func (p *playTokens) issue(uid int64, path string) string {
 	return tok
 }
 
+// revoke retire les jetons d'un compte (déconnexion, changement de mot de passe, compte modifié par l'administrateur).
+func (p *playTokens) revoke(uid int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, v := range p.m {
+		if v.uid == uid {
+			delete(p.m, k)
+		}
+	}
+}
+
 // check renvoie le compte du jeton s'il est valable pour cette adresse.
 func (p *playTokens) check(tok, path string) (int64, bool) {
 	p.mu.Lock()

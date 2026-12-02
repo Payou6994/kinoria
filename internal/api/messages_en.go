@@ -123,6 +123,7 @@ var messagesEN = map[string]string{
 // patternsEN : messages à valeurs variables (expression régulière sur le texte entier, groupes $1, $2… traduits à
 // leur tour). L'ordre compte : les messages complets avant les fragments qu'ils contiennent.
 var patternsEN = []patternEN{
+	pattern(`le fournisseur refuse la lecture \(HTTP (\d+)\)`, "the provider refused playback (HTTP $1)"),
 	// Lecture : conversion, limites, connexions occupées
 	pattern(`La conversion a échoué : (.+)`, "Conversion failed: $1"),
 	pattern(`La conversion s'est arrêtée avant le premier segment\. (.+)`, "The conversion stopped before the first segment. $1"),
