@@ -39,7 +39,8 @@ jobs:
 
       - name: Front
         working-directory: web
-        run: npm ci && npm run build
+        # npm run i18n : aucun texte d'interface en dur, chaque texte traduit (ticket #20).
+        run: npm ci && npm run i18n && npm run build
 
       - name: Vet & test
         run: |
@@ -48,7 +49,23 @@ jobs:
           # Détecteur d'accès concurrents : diffusions partagées, activité, limites de lecture.
           go test -race ./...
 
+      # arm64 (NAS ARM, Raspberry Pi 4 et 5) : seule l'étape finale (apk add) passe par l'émulation QEMU.
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
       - uses: docker/setup-buildx-action@v4
+
+      # Essai de l'image arm64 : elle démarre (émulée) et répond sur /api/setup, comme une installation neuve.
+      - name: Essai arm64
+        run: |
+          docker buildx build --platform linux/arm64 --load -t kinoria:arm64 --cache-from type=gha .
+          docker run -d --name essai --platform linux/arm64 -p 18080:8080 -e KINORIA_DB=/tmp/kinoria.db kinoria:arm64
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/api/setup && break; sleep 2; done
+          docker exec essai uname -m | grep -qx aarch64
+          docker exec essai ffmpeg -hide_banner -version | head -1
+          curl -fsS http://127.0.0.1:18080/api/setup >/dev/null || { docker logs essai; exit 1; }
+          docker rm -f essai
 
       - uses: docker/login-action@v4
         if: github.event_name != 'pull_request'
@@ -69,7 +86,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

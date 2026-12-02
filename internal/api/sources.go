@@ -446,6 +446,9 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	if views == nil {
 		views = []sourceView{}
 	}
+	for i := range views {
+		views[i].Label, views[i].Audio = tr(r, views[i].Label), tr(r, views[i].Audio)
+	}
 	writeJSON(w, map[string]any{"sources": views})
 }
 

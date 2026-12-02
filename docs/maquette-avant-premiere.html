@@ -210,6 +210,19 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(245,242,233,.25);border-top-color:var(--fg);animation:spin .9s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* Fiche d'un profil (Gérer les profils) : nom, langue, suppression */
+.pedit{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.pedit-box{width:min(100%,360px);display:flex;flex-direction:column;gap:8px;padding:18px;background:var(--s1);border:1px solid var(--line)}
+.pedit-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.pedit-head .pf{width:56px;height:56px;font-size:1.5rem}
+.seg{display:grid;grid-template-columns:1fr 1fr;box-shadow:inset 0 0 0 1px var(--line)}
+.seg span{display:grid;place-items:center;height:42px;font:800 .82rem var(--ft);letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.seg span.on{background:var(--fg);color:var(--bg)}
+.seg span.focus{outline:4px solid var(--focus);outline-offset:-4px}
+.pedit-box .btn{height:42px;padding:0 18px;font-size:.82rem}
+.btn-danger{background:transparent;color:var(--er);box-shadow:inset 0 0 0 2px var(--er)}
+.pedit .note{flex:1;min-width:220px}
+
 /* Menu du compte */
 .menu-demo{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .menu{display:flex;flex-direction:column;min-width:220px;background:var(--s1);border:1px solid var(--line);padding:8px 0}
@@ -379,6 +392,21 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    <div class="icon"><i class="pf" style="background:#c9b8a0">T</i>6 · sable</div>
   </div>
   <p class="cap" style="margin:0">Carré à angles vifs, initiale sombre. L'orange et le rouge sont exclus : ils se confondraient avec le vermillon des actions et le rose des erreurs.</p>
+ </section>
+
+ <section aria-labelledby="t-lang">
+  <div class="sec-h"><h2 id="t-lang">Profil et langue</h2><span class="eyebrow">français ou anglais, par profil</span></div>
+  <div class="pedit">
+   <div class="pedit-box" aria-label="Fiche du profil">
+    <div class="pedit-head"><i class="pf" style="background:#a98bff;display:grid;place-items:center;font-style:normal;font-weight:800;color:#140603">M</i><b style="font:800 1.1rem var(--ft)">Marie</b></div>
+    <span class="lab">Nom</span>
+    <div class="field">Marie</div>
+    <span class="lab">Langue de l'interface</span>
+    <div class="seg" role="radiogroup"><span>Français</span><span class="on focus">English</span></div>
+    <div class="btns"><span class="btn btn-play">Enregistrer</span><span class="btn btn-danger">Supprimer le profil</span></div>
+   </div>
+   <p class="note">« Gérer les profils » : chaque profil porte un crayon carré ; il s'ouvre sur sa fiche (nom, langue, suppression) au lieu d'être supprimé d'emblée. La langue choisie vaut pour toute l'interface de ce profil, sur chaque support (web, TV, Android, iPhone), lecteurs natifs compris. Choix en bloc inversé, comme les onglets. Avant le choix d'un profil (connexion, assistant de premier démarrage, écran de réglage des applications), l'interface suit la langue de l'appareil. Un nouveau profil prend la langue de l'appareil ; la suppression reste en rose, avec confirmation.</p>
+  </div>
  </section>
 
  <section aria-labelledby="t-states">

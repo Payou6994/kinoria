@@ -9,6 +9,7 @@ import { tvApp } from "../device";
 import { useProfile } from "../profile";
 import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
+import { t } from "../i18n";
 
 export interface PreviewState {
   title: Title;
@@ -31,7 +32,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
   if (left < margin) {
     left = rect.left;
     origin = "left";
-  } else if (left + width > window.innerWidth - margin) {
+  } else if (left + width > window.innerWidth - margin) { // i18n-ignore : comparaison, pas du texte
     left = rect.right - width;
     origin = "right";
   }
@@ -59,26 +60,26 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
       </button>
       <div className="preview-body">
         <div className="preview-actions">
-          <button className="round white" onClick={() => (onClose(), void playTitle(title, profile?.id))} title="Lecture" aria-label="Lecture">
+          <button className="round white" onClick={() => (onClose(), void playTitle(title, profile?.id))} title={t("Lecture")} aria-label={t("Lecture")}>
             <Icon name="play" size={20} />
           </button>
           <button
             className="round"
             onClick={() => list.toggle(title.id)}
-            aria-label={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
-            title={list.has(title.id) ? "Retirer de ma liste" : "Ajouter à ma liste"}
+            aria-label={list.has(title.id) ? t("Retirer de ma liste") : t("Ajouter à ma liste")}
+            title={list.has(title.id) ? t("Retirer de ma liste") : t("Ajouter à ma liste")}
           >
             <Icon name={list.has(title.id) ? "check" : "plus"} size={18} />
           </button>
-          <button className="round push" onClick={open} aria-label="Plus d'infos" title="Plus d'infos">
+          <button className="round push" onClick={open} aria-label={t("Plus d'infos")} title={t("Plus d'infos")}>
             <Icon name="down" size={18} />
           </button>
         </div>
         <p className="preview-meta">
-          {title.new && <span className="new-badge">Nouveau</span>}
+          {title.new && <span className="new-badge">{t("Nouveau")}</span>}
           {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
           {title.year ? <span>{title.year}</span> : null}
-          <span className="badge">{title.kind === "series" ? "Série" : "Film"}</span>
+          <span className="badge">{title.kind === "series" ? t("Série") : t("Film")}</span>
         </p>
         <p className="preview-genres">{genresOf(title).slice(0, 3).join(" • ")}</p>
       </div>

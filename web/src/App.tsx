@@ -13,6 +13,7 @@ import { setProfile, useProfile } from "./profile";
 import { livePagePath } from "./paths";
 import { navigate, useLocation } from "./router";
 import { useSession } from "./session";
+import { t } from "./i18n";
 
 // Pages lourdes, chargées à la demande : l'administration, l'assistant de premier démarrage et les lecteurs ne
 // pèsent pas sur l'accueil (script initial plus léger, surtout pour la TV).
@@ -24,7 +25,7 @@ const LivePlayer = lazy(() => import("./components/LivePlayer").then((m) => ({ d
 export default function App() {
   const session = useSession();
   if (session.state === "loading") return <div className="auth" />;
-  if (session.state === "error") return <p className="error pad">Serveur injoignable : {session.message}</p>;
+  if (session.state === "error") return <p className="error pad">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
   if (session.state === "setup") return <SetupPage />;
   if (session.state === "login") {
     // Lien d'invitation : création du compte (sans session).
@@ -151,10 +152,10 @@ function Shell({ user }: { user: User }) {
   let page;
   switch (path) {
     case "/films":
-      page = <CatalogPage kind="movie" label="Films" base="/films" filters={filters} />;
+      page = <CatalogPage kind="movie" label={t("Films")} base="/films" filters={filters} />;
       break;
     case "/series":
-      page = <CatalogPage kind="series" label="Séries" base="/series" filters={filters} />;
+      page = <CatalogPage kind="series" label={t("Séries")} base="/series" filters={filters} />;
       break;
     case "/nouveautes":
       page = <Browse query={{ view: "new" }} />;
@@ -200,5 +201,5 @@ function Shell({ user }: { user: User }) {
 
 /** Chargement d'une page lourde (administration, lecteur) : indicateur ivoire au centre. */
 function Loading() {
-  return <div className="player-spinner" role="status" aria-label="Chargement" />;
+  return <div className="player-spinner" role="status" aria-label={t("Chargement")} />;
 }

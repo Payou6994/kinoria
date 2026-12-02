@@ -4,6 +4,7 @@ import { Icon } from "../icons";
 import { navigate } from "../router";
 import { Card } from "./Card";
 import { titlePath } from "../paths";
+import { t } from "../i18n";
 
 function perPage(w: number, top10: boolean) {
   const n = w >= 1500 ? 6 : w >= 1100 ? 5 : w >= 800 ? 4 : w >= 500 ? 3 : 2;
@@ -86,7 +87,7 @@ export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title,
       </div>
       <div className="row-body">
         {moved && pages > 1 && (
-          <button className="row-arrow left" aria-label="Précédent" tabIndex={-1} onClick={() => go(-1)}>
+          <button className="row-arrow left" aria-label={t("Précédent")} tabIndex={-1} onClick={() => go(-1)}>
             <Icon name="left" size={36} />
           </button>
         )}
@@ -98,7 +99,7 @@ export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title,
           ))}
         </div>
         {pages > 1 && (
-          <button className="row-arrow right" aria-label="Suivant" tabIndex={-1} onClick={() => go(1)}>
+          <button className="row-arrow right" aria-label={t("Suivant")} tabIndex={-1} onClick={() => go(1)}>
             <Icon name="right" size={36} />
           </button>
         )}

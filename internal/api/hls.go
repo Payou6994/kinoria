@@ -173,7 +173,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	}
 	m.sessions[sess.id] = sess
 	m.mu.Unlock()
-	slog.Info("hls : session ouverte", "id", sess.id[:8], "flux", r.URL.RequestURI())
+	slog.Info("hls : session ouverte", "id", sess.id[:8], "flux", r.URL.Path) // sans la requête : un jeton de lecture (?t=) n'a rien à faire dans les journaux
 
 	in := r.Clone(ctx)
 	q := in.URL.Query()

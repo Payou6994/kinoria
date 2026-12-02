@@ -46,7 +46,10 @@ Réponses, commentaires de code et documentation en français ; messages de comm
   Les adresses de flux et identifiants de la source ne vont jamais au navigateur ni dans les journaux.
 - Ne jamais renvoyer de secret (mot de passe Xtream, clé TMDb) à l'interface.
 - Aucune configuration par variable d'environnement (hors `KINORIA_ADDR` et `KINORIA_DB`) : tout se règle dans l'interface.
-- Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
+- Interface en français et en anglais (langue choisie par profil) : tout texte affiché passe par `t("texte français")`
+  (`web/src/i18n.ts`), sa traduction dans `web/src/i18n/en/` ; messages du serveur traduits par
+  `internal/api/messages_en.go` (en-tête Accept-Language). `npm run i18n` refuse un texte en dur ou non traduit.
+- Tester avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run i18n && npm run build`.
 
 ## Interface
 
