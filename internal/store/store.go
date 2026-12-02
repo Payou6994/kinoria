@@ -231,6 +231,7 @@ func migrate(db *sql.DB) error {
 		// Langue de l'interface du profil (fr, en ; vide : celle de l'appareil).
 		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
 		pendingSchema,
+		progressPendingSchema,
 		channelsSchema,
 		"CREATE INDEX IF NOT EXISTS channels_category ON channels (category)",
 		favoritesSchema,
