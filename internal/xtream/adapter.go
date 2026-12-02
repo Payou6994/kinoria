@@ -2,10 +2,16 @@ package xtream
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"kinoria/internal/source"
@@ -172,16 +178,68 @@ func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
 	return resp, nil
 }
 
+// imageClient : images servies par le fournisseur lui-même (même hôte que le compte, éventuellement sur le réseau
+// local : relais installé à côté de Kinoria).
 var imageClient = &http.Client{Timeout: 20 * time.Second}
 
-// Image relaie une image du fournisseur (vignettes d'épisodes).
+// publicImageClient : images d'autres sites (logos de chaînes, affiches indiquées par le catalogue). Ces adresses
+// viennent du fournisseur : elles ne doivent pas servir à faire sonder par le serveur son propre réseau local. La
+// connexion est refusée vers une adresse locale, privée ou réservée, y compris après une redirection ou un nom qui
+// s'y résout (contrôle au moment de se connecter, sur l'adresse réelle).
+var publicImageClient = &http.Client{
+	Timeout: 20 * time.Second,
+	Transport: &http.Transport{
+		Proxy:                 nil,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}).DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 15 * time.Second,
+		MaxIdleConnsPerHost:   2,
+	},
+}
+
+// errLocalAddress : image d'un autre site que le fournisseur, sur une adresse locale.
+var errLocalAddress = errors.New("adresse locale refusée")
+
+func publicOnly(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		netip.MustParsePrefix("100.64.0.0/10").Contains(ip) { // CGNAT, Tailscale
+		return errLocalAddress
+	}
+	return nil
+}
+
+// sameHost indique si l'adresse u est sur l'hôte du compte du fournisseur.
+func (c *Client) sameHost(u string) bool {
+	a, err1 := url.Parse(u)
+	b, err2 := url.Parse(c.base)
+	return err1 == nil && err2 == nil && a.Hostname() != "" && strings.EqualFold(a.Hostname(), b.Hostname())
+}
+
+// Image relaie une image : celles du fournisseur (vignettes d'épisodes) depuis son hôte, les autres (logos, affiches)
+// seulement depuis Internet.
 func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.userAgent)
-	resp, err := imageClient.Do(req)
+	client := publicImageClient
+	if c.sameHost(u) {
+		client = imageClient
+	}
+	resp, err := client.Do(req)
+	if errors.Is(err, errLocalAddress) {
+		return nil, fmt.Errorf("image : %w", errLocalAddress)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("image : %s", c.redact(err.Error()))
 	}
