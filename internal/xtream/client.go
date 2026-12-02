@@ -723,8 +723,30 @@ func (c *Client) Open(ctx context.Context, kind string, id int64, container, ran
 	return c.openURL(ctx, c.StreamURL(kind, id, container), rangeHeader)
 }
 
-// openURL ouvre une adresse de flux (adresse construite, ou adresse finale après redirection vers un serveur de diffusion).
+// busyRetries : délais avant de redemander un flux que le fournisseur refuse faute de connexion libre. Juste après
+// un changement de film ou de chaîne, il compte encore la connexion qui vient de se fermer et la libère en quelques
+// secondes (ticket #120) ; une connexion vraiment prise ailleurs reste refusée après ces essais.
+var busyRetries = []time.Duration{2 * time.Second, 4 * time.Second}
+
+// openURL ouvre une adresse de flux (adresse construite, ou adresse finale après redirection vers un serveur de
+// diffusion), en réessayant un instant si le fournisseur répond « connexions occupées ».
 func (c *Client) openURL(ctx context.Context, u, rangeHeader string) (*http.Response, error) {
+	resp, err := c.openOnce(ctx, u, rangeHeader)
+	for _, wait := range busyRetries {
+		if !errors.Is(err, ErrBusy) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+		resp, err = c.openOnce(ctx, u, rangeHeader)
+	}
+	return resp, err
+}
+
+func (c *Client) openOnce(ctx context.Context, u, rangeHeader string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, errors.New(c.redact(err.Error()))

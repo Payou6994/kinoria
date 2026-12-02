@@ -50,3 +50,22 @@ func TestBusyMessage(t *testing.T) {
 		t.Error("lecture terminée encore citée")
 	}
 }
+
+// Une lecture fermée à l'instant compte encore chez le fournisseur : elle est retirée de son compteur.
+func TestRecentlyClosed(t *testing.T) {
+	var l streamLeases
+	if !l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"}) {
+		t.Fatal("première lecture refusée")
+	}
+	if l.recentlyClosed() != 0 {
+		t.Fatal("lecture en cours comptée comme fermée")
+	}
+	l.release("1:film:1")
+	if l.recentlyClosed() != 1 {
+		t.Fatal("lecture fermée à l'instant non comptée")
+	}
+	l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"})
+	if l.recentlyClosed() != 0 {
+		t.Fatal("lecture reprise comptée comme fermée")
+	}
+}
