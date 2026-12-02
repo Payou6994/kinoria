@@ -80,6 +80,12 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/admin/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/admin/settings", s.putSettings)
 	mux.HandleFunc("POST /api/admin/test/xtream", s.testXtream)
+	mux.HandleFunc("POST /api/admin/test/source", s.testSource)
+	mux.HandleFunc("GET /api/admin/sources", s.adminSources)
+	mux.HandleFunc("POST /api/admin/sources", s.createSource)
+	mux.HandleFunc("PUT /api/admin/sources/{sid}", s.updateSource)
+	mux.HandleFunc("DELETE /api/admin/sources/{sid}", s.deleteSource)
+	mux.HandleFunc("POST /api/admin/sources/{sid}/move", s.moveSource)
 	mux.HandleFunc("POST /api/admin/test/xtream/categories", s.categoriesPreview)
 	mux.HandleFunc("GET /api/admin/categories", s.categories)
 	mux.HandleFunc("POST /api/admin/test/tmdb", s.testTMDB)
@@ -368,6 +374,13 @@ func (s *Server) cachedRows(key string) ([]row, bool) {
 		return nil, false
 	}
 	return c.rows, true
+}
+
+// invalidateRows vide le cache des rangées (catalogue changé : source retirée…).
+func (s *Server) invalidateRows() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cache = map[string]cached{}
 }
 
 func (s *Server) storeRows(key string, rows []row) {

@@ -6,7 +6,10 @@ import (
 	"sync"
 	"time"
 
+	"strconv"
+
 	"kinoria/internal/catalog"
+	"kinoria/internal/m3u"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
 	"kinoria/internal/xtream"
@@ -48,8 +51,39 @@ func newSourceClient(x store.ExtraSource) source.Source {
 	switch x.Kind {
 	case "xtream":
 		return xtream.New(xtream.Config{URL: x.URL, Username: x.Username, Password: x.Password, UserAgent: x.UserAgent})
+	case "m3u":
+		return m3u.New(x.URL, x.UserAgent)
 	}
 	return nil
+}
+
+// TestM3U lit une liste M3U et rend son nombre d'entrées (essai avant enregistrement).
+func (a *App) TestM3U(ctx context.Context, url, userAgent string) (int, error) {
+	return m3u.New(url, userAgent).Count(ctx)
+}
+
+// SetSourceOrder enregistre l'ordre de préférence des sources (n° dans l'ordre voulu).
+func (a *App) SetSourceOrder(ctx context.Context, ids []int64) error {
+	for pos, id := range ids {
+		if id == 1 {
+			if err := a.st.SaveSettings(ctx, map[string]string{kPrimaryPos: strconv.Itoa(pos)}); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			a.settings.PrimaryPosition = pos
+			a.mu.Unlock()
+			continue
+		}
+		x, err := a.st.ExtraSource(ctx, id)
+		if err != nil || x == nil {
+			return err
+		}
+		x.Position = pos
+		if _, err := a.st.SaveExtraSource(ctx, *x); err != nil {
+			return err
+		}
+	}
+	return a.ReloadSources(ctx)
 }
 
 // ExtraSources renvoie les sources supplémentaires (mots de passe compris : à ne jamais renvoyer à l'interface).

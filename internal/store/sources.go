@@ -177,3 +177,12 @@ func (s *Store) PurgeSourceChannels(ctx context.Context, lo, hi int64, before ti
 	}
 	return r.RowsAffected()
 }
+
+// SourceCounts compte les titres (ayant au moins une publication de cette source) et les chaînes d'une source.
+func (s *Store) SourceCounts(ctx context.Context, lo, hi int64) (titles, channels int, err error) {
+	if err = s.db.QueryRowContext(ctx, `SELECT count(DISTINCT title_id) FROM streams WHERE stream_key BETWEEN ? AND ?`, lo, hi).Scan(&titles); err != nil {
+		return
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT count(*) FROM channels WHERE stream_key BETWEEN ? AND ?`, lo, hi).Scan(&channels)
+	return
+}
