@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"kinoria/internal/play"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
 )
@@ -334,21 +337,30 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	target := source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"}
+	// Versions de secours de la chaîne (même identifiant de guide, FHD → HD → SD), essayées quand elle ne répond pas.
+	candidates := []store.Channel{c}
+	if vs, err := s.st.ChannelVersions(r.Context(), c); err == nil {
+		viewer := s.viewer(r)
+		slices.SortStableFunc(vs, func(a, b store.Channel) int { return qualityRank(a.Name) - qualityRank(b.Name) })
+		for _, v := range vs {
+			if viewer.allowsChannel(v) {
+				candidates = append(candidates, v)
+			}
+		}
+	}
 	open := func() (io.ReadCloser, func(), error) {
 		release, err := s.liveLease(r, c.Key, "la chaîne "+c.Name)
 		if err != nil {
 			return nil, nil, err
 		}
-		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte.
-		ctx, cancel := context.WithCancel(context.Background())
-		resp, err := src.Stream(target).Open(ctx, "")
+		// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte. Coupée ou bloquée par le
+		// fournisseur, la chaîne est rouverte sous la même réservation (play.Resilient : jamais deux connexions).
+		body, err := play.NewResilient(c.Name, versionOpener(src, candidates))
 		if err != nil {
-			cancel()
 			release()
 			return nil, nil, err
 		}
-		return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, release, nil
+		return body, release, nil
 	}
 	if r.URL.Query().Get("direct") == "1" {
 		// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
@@ -363,18 +375,6 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		playError(w, err)
 	}
-}
-
-// cancelBody ferme le corps d'une réponse et annule sa requête.
-type cancelBody struct {
-	io.ReadCloser
-	cancel context.CancelFunc
-}
-
-func (b *cancelBody) Close() error {
-	err := b.ReadCloser.Close()
-	b.cancel()
-	return err
 }
 
 // scheduleHours : durée maximale d'une grille demandée d'un coup.
@@ -461,4 +461,51 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, scheduleRow{channelView: channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != ""}, Programmes: p})
 	}
 	writeJSON(w, map[string]any{"from": from.Unix(), "to": to.Unix(), "channels": rows})
+}
+
+// qualityRank : ordre de préférence des versions de secours d'une chaîne, d'après son nom.
+func qualityRank(name string) int {
+	n := " " + strings.ToUpper(name) + " "
+	switch {
+	case strings.Contains(n, " FHD ") || strings.Contains(n, " 1080"):
+		return 0
+	case strings.Contains(n, " HD "):
+		return 1
+	case strings.Contains(n, " SD "):
+		return 2
+	}
+	return 3
+}
+
+// versionOpener ouvre la chaîne, ou à défaut une de ses autres versions (bascule), une à la fois : une connexion au
+// plus. La version qui répond est gardée pour les reprises suivantes. Un refus « connexions occupées » n'est pas une
+// panne de la chaîne : il est rendu tel quel, sans essayer les autres.
+func versionOpener(src source.Source, candidates []store.Channel) func(ctx context.Context) (io.ReadCloser, error) {
+	streams := make([]source.Stream, len(candidates))
+	for i, c := range candidates {
+		streams[i] = src.Stream(source.Ref{Kind: "live", ID: strconv.FormatInt(c.Key, 10), Container: "ts"})
+	}
+	current := 0
+	return func(ctx context.Context) (io.ReadCloser, error) {
+		var first error
+		for k := range streams {
+			i := (current + k) % len(streams)
+			resp, err := streams[i].Open(ctx, "")
+			if err == nil {
+				if i != current {
+					slog.Warn("direct : bascule vers une autre version", "chaîne", candidates[current].Name, "version", candidates[i].Name)
+					play.RecordRelay(play.RelayEvent{Kind: play.EventFallback, Name: candidates[current].Name, Other: candidates[i].Name})
+					current = i
+				}
+				return resp.Body, nil
+			}
+			if first == nil {
+				first = err
+			}
+			if errors.Is(err, source.ErrBusy) || ctx.Err() != nil {
+				return nil, err
+			}
+		}
+		return nil, first
+	}
 }

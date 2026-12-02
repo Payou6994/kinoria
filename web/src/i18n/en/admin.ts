@@ -224,4 +224,13 @@ export const admin: Record<string, string> = {
   "Sur un téléphone ou une tablette Android : ouvrir cette adresse dans le navigateur et autoriser l'installation d'applications provenant de ce navigateur. La même application prend l'interface tactile.":
     "On an Android phone or tablet: open this address in the browser and allow it to install apps. The same app switches to the touch interface.",
   "Cette installation ne contient pas l'application Android.": "This installation does not include the Android app.",
+  "{name} : coupure du fournisseur, reprise en {s} s": "{name}: cut by the provider, resumed in {s} s",
+  "{name} → {other} : bascule, la première version ne répondait plus": "{name} → {other}: switched, the first version was not responding",
+  "{name} : abandon après {s} s sans réponse": "{name}: gave up after {s} s without a response",
+  "Film ou épisode : réponse du fournisseur coupée, reprise": "Movie or episode: provider response cut, resumed",
+  "Reprises": "Resumes",
+  "Bascules": "Switches",
+  "Abandons": "Gave up",
+  "Relais du fournisseur": "Provider relay",
+  "Aucune coupure du fournisseur depuis le démarrage du serveur.": "No provider cut since the server started.",
 };
