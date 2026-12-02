@@ -8,5 +8,6 @@ import { browse } from "./browse";
 import { common } from "./common";
 import { player } from "./player";
 import { profiles } from "./profiles";
+import { sources } from "./sources";
 
-export const en: Record<string, string> = { ...common, ...profiles, ...account, ...browse, ...player, ...admin };
+export const en: Record<string, string> = { ...common, ...profiles, ...account, ...browse, ...player, ...admin, ...sources };

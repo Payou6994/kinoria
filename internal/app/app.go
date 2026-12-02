@@ -33,6 +33,7 @@ type Settings struct {
 	MaxStreams        int      // lectures simultanées maximum ; 0 : limite du compte Xtream
 	VersionRules      string   // règles « motif=ÉTIQUETTE », une par ligne, appliquées aux catégories et noms
 	GuideURL          string   // guide des programmes XMLTV externe ; vide : celui du fournisseur
+	PrimaryPosition   int      // ordre de préférence de la source n° 1 parmi les sources (ticket #28)
 }
 
 // DefaultVersionRules sont les étiquettes ajoutées aux versions quand l'administrateur n'en a pas défini.
@@ -51,6 +52,7 @@ const (
 	kMaxStreams    = "max_streams"
 	kVersionRules  = "version_rules"
 	kGuideURL      = "guide_url"
+	kPrimaryPos    = "source1_position"
 	kLastSync      = "last_sync" // date de la dernière sync réussie (RFC 3339), hors réglages modifiables
 )
 
@@ -75,6 +77,9 @@ func fromMap(m map[string]string) Settings {
 	}
 	if n, err := strconv.Atoi(m[kMaxStreams]); err == nil && n > 0 {
 		s.MaxStreams = n
+	}
+	if n, err := strconv.Atoi(m[kPrimaryPos]); err == nil {
+		s.PrimaryPosition = n
 	}
 	if _, ok := m[kVersionRules]; !ok {
 		s.VersionRules = DefaultVersionRules
@@ -102,6 +107,7 @@ func (s Settings) toMap() map[string]string {
 		kMaxStreams:    strconv.Itoa(s.MaxStreams),
 		kVersionRules:  s.VersionRules,
 		kGuideURL:      s.GuideURL,
+		kPrimaryPos:    strconv.Itoa(s.PrimaryPosition),
 	}
 }
 
@@ -171,7 +177,9 @@ type App struct {
 	enrichMu                   sync.Mutex // comptes de l'enrichissement TMDb, gardés quelques secondes
 	enrichTotal, enrichPending int
 	enrichAt                   time.Time
-	src                        source.Source
+	src                        source.Source // source n° 1 (compte des réglages)
+	extra                      extraState    // sources supplémentaires (n° 2, 3…)
+	accs                       accounts
 	tm                         *tmdb.Client
 	trend                      TaskStatus
 	acc                        accountCache
@@ -204,14 +212,18 @@ func New(ctx context.Context, st *store.Store, defaults Settings) (*App, error) 
 	}
 	a := &App{st: st, wakeSync: make(chan struct{}, 1), wakeTrend: make(chan struct{}, 1), wakeTMDB: make(chan struct{}, 1)}
 	a.apply(fromMap(m))
-	a.Syncer = catalog.NewSyncer(st, func() (source.Source, catalog.Options) {
+	if err := a.ReloadSources(ctx); err != nil {
+		return nil, err
+	}
+	a.Syncer = catalog.NewSyncer(st, func() ([]catalog.Entry, catalog.Options) {
+		srcs := a.Sources()
 		a.mu.RLock()
 		defer a.mu.RUnlock()
 		ex := make([]string, len(a.settings.ExcludeGenres))
 		for i, g := range a.settings.ExcludeGenres {
 			ex[i] = strings.ToLower(g)
 		}
-		return a.src, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories, GuideURL: a.settings.GuideURL}
+		return srcs, catalog.Options{ExcludeGenres: ex, ExcludeCategories: a.settings.ExcludeCategories, GuideURL: a.settings.GuideURL}
 	})
 	// L'enrichissement TMDb tourne à part (enrichLoop) : la synchro le réveille et rend la main tout de suite.
 	a.Syncer.OnSynced(func(context.Context) { notify(a.wakeTMDB) })
@@ -237,8 +249,19 @@ func (a *App) Settings() Settings {
 	return a.settings
 }
 
-// Source renvoie la source courante (nil si elle n'est pas configurée).
+// Source renvoie la source vue par la lecture et les fiches (nil si aucune n'est configurée) : un aiguilleur vers la
+// source de chaque flux (router), qui se comporte comme une seule source.
 func (a *App) Source() source.Source {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.src == nil && len(a.extra.clients) == 0 {
+		return nil
+	}
+	return router{a}
+}
+
+// primary renvoie le client de la source n° 1 (compte des réglages), nil s'il n'est pas configuré.
+func (a *App) primary() source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.src
@@ -297,7 +320,7 @@ func (a *App) Update(ctx context.Context, s Settings) error {
 // FreshAccount interroge le compte Xtream sans cache (nil sans source) : sert à vérifier, avant une nouvelle
 // lecture, qu'une connexion de l'abonnement est libre (TV ou autres appareils compris).
 func (a *App) FreshAccount(ctx context.Context) (*xtream.Account, error) {
-	xc, ok := a.Source().(*xtream.Client)
+	xc, ok := a.primary().(*xtream.Client)
 	if !ok || xc == nil {
 		return nil, nil
 	}

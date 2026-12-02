@@ -3,6 +3,23 @@ package api
 // messagesEN : messages du serveur (texte français exact, sans espace autour) → anglais. Voir i18n.go.
 // Les textes viennent de internal/api et des erreurs des autres paquets qui remontent jusqu'à l'interface.
 var messagesEN = map[string]string{
+	"chaîne HLS illisible":                                      "unreadable HLS channel",
+	"ffmpeg absent : chaînes HLS de la liste M3U illisibles":    "ffmpeg missing: HLS channels of the M3U playlist cannot be read",
+	"Compte principal":                                          "Main account",
+	"sorte de source inconnue (xtream ou m3u)":                  "unknown source type (xtream or m3u)",
+	"nom de la source requis (40 caractères au plus)":           "source name required (40 characters at most)",
+	"adresse invalide (http:// ou https://)":                    "invalid address (http:// or https://)",
+	"utilisateur et mot de passe requis pour une source Xtream": "username and password required for an Xtream source",
+	"connexions simultanées : entre 0 (celles du compte) et 20": "simultaneous connections: between 0 (the account's) and 20",
+	"la source n° 1 se règle dans « Serveur »":                  "source no. 1 is set in “Server”",
+	"la source n° 1 ne se retire pas":                           "source no. 1 cannot be removed",
+	"déplacement impossible":                                    "cannot move",
+	"liste M3U vide ou illisible":                               "M3U playlist empty or unreadable",
+	"adresse de liste M3U invalide":                             "invalid M3U playlist address",
+	"flux absent de la liste M3U":                               "stream missing from the M3U playlist",
+	"source de ce flux absente ou hors service":                 "this stream's source is missing or disabled",
+	"pas de fiche technique dans une liste M3U":                 "no technical details in an M3U playlist",
+	"pas de séries dans une liste M3U":                          "no series in an M3U playlist",
 	// Requêtes et accès
 	"erreur interne":              "internal error",
 	"JSON invalide":               "invalid JSON",
@@ -123,6 +140,11 @@ var messagesEN = map[string]string{
 // patternsEN : messages à valeurs variables (expression régulière sur le texte entier, groupes $1, $2… traduits à
 // leur tour). L'ordre compte : les messages complets avant les fragments qu'ils contiennent.
 var patternsEN = []patternEN{
+	pattern(`(\d+) entrées dans la liste`, "$1 entries in the playlist"),
+	pattern(`liste M3U injoignable \((.+)\)`, "M3U playlist unreachable ($1)"),
+	pattern(`liste M3U : HTTP (\d+)`, "M3U playlist: HTTP $1"),
+	pattern(`flux M3U injoignable \((.+)\)`, "M3U stream unreachable ($1)"),
+	pattern(`flux M3U : HTTP (\d+)`, "M3U stream: HTTP $1"),
 	pattern(`le fournisseur refuse la lecture \(HTTP (\d+)\)`, "the provider refused playback (HTTP $1)"),
 	// Lecture : conversion, limites, connexions occupées
 	pattern(`La conversion a échoué : (.+)`, "Conversion failed: $1"),

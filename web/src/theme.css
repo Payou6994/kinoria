@@ -979,3 +979,17 @@ p.error::before, .player-error p::before {
 .relay-log { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.86rem; }
 .relay-log li { display: grid; grid-template-columns: 3.5rem 1fr; gap: 10px; }
 .relay-log time { color: var(--muted, #a9a598); font-variant-numeric: tabular-nums; }
+
+/* Sources (administration ; maquette, « Sources ») */
+.srcs { display: flex; flex-direction: column; gap: 8px; }
+.src { display: grid; grid-template-columns: 2rem 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; background: #121214; border: 1px solid rgba(245, 242, 233, 0.14); }
+.src-rank { font-weight: 900; font-size: 1.2rem; font-variant-numeric: tabular-nums; color: var(--muted, #a9a598); }
+.src b { display: block; font-weight: 800; }
+.src small { display: block; color: var(--muted, #a9a598); font-size: 0.8rem; }
+.src small.error { color: var(--error, #ff8fa3); }
+.src .q { margin-right: 6px; }
+.src-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.src-acts .btn { height: 34px; padding: 0 10px; font-size: 0.72rem; }
+.src.down { border-color: var(--error, #ff8fa3); }
+.panel-sub { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(245, 242, 233, 0.14); }
+@media (max-width: 600px) { .src { grid-template-columns: 2rem 1fr; } .src-acts { grid-column: 1 / -1; } }

@@ -3,6 +3,7 @@ import { admin, type AdminStatus, type Categories, type Category, type HistoryEn
 import { locale, t, tn } from "../i18n";
 import { navigate } from "../router";
 import { Field } from "./Auth";
+import { SourcesPanel } from "./SourcesPanel";
 
 const sections = () =>
   [
@@ -659,6 +660,8 @@ function ServerSettingsPage() {
           </label>
         </div>
       </div>
+
+      {saved.xtreamPasswordSet && <SourcesPanel />}
 
       {saved.xtreamPasswordSet && <CategoriesPanel excluded={excluded} setExcluded={setExcluded} />}
 

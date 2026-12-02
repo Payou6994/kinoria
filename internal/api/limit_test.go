@@ -36,17 +36,17 @@ func TestStreamLeases(t *testing.T) {
 
 func TestBusyMessage(t *testing.T) {
 	var l streamLeases
-	if msg := l.busyMessage(1, true); !strings.Contains(msg, "hors de Kinoria") {
+	if msg := l.busyMessage(0, 1, true); !strings.Contains(msg, "hors de Kinoria") {
 		t.Errorf("aucune lecture dans Kinoria : %s", msg)
 	}
 	l.acquire("1:movie:10", 2, holder{user: "jeremy", what: "le film « Inception »"})
 	l.acquire("0:live:5", 2, holder{user: "salon", what: "la chaîne TF1"})
-	msg := l.busyMessage(2, true)
+	msg := l.busyMessage(0, 2, true)
 	if !strings.Contains(msg, "jeremy regarde le film « Inception » depuis moins d'une minute") || !strings.Contains(msg, "salon regarde la chaîne TF1") {
 		t.Errorf("message : %s", msg)
 	}
 	l.release("1:movie:10")
-	if strings.Contains(l.busyMessage(2, true), "Inception") {
+	if strings.Contains(l.busyMessage(0, 2, true), "Inception") {
 		t.Error("lecture terminée encore citée")
 	}
 }
@@ -57,15 +57,15 @@ func TestRecentlyClosed(t *testing.T) {
 	if !l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"}) {
 		t.Fatal("première lecture refusée")
 	}
-	if l.recentlyClosed() != 0 {
+	if l.recentlyClosed(0) != 0 {
 		t.Fatal("lecture en cours comptée comme fermée")
 	}
 	l.release("1:film:1")
-	if l.recentlyClosed() != 1 {
+	if l.recentlyClosed(0) != 1 {
 		t.Fatal("lecture fermée à l'instant non comptée")
 	}
 	l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"})
-	if l.recentlyClosed() != 0 {
+	if l.recentlyClosed(0) != 0 {
 		t.Fatal("lecture reprise comptée comme fermée")
 	}
 }

@@ -50,6 +50,11 @@ Ouvrez http://adresse-du-serveur:8085 :
 > **Sécurité** : tant qu'aucun administrateur n'existe, le premier qui ouvre Kinoria le crée (assistant ouvert à tous).
 > Faites ce premier démarrage aussitôt le conteneur lancé, sur votre réseau, avant de l'exposer à l'extérieur.
 
+**Plusieurs fournisseurs** : Administration › Serveur › « Sources » ajoute d'autres comptes Xtream ou des listes M3U
+(chaînes, et films si la liste en contient ; chaînes HLS lues avec ffmpeg). L'ordre est la préférence : une œuvre
+proposée par plusieurs sources se lit chez la première qui a une connexion libre, sinon la lecture bascule sur la
+suivante.
+
 Tout reste modifiable dans **Administration › Serveur** : compte, catégories, étiquettes de versions, lectures
 simultanées, fréquence de synchronisation, langue TMDb. Les autres membres du foyer se créent dans
 **Administration › Utilisateurs**.

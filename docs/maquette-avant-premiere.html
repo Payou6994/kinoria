@@ -253,6 +253,18 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .facts-m dt{color:var(--mu)}.facts-m dd{margin:0;font-variant-numeric:tabular-nums}
 .about .btn{height:40px;padding:0 16px;font-size:.78rem}
 
+/* Sources (administration) */
+.srcs{display:flex;flex-direction:column;gap:8px}
+.src{display:grid;grid-template-columns:2rem 1fr auto;gap:12px;align-items:center;padding:12px 14px;background:var(--s1);border:1px solid var(--line)}
+.src-rank{font:900 1.2rem var(--ft);font-variant-numeric:tabular-nums;color:var(--mu)}
+.src b{display:block;font:800 .95rem var(--ft)}
+.src small{display:block;color:var(--mu);font-size:.8rem}
+.src .q{margin-right:6px}
+.src-acts{display:flex;gap:6px}
+.src-acts span{display:grid;place-items:center;height:34px;padding:0 10px;box-shadow:inset 0 0 0 1px var(--line);font:700 .72rem var(--ft);letter-spacing:.06em;text-transform:uppercase}
+.src.down{border-color:var(--er)}
+.src.down small.er{color:var(--er)}
+
 /* Relais du fournisseur (administration) */
 .relay{display:flex;flex-direction:column;gap:12px;padding:18px;background:var(--s1);border:1px solid var(--line)}
 .relay h3{margin:0;font:800 .95rem var(--ft);font-stretch:75%;text-transform:uppercase;letter-spacing:.02em}
@@ -549,6 +561,34 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
   <p class="note">Un seul composant : un mot-clé en capitales, une phrase qui dit ce qui se passe, une explication en texte atténué, et au moins un bouton, sélectionnable à la télécommande. Les erreurs gardent le rose et l'icône.</p>
  </section>
 
+ <section aria-labelledby="t-relay">
+  <div class="sec-h"><h2 id="t-relay">Relais du fournisseur</h2><span class="eyebrow">administration · une seule connexion</span></div>
+  <div class="relay">
+   <h3>Relais du fournisseur</h3>
+   <div class="relay-nums">
+    <div class="relay-num"><b>3</b><span>Reprises</span></div>
+    <div class="relay-num"><b>1</b><span>Bascules</span></div>
+    <div class="relay-num"><b>0</b><span>Abandons</span></div>
+   </div>
+   <ul class="relay-log">
+    <li><time>21:14</time><span>TF1 FHD : coupure du fournisseur, reprise en 2 s</span></li>
+    <li><time>20:52</time><span>France 2 FHD → France 2 HD : bascule, la version FHD ne répondait plus</span></li>
+    <li><time>20:31</time><span>Les Évadés : réponse coupée à 1,2 Go, reprise</span></li>
+    <li><time>19:05</time><span class="er">Canal Info : abandon après 45 s sans réponse</span></li>
+   </ul>
+   <p class="note">Depuis le démarrage du serveur. Les abandons en rose, comme toute erreur.</p>
+  </div>
+ </section>
+
+ <section aria-labelledby="t-srcs">
+  <div class="sec-h"><h2 id="t-srcs">Sources</h2><span class="eyebrow">administration · plusieurs fournisseurs</span></div>
+  <div class="srcs">
+   <div class="src"><span class="src-rank">1</span><div><b>Fournisseur principal</b><small><span class="q q4k">Xtream</span>fournisseur.example:8080 · 0 / 1 connexion · expire le 29/09/2027</small></div><div class="src-acts"><span>Modifier</span><span>↓</span></div></div>
+   <div class="src down"><span class="src-rank">2</span><div><b>Secours</b><small><span class="q qat">Xtream</span>secours.example · 0 / 2 connexions</small><small class="er">⚠ Injoignable depuis 21:14 : les lectures passent par une autre source.</small></div><div class="src-acts"><span>Modifier</span><span>↑</span><span>↓</span></div></div>
+   <div class="src"><span class="src-rank">3</span><div><b>Chaînes gratuites</b><small><span class="q qhdr">Liste M3U</span>tv.example/free.m3u · 132 chaînes</small></div><div class="src-acts"><span>Modifier</span><span>↑</span></div></div>
+   <div class="btns"><span class="btn btn-more">Ajouter une source</span></div>
+  </div>
+  <p class="note">L'ordre est la préférence : un film ou une chaîne présents chez plusieurs sources se lisent chez la première qui a une connexion libre et répond ; sinon la lecture bascule sur la suivante. Chaque source garde son propre nombre de connexions. Un même film chez deux sources apparaît comme deux versions de la fiche. Une source en panne est signalée en rose, avec l'heure.</p>
  <section aria-labelledby="t-relay">
   <div class="sec-h"><h2 id="t-relay">Relais du fournisseur</h2><span class="eyebrow">administration · une seule connexion</span></div>
   <div class="relay">

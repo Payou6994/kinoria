@@ -138,7 +138,7 @@ func (s *Store) ChannelVersions(ctx context.Context, c Channel) ([]Channel, erro
 	if c.EPGID == "" {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+channelCols+` FROM channels WHERE epg_id = ? AND stream_key <> ?`, c.EPGID, c.Key)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+channelCols+` FROM channels WHERE epg_id = ? COLLATE NOCASE AND stream_key <> ?`, c.EPGID, c.Key)
 	if err != nil {
 		return nil, err
 	}

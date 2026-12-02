@@ -366,6 +366,153 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/admin/sources:
+    get:
+      tags: [Administration]
+      operationId: adminSources
+      summary: Sources (fournisseurs), dans l'ordre de préférence
+      description: La source n° 1 est le compte réglé dans les réglages du serveur ; les autres sont des sources supplémentaires. Mots de passe jamais renvoyés.
+      responses:
+        "200":
+          description: Sources.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProviderSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Administration]
+      operationId: createSource
+      summary: Ajouter une source (Xtream ou liste M3U)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderSourceInput"
+      responses:
+        "201":
+          description: Source ajoutée ; une synchronisation est lancée.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/sources/{sid}:
+    parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 2
+    put:
+      tags: [Administration]
+      operationId: updateSource
+      summary: Modifier une source supplémentaire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderSourceInput"
+      responses:
+        "204":
+          description: Source modifiée.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Administration]
+      operationId: deleteSource
+      summary: Retirer une source supplémentaire et ce qui vient d'elle
+      responses:
+        "204":
+          description: Source retirée.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/sources/{sid}/move:
+    post:
+      tags: [Administration]
+      operationId: moveSource
+      summary: Monter ou descendre une source dans l'ordre de préférence
+      parameters:
+        - name: sid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [delta]
+              properties:
+                delta:
+                  type: integer
+                  enum: [-1, 1]
+      responses:
+        "204":
+          description: Ordre enregistré.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/admin/test/source:
+    post:
+      tags: [Administration]
+      operationId: testSource
+      summary: Essayer une source avant de l'enregistrer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderSourceInput"
+      responses:
+        "200":
+          description: Résultat de l'essai.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/admin/test/xtream:
     post:
       tags: [Administration]
@@ -3278,6 +3425,38 @@ components:
           format: password
         userAgent:
           type: string
+
+    ProviderSource:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        kind: {type: string, enum: [xtream, m3u]}
+        name: {type: string}
+        host: {type: string}
+        url: {type: string, description: Adresse (sources Xtream seulement).}
+        username: {type: string}
+        passwordSet: {type: boolean}
+        userAgent: {type: string}
+        maxStreams: {type: integer}
+        enabled: {type: boolean}
+        primary: {type: boolean, description: Source n° 1 (compte des réglages du serveur).}
+        titles: {type: integer}
+        channels: {type: integer}
+        account: {type: string}
+        error: {type: string}
+
+    ProviderSourceInput:
+      type: object
+      required: [kind, name, url]
+      properties:
+        kind: {type: string, enum: [xtream, m3u]}
+        name: {type: string, maxLength: 40}
+        url: {type: string}
+        username: {type: string}
+        password: {type: string, description: Vide à la modification : inchangé (même serveur seulement).}
+        userAgent: {type: string}
+        maxStreams: {type: integer, minimum: 0, maximum: 20}
+        enabled: {type: boolean}
 
     TestResult:
       type: object
