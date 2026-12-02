@@ -2,14 +2,14 @@ import { useSyncExternalStore } from "react";
 import { en } from "./i18n/en";
 
 /**
- * Traduction de l'interface (français, anglais).
+ * Interface translation (French, English).
  *
- * Le texte français sert de clé : t("Reprendre la lecture") rend la phrase anglaise du dictionnaire (i18n/en), ou le
- * français tel quel si la langue est le français ou si la traduction manque. Variables entre accolades :
- * t("Saison {n}", { n: 2 }). Pluriels : tn(n, "{n} épisode", "{n} épisodes").
+ * The French text is the key: t("Reprendre la lecture") returns the English sentence from the dictionary (i18n/en), or
+ * the French as is if the language is French or the translation is missing. Variables in braces:
+ * t("Saison {n}", { n: 2 }). Plurals: tn(n, "{n} épisode", "{n} épisodes").
  *
- * Langue : celle du profil (fiche du profil), sinon celle de l'appareil (connexion, assistant). Elle est envoyée au
- * serveur (en-tête Accept-Language des appels /api), qui traduit ses messages d'erreur. Contrôle : npm run i18n.
+ * Language: the profile's (profile settings), otherwise the device's (sign-in, wizard). It is sent to the
+ * server (Accept-Language header of /api calls), which translates its error messages. Check: npm run i18n.
  */
 export type Lang = "fr" | "en";
 
@@ -18,7 +18,7 @@ export const LANGS: { id: Lang; name: string }[] = [
   { id: "en", name: "English" },
 ];
 
-/** Langue de l'appareil : français si le navigateur le préfère, anglais sinon. */
+/** Device language: French if the browser prefers it, English otherwise. */
 export function deviceLang(): Lang {
   const prefs = navigator.languages?.length ? navigator.languages : [navigator.language];
   for (const l of prefs) {
@@ -54,7 +54,7 @@ export function currentLang(): Lang {
   return lang;
 }
 
-/** Change la langue de l'interface (choix d'un profil, fiche du profil) : toute l'interface est redessinée. */
+/** Changes the interface language (profile choice, profile settings): the whole interface is redrawn. */
 export function setLang(l: Lang | "" | undefined) {
   const next: Lang = l === "fr" || l === "en" ? l : deviceLang();
   if (next === lang) return;
@@ -73,25 +73,25 @@ export function useLang(): Lang {
   );
 }
 
-/** Texte de l'interface dans la langue courante (voir en tête du fichier). */
+/** Interface text in the current language (see the top of the file). */
 export function t(fr: string, vars?: Record<string, string | number>): string {
   const s = lang === "en" ? (en[fr] ?? fr) : fr;
   return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s;
 }
 
-/** Texte au singulier (n = 1, ou 0 en français) ou au pluriel, {n} remplacé par le nombre. */
+/** Singular (n = 1, or 0 in French) or plural text, {n} replaced by the number. */
 export function tn(n: number, one: string, many: string, vars?: Record<string, string | number>): string {
   const singular = lang === "fr" ? Math.abs(n) < 2 : Math.abs(n) === 1;
   return t(singular ? one : many, { n: n.toLocaleString(locale()), ...vars });
 }
 
-/** Paramètre régional des dates et nombres (fr-FR, en-GB : jour avant mois, heures sur 24). */
+/** Locale for dates and numbers (fr-FR, en-GB: day before month, 24-hour clock). */
 export function locale(): string {
   return lang === "fr" ? "fr-FR" : "en-GB";
 }
 
-// Appels /api : la langue de l'interface part avec chaque requête, pour les messages du serveur, ainsi que le profil en
-// cours (X-Kinoria-Profile : catalogue limité d'un profil enfant, ticket #22).
+// /api calls: the interface language goes with every request, for the server's messages, along with the current
+// profile (X-Kinoria-Profile: restricted catalogue of a kids profile, ticket #22).
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;

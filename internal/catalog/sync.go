@@ -16,21 +16,21 @@ import (
 	"kinoria/internal/xmltv"
 )
 
-// Options règle ce que la synchro importe.
+// Options sets what the sync imports.
 type Options struct {
-	ExcludeGenres     []string // en minuscules
-	ExcludeCategories []string // noms de catégorie du fournisseur (sources regroupées par Kinoria)
-	GuideURL          string   // guide XMLTV externe ; vide : celui de la source
+	ExcludeGenres     []string // lowercase
+	ExcludeCategories []string // provider category names (sources grouped by Kinoria)
+	GuideURL          string   // external XMLTV guide; empty: the source's
 }
 
-// Entry : une source configurée (n° 1, 2…, voir store.EncodeKey), dans l'ordre de préférence.
+// Entry: a configured source (#1, 2…, see store.EncodeKey), in preference order.
 type Entry struct {
 	ID  int64
 	Src source.Source
 }
 
-// Source fournit les sources configurées (aucune : pas configuré), dans l'ordre de préférence, et les options de
-// synchro.
+// Source provides the configured sources (none: not configured), in preference order, and the sync
+// options.
 type Source func() ([]Entry, Options)
 
 type Syncer struct {
@@ -54,14 +54,14 @@ type Status struct {
 	Programmes int       `json:"programmes"`
 	Excluded   int       `json:"excluded"`
 	Error      string    `json:"error,omitempty"`
-	Warnings   []string  `json:"warnings,omitempty"` // synchro terminée avec prudence (rien supprimé…)
+	Warnings   []string  `json:"warnings,omitempty"` // sync finished with caution (nothing deleted…)
 }
 
 func NewSyncer(st *store.Store, source Source) *Syncer {
 	return &Syncer{st: st, source: source}
 }
 
-// OnSynced enregistre une étape lancée après chaque sync réussie (enrichissement TMDb).
+// OnSynced registers a step run after each successful sync (TMDb enrichment).
 func (s *Syncer) OnSynced(fn func(context.Context)) { s.enrich = fn }
 
 func (s *Syncer) setPhase(p string) {
@@ -78,7 +78,7 @@ func (s *Syncer) Status() Status {
 	return st
 }
 
-// Run lance une sync complète ; renvoie false si une sync tourne déjà.
+// Run starts a full sync; returns false if a sync is already running.
 func (s *Syncer) Run(ctx context.Context) bool {
 	s.mu.Lock()
 	if s.running {
@@ -96,9 +96,9 @@ func (s *Syncer) Run(ctx context.Context) bool {
 		res.Error = err.Error()
 		slog.Error("sync", "err", err)
 	} else {
-		slog.Info("sync terminée", "films", res.Movies, "series", res.Series, "chaines", res.Channels, "exclus", res.Excluded, "durée", res.Finished.Sub(res.Started).Round(time.Second))
+		slog.Info("sync finished", "movies", res.Movies, "series", res.Series, "channels", res.Channels, "excluded", res.Excluded, "duration", res.Finished.Sub(res.Started).Round(time.Second))
 		if err := s.st.RefreshQuality(ctx, 0, StreamQuality); err != nil {
-			slog.Warn("sync : qualités non recalculées", "err", err)
+			slog.Warn("sync: qualities not recomputed", "err", err)
 		}
 	}
 	s.mu.Lock()
@@ -121,13 +121,13 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		if err != nil {
 			return err
 		}
-		// Purge par source : une source en panne ou qui ne renvoie rien garde ses titres, sans toucher aux autres.
+		// Purge per source: a failing source, or one that returns nothing, keeps its titles without touching the others.
 		for _, e := range srcs {
 			if received[e.ID] == 0 {
-				// Avertissement seulement si cette source avait des titres de ce type (une liste M3U n'a pas de séries).
+				// Warning only if this source had titles of this type (an M3U list has no series).
 				lo, hi := store.KeyRange(e.ID)
 				if had, _, err := s.st.StaleStreams(ctx, kind, lo, hi, start); err == nil && had > 0 {
-					slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "source", e.ID, "type", kind)
+					slog.Warn("sync: the source returned no title, nothing is deleted", "source", e.ID, "type", kind)
 					res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
 				}
 				continue
@@ -148,12 +148,12 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		if !ok {
 			continue
 		}
-		// Une erreur sur les chaînes (compte sans TV en direct, panne) ne remet pas en cause les films et séries.
+		// An error on channels (account without live TV, outage) does not affect movies and series.
 		if err := s.syncChannels(ctx, e.ID, live, opts, res); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
-			slog.Warn("sync : chaînes non mises à jour", "source", e.ID, "err", err)
+			slog.Warn("sync: channels not updated", "source", e.ID, "err", err)
 			res.Warnings = append(res.Warnings, "chaînes non mises à jour : "+err.Error())
 		}
 	}
@@ -162,30 +162,30 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 			if ctx.Err() != nil {
 				return err
 			}
-			slog.Warn("sync : guide des programmes non mis à jour", "err", err)
+			slog.Warn("sync: program guide not updated", "err", err)
 			res.Warnings = append(res.Warnings, "guide des programmes non mis à jour : "+err.Error())
 		}
 	}
 	if n, err := s.st.RelinkMyList(ctx); err != nil {
-		slog.Warn("sync : rattachement de Ma liste", "err", err)
+		slog.Warn("sync: reattaching My List", "err", err)
 	} else if n > 0 {
-		slog.Info("Ma liste rattachée au nouveau catalogue", "titres", n)
+		slog.Info("My List reattached to the new catalog", "titles", n)
 	}
 	if n, err := s.st.RelinkProgress(ctx); err != nil {
-		slog.Warn("sync : rattachement des positions de lecture", "err", err)
+		slog.Warn("sync: reattaching playback positions", "err", err)
 	} else if n > 0 {
-		slog.Info("positions de lecture rattachées au nouveau catalogue", "lectures", n)
+		slog.Info("playback positions reattached to the new catalog", "playbacks", n)
 	}
 	if err := s.st.Optimize(ctx); err != nil {
-		slog.Warn("sync : statistiques de la base", "err", err)
+		slog.Warn("sync: database statistics", "err", err)
 	}
 	if s.enrich != nil {
-		s.enrich(ctx) // réveille l'enrichissement TMDb, qui tourne à part
+		s.enrich(ctx) // wakes up the TMDb enrichment, which runs separately
 	}
 	return nil
 }
 
-// withoutCategories retire les publications des catégories exclues par l'administrateur.
+// withoutCategories removes the publications of the categories excluded by the administrator.
 func withoutCategories(items []source.Item, exclude []string, excluded *int) []source.Item {
 	if len(exclude) == 0 {
 		return items
@@ -212,11 +212,11 @@ func kindLabel(kind string) string {
 	return "films"
 }
 
-// maxPurgeShare : au-delà de cette part du catalogue à supprimer d'un coup, on suspecte une panne du fournisseur
-// (catégories manquantes, réponse partielle) et on ne supprime rien.
+// maxPurgeShare: beyond this share of the catalog to delete at once, a provider outage is suspected
+// (missing categories, partial response) and nothing is deleted.
 const maxPurgeShare = 0.2
 
-// purge retire les publications d'une source disparues chez elle, puis les titres qui n'en ont plus aucune.
+// purge removes a source's publications that disappeared there, then the titles that have none left.
 func (s *Syncer) purge(ctx context.Context, kind string, sid int64, start time.Time, res *Status) error {
 	lo, hi := store.KeyRange(sid)
 	total, stale, err := s.st.StaleStreams(ctx, kind, lo, hi, start)
@@ -224,7 +224,7 @@ func (s *Syncer) purge(ctx context.Context, kind string, sid int64, start time.T
 		return err
 	}
 	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
-		slog.Warn("sync : trop de titres disparus d'un coup, suppression suspendue", "source", sid, "type", kind, "disparus", stale, "total", total)
+		slog.Warn("sync: too many titles disappeared at once, deletion suspended", "source", sid, "type", kind, "missing", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d %s sur %d ont disparu chez le fournisseur : suppression suspendue par prudence",
 			stale, kindLabel(kind), total))
 		return nil
@@ -234,17 +234,17 @@ func (s *Syncer) purge(ctx context.Context, kind string, sid int64, start time.T
 		return fmt.Errorf("purge %s: %w", kind, err)
 	}
 	if purged > 0 {
-		slog.Info("titres retirés", "source", sid, "type", kind, "nb", purged)
+		slog.Info("titles removed", "source", sid, "type", kind, "count", purged)
 	}
 	return nil
 }
 
-// syncGroups : chaque entrée est une publication ; Kinoria regroupe celles d'un même titre.
-// Renvoie le nombre de titres.
+// syncGroups: each entry is a publication; Kinoria groups those of the same title.
+// Returns the number of titles.
 //
-// Toutes les sources sont lues puis regroupées ensemble (un même film chez deux sources : un titre, deux publications) ;
-// leurs clés portent la source (store.EncodeKey). received : publications reçues par source (0 : panne ou liste vide,
-// rien ne sera purgé pour elle). Une source en erreur n'arrête pas les autres, sauf si c'est la seule.
+// All sources are read then grouped together (the same movie at two sources: one title, two publications);
+// their keys carry the source (store.EncodeKey). received: publications received per source (0: outage or empty list,
+// nothing will be purged for it). A failing source does not stop the others, unless it is the only one.
 func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts Options, start time.Time, res *Status) (int, map[int64]int, error) {
 	var items []source.Item
 	received := map[int64]int{}
@@ -252,7 +252,7 @@ func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts
 		before := len(items)
 		err := e.Src.Each(ctx, kind, func(batch []source.Item, total int) error {
 			if len(items) == before {
-				slog.Info("sync en cours", "source", e.ID, "type", kind, "publications", total)
+				slog.Info("sync in progress", "source", e.ID, "type", kind, "publications", total)
 			}
 			for _, it := range batch {
 				it.Key = store.EncodeKey(e.ID, it.Key)
@@ -265,7 +265,7 @@ func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts
 				return 0, nil, err
 			}
 			items = items[:before]
-			slog.Warn("sync : source en erreur, ses titres sont conservés", "source", e.ID, "type", kind, "err", err)
+			slog.Warn("sync: source failed, its titles are kept", "source", e.ID, "type", kind, "err", err)
 			res.Warnings = append(res.Warnings, err.Error())
 			continue
 		}
@@ -278,14 +278,14 @@ func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts
 	items = withoutCategories(items, opts.ExcludeCategories, &res.Excluded)
 	groups, skipped := Group(kind, items, opts.ExcludeGenres)
 	res.Excluded += skipped
-	slog.Info("sync : regroupement", "type", kind, "publications", len(items), "titres", len(groups))
+	slog.Info("sync: grouping", "type", kind, "publications", len(items), "titles", len(groups))
 	for i := 0; i < len(groups); i += 500 {
 		if err := s.st.UpsertGroups(ctx, groups[i:min(i+500, len(groups))], start); err != nil {
 			return 0, nil, err
 		}
 	}
-	// Publications écartées par les exclusions : retirées tout de suite, sans passer par le garde-fou de la purge
-	// (un tri des catégories retire volontairement bien plus de 20 % du catalogue).
+	// Publications filtered out by the exclusions: removed right away, bypassing the purge safeguard
+	// (sorting categories deliberately removes well over 20% of the catalog).
 	for _, g := range groups {
 		for _, st := range g.Streams {
 			delete(all, st.Key)
@@ -298,14 +298,14 @@ func (s *Syncer) syncGroups(ctx context.Context, srcs []Entry, kind string, opts
 	if n, err := s.st.DropStreams(ctx, kind, dropped); err != nil {
 		return 0, nil, err
 	} else if n > 0 {
-		slog.Info("sync : titres retirés par les exclusions", "type", kind, "nb", n)
+		slog.Info("sync: titles removed by the exclusions", "type", kind, "count", n)
 	}
 	return len(groups), received, nil
 }
 
-// Group regroupe des publications en titres : même identifiant TMDb ou IMDb déclaré, sinon même nom nettoyé et même
-// année. Les métadonnées du titre viennent de la publication de plus petite clé (stable d'une synchro à l'autre),
-// complétées par les autres. Renvoie aussi le nombre de publications exclues par genre.
+// Group groups publications into titles: same declared TMDb or IMDb ID, otherwise same cleaned name and same
+// year. The title's metadata comes from the publication with the smallest key (stable from one sync to the next),
+// completed by the others. Also returns the number of publications excluded by genre.
 func Group(kind string, items []source.Item, exclude []string) ([]store.Group, int) {
 	byKey := map[string]int{}
 	var out []store.Group
@@ -315,7 +315,7 @@ func Group(kind string, items []source.Item, exclude []string) ([]store.Group, i
 			continue
 		}
 		if it.Year == 0 {
-			// Beaucoup de fournisseurs ne remplissent pas l'année mais l'écrivent dans le nom : « Film (2016) ».
+			// Many providers do not fill in the year but write it in the name: "Film (2016)".
 			it.Year = YearFromName(it.Name)
 		}
 		name, tags := DisplayName(it.Name, it.Year)
@@ -363,7 +363,7 @@ func Group(kind string, items []source.Item, exclude []string) ([]store.Group, i
 	return out, skipped
 }
 
-// fillTitle complète les champs vides de t avec ceux de other.
+// fillTitle fills the empty fields of t with those of other.
 func fillTitle(t, other store.Title) store.Title {
 	if t.Year == 0 {
 		t.Year = other.Year
@@ -389,7 +389,7 @@ func fillTitle(t, other store.Title) store.Title {
 	return t
 }
 
-// earliest garde la première date d'ajout connue (0 : inconnue).
+// earliest keeps the first known date added (0: unknown).
 func earliest(a, b int64) int64 {
 	switch {
 	case a == 0:
@@ -418,7 +418,7 @@ var (
 	trailingYear   = regexp.MustCompile(`\s*[(\[](\d{4})[)\]]\s*$`)
 )
 
-// CleanName retire le préfixe fournisseur (« FR | », « |FR| »…) et l'année finale quand elle double le champ year.
+// CleanName removes the provider prefix ("FR | ", "|FR| "…) and the trailing year when it duplicates the year field.
 func CleanName(name string, year int) string {
 	n := strings.TrimSpace(providerPrefix.ReplaceAllString(name, ""))
 	if m := trailingYear.FindStringSubmatch(n); m != nil {
@@ -442,8 +442,8 @@ func normGenres(s string) string {
 	return strings.Join(out, ",")
 }
 
-// syncChannels importe les chaînes de TV en direct (hors catégories exclues) et retire celles qui ont disparu, avec le
-// même garde-fou que pour les films : une liste vide ou une disparition massive ne supprime rien.
+// syncChannels imports live TV channels (except excluded categories) and removes those that disappeared, with the
+// same safeguard as for movies: an empty list or a mass disappearance deletes nothing.
 func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, opts Options, res *Status) error {
 	start := time.Now()
 	chs, err := src.Channels(ctx)
@@ -462,7 +462,7 @@ func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, o
 	var dropped []int64
 	for _, c := range chs {
 		if separatorChannel(c.Name) {
-			continue // fausse chaîne servant de titre de section chez le fournisseur
+			continue // fake channel used as a section title by the provider
 		}
 		if skip[strings.TrimSpace(c.Category)] {
 			dropped = append(dropped, c.Key)
@@ -473,7 +473,7 @@ func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, o
 			Category: c.Category, EPGID: c.EPGID, Archive: c.Archive})
 	}
 	if len(chs) == 0 {
-		// Compte sans TV en direct, ou panne du fournisseur : on garde les chaînes existantes.
+		// Account without live TV, or provider outage: the existing channels are kept.
 		total, _, err := s.st.StaleSourceChannels(ctx, lo, hi, start)
 		if err == nil && total > 0 {
 			res.Warnings = append(res.Warnings, "aucune chaîne reçue : liste des chaînes conservée")
@@ -483,7 +483,7 @@ func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, o
 	if err := s.st.UpsertChannels(ctx, kept, start); err != nil {
 		return err
 	}
-	// Chaînes écartées par les exclusions : retirées tout de suite (comme pour les films).
+	// Channels filtered out by the exclusions: removed right away (as for movies).
 	if _, err := s.st.DropChannels(ctx, dropped); err != nil {
 		return err
 	}
@@ -492,37 +492,37 @@ func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, o
 		return err
 	}
 	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
-		slog.Warn("sync : trop de chaînes disparues d'un coup, suppression suspendue", "disparues", stale, "total", total)
+		slog.Warn("sync: too many channels disappeared at once, deletion suspended", "missing", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d chaînes sur %d ont disparu chez le fournisseur : suppression suspendue par prudence", stale, total))
 	} else if _, err := s.st.PurgeSourceChannels(ctx, lo, hi, start); err != nil {
 		return err
 	}
 	if n, err := s.st.RelinkFavorites(ctx); err != nil {
-		slog.Warn("sync : rattachement des chaînes favorites", "err", err)
+		slog.Warn("sync: reattaching favorite channels", "err", err)
 	} else if n > 0 {
-		slog.Info("chaînes favorites rattachées", "nb", n)
+		slog.Info("favorite channels reattached", "count", n)
 	}
 	res.Channels += len(kept)
-	slog.Info("sync : chaînes", "reçues", len(chs), "importées", len(kept))
+	slog.Info("sync: channels", "received", len(chs), "imported", len(kept))
 	return nil
 }
 
-// Guide des programmes : le fichier du fournisseur est lourd, il n'est relu que toutes les guideEvery. On garde les
-// émissions des chaînes importées, de guidePast avant maintenant à guideAhead après.
+// Program guide: the provider's file is heavy, it is only reread every guideEvery. We keep the
+// programs of the imported channels, from guidePast before now to guideAhead after.
 const (
 	guideEvery = 12 * time.Hour
 	guidePast  = 3 * time.Hour
 	guideAhead = 36 * time.Hour
 )
 
-// externalGuide lit un guide XMLTV choisi dans l'administration (à la place de celui du fournisseur).
+// externalGuide reads an XMLTV guide chosen in the administration (instead of the provider's).
 type externalGuide string
 
 func (g externalGuide) Guide(ctx context.Context, h source.GuideHandler) error {
 	return xmltv.Fetch(ctx, string(g), "Kinoria", h)
 }
 
-// guideSource choisit le guide à lire : l'adresse externe réglée, sinon celui de la source (nil s'il n'y en a pas).
+// guideSource chooses the guide to read: the configured external address, otherwise the source's (nil if there is none).
 func guideSource(src source.Source, opts Options) source.Guide {
 	if opts.GuideURL != "" {
 		return externalGuide(opts.GuideURL)
@@ -535,18 +535,18 @@ func guideSource(src source.Source, opts Options) source.Guide {
 
 var qualityWords = regexp.MustCompile(`(?i)\b(hd|fhd|uhd|sd|4k|hevc|h265|h264|1080p?|720p?|backup)\b`)
 
-// channelFold réduit un nom de chaîne pour le rapprocher de celui d'un guide : « TF1 HD » et « TF1 » se valent.
+// channelFold reduces a channel name to match it with a guide's: "TF1 HD" and "TF1" are equivalent.
 func channelFold(name string) string {
 	return store.Fold(qualityWords.ReplaceAllString(name, " "))
 }
 
-// guideMatcher associe les chaînes d'un guide aux nôtres : même identifiant de guide d'abord, sinon même nom affiché.
+// guideMatcher associates a guide's channels with ours: same guide ID first, otherwise same display name.
 type guideMatcher struct {
-	byID    map[string]string   // identifiant de guide (minuscules) → clé
-	byName  map[string][]string // nom réduit → clés des chaînes sans correspondance par identifiant
-	matched map[string][]string // identifiant de chaîne du guide → clés retenues
-	direct  map[string]bool     // clés trouvées par identifiant dans les chaînes du guide
-	names   map[string][]string // identifiant de chaîne du guide → noms affichés (en attendant les programmes)
+	byID    map[string]string   // guide ID (lowercase) → key
+	byName  map[string][]string // folded name → keys of channels without an ID match
+	matched map[string][]string // guide channel ID → retained keys
+	direct  map[string]bool     // keys found by ID in the guide's channels
+	names   map[string][]string // guide channel ID → display names (until the programs arrive)
 	ready   bool
 }
 
@@ -565,7 +565,7 @@ func newGuideMatcher(chs []store.Channel) *guideMatcher {
 	return m
 }
 
-// channel note une chaîne du guide ; le rapprochement se fait au premier programme, quand toutes sont connues.
+// channel records a guide channel; matching happens at the first program, when all are known.
 func (m *guideMatcher) channel(id string, names []string) {
 	m.names[id] = names
 	if key, ok := m.byID[strings.ToLower(id)]; ok {
@@ -593,7 +593,7 @@ func (m *guideMatcher) prepare() {
 	m.names = nil
 }
 
-// keys renvoie les clés de nos chaînes pour une chaîne du guide.
+// keys returns the keys of our channels for a guide channel.
 func (m *guideMatcher) keys(id string) []string {
 	if !m.ready {
 		m.prepare()
@@ -601,7 +601,7 @@ func (m *guideMatcher) keys(id string) []string {
 	if k, ok := m.matched[id]; ok {
 		return k
 	}
-	if key, ok := m.byID[strings.ToLower(id)]; ok { // guide sans liste de chaînes
+	if key, ok := m.byID[strings.ToLower(id)]; ok { // guide without a channel list
 		return []string{key}
 	}
 	return nil
@@ -613,7 +613,7 @@ func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) e
 	}
 	chs, err := s.st.Channels(ctx)
 	if err != nil || len(chs) == 0 {
-		return err // aucune chaîne : rien à lire
+		return err // no channel: nothing to read
 	}
 	s.setPhase("guide des programmes")
 	m := newGuideMatcher(chs)
@@ -640,7 +640,7 @@ func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) e
 		return err
 	}
 	if len(kept) == 0 {
-		// Guide vide ou sans rapport avec nos chaînes (panne, guide d'un autre pays) : on garde l'ancien.
+		// Empty guide or unrelated to our channels (outage, another country's guide): the old one is kept.
 		res.Warnings = append(res.Warnings, fmt.Sprintf("guide des programmes : aucune émission pour les chaînes importées (%d lues)", read))
 		return s.st.SetGuideAt(ctx, now)
 	}
@@ -648,14 +648,14 @@ func (s *Syncer) syncGuide(ctx context.Context, src source.Guide, res *Status) e
 		return err
 	}
 	res.Programmes = len(kept)
-	slog.Info("sync : guide des programmes", "lues", read, "gardées", len(kept), "chaînes couvertes", len(covered), "sur", len(chs),
-		"durée", time.Since(now).Round(time.Second))
+	slog.Info("sync: program guide", "read", read, "kept", len(kept), "channels covered", len(covered), "of", len(chs),
+		"duration", time.Since(now).Round(time.Second))
 	return nil
 }
 
-// separatorPattern repère les fausses chaînes que certains fournisseurs glissent comme titres de section
-// (« ▼●★ --- |FR| TNT FRANCE --- », « ##### SPORT ##### ») : suites de tirets, signes égal, dièses ou étoiles,
-// ou nom commençant par un symbole décoratif.
+// separatorPattern spots the fake channels some providers slip in as section titles
+// ("▼●★ --- |FR| TNT FRANCE ---", "##### SPORT #####"): runs of dashes, equal signs, hashes or stars,
+// or a name starting with a decorative symbol.
 var separatorPattern = regexp.MustCompile(`-{3,}|={3,}|#{3,}|\*{3,}|_{3,}|^[\s▼▲►◄●○★☆◆◇■□♦✦✪•]+`)
 
 func separatorChannel(name string) bool {

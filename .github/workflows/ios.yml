@@ -1,10 +1,9 @@
 name: ios
 
-# Application Kinoria pour iPhone et iPad : construite sur un Mac de GitHub, à la demande, puis publiée
-# dans la version GitHub « ios ». Sans compte Apple Developer configuré (secrets ci-dessous), l'application n'est pas
-# signée : elle s'installe avec un outil de chargement (Sideloadly, AltStore) et un identifiant Apple, qui la signe
-# pour 7 jours. Les minutes macOS comptent dix fois dans le quota GitHub d'un dépôt privé : construction seulement à
-# la demande (Actions › ios › Run workflow), jamais automatique.
+# Kinoria app for iPhone and iPad: built on a GitHub Mac, on demand, then published in the GitHub release « ios ».
+# Without an Apple Developer account configured (secrets below), the app is not signed: it is installed with a
+# sideloading tool (Sideloadly, AltStore) and an Apple ID, which signs it for 7 days. macOS minutes count ten times in
+# the GitHub quota of a private repository: built only on demand (Actions › ios › Run workflow), never automatically.
 on:
   workflow_dispatch:
 
@@ -17,24 +16,24 @@ concurrency:
 
 jobs:
   ipa:
-    # AetherEngine (lecteur natif) exige Xcode 27 / Swift 6.4 : image GitHub « xcode-27 » (encore en préversion).
+    # AetherEngine (native player) requires Xcode 27 / Swift 6.4: GitHub image « xcode-27 » (still in preview).
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # étiquettes vX.Y.Z : numéro de version de l'application
+          fetch-depth: 0 # vX.Y.Z tags: app version number
       - name: Version
         run: |
           v=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
           echo "KINORIA_VERSION=${v#v}" >> "$GITHUB_ENV"
 
-      - name: Projet Xcode (XcodeGen)
+      - name: Xcode project (XcodeGen)
         run: |
           xcodebuild -version
           brew install xcodegen
           cd ios && xcodegen generate
 
-      - name: Construction (non signée)
+      - name: Build (unsigned)
         run: |
           cd ios
           xcodebuild -project Kinoria.xcodeproj -scheme Kinoria -configuration Release \
@@ -52,12 +51,12 @@ jobs:
           name: kinoria-ios
           path: kinoria-ios.ipa
 
-      - name: Publication (version « ios »)
+      - name: Publish (release « ios »)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="Kinoria pour iPhone et iPad, construction ${{ github.run_number }} ($(git rev-parse --short HEAD)). Non signée : à installer avec Sideloadly ou AltStore."
+          notes="Kinoria for iPhone and iPad, build ${{ github.run_number }} ($(git rev-parse --short HEAD)). Unsigned: install with Sideloadly or AltStore."
           if gh release view ios >/dev/null 2>&1; then
             gh release upload ios kinoria-ios.ipa --clobber
             gh release edit ios --notes "$notes"

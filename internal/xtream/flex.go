@@ -8,11 +8,11 @@ import (
 	"time"
 )
 
-// Les serveurs Xtream renvoient un JSON très irrégulier selon les panneaux : nombres en texte, "" ou null pour zéro,
-// objet unique au lieu d'une liste, {} ou false pour une liste vide, dates en timestamp ou en texte.
-// Ces types acceptent toutes ces variantes sans jamais échouer.
+// Xtream servers return very irregular JSON depending on the panel: numbers as text, "" or null for zero,
+// single object instead of a list, {} or false for an empty list, dates as timestamps or text.
+// These types accept all these variants and never fail.
 
-// Int lit un entier écrit en nombre, en texte, vide ou null.
+// Int reads an integer written as a number, as text, empty or null.
 type Int int64
 
 func (n *Int) UnmarshalJSON(b []byte) error {
@@ -20,7 +20,7 @@ func (n *Int) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Float lit un décimal écrit en nombre, en texte (point ou virgule), vide ou null.
+// Float reads a decimal written as a number, as text (dot or comma), empty or null.
 type Float float64
 
 func (f *Float) UnmarshalJSON(b []byte) error {
@@ -45,7 +45,7 @@ func parseNumber(b []byte) float64 {
 	return f
 }
 
-// String lit un texte, ou un nombre écrit sans guillemets ; null donne "".
+// String reads a text, or a number written without quotes; null gives "".
 type String string
 
 func (s *String) UnmarshalJSON(b []byte) error {
@@ -68,7 +68,7 @@ func (s *String) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ID lit un identifiant de fiche externe (tmdb, imdb) ; "0", "" et null signifient « aucun ».
+// ID reads an external record id (tmdb, imdb); "0", "" and null mean "none".
 type ID string
 
 func (id *ID) UnmarshalJSON(b []byte) error {
@@ -82,8 +82,8 @@ func (id *ID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// List lit une liste, ou un objet unique (liste d'un élément), ou {} / false / null (liste vide).
-// Les éléments illisibles sont ignorés.
+// List reads a list, or a single object (one-element list), or {} / false / null (empty list).
+// Unreadable elements are ignored.
 type List[T any] []T
 
 func (l *List[T]) UnmarshalJSON(b []byte) error {
@@ -116,8 +116,8 @@ func (l *List[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Time lit une date d'ajout : timestamp Unix (nombre ou texte), « 22/05/2024 10:00:00 », « 2024-05-22 10:00:00 »,
-// « 2024-05-22 ». Une date illisible donne le temps zéro.
+// Time reads a date added: Unix timestamp (number or text), "22/05/2024 10:00:00", "2024-05-22 10:00:00",
+// "2024-05-22". An unreadable date gives the zero time.
 type Time struct{ time.Time }
 
 var timeLayouts = []string{
@@ -132,14 +132,14 @@ func (t *Time) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseTime applique les mêmes règles que Time à un texte.
+// ParseTime applies the same rules as Time to a text.
 func ParseTime(v string) time.Time {
 	v = strings.TrimSpace(v)
 	if v == "" || v == "0" {
 		return time.Time{}
 	}
 	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-		if n > 1e12 { // millisecondes
+		if n > 1e12 { // milliseconds
 			n /= 1000
 		}
 		return time.Unix(n, 0).UTC()
@@ -152,7 +152,7 @@ func ParseTime(v string) time.Time {
 	return time.Time{}
 }
 
-// Duration lit une durée en secondes (nombre ou texte) ou au format « HH:MM:SS ».
+// Duration reads a duration in seconds (number or text) or in "HH:MM:SS" format.
 type Duration int
 
 func (d *Duration) UnmarshalJSON(b []byte) error {
@@ -162,7 +162,7 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ParseDuration renvoie une durée en secondes à partir de « 6240 », « 01:44:00 » ou « 104:00 ».
+// ParseDuration returns a duration in seconds from "6240", "01:44:00" or "104:00".
 func ParseDuration(v string) int {
 	v = strings.TrimSpace(v)
 	if v == "" {
@@ -183,7 +183,7 @@ func ParseDuration(v string) int {
 	return total
 }
 
-// Obj lit un objet ; une liste ([] pour « rien »), false ou null donnent la valeur zéro.
+// Obj reads an object; a list ([] for "nothing"), false or null give the zero value.
 type Obj[T any] struct{ V T }
 
 func (o *Obj[T]) UnmarshalJSON(b []byte) error {

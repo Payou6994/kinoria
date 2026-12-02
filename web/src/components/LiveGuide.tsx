@@ -5,12 +5,12 @@ import { ALL_CHANNELS, FAVORITES } from "../paths";
 import { ChannelLogo, clock } from "./Live";
 import { locale, t } from "../i18n";
 
-// Guide des programmes en grille : une ligne par chaîne de la liste choisie (catégorie ou favoris), HOURS heures
-// visibles. À la télécommande : ←/→ d'une émission à l'autre, ↑/↓ d'une chaîne à l'autre ; l'émission sélectionnée
-// s'affiche en haut avec son résumé, OK lance la chaîne.
+// Programme guide as a grid: one line per channel of the chosen list (category or favourites), HOURS hours
+// visible. With the remote: ←/→ from one programme to the next, ↑/↓ from one channel to the next; the selected
+// programme is shown at the top with its synopsis, OK starts the channel.
 
 const HOURS = 3;
-const STEP = 30 * 60; // pas des repères et du décalage « plus tôt / plus tard »
+const STEP = 30 * 60; // step of the time marks and of the "earlier / later" shift
 
 const dayFormat = () => new Intl.DateTimeFormat(locale(), { weekday: "long", day: "numeric", month: "long" });
 
@@ -40,7 +40,7 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
     return () => ac.abort();
   }, [list, pid, from]);
 
-  // Lignes mémorisées : sélectionner une émission (focus) ne redessine que le bandeau, pas les ~1 000 chaînes.
+  // Memoized lines: selecting a programme (focus) only redraws the banner, not the ~1,000 channels.
   const playRef = useRef(onPlay);
   playRef.current = onPlay;
   const play = useCallback((id: number) => playRef.current(id), []);
@@ -103,7 +103,7 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
 
 type Focused = { channel: string; p: Programme };
 
-/** Ligne d'une chaîne : redessinée seulement si ses émissions, la période ou l'heure changent. */
+/** One channel's line: redrawn only if its programmes, the period or the time change. */
 const GuideRow = memo(function GuideRow({
   row,
   from,

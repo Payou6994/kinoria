@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// Documentation de l'API (OpenAPI 3.1), servie telle quelle à /api/openapi.yaml. Le test TestOpenAPICoversRoutes
-// vérifie que chaque route déclarée dans New y figure.
+// API documentation (OpenAPI 3.1), served as is at /api/openapi.yaml. The TestOpenAPICoversRoutes test
+// checks that every route declared in New appears in it.
 
 //go:embed openapi.yaml
 var openapiSpec []byte
 
-// apiVersion est la version de l'API publique, annoncée dans l'en-tête Kinoria-API-Version de chaque réponse /api/.
+// apiVersion is the public API version, announced in the Kinoria-API-Version header of every /api/ response.
 const apiVersion = "1"
 
 func openapi(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +21,7 @@ func openapi(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(openapiSpec)
 }
 
-// versioned annonce la version de l'API sur les réponses /api/.
+// versioned announces the API version on /api/ responses.
 func versioned(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {

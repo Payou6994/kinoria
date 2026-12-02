@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// clientIP renvoie l'adresse de l'appareil. Derrière un proxy inverse (requête venue d'une adresse privée ou locale),
-// on prend celle qu'il transmet dans X-Forwarded-For ; une requête venue directement d'Internet ne peut pas choisir
-// son adresse ainsi.
+// clientIP returns the device address. Behind a reverse proxy (request coming from a private or local address),
+// we take the one it passes in X-Forwarded-For; a request coming straight from the Internet cannot choose its
+// address this way.
 //
-// X-Forwarded-For se lit de droite à gauche : chaque proxy ajoute à la fin l'adresse qui l'a contacté, et ce que
-// l'appareil a pu écrire lui-même reste à gauche. La première adresse publique en partant de la droite est donc celle
-// que le proxy le plus proche d'Internet a vue (sinon, sur le réseau local, la plus à droite).
+// X-Forwarded-For is read from right to left: each proxy appends the address that contacted it, and whatever
+// the device may have written itself stays on the left. The first public address starting from the right is thus
+// the one the proxy closest to the Internet saw (otherwise, on the local network, the rightmost one).
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -26,7 +26,7 @@ func clientIP(r *http.Request) string {
 			for i := len(parts) - 1; i >= 0; i-- {
 				a := net.ParseIP(strings.TrimSpace(parts[i]))
 				if a == nil {
-					break // adresse illisible : ce qui est à gauche n'est pas fiable
+					break // unreadable address: what is on the left is not trustworthy
 				}
 				if !a.IsLoopback() && !a.IsPrivate() {
 					return a.String()

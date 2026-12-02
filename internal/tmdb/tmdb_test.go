@@ -27,7 +27,7 @@ func TestPickers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d.OriginalLang != "ja" {
-		t.Errorf("langue d'origine = %q", d.OriginalLang)
+		t.Errorf("original language = %q", d.OriginalLang)
 	}
 	if got := d.pickLogo(); got != "/en.png" {
 		t.Errorf("logo = %q", got)

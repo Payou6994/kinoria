@@ -3,18 +3,18 @@ import AetherEngine
 import Combine
 import UIKit
 
-/// Lecteur natif de l'application iOS (AetherEngine) : lit le fichier d'origine fourni par Kinoria, sans conversion
-/// par le serveur. FFmpeg ouvre le conteneur (MKV…) ; l'image passe par le décodeur et l'affichage d'Apple (HDR,
-/// Dolby Vision, image dans l'image, AirPlay), avec repli automatique sur un décodage logiciel quand le décodeur
-/// matériel refuse le flux. La page le demande par `window.KinoriaApp.play(json)` (même contrat que Kinoria TV) et
-/// reçoit le résultat par `window.kinoriaPlayerDone(json)`.
+/// Native player of the iOS app (AetherEngine): plays the original file served by Kinoria, with no conversion by
+/// the server. FFmpeg opens the container (MKV…); video goes through Apple's decoder and display pipeline (HDR,
+/// Dolby Vision, picture in picture, AirPlay), with an automatic fallback to software decoding when the hardware
+/// decoder rejects the stream. The page requests it with `window.KinoriaApp.play(json)` (same contract as Kinoria TV)
+/// and receives the result through `window.kinoriaPlayerDone(json)`.
 
-/// Ce que la page transmet (voir web/src/components/Player.tsx).
+/// What the page sends (see web/src/components/Player.tsx).
 struct PlayRequest: Decodable {
     let url: String
     var title: String = ""
     var subtitle: String = ""
-    var quality: String = "" // « 4K · Dolby Vision » : version réellement lue
+    var quality: String = "" // « 4K · Dolby Vision »: version actually played
     var startMs: Double = 0
     var durationMs: Double = 0
     var progressUrl: String = ""
@@ -23,7 +23,7 @@ struct PlayRequest: Decodable {
     var subtitleLang: String = ""
 }
 
-/// Un seul moteur pour toute la vie de l'application (recommandation d'AetherEngine).
+/// A single engine for the whole app lifetime (AetherEngine recommendation).
 @MainActor
 enum Playback {
     static let engine: AetherEngine? = try? AetherEngine()
@@ -75,15 +75,15 @@ final class NativePlayerController: AVPlayerViewController {
         if !request.subtitleLang.isEmpty, request.subtitleLang != "off" {
             options.preferredSubtitleLanguages = Self.languages(request.subtitleLang)
         }
-        options.prepareNativeSubtitles = true // sous-titres dessinés par AVKit (image dans l'image, AirPlay)
-        options.nativeAudioTrackMenu = true // toutes les pistes son dans le menu d'AVKit
+        options.prepareNativeSubtitles = true // subtitles drawn by AVKit (picture in picture, AirPlay)
+        options.nativeAudioTrackMenu = true // all audio tracks in the AVKit menu
         let start = request.startMs > 0 ? request.startMs / 1000 : nil
         Task { [weak self] in
             do {
                 try await engine.load(url: url, startPosition: start, options: options)
                 self?.started = true
             } catch is CancellationError {
-                // chargement remplacé par un autre : rien à signaler
+                // load superseded by another one: nothing to report
             } catch {
                 self?.finish(error: "Lecture impossible : \(error.localizedDescription)")
             }
@@ -93,7 +93,7 @@ final class NativePlayerController: AVPlayerViewController {
         }
     }
 
-    /// Langues préférées : celle de la page (code ISO 639-1 ou 639-2), puis le français.
+    /// Preferred languages: the page's one (ISO 639-1 or 639-2 code), then French.
     private static func languages(_ lang: String) -> [String] {
         var out: [String] = []
         if !lang.isEmpty { out.append(lang) }
@@ -102,7 +102,7 @@ final class NativePlayerController: AVPlayerViewController {
     }
 
     private func bind(_ engine: AetherEngine) {
-        // Décodage matériel : AVKit affiche le lecteur du moteur, avec ses commandes, menus, PiP et AirPlay.
+        // Hardware decoding: AVKit shows the engine's player, with its controls, menus, PiP and AirPlay.
         engine.$currentAVPlayer
             .receive(on: DispatchQueue.main)
             .sink { [weak self] player in
@@ -115,7 +115,7 @@ final class NativePlayerController: AVPlayerViewController {
                 }
             }
             .store(in: &bag)
-        // Décodage logiciel (fichier refusé par le décodeur matériel) : surface du moteur et commandes Kinoria.
+        // Software decoding (file rejected by the hardware decoder): engine surface and Kinoria controls.
         engine.$playbackBackend
             .receive(on: DispatchQueue.main)
             .sink { [weak self] backend in
@@ -166,9 +166,9 @@ final class NativePlayerController: AVPlayerViewController {
         softwareMounted = false
     }
 
-    /// Titre affiché par « À l'écoute » et l'écran verrouillé.
+    /// Title shown by « Now Playing » and the lock screen.
     private func stageNowPlaying(_ engine: AetherEngine) {
-        // Titre en haut du lecteur ; épisode et qualité de la version lue en dessous.
+        // Title at the top of the player; episode and quality of the played version below.
         let detail = [request.subtitle, request.quality].filter { !$0.isEmpty }.joined(separator: " · ")
         let items = [(AVMetadataIdentifier.commonIdentifierTitle, request.title),
                      (AVMetadataIdentifier.iTunesMetadataTrackSubTitle, detail)]
@@ -186,7 +186,7 @@ final class NativePlayerController: AVPlayerViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        // Fermeture par le bouton d'AVKit (balayage ou ✕) : la page reprend la main.
+        // Closed with the AVKit button (swipe or ✕): the page takes over again.
         if isBeingDismissed || presentingViewController == nil { finish() }
     }
 
@@ -194,7 +194,7 @@ final class NativePlayerController: AVPlayerViewController {
         finish()
     }
 
-    /// Enregistre la position (cookie de session de la page) ; en fin de lecture, la position est la durée.
+    /// Saves the position (the page's session cookie); at the end of playback, the position is the duration.
     private func saveProgress(ended: Bool = false) {
         guard let engine = Playback.engine, started, let url = URL(string: request.progressUrl) else { return }
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
@@ -232,7 +232,7 @@ final class NativePlayerController: AVPlayerViewController {
     }
 }
 
-/// Commandes de secours, aux couleurs de Kinoria, pour le décodage logiciel (AVKit n'a alors pas de lecteur à piloter).
+/// Fallback controls, in Kinoria colours, for software decoding (AVKit then has no player to drive).
 @MainActor
 final class FallbackControls: UIView {
     var onClose: () -> Void = {}

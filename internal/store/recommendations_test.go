@@ -30,7 +30,7 @@ func TestRecommendations(t *testing.T) {
 	}
 	ps, _ := st.Profiles(ctx, u.ID)
 	pid := ps[0].ID
-	// Heat regardé 40 min, Casino déjà commencé : il ne doit pas être recommandé.
+	// Heat watched 40 min, Casino already started: it must not be recommended.
 	if err := st.SaveProgress(ctx, pid, 1, "", 2400, 9000); err != nil {
 		t.Fatal(err)
 	}
@@ -39,16 +39,16 @@ func TestRecommendations(t *testing.T) {
 	}
 	recent, err := st.RecentlyWatched(ctx, pid, 3)
 	if err != nil || len(recent) != 1 || recent[0].Name != "Heat" {
-		t.Fatalf("regardés récemment = %v, %v (Casino : moins de 5 min)", recent, err)
+		t.Fatalf("recently watched = %v, %v (Casino: less than 5 min)", recent, err)
 	}
 	if at, _ := st.RecsFetched(ctx, "movie", "949"); !at.IsZero() {
-		t.Fatal("recommandations déjà récupérées")
+		t.Fatal("recommendations already fetched")
 	}
 	if err := st.SetRecs(ctx, "movie", "949", []string{"524", "1538", "999", "238"}); err != nil {
 		t.Fatal(err)
 	}
 	if at, _ := st.RecsFetched(ctx, "movie", "949"); at.IsZero() {
-		t.Fatal("date de récupération absente")
+		t.Fatal("fetch date missing")
 	}
 	got, err := st.Recommended(ctx, pid, "movie", "949", 10)
 	if err != nil {
@@ -58,8 +58,8 @@ func TestRecommendations(t *testing.T) {
 	for _, x := range got {
 		names = append(names, x.Name)
 	}
-	// Ordre de TMDb, une version par titre, sans Casino (commencé) ni 999 (absent du catalogue).
+	// TMDb order, one version per title, without Casino (started) or 999 (not in the catalog).
 	if len(names) != 2 || names[0] != "Collateral" || names[1] != "Le Parrain" {
-		t.Fatalf("recommandés = %v", names)
+		t.Fatalf("recommended = %v", names)
 	}
 }

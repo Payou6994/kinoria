@@ -33,42 +33,42 @@ func TestChannelsAndFavorites(t *testing.T) {
 	}
 	chs, _ := st.Channels(ctx)
 	if len(chs) != 3 || chs[0].Name != "TF1" || chs[1].Name != "France 2" || chs[2].Num != 0 || !chs[0].Archive {
-		t.Fatalf("ordre : %+v", chs)
+		t.Fatalf("order: %+v", chs)
 	}
 	if found, err := st.SetChannelFavorite(ctx, pid, 99, true); err != nil || found {
-		t.Fatalf("chaîne inconnue : %v %v", found, err)
+		t.Fatalf("unknown channel: %v %v", found, err)
 	}
 	if _, err := st.SetChannelFavorite(ctx, pid, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	if counts, _ := st.ChannelCategoryCounts(ctx); counts["FR"] != 2 || counts["Autres"] != 1 {
-		t.Errorf("comptes : %v", counts)
+		t.Errorf("counts: %v", counts)
 	}
 
-	// Nouvelle synchro : TF1 change d'identifiant, France 2 disparaît.
+	// New sync: TF1 changes ID, France 2 disappears.
 	t1 := time.Now()
 	if err := st.UpsertChannels(ctx, []Channel{{Key: 10, Num: 1, Name: "TF1", Category: "FR"}, {Key: 3, Name: "Sans numéro"}}, t1); err != nil {
 		t.Fatal(err)
 	}
 	if total, stale, _ := st.StaleChannels(ctx, t1); total != 4 || stale != 2 {
-		t.Errorf("périmées : %d/%d", stale, total)
+		t.Errorf("stale: %d/%d", stale, total)
 	}
 	if n, _ := st.PurgeChannels(ctx, t1); n != 2 {
-		t.Errorf("purgées : %d", n)
+		t.Errorf("purged: %d", n)
 	}
 	if n, err := st.RelinkFavorites(ctx); err != nil || n != 1 {
-		t.Fatalf("rattachés : %d %v", n, err)
+		t.Fatalf("reattached: %d %v", n, err)
 	}
 	if favs, _ := st.ChannelFavorites(ctx, pid); len(favs) != 1 || favs[0] != 10 {
-		t.Errorf("favoris : %v", favs)
+		t.Errorf("favorites: %v", favs)
 	}
 	if _, err := st.SetChannelFavorite(ctx, pid, 10, false); err != nil {
 		t.Fatal(err)
 	}
 	if favs, _ := st.ChannelFavorites(ctx, pid); len(favs) != 0 {
-		t.Errorf("favori retiré : %v", favs)
+		t.Errorf("favorite removed: %v", favs)
 	}
 	if n, _ := st.DropChannels(ctx, []int64{3}); n != 1 {
-		t.Errorf("retirées : %d", n)
+		t.Errorf("removed: %d", n)
 	}
 }

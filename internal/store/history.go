@@ -5,28 +5,28 @@ import (
 	"time"
 )
 
-// Historique des lectures (phase 4.4) : une ligne par lecture terminée. Le nom du compte et du titre sont recopiés :
-// l'historique reste lisible après la suppression d'un compte ou le retrait d'un titre du catalogue.
+// Playback history (phase 4.4): one row per finished playback. Account and title names are copied:
+// the history stays readable after an account is deleted or a title is removed from the catalog.
 
 const historySchema = `CREATE TABLE IF NOT EXISTS history (
 	id         INTEGER PRIMARY KEY,
-	play_key   TEXT    NOT NULL,              -- lecture (compte + titre ou chaîne), pour fusionner les reprises
+	play_key   TEXT    NOT NULL,              -- playback (account + title or channel), to merge resumes
 	user_id    INTEGER,
 	username   TEXT    NOT NULL,
 	kind       TEXT    NOT NULL,              -- movie | series | live
-	title_id   INTEGER NOT NULL DEFAULT 0,    -- titre (films, séries) ou chaîne (stream_key)
-	name       TEXT    NOT NULL,              -- titre ou chaîne
-	detail     TEXT    NOT NULL DEFAULT '',   -- épisode (S2E7)
+	title_id   INTEGER NOT NULL DEFAULT 0,    -- title (movies, series) or channel (stream_key)
+	name       TEXT    NOT NULL,              -- title or channel
+	detail     TEXT    NOT NULL DEFAULT '',   -- episode (S2E7)
 	device     TEXT    NOT NULL DEFAULT '',
 	started_at INTEGER NOT NULL,
 	ended_at   INTEGER NOT NULL,
 	seconds    INTEGER NOT NULL DEFAULT 0
 )`
 
-// historyMerge : une lecture reprise dans ce délai (saut du lecteur natif, coupure brève) prolonge la ligne précédente.
+// historyMerge: a playback resumed within this delay (native player jump, brief cut) extends the previous row.
 const historyMerge = 2 * time.Minute
 
-// HistoryEntry est une lecture terminée.
+// HistoryEntry is a finished playback.
 type HistoryEntry struct {
 	ID        int64  `json:"id"`
 	Key       string `json:"-"`
@@ -42,7 +42,7 @@ type HistoryEntry struct {
 	Seconds   int64  `json:"seconds"`
 }
 
-// AddHistory enregistre une lecture terminée, ou prolonge la précédente si c'est sa reprise.
+// AddHistory records a finished playback, or extends the previous one if it is its resume.
 func (s *Store) AddHistory(ctx context.Context, e HistoryEntry) error {
 	secs := e.EndedAt - e.StartedAt
 	if secs < 0 {
@@ -63,7 +63,7 @@ func (s *Store) AddHistory(ctx context.Context, e HistoryEntry) error {
 	return err
 }
 
-// History renvoie les lectures les plus récentes, d'un compte (userID ≠ 0) ou de tous.
+// History returns the most recent playbacks, of one account (userID ≠ 0) or of all.
 func (s *Store) History(ctx context.Context, userID int64, limit int) ([]HistoryEntry, error) {
 	q := `SELECT id, coalesce(user_id, 0), username, kind, title_id, name, detail, device, started_at, ended_at, seconds FROM history`
 	args := []any{}
@@ -89,7 +89,7 @@ func (s *Store) History(ctx context.Context, userID int64, limit int) ([]History
 	return out, rows.Err()
 }
 
-// TopItem est un titre (ou une chaîne) parmi les plus regardés.
+// TopItem is a title (or a channel) among the most watched.
 type TopItem struct {
 	Kind    string `json:"kind"`
 	TitleID int64  `json:"titleId,omitempty"`
@@ -99,7 +99,7 @@ type TopItem struct {
 	Seconds int64  `json:"seconds"`
 }
 
-// TopWatched classe les titres et chaînes par temps de visionnage depuis since (lectures de plus d'une minute).
+// TopWatched ranks titles and channels by watch time since since (playbacks longer than one minute).
 func (s *Store) TopWatched(ctx context.Context, since time.Time, limit int) ([]TopItem, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT kind, title_id, max(name), count(*), count(DISTINCT username), sum(seconds)
 		FROM history WHERE started_at >= ? AND seconds >= 60

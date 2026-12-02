@@ -22,18 +22,18 @@ func TestInvites(t *testing.T) {
 	}
 	token, inv, err := st.CreateInvite(ctx, admin.ID, "Maman", 48*time.Hour)
 	if err != nil || len(token) < 30 || inv.ID == 0 {
-		t.Fatalf("création : %q %+v %v", token, inv, err)
+		t.Fatalf("creation: %q %+v %v", token, inv, err)
 	}
 	if ok, _, _ := st.InviteValid(ctx, token); !ok {
-		t.Fatal("invitation neuve refusée")
+		t.Fatal("new invitation rejected")
 	}
 	if ok, _, _ := st.InviteValid(ctx, "inconnu"); ok {
-		t.Fatal("jeton inconnu accepté")
+		t.Fatal("unknown token accepted")
 	}
 	if _, err := st.RedeemInvite(ctx, token, "maman", "court"); !errors.Is(err, ErrWeakPassword) {
-		t.Fatalf("mot de passe trop court : %v", err)
+		t.Fatalf("password too short: %v", err)
 	}
-	// Deux envois simultanés : un seul compte.
+	// Two simultaneous submissions: a single account.
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	created := 0
@@ -46,31 +46,31 @@ func TestInvites(t *testing.T) {
 				created++
 				mu.Unlock()
 				if u.IsAdmin {
-					t.Error("un invité ne doit pas être administrateur")
+					t.Error("an invited user must not be administrator")
 				}
 			}
 		}(name)
 	}
 	wg.Wait()
 	if created != 1 {
-		t.Fatalf("%d comptes créés avec une seule invitation", created)
+		t.Fatalf("%d accounts created with a single invitation", created)
 	}
 	if ok, _, _ := st.InviteValid(ctx, token); ok {
-		t.Fatal("invitation utilisée encore valable")
+		t.Fatal("used invitation still valid")
 	}
 	list, _ := st.Invites(ctx)
 	if len(list) != 1 || list[0].UsedAt == 0 || list[0].UsedBy == "" || list[0].Note != "Maman" {
-		t.Fatalf("liste : %+v", list)
+		t.Fatalf("list: %+v", list)
 	}
-	// Invitation expirée.
+	// Expired invitation.
 	old, _, _ := st.CreateInvite(ctx, admin.ID, "", -time.Minute)
 	if _, err := st.RedeemInvite(ctx, old, "tard", "motdepasse1"); !errors.Is(err, ErrInviteInvalid) {
-		t.Fatalf("invitation expirée : %v", err)
+		t.Fatalf("expired invitation: %v", err)
 	}
-	// Invitation retirée.
+	// Removed invitation.
 	tok3, inv3, _ := st.CreateInvite(ctx, admin.ID, "", time.Hour)
 	st.DeleteInvite(ctx, inv3.ID)
 	if ok, _, _ := st.InviteValid(ctx, tok3); ok {
-		t.Fatal("invitation retirée encore valable")
+		t.Fatal("removed invitation still valid")
 	}
 }

@@ -1,12 +1,12 @@
-// Package config lit les deux réglages techniques du conteneur. Tout le reste (source, TMDb, catégories, synchronisation)
-// se règle dans l'administration et vit dans la base : aucune variable d'environnement n'est nécessaire.
+// Package config reads the container's two technical settings. Everything else (source, TMDb, categories, sync)
+// is set in the administration and lives in the database: no environment variable is needed.
 package config
 
 import "os"
 
 type Config struct {
-	Addr   string // adresse d'écoute (défaut :8080)
-	DBPath string // base SQLite (défaut /data/kinoria.db)
+	Addr   string // listen address (default :8080)
+	DBPath string // SQLite database (default /data/kinoria.db)
 }
 
 func Load() Config {

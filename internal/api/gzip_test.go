@@ -33,7 +33,7 @@ func TestCompress(t *testing.T) {
 	}
 	resp := get("/api/home", "gzip, br")
 	if resp.Header.Get("Content-Encoding") != "gzip" {
-		t.Fatalf("JSON non compressé : %v", resp.Header)
+		t.Fatalf("JSON not compressed: %v", resp.Header)
 	}
 	zr, err := gzip.NewReader(resp.Body)
 	if err != nil {
@@ -41,15 +41,15 @@ func TestCompress(t *testing.T) {
 	}
 	b, _ := io.ReadAll(zr)
 	if !strings.Contains(string(b), "Kinoria") {
-		t.Fatal("contenu décompressé incorrect")
+		t.Fatal("wrong decompressed content")
 	}
 	if r := get("/api/home", ""); r.Header.Get("Content-Encoding") != "" {
-		t.Fatal("compressé sans Accept-Encoding")
+		t.Fatal("compressed without Accept-Encoding")
 	}
 	if r := get("/api/live/1/stream", "gzip"); r.Header.Get("Content-Encoding") != "" {
-		t.Fatal("flux vidéo compressé")
+		t.Fatal("video stream compressed")
 	}
 	if r := get("/api/empty", "gzip"); r.StatusCode != http.StatusNoContent || r.Header.Get("Content-Encoding") != "" {
-		t.Fatalf("204 : %d %v", r.StatusCode, r.Header)
+		t.Fatalf("204: %d %v", r.StatusCode, r.Header)
 	}
 }

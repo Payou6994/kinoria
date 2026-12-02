@@ -13,11 +13,11 @@ import (
 	"kinoria/internal/store"
 )
 
-// Noms en caractères latins (ticket #23) : TMDb donne parfois le nom d'une personne dans son écriture d'origine
-// (hindi, japonais, coréen…). Sa fiche en liste d'autres formes (also_known_as), dont presque toujours une latine :
-// elle est retenue, et gardée en base par personne pour ne la demander qu'une fois.
+// Names in Latin script (ticket #23): TMDb sometimes gives a person's name in its original script
+// (Hindi, Japanese, Korean…). Their profile lists other forms (also_known_as), almost always including a Latin one:
+// it is kept, and stored per person in the database so it is only requested once.
 
-// isLatin : toutes les lettres du nom sont latines (accents compris).
+// isLatin: all letters of the name are Latin (accents included).
 func isLatin(s string) bool {
 	letters := false
 	for _, r := range s {
@@ -39,7 +39,7 @@ func personNames(ps []store.Person) []string {
 	return out
 }
 
-// latinize remplace, dans la distribution et la réalisation d'une fiche, les noms non latins par leur forme latine.
+// latinize replaces, in a title's cast and directors, non-Latin names with their Latin form.
 func (c *Client) latinize(ctx context.Context, st *store.Store, e *store.Enrichment) {
 	repl := map[string]string{}
 	for _, p := range e.People {
@@ -56,7 +56,7 @@ func (c *Client) latinize(ctx context.Context, st *store.Store, e *store.Enrichm
 				return
 			}
 			if err := st.SetLatinName(ctx, p.ID, latin); err != nil {
-				slog.Warn("tmdb : nom latin", "personne", p.ID, "err", err)
+				slog.Warn("tmdb: Latin name", "person", p.ID, "err", err)
 			}
 		}
 		if latin != "" {
@@ -75,7 +75,7 @@ func (c *Client) latinize(ctx context.Context, st *store.Store, e *store.Enrichm
 	}
 }
 
-// latinName lit la fiche d'une personne et rend la première de ses autres formes en caractères latins ("" sinon).
+// latinName reads a person's profile and returns the first of their other forms in Latin script ("" otherwise).
 func (c *Client) latinName(ctx context.Context, id int64) string {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiBase+"/person/"+strconv.FormatInt(id, 10), nil)
 	if err != nil {

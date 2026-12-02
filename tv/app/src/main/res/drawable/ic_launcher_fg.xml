@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Avant-plan de l'icône adaptative : le « k. » de ic_launcher, réduit pour rester dans la zone sûre du masque. -->
+<!-- Adaptive icon foreground: the « k. » of ic_launcher, scaled down to stay inside the mask safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

@@ -18,23 +18,23 @@ import (
 	"kinoria/internal/store"
 )
 
-// TV en direct (phase 3) : liste des chaînes par catégorie, logos relayés et favoris par profil.
-// Ni l'adresse des logos ni rien qui désigne le fournisseur ne part au navigateur : seul l'identifiant de la chaîne.
+// Live TV (phase 3): channel list by category, relayed logos and favorites per profile.
+// Neither the logo addresses nor anything identifying the provider reaches the browser: only the channel id.
 
 type channelView struct {
 	ID      int64     `json:"id"`
 	Num     int       `json:"num,omitempty"`
 	Name    string    `json:"name"`
-	Logo    bool      `json:"logo,omitempty"` // logo disponible : /api/live/{id}/logo
+	Logo    bool      `json:"logo,omitempty"` // logo available: /api/live/{id}/logo
 	Archive bool      `json:"archive,omitempty"`
-	Now     *slotView `json:"now,omitempty"`  // émission en cours (guide des programmes)
-	Next    *slotView `json:"next,omitempty"` // émission suivante
+	Now     *slotView `json:"now,omitempty"`  // current program (program guide)
+	Next    *slotView `json:"next,omitempty"` // next program
 }
 
-// slotView est une émission du guide, sans son résumé (liste des chaînes : réponse légère).
+// slotView is a guide program, without its synopsis (channel list: lightweight response).
 type slotView struct {
 	Title string `json:"title"`
-	Start int64  `json:"start"` // secondes Unix
+	Start int64  `json:"start"` // Unix seconds
 	Stop  int64  `json:"stop"`
 }
 
@@ -45,7 +45,7 @@ func slot(p *store.Programme) *slotView {
 	return &slotView{Title: p.Title, Start: p.Start.Unix(), Stop: p.Stop.Unix()}
 }
 
-// nowNext sépare l'émission en cours de la suivante (la première peut déjà être « ensuite » s'il y a un trou).
+// nowNext separates the current program from the next one (the first may already be "next" if there is a gap).
 func nowNext(progs []store.Programme, at time.Time) (now, next *store.Programme) {
 	for i := range progs {
 		p := &progs[i]
@@ -63,7 +63,7 @@ type channelGroup struct {
 	Channels []channelView `json:"channels"`
 }
 
-// live : GET /api/live — chaînes regroupées par catégorie du fournisseur, dans l'ordre du fournisseur.
+// live: GET /api/live — channels grouped by provider category, in provider order.
 func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	chs, err := s.st.Channels(r.Context())
 	if err != nil {
@@ -97,7 +97,7 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"categories": groups})
 }
 
-// channelGuide : GET /api/live/{id}/guide — émission en cours et suivante d'une chaîne, avec leur résumé.
+// channelGuide: GET /api/live/{id}/guide — current and next program of a channel, with their synopsis.
 func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -130,7 +130,7 @@ func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// channelLogo : GET /api/live/{id}/logo — logo de la chaîne, relayé depuis la source et gardé un jour par le navigateur.
+// channelLogo: GET /api/live/{id}/logo — channel logo, relayed from the source and kept one day by the browser.
 func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -150,8 +150,8 @@ func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 	s.relayImage(w, r, src, c.Logo)
 }
 
-// relayImage sert une image du fournisseur ou d'un site tiers (logo de chaîne, affiche) sans en donner l'adresse au
-// navigateur : gardée en mémoire, refusée si ce n'est pas une image ou si elle est trop lourde.
+// relayImage serves an image from the provider or a third-party site (channel logo, poster) without giving its
+// address to the browser: kept in memory, refused if it is not an image or if it is too large.
 func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.Source, u string) {
 	if e, ok := s.logos.get(u); ok {
 		if e.data == nil {
@@ -165,7 +165,7 @@ func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.S
 	resp, err := src.Image(r.Context(), u)
 	if err != nil {
 		if r.Context().Err() == nil {
-			s.logos.put(u, logoEntry{}) // échec gardé un moment : pas de nouvel essai à chaque affichage
+			s.logos.put(u, logoEntry{}) // failure kept for a while: no new attempt on every display
 		}
 		http.Error(w, "image indisponible", http.StatusBadGateway)
 		return
@@ -183,7 +183,7 @@ func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.S
 	_, _ = w.Write(data)
 }
 
-// poster : GET /api/titles/{id}/poster — affiche du fournisseur relayée (tant que TMDb ne l'a pas remplacée).
+// poster: GET /api/titles/{id}/poster — provider poster relayed (until TMDb replaced it).
 func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -197,17 +197,17 @@ func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
 	s.relayImage(w, r, src, t.ProviderPoster)
 }
 
-// Logos des chaînes gardés en mémoire : ils viennent de sites tiers, et chaque appareil en demande des centaines.
+// Channel logos kept in memory: they come from third-party sites, and each device requests hundreds of them.
 const (
-	maxLogo      = 512 << 10 // logo plus lourd : refusé
-	logoCacheMax = 32 << 20  // mémoire totale des logos gardés
+	maxLogo      = 512 << 10 // heavier logo: refused
+	logoCacheMax = 32 << 20  // total memory of the kept logos
 	logoTTL      = 24 * time.Hour
 	logoFailTTL  = time.Hour
 )
 
 type logoEntry struct {
 	ct   string
-	data []byte // nil : échec
+	data []byte // nil: failure
 	at   time.Time
 }
 
@@ -243,7 +243,7 @@ func (c *logoCache) put(url string, e logoEntry) {
 		c.m = map[string]logoEntry{}
 	}
 	if c.size+len(e.data) > logoCacheMax {
-		// Plein : on repart de zéro (les logos reviennent vite, et la mémoire reste bornée sans comptabilité fine).
+		// Full: start from scratch (logos come back quickly, and memory stays bounded without fine-grained accounting).
 		c.m, c.size = map[string]logoEntry{}, 0
 	}
 	if old, ok := c.m[url]; ok {
@@ -254,8 +254,8 @@ func (c *logoCache) put(url string, e logoEntry) {
 	c.size += len(e.data)
 }
 
-// imageHeaders prépare la réponse d'une image relayée depuis la source. L'image vient d'un tiers : une SVG pourrait
-// contenir du script, exécuté sur l'adresse de Kinoria si on l'ouvrait directement. La politique de sécurité l'interdit.
+// imageHeaders prepares the response of an image relayed from the source. The image comes from a third party: an
+// SVG could contain script, run on Kinoria's address if opened directly. The security policy forbids it.
 func imageHeaders(w http.ResponseWriter, contentType string) {
 	h := w.Header()
 	h.Set("Content-Type", contentType)
@@ -264,7 +264,7 @@ func imageHeaders(w http.ResponseWriter, contentType string) {
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 }
 
-// channelFavorites : GET /api/profiles/{pid}/channels/favorites — identifiants des chaînes favorites du profil.
+// channelFavorites: GET /api/profiles/{pid}/channels/favorites — ids of the profile's favorite channels.
 func (s *Server) channelFavorites(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -278,7 +278,7 @@ func (s *Server) channelFavorites(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, ids)
 }
 
-// setChannelFavorite : PUT / DELETE /api/profiles/{pid}/channels/favorites/{id}.
+// setChannelFavorite: PUT / DELETE /api/profiles/{pid}/channels/favorites/{id}.
 func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pid, ok := s.ownedProfile(w, r)
@@ -303,9 +303,9 @@ func (s *Server) setChannelFavorite(fav bool) http.HandlerFunc {
 	}
 }
 
-// liveStream : GET /api/live/{id}/stream — flux d'une chaîne converti pour le navigateur.
-// Une chaîne regardée par plusieurs spectateurs n'utilise qu'une connexion chez le fournisseur (play.Hub) : seule son
-// ouverture réserve une connexion, libérée quand le dernier spectateur part.
+// liveStream: GET /api/live/{id}/stream — channel stream converted for the browser.
+// A channel watched by several viewers uses only one connection at the provider (play.Hub): only opening it
+// reserves a connection, released when the last viewer leaves.
 func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
 	id, ok := pathID(r, "id")
@@ -337,9 +337,9 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// Versions de la chaîne (même identifiant de guide) : celles de la même source servent de secours sous la même
-	// connexion (FHD → HD → SD) ; celles d'autres sources prennent le relais quand cette source n'a plus de connexion
-	// libre (plusieurs fournisseurs, ticket #28).
+	// Versions of the channel (same guide id): those of the same source serve as fallbacks under the same
+	// connection (FHD → HD → SD); those of other sources take over when this source has no free connection left
+	// (several providers, ticket #28).
 	var others []store.Channel
 	if vs, err := s.st.ChannelVersions(r.Context(), c); err == nil {
 		viewer := s.viewer(r)
@@ -369,8 +369,8 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return nil, nil, err
 			}
-			// La connexion vit avec la diffusion, pas avec la requête de celui qui l'a ouverte. Coupée ou bloquée par
-			// le fournisseur, la chaîne est rouverte sous la même réservation (play.Resilient : jamais deux connexions).
+			// The connection lives with the broadcast, not with the request of whoever opened it. Cut or blocked by the
+			// provider, the channel is reopened under the same reservation (play.Resilient: never two connections).
 			body, err := play.NewResilient(ch.Name, versionOpener(src, candidates))
 			if err != nil {
 				release()
@@ -379,7 +379,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 			return body, release, nil
 		}
 		if r.URL.Query().Get("direct") == "1" {
-			// Lecteur natif (Kinoria TV) : la chaîne d'origine, sans conversion (son 5.1, désentrelacement par la TV).
+			// Native player (Kinoria TV): the original channel, without conversion (5.1 audio, deinterlacing by the TV).
 			err = s.play.ServeLiveDirect(w, r, strconv.FormatInt(ch.Key, 10), open)
 		} else {
 			err = s.play.ServeLive(w, r, strconv.FormatInt(ch.Key, 10), open)
@@ -387,7 +387,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		var refused errLiveRefused
 		busy := errors.As(err, &refused) || errors.Is(err, source.ErrBusy)
 		if busy && !started(w) && len(elsewhere) > 0 {
-			// Même chaîne chez une autre source, la mieux placée dans l'ordre de préférence.
+			// Same channel at another source, the best placed in the order of preference.
 			slices.SortStableFunc(elsewhere, func(a, b store.Channel) int {
 				sa, _ := store.DecodeKey(a.Key)
 				sb, _ := store.DecodeKey(b.Key)
@@ -396,7 +396,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 				}
 				return qualityRank(a.Name) - qualityRank(b.Name)
 			})
-			slog.Info("direct : source occupée, autre source", "chaîne", c.Name, "version", elsewhere[0].Name)
+			slog.Info("live: source busy, other source", "channel", c.Name, "version", elsewhere[0].Name)
 			c = elsewhere[0]
 			continue
 		}
@@ -410,7 +410,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// scheduleHours : durée maximale d'une grille demandée d'un coup.
+// scheduleHours: maximum length of a grid requested at once.
 const scheduleHours = 6
 
 type scheduleRow struct {
@@ -418,8 +418,8 @@ type scheduleRow struct {
 	Programmes []store.Programme `json:"programmes"`
 }
 
-// schedule : GET /api/live/schedule?cat=…&from=…&hours=… — grille des programmes des chaînes d'une catégorie (de toutes
-// les chaînes : ?all=1 ; des favoris du profil : ?fav=<pid>) entre from (secondes Unix, défaut : maintenant) et
+// schedule: GET /api/live/schedule?cat=…&from=…&hours=… — program grid of the channels of a category (of all
+// channels: ?all=1; of the profile's favorites: ?fav=<pid>) between from (Unix seconds, default: now) and
 // from + hours.
 func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -447,7 +447,7 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 	chs = allowed
 	var pick []store.Channel
 	if q.Get("all") == "1" {
-		pick = chs // déjà dans l'ordre des numéros du fournisseur
+		pick = chs // already in provider number order
 	} else if fav := q.Get("fav"); fav != "" {
 		r.SetPathValue("pid", fav)
 		pid, ok := s.ownedProfile(w, r)
@@ -496,7 +496,7 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"from": from.Unix(), "to": to.Unix(), "channels": rows})
 }
 
-// qualityRank : ordre de préférence des versions de secours d'une chaîne, d'après son nom.
+// qualityRank: order of preference of a channel's fallback versions, from its name.
 func qualityRank(name string) int {
 	n := " " + strings.ToUpper(name) + " "
 	switch {
@@ -510,9 +510,9 @@ func qualityRank(name string) int {
 	return 3
 }
 
-// versionOpener ouvre la chaîne, ou à défaut une de ses autres versions (bascule), une à la fois : une connexion au
-// plus. La version qui répond est gardée pour les reprises suivantes. Un refus « connexions occupées » n'est pas une
-// panne de la chaîne : il est rendu tel quel, sans essayer les autres.
+// versionOpener opens the channel, or failing that one of its other versions (failover), one at a time: one
+// connection at most. The version that answers is kept for the following resumes. A "busy connections" refusal is
+// not a channel failure: it is returned as is, without trying the others.
 func versionOpener(src source.Source, candidates []store.Channel) func(ctx context.Context) (io.ReadCloser, error) {
 	streams := make([]source.Stream, len(candidates))
 	for i, c := range candidates {
@@ -526,7 +526,7 @@ func versionOpener(src source.Source, candidates []store.Channel) func(ctx conte
 			resp, err := streams[i].Open(ctx, "")
 			if err == nil {
 				if i != current {
-					slog.Warn("direct : bascule vers une autre version", "chaîne", candidates[current].Name, "version", candidates[i].Name)
+					slog.Warn("live: failover to another version", "channel", candidates[current].Name, "version", candidates[i].Name)
 					play.RecordRelay(play.RelayEvent{Kind: play.EventFallback, Name: candidates[current].Name, Other: candidates[i].Name})
 					current = i
 				}

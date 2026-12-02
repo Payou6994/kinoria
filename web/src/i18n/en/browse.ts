@@ -1,11 +1,11 @@
-/** Navigation : accueil, pages, fiches, épisodes, en-tête. */
+/** Browsing: home, pages, details, episodes, header. */
 export const browse: Record<string, string> = {
-  // Application, chargement
+  // Application, loading
   "Serveur injoignable : {message}": "Server unreachable: {message}",
   "Chargement": "Loading",
   "Chargement…": "Loading…",
 
-  // En-tête, menus
+  // Header, menus
   "Accueil": "Home",
   "Films": "Movies",
   "Séries": "TV Shows",
@@ -24,7 +24,7 @@ export const browse: Record<string, string> = {
   "Se déconnecter": "Sign out",
   "Menu du compte": "Account menu",
 
-  // Accueil, pages Films et Séries
+  // Home, Movies and Series pages
   "Aucun titre ici pour l'instant.": "Nothing here yet.",
   "Suggestions": "Suggestions",
   "Ajouts récents": "Recently added",
@@ -50,7 +50,7 @@ export const browse: Record<string, string> = {
   "Afficher plus": "Show more",
   "Reprendre avec {name}": "Continue Watching for {name}",
 
-  // Recherche, Ma liste, personne
+  // Search, My list, person
   "Recherche": "Search",
   "Aucun résultat pour « {q} »": "No results for “{q}”",
   "Essayez un autre mot, un acteur ou un réalisateur.": "Try another word, an actor or a director.",
@@ -62,7 +62,7 @@ export const browse: Record<string, string> = {
   "Avec": "With",
   "Aucun titre du catalogue.": "No titles in the catalogue.",
 
-  // À propos
+  // About
   "inconnue": "unknown",
   "Serveur": "Server",
   "Application": "App",
@@ -72,7 +72,7 @@ export const browse: Record<string, string> = {
   "Dans le navigateur, conversion par le serveur si besoin": "In the browser, converted by the server when needed",
   "Documentation de l'API": "API documentation",
 
-  // Vignettes, rangées, aperçu, bannière
+  // Tiles, rows, preview, banner
   "Nouveau": "New",
   "Série": "TV Show",
   "Film": "Movie",
@@ -90,7 +90,7 @@ export const browse: Record<string, string> = {
   "Retirer de ma liste": "Remove from My List",
   "Ajouter à ma liste": "Add to My List",
 
-  // Fiche d'un titre
+  // Title details
   "{label} :": "{label}:",
   "Introuvable": "Not found",
   "Ce titre n'est plus disponible": "This title is no longer available",
@@ -117,7 +117,7 @@ export const browse: Record<string, string> = {
   "Genres :": "Genres:",
   "Titres similaires": "More Like This",
 
-  // Épisodes
+  // Episodes
   "S{season} · É{number}": "S{season} · E{number}",
   "{n} min": "{n} min",
   "Impossible de charger les épisodes pour le moment.": "Couldn't load the episodes right now.",

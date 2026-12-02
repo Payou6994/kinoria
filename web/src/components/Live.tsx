@@ -8,20 +8,20 @@ import { navigate, useLocation } from "../router";
 import { LiveGuide } from "./LiveGuide";
 import { locale, t } from "../i18n";
 
-// TV en direct : une rangée de catégories (Favoris, puis celles du fournisseur) et la grille des chaînes choisies.
-// Choisir une chaîne la lance (LivePlayer) ; on zappe ensuite dans la même catégorie. Les favoris s'ajoutent pendant
-// la lecture (OK, puis « Ajouter aux favoris »).
+// Live TV: a row of categories (Favourites, then the provider's) and the grid of the chosen channels.
+// Choosing a channel starts it (LivePlayer); zapping then stays in the same category. Favourites are added during
+// playback (OK, then "Add to favourites").
 
-/** Nom affiché d'une catégorie : sans le préfixe de pays du fournisseur s'il est commun à toutes (« FR | »). */
+/** Displayed name of a category: without the provider's country prefix if it is common to all ("FR | "). */
 function shortName(name: string, prefix: string) {
   return prefix && name.startsWith(prefix) ? name.slice(prefix.length).trim() || name : name;
 }
 
 /**
- * Préfixe commun à toutes les catégories, coupé après son dernier séparateur (« ⓘTV ║ », « FR | ») : on ne retire
- * jamais un morceau de mot (« ⓘTV ║ FRANCE FHD » et « ⓘTV ║ FRANCE 4K » ont « ⓘTV ║ » en commun, pas « FRANCE »).
+ * Prefix common to all categories, cut after its last separator ("ⓘTV ║ ", "FR | "): never removes
+ * part of a word ("ⓘTV ║ FRANCE FHD" and "ⓘTV ║ FRANCE 4K" have "ⓘTV ║ " in common, not "FRANCE").
  */
-/** Toutes les chaînes, dans l'ordre des numéros du fournisseur (sans numéro à la fin). */
+/** All channels, in the provider's numbering order (channels without a number at the end). */
 export function allChannels(groups: ChannelGroup[]): Channel[] {
   const n = (c: Channel) => c.num || Number.MAX_SAFE_INTEGER;
   return groups.flatMap((g) => g.channels).sort((a, b) => n(a) - n(b));
@@ -38,22 +38,22 @@ export function commonPrefix(groups: ChannelGroup[]) {
   return cut > 0 ? p.slice(0, cut) : "";
 }
 
-// Formateur des heures, refait au changement de langue de l'interface.
+// Time formatter, rebuilt when the interface language changes.
 let hm: { loc: string; f: Intl.DateTimeFormat } | undefined;
 function hourFormat() {
   const loc = locale();
   if (hm?.loc !== loc) hm = { loc, f: new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" }) };
   return hm.f;
 }
-/** Heure d'une émission (secondes Unix ou date ISO). */
+/** Time of a programme (Unix seconds or ISO date). */
 export const clock = (t: number | string) => hourFormat().format(typeof t === "number" ? t * 1000 : new Date(t));
 
-/** Part écoulée d'une émission, entre 0 et 1. */
+/** Elapsed fraction of a programme, between 0 and 1. */
 export function elapsed(start: number, stop: number, now = Date.now() / 1000) {
   return stop > start ? Math.min(1, Math.max(0, (now - start) / (stop - start))) : 0;
 }
 
-/** Émission en cours d'une chaîne : titre et barre de progression (rien sans guide). */
+/** Programme currently on a channel: title and progress bar (nothing without a guide). */
 function NowOn({ now }: { now?: Slot }) {
   if (!now) return null;
   return (
@@ -71,7 +71,7 @@ export function ChannelLogo({ channel }: { channel: Channel }) {
   if (channel.logo && !failed) {
     return <img className="channel-logo" src={`/api/live/${channel.id}/logo`} alt="" loading="lazy" onError={() => setFailed(true)} />;
   }
-  // Pas de logo : initiales de la chaîne.
+  // No logo: channel initials.
   const initials = channel.name
     .split(/\s+/)
     .filter((w) => /^[\p{L}\p{N}]/u.test(w) && !/^(HD|FHD|UHD|SD|4K|HEVC|H265)$/i.test(w))
@@ -106,7 +106,7 @@ export function LivePage() {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const [error, setError] = useState(false);
   const favorites = useChannelFavorites();
-  // Catégorie et vue choisies, gardées dans l'adresse : on les retrouve au retour du lecteur.
+  // Chosen category and view, kept in the address: they are restored when coming back from the player.
   const { params } = useLocation();
   const current = params.get("cat") ?? undefined;
   const guide = params.get("vue") === "guide";
@@ -121,7 +121,7 @@ export function LivePage() {
         .then((r) => setGroups(r.categories))
         .catch(() => !ac.signal.aborted && setError(true));
     void load();
-    // Le guide avance : « en ce moment » est relu toutes les deux minutes.
+    // The guide moves on: "now" is re-read every two minutes.
     const t = window.setInterval(() => void load(), 120_000);
     return () => {
       window.clearInterval(t);
@@ -148,8 +148,8 @@ export function LivePage() {
     );
   }
 
-  // Catégorie affichée : celle choisie, sinon les favoris s'il y en a, sinon la première.
-  // Liste affichée : toutes les chaînes par défaut ; favoris et catégories servent de filtres.
+  // Displayed category: the chosen one, otherwise favourites if any, otherwise the first.
+  // Displayed list: all channels by default; favourites and categories act as filters.
   const selected = current ?? ALL_CHANNELS;
   const shown =
     selected === ALL_CHANNELS
@@ -159,7 +159,7 @@ export function LivePage() {
         : (groups.find((g) => g.name === selected)?.channels ?? []);
 
   const play = (id: number) => {
-    setCurrent(selected); // au retour du lecteur, la même catégorie (et la même vue) reste affichée
+    setCurrent(selected); // when coming back from the player, the same category (and the same view) stays displayed
     navigate(livePath(id, selected));
   };
 

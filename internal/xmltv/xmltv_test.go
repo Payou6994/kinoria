@@ -40,18 +40,18 @@ func TestParse(t *testing.T) {
 		}
 		chans, got := parseFile(t, in)
 		if len(chans["TF1.fr"]) != 1 || chans["TF1.fr"][0] != "TF1" {
-			t.Errorf("gz=%v chaînes : %v", gz, chans)
+			t.Errorf("gz=%v channels: %v", gz, chans)
 		}
 		if len(got) != 3 {
-			t.Fatalf("gz=%v : %d programmes : %+v", gz, len(got), got)
+			t.Fatalf("gz=%v: %d programmes: %+v", gz, len(got), got)
 		}
 		p := got[0]
 		if p.Channel != "TF1.fr" || p.Title != "Le Juste Prix" || p.Description != "Jeu télévisé & cadeaux." || p.Category != "Jeu" ||
 			p.Start.UTC().Hour() != 17 || p.Stop.Sub(p.Start) != time.Hour {
-			t.Errorf("gz=%v premier programme : %+v", gz, p)
+			t.Errorf("gz=%v first programme: %+v", gz, p)
 		}
 		if got[2].Channel != "beIN1.fr" || got[2].Title != "Football" {
-			t.Errorf("gz=%v dernier : %+v", gz, got[2])
+			t.Errorf("gz=%v last: %+v", gz, got[2])
 		}
 	}
 }

@@ -9,8 +9,8 @@ import (
 	"unicode"
 )
 
-// Changer de source reconstruit le catalogue : les identifiants des deux sources n'ont rien en commun.
-// Ma liste est mise de côté (identifiant TMDb, nom et année) puis rattachée aux nouveaux titres après la synchro.
+// Changing source rebuilds the catalog: the IDs of the two sources have nothing in common.
+// My List is set aside (TMDb ID, name and year) then reattached to the new titles after the sync.
 
 const pendingSchema = `CREATE TABLE IF NOT EXISTS mylist_pending (
 	profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -19,11 +19,11 @@ const pendingSchema = `CREATE TABLE IF NOT EXISTS mylist_pending (
 	name       TEXT    NOT NULL,
 	year       INTEGER NOT NULL DEFAULT 0,
 	added_at   INTEGER NOT NULL,
-	pended_at  INTEGER NOT NULL DEFAULT 0, -- date de mise de côté
+	pended_at  INTEGER NOT NULL DEFAULT 0, -- date set aside
 	PRIMARY KEY (profile_id, kind, tmdb_id, name, year)
 )`
 
-// ResetCatalog vide le catalogue (titres, flux, Ma liste, chaînes) après avoir mis Ma liste de côté.
+// ResetCatalog empties the catalog (titles, streams, My List, channels) after setting My List aside.
 func (s *Store) ResetCatalog(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -37,8 +37,8 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 		`INSERT OR IGNORE INTO mylist_pending (profile_id, kind, tmdb_id, name, year, added_at, pended_at)
 		 SELECT m.profile_id, t.kind, t.tmdb_id, t.name, t.year, m.added_at, unixepoch() FROM mylist m JOIN titles t ON t.id = m.title_id`,
 		`DELETE FROM streams`,
-		`DELETE FROM titles`,   // positions de lecture supprimées avec (mises de côté juste avant : pendProgress)
-		`DELETE FROM channels`, // les favoris restent : rattachés par nom après la synchro (RelinkFavorites)
+		`DELETE FROM titles`,   // playback positions deleted along with them (set aside just before: pendProgress)
+		`DELETE FROM channels`, // favorites stay: reattached by name after the sync (RelinkFavorites)
 		`DELETE FROM programmes`,
 		`DELETE FROM settings WHERE key = 'guide_at'`,
 	} {
@@ -49,9 +49,9 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// RelinkMyList rattache les entrées mises de côté aux titres qui leur correspondent (même identifiant TMDb, sinon même
-// nom — sans tenir compte des accents, de la casse ni de la ponctuation — et même année). Les entrées sans correspondance
-// restent en attente pour une prochaine synchro, 30 jours au plus.
+// RelinkMyList reattaches the set-aside entries to the matching titles (same TMDb ID, otherwise same
+// name — ignoring accents, case and punctuation — and same year). Entries without a match
+// stay pending for a later sync, 30 days at most.
 func (s *Store) RelinkMyList(ctx context.Context) (int64, error) {
 	type pending struct {
 		rowid, profile, year, added int64
@@ -95,7 +95,7 @@ func (s *Store) RelinkMyList(ctx context.Context) (int64, error) {
 	return linked, err
 }
 
-// matchTitle cherche un titre par identifiant TMDb, sinon par nom normalisé et année (0 : aucun).
+// matchTitle looks up a title by TMDb ID, otherwise by normalized name and year (0: none).
 func (s *Store) matchTitle(ctx context.Context, kind, tmdb, name string, year int64) (int64, error) {
 	var id int64
 	if tmdb != "" {
@@ -131,7 +131,7 @@ var foldAccents = strings.NewReplacer(
 	"ü", "u", "ú", "u", "ÿ", "y", "ñ", "n", "œ", "oe", "æ", "ae", "ß", "ss",
 )
 
-// fold réduit un nom à ses lettres et chiffres, en minuscules et sans accents (même règle que catalog.normalize).
+// fold reduces a name to its letters and digits, lowercase and without accents (same rule as catalog.normalize).
 func fold(s string) string {
 	s = foldAccents.Replace(strings.ToLower(s))
 	var b strings.Builder
@@ -143,11 +143,11 @@ func fold(s string) string {
 	return b.String()
 }
 
-// Fold réduit un nom à ses lettres et chiffres, en minuscules et sans accents (rapprochement de noms).
+// Fold reduces a name to its letters and digits, lowercase and without accents (name matching).
 func Fold(s string) string { return fold(s) }
 
-// searchFold prépare un nom pour la recherche : minuscules, sans accents, lettres et chiffres séparés par une seule
-// espace (« Les Évadés » → « les evades »). Même règle pour la colonne search_name et pour ce que l'on cherche.
+// searchFold prepares a name for search: lowercase, without accents, letters and digits separated by a single
+// space ("Les Évadés" → "les evades"). Same rule for the search_name column and for the search query.
 func searchFold(s string) string {
 	s = foldAccents.Replace(strings.ToLower(s))
 	var b strings.Builder
@@ -166,7 +166,7 @@ func searchFold(s string) string {
 	return b.String()
 }
 
-// fillSearchNames remplit search_name pour les titres qui ne l'ont pas (migration ; la synchro le tient à jour).
+// fillSearchNames fills search_name for titles that lack it (migration; the sync keeps it up to date).
 func fillSearchNames(db *sql.DB) error {
 	rows, err := db.Query(`SELECT id, name FROM titles WHERE search_name = '' AND name <> ''`)
 	if err != nil {
@@ -193,7 +193,7 @@ func fillSearchNames(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback() //nolint:errcheck // sans effet après Commit
+	defer tx.Rollback() //nolint:errcheck // no effect after Commit
 	st, err := tx.Prepare(`UPDATE titles SET search_name = ? WHERE id = ?`)
 	if err != nil {
 		return err

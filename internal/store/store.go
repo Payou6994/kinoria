@@ -31,12 +31,12 @@ type Title struct {
 	Duration    int      `json:"duration,omitempty"`
 	TMDBID      string   `json:"tmdbId,omitempty"`
 	AddedAt     int64    `json:"-"`
-	Ident       string   `json:"-"` // clé d'identité (tmdb:…, imdb:…, name:…) des sources regroupées par Kinoria
+	Ident       string   `json:"-"` // identity key (tmdb:…, imdb:…, name:…) of the sources grouped by Kinoria
 	New         bool     `json:"new,omitempty"`
-	Quality     []string `json:"quality,omitempty"` // « 4k », « dv », « hdr », « atmos » (voir catalog.StreamQuality)
-	CertAge     int      `json:"-"`                 // âge minimal de la classification TMDb (-1 : inconnu)
-	// ProviderPoster : affiche du fournisseur, quand TMDb n'en donne pas. Son adresse ne va jamais au navigateur :
-	// Poster vaut alors le relais de Kinoria (/api/titles/{id}/poster).
+	Quality     []string `json:"quality,omitempty"` // "4k", "dv", "hdr", "atmos" (see catalog.StreamQuality)
+	CertAge     int      `json:"-"`                 // minimum age of the TMDb rating (-1: unknown)
+	// ProviderPoster: the provider's poster, when TMDb gives none. Its address never goes to the browser:
+	// Poster is then Kinoria's relay (/api/titles/{id}/poster).
 	ProviderPoster string `json:"-"`
 }
 
@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS titles (
 	seen_at     INTEGER NOT NULL,
 	UNIQUE (kind, source_id)
 );
--- Index des derniers ajouts : créé dans migrate() (titles_added).
+-- Index of the latest additions: created in migrate() (titles_added).
 
 CREATE TABLE IF NOT EXISTS profiles (
 	id         INTEGER PRIMARY KEY,
@@ -112,14 +112,14 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migration: %w", err)
 	}
 	st := &Store{db: db}
-	// Statistiques des index au démarrage (en fond : quelques secondes sur un gros catalogue).
+	// Index statistics at startup (in the background: a few seconds on a large catalog).
 	go func() { _ = st.Optimize(context.Background()) }()
 	return st, nil
 }
 
-// Optimize met à jour les statistiques qui guident SQLite dans le choix des index. Sans elles, il croit sélectif
-// l'index sur kind (deux valeurs) et parcourt des dizaines de milliers de lignes au hasard au lieu de lire la table :
-// les requêtes du catalogue sont alors trois à quatre fois plus lentes. Appelée au démarrage et après chaque synchro.
+// Optimize updates the statistics that guide SQLite's choice of indexes. Without them, it believes the index on
+// kind (two values) is selective and walks tens of thousands of rows at random instead of reading the table:
+// catalog queries are then three to four times slower. Called at startup and after each sync.
 func (s *Store) Optimize(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `PRAGMA analysis_limit = 1000`); err != nil {
 		return err
@@ -133,8 +133,8 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func migrate(db *sql.DB) error {
-	// Noms latins (ticket #23) : à la création de leur table, les fiches aux noms non latins repassent une fois par
-	// l'enrichissement TMDb.
+	// Latin names (ticket #23): when their table is created, the records with non-Latin names go once more through
+	// TMDb enrichment.
 	var latinTable int
 	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'person_latin'`).Scan(&latinTable); err != nil {
 		return err
@@ -184,11 +184,11 @@ func migrate(db *sql.DB) error {
 		{"votes", "INTEGER NOT NULL DEFAULT 0"},
 		{"tmdb_rating", "REAL NOT NULL DEFAULT 0"},
 		{"orig_lang", "TEXT NOT NULL DEFAULT ''"},
-		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // durée du film chez TMDb, en minutes
-		{"quality", "TEXT NOT NULL DEFAULT ''"},     // qualités repérées (4k,dv,hdr,atmos), voir RefreshQuality
-		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // nom sans casse ni accents pour la recherche (searchFold)
-		{"cert_age", "INTEGER NOT NULL DEFAULT -1"}, // âge minimal de la classification TMDb (-1 : inconnu), profils enfants
-		{"cert_at", "INTEGER NOT NULL DEFAULT 0"},   // date de lecture de la classification (0 : jamais)
+		{"runtime", "INTEGER NOT NULL DEFAULT 0"},   // movie runtime at TMDb, in minutes
+		{"quality", "TEXT NOT NULL DEFAULT ''"},     // detected qualities (4k,dv,hdr,atmos), see RefreshQuality
+		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // name without case or accents for search (searchFold)
+		{"cert_age", "INTEGER NOT NULL DEFAULT -1"}, // minimum age of the TMDb rating (-1: unknown), kids profiles
+		{"cert_at", "INTEGER NOT NULL DEFAULT 0"},   // date the rating was read (0: never)
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -197,18 +197,18 @@ func migrate(db *sql.DB) error {
 		if _, err := db.Exec(`ALTER TABLE titles ADD COLUMN ` + c.name + ` ` + c.def); err != nil {
 			return err
 		}
-		// Nouvelles métadonnées TMDb : tout le catalogue repasse une fois par l'enrichissement.
+		// New TMDb metadata: the whole catalog goes once more through enrichment.
 		if (c.name == "logo" || c.name == "tmdb_poster" || c.name == "votes" || c.name == "orig_lang" || c.name == "runtime") && have["enriched_at"] {
 			if _, err := db.Exec(`UPDATE titles SET enriched_at = 0`); err != nil {
 				return err
 			}
 		}
 	}
-	// Recherche sans accents : nom normalisé des titres qui ne l'ont pas encore (colonne neuve).
+	// Accent-insensitive search: normalized name of the titles that lack it (new column).
 	if err := fillSearchNames(db); err != nil {
 		return err
 	}
-	// Profils rattachés à un compte (les profils créés avant les comptes reviennent au premier administrateur).
+	// Profiles attached to an account (profiles created before accounts go to the first administrator).
 	var hasUser int
 	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('profiles') WHERE name = 'user_id'`).Scan(&hasUser); err != nil {
 		return err
@@ -218,7 +218,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	// Droits par compte (phase 4.2) : JSON, vide = tout autorisé.
+	// Per-account permissions (phase 4.2): JSON, empty = everything allowed.
 	var hasRights int
 	if err := db.QueryRow(`SELECT count(*) FROM pragma_table_info('users') WHERE name = 'rights'`).Scan(&hasRights); err != nil {
 		return err
@@ -232,26 +232,26 @@ func migrate(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS titles_ident ON titles (kind, ident) WHERE ident <> ''`,
-		// Derniers ajouts : parcouru à l'envers, l'index donne directement l'ordre « added_at DESC, id DESC »
-		// (l'ancien index en DESC laissait trier tous les titres sur id).
+		// Latest additions: walked backwards, the index directly gives the order "added_at DESC, id DESC"
+		// (the old DESC index made it sort all titles by id).
 		`CREATE INDEX IF NOT EXISTS titles_added ON titles (kind, added_at)`,
 		`DROP INDEX IF EXISTS titles_kind_added`,
-		// Rangées de l'accueil : le tri par note (listQuery) parcourt cet index dans l'ordre et s'arrête aux 40
-		// premiers titres retenus, au lieu de lire et trier toute la table (lignes lourdes : épisodes, sources).
+		// Home rows: sorting by rating (listQuery) walks this index in order and stops at the first 40
+		// titles kept, instead of reading and sorting the whole table (heavy rows: episodes, sources).
 		`CREATE INDEX IF NOT EXISTS titles_rating ON titles (kind, (backdrop <> ''), ` + weightedRating + `, year)`,
-		// Tendance (une version par titre TMDb) et genres les plus fournis : lus dans l'index seul.
+		// Trending (one version per TMDb title) and the most populated genres: read from the index alone.
 		`CREATE INDEX IF NOT EXISTS titles_tmdb ON titles (kind, tmdb_id) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_genres ON titles (kind, genres)`,
-		// Bannière : seulement les titres éligibles (mêmes conditions que FeaturedIDs, à garder identiques).
+		// Banner: only eligible titles (same conditions as FeaturedIDs, keep them identical).
 		`CREATE INDEX IF NOT EXISTS titles_featured ON titles (kind, logo <> '') WHERE ` + featuredWhere,
 		streamsSchema,
 		`CREATE INDEX IF NOT EXISTS streams_title ON streams (title_id)`,
-		// Séries : épisodes de chaque publication en cache (choix de version, voir api/series.go).
+		// Series: cached episodes of each publication (version choice, see api/series.go).
 		`ALTER TABLE streams ADD COLUMN episodes TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
-		// Langue de l'interface du profil (fr, en ; vide : celle de l'appareil).
+		// Profile interface language (fr, en; empty: the device's).
 		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
-		// Profil enfant : âge maximal des contenus (0 : profil adulte), ticket #22.
+		// Kids profile: maximum content age (0: adult profile), ticket #22.
 		`ALTER TABLE profiles ADD COLUMN max_age INTEGER NOT NULL DEFAULT 0`,
 		pendingSchema,
 		sourcesSchema,
@@ -269,7 +269,7 @@ func migrate(db *sql.DB) error {
 	} {
 		if _, err := db.Exec(q); err != nil {
 			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
-				continue // colonne déjà ajoutée
+				continue // column already added
 			}
 			return err
 		}
@@ -277,7 +277,7 @@ func migrate(db *sql.DB) error {
 	return nil
 }
 
-// Upsert enregistre un lot de titres et marque leur présence (seen_at) pour la purge de fin de sync.
+// Upsert saves a batch of titles and marks their presence (seen_at) for the end-of-sync purge.
 func (s *Store) Upsert(ctx context.Context, titles []Title, seen time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -309,7 +309,7 @@ ON CONFLICT (kind, source_id) DO UPDATE SET
 	return tx.Commit()
 }
 
-// Purge supprime les titres d'un type absents de la dernière sync complète.
+// Purge deletes the titles of a type missing from the last full sync.
 func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64, error) {
 	r, err := s.db.ExecContext(ctx, `DELETE FROM titles WHERE kind = ? AND seen_at < ?`, kind, before.Unix())
 	if err != nil {
@@ -337,7 +337,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		if quality != "" {
 			t.Quality = strings.Split(quality, ",")
 		}
-		// Affiche TMDb (sans bandeau fournisseur) en priorité, celle du fournisseur en secours, relayée par Kinoria.
+		// TMDb poster (without provider banner) first, the provider's as a fallback, relayed by Kinoria.
 		switch {
 		case tmdbPoster != "":
 			t.Poster = tmdbPoster
@@ -358,15 +358,15 @@ func (s *Store) Get(ctx context.Context, id int64) (*Title, error) {
 	return &ts[0], nil
 }
 
-// Filter restreint une requête de catalogue ; les champs vides sont ignorés.
+// Filter restricts a catalog query; empty fields are ignored.
 type Filter struct {
 	Kind    string
 	Genre   string
-	Lang    string // langue d'origine (ISO 639-1)
+	Lang    string // original language (ISO 639-1)
 	MinYear int
 	MaxYear int
-	Quality string // « 4k », « dv », « hdr » ou « atmos »
-	MaxAge  int    // profil enfant : âge maximal (0 : pas de limite), voir KidsAllowed
+	Quality string // "4k", "dv", "hdr" or "atmos"
+	MaxAge  int    // kids profile: maximum age (0: no limit), see KidsAllowed
 }
 
 func (f Filter) where() (string, []any) {
@@ -404,10 +404,10 @@ func (f Filter) where() (string, []any) {
 	return strings.Join(w, " AND "), args
 }
 
-// weightedRating classe par note TMDb pondérée (moyenne bayésienne : 300 votes fictifs à 6,0).
+// weightedRating ranks by weighted TMDb rating (Bayesian average: 300 fictitious votes at 6.0).
 const weightedRating = "((votes * tmdb_rating + 300 * 6.0) / (votes + 300))"
 
-// List renvoie des titres filtrés ; order vaut "added", "rating" ou "year".
+// List returns filtered titles; order is "added", "rating" or "year".
 func (s *Store) List(ctx context.Context, f Filter, order string, limit int) ([]Title, error) {
 	w, ob, args := listQuery(f, order)
 	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ?`, append(args, limit)...)
@@ -418,7 +418,7 @@ func listQuery(f Filter, order string) (where, orderBy string, args []any) {
 	ob := "added_at DESC, id DESC"
 	switch order {
 	case "rating":
-		// Note TMDb pondérée par le nombre de votes : un 10/10 sur trois votes ne passe pas devant un classique.
+		// TMDb rating weighted by the number of votes: a 10/10 on three votes does not get ahead of a classic.
 		w += " AND votes >= 50"
 		ob = "(backdrop <> '') DESC, " + weightedRating + " DESC, year DESC"
 	case "year":
@@ -431,8 +431,8 @@ func listQuery(f Filter, order string) (where, orderBy string, args []any) {
 	return w, ob, args
 }
 
-// Page renvoie une page de titres filtrés et leur nombre total (pages « Parcourir »). order : voir List, plus
-// "name" (ordre alphabétique) et "popular" (popularité TMDb). Le tri par note ne garde que les titres assez notés.
+// Page returns a page of filtered titles and their total count ("Browse" pages). order: see List, plus
+// "name" (alphabetical order) and "popular" (TMDb popularity). Sorting by rating keeps only sufficiently rated titles.
 func (s *Store) Page(ctx context.Context, f Filter, order string, limit, offset int) ([]Title, int, error) {
 	w, ob, args := listQuery(f, order)
 	var total int
@@ -443,15 +443,15 @@ func (s *Store) Page(ctx context.Context, f Filter, order string, limit, offset 
 	return ts, total, err
 }
 
-// Count est une valeur de filtre et le nombre de titres concernés.
+// Count is a filter value and the number of matching titles.
 type Count struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
 }
 
-// Facets renvoie les langues d'origine (les plus fournies d'abord), les décennies (les plus récentes d'abord) et les
-// qualités (dans l'ordre de qualities, celles qui existent) présentes parmi les titres affichables d'un type,
-// éventuellement d'un genre.
+// Facets returns the original languages (most populated first), the decades (most recent first) and the
+// qualities (in the order of qualities, those that exist) present among the displayable titles of a type,
+// optionally of a genre.
 func (s *Store) Facets(ctx context.Context, kind, genre string, qualities []string) (langs, decades, quality []Count, err error) {
 	w, args := Filter{Kind: kind, Genre: genre}.where()
 	langs, err = s.counts(ctx, `SELECT orig_lang, count(*) FROM titles WHERE `+w+` AND orig_lang <> '' GROUP BY orig_lang ORDER BY count(*) DESC LIMIT 40`, args...)
@@ -465,7 +465,7 @@ func (s *Store) Facets(ctx context.Context, kind, genre string, qualities []stri
 	quality = []Count{}
 	for _, q := range qualities {
 		var n int
-		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w+` AND (',' || quality || ',') LIKE ?`, append(args, "%,"+q+",%")...).Scan(&n); err != nil { // #nosec G202 -- clause construite par Filter.where
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w+` AND (',' || quality || ',') LIKE ?`, append(args, "%,"+q+",%")...).Scan(&n); err != nil { // #nosec G202 -- clause built by Filter.where
 			return nil, nil, nil, err
 		}
 		if n > 0 {
@@ -494,14 +494,14 @@ func (s *Store) counts(ctx context.Context, q string, args ...any) ([]Count, err
 	return out, rows.Err()
 }
 
-// featuredWhere : titres dignes de la bannière (condition de l'index partiel titles_featured).
+// featuredWhere: titles worthy of the banner (condition of the partial index titles_featured).
 const featuredWhere = "backdrop <> '' AND description <> '' AND tmdb_rating >= 7 AND votes >= 200"
 
-// FeaturedIDs renvoie les titres dignes de la bannière (image, résumé, bien notés), ceux qui ont un logo d'abord :
-// la bannière en tire un au hasard sans retrier la table à chaque affichage de l'accueil.
+// FeaturedIDs returns the titles worthy of the banner (image, overview, well rated), those with a logo first:
+// the banner picks one at random without re-sorting the table on every home page display.
 func (s *Store) FeaturedIDs(ctx context.Context, f Filter) (withLogo, others []int64, err error) {
 	w, args := f.where()
-	rows, err := s.db.QueryContext(ctx, `SELECT id, logo <> '' FROM titles WHERE `+w+` AND `+featuredWhere, args...) // #nosec G202 -- clause construite par Filter.where (valeurs en paramètres)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, logo <> '' FROM titles WHERE `+w+` AND `+featuredWhere, args...) // #nosec G202 -- clause built by Filter.where (values as parameters)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -542,7 +542,7 @@ func (s *Store) GetMany(ctx context.Context, ids []int64) ([]Title, error) {
 	return ts, nil
 }
 
-// Similar classe les titres du même type par nombre de genres communs, puis par note.
+// Similar ranks titles of the same type by number of shared genres, then by rating.
 func (s *Store) Similar(ctx context.Context, t *Title, limit int) ([]Title, error) {
 	genres := splitGenres(t.Genres)
 	if len(genres) == 0 {
@@ -578,7 +578,7 @@ func (s *Store) Similar(ctx context.Context, t *Title, limit int) ([]Title, erro
 	return out, nil
 }
 
-// Person renvoie les titres où une personne joue ou qu'elle réalise.
+// Person returns the titles a person acts in or directs.
 func (s *Store) Person(ctx context.Context, name string, limit int) ([]Title, error) {
 	p := "%|" + name + "|%"
 	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE ('|' || cast_names || '|') LIKE ? OR ('|' || directors || '|') LIKE ?
@@ -590,7 +590,7 @@ func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error
 	if q == "" {
 		return []Title{}, nil
 	}
-	// Sans casse ni accents : « evades » et « ÉVADÉS » trouvent « Les Évadés » (colonne search_name).
+	// Ignoring case and accents: "evades" and "ÉVADÉS" find "Les Évadés" (search_name column).
 	f := searchFold(q)
 	if f == "" {
 		return []Title{}, nil
@@ -601,7 +601,7 @@ ORDER BY (search_name LIKE ? ESCAPE '\') DESC, (' ' || search_name LIKE ? ESCAPE
 		"%"+esc+"%", esc+"%", "% "+esc+"%", limit)
 }
 
-// CatalogStart renvoie la date du premier import : les titres de ce lot ne sont pas « nouveaux ».
+// CatalogStart returns the date of the first import: titles of that batch are not "new".
 func (s *Store) CatalogStart(ctx context.Context) (int64, error) {
 	var v sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT MIN(added_at) FROM titles`).Scan(&v)
@@ -678,7 +678,7 @@ func splitNames(s string) []string {
 	return strings.Split(s, "|")
 }
 
-// JoinNames sérialise une liste de noms pour le stockage (séparateur « | »).
+// JoinNames serializes a list of names for storage (separator "|").
 func JoinNames(names []string) string {
 	out := names[:0:0]
 	for _, n := range names {

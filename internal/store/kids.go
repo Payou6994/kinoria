@@ -5,13 +5,13 @@ import (
 	"strings"
 )
 
-// Profils enfants (ticket #22) : un titre est visible si sa classification TMDb (âge minimal) ne dépasse pas l'âge
-// du profil ; sans classification, seulement s'il est rangé dans un genre familial ou jeunesse.
+// Kids profiles (ticket #22): a title is visible if its TMDb rating (minimum age) does not exceed the
+// profile's age; without a rating, only if it belongs to a family or children's genre.
 
-// kidsGenres : genres TMDb (français et anglais) qui rendent visible un titre sans classification.
+// kidsGenres: TMDb genres (French and English) that make a title without a rating visible.
 var kidsGenres = []string{"Familial", "Enfants", "Family", "Kids"}
 
-// KidsAllowed indique si un titre convient à un profil enfant d'âge maxAge (0 : pas de limite).
+// KidsAllowed reports whether a title suits a kids profile of age maxAge (0: no limit).
 func KidsAllowed(t *Title, maxAge int) bool {
 	if maxAge <= 0 {
 		return true
@@ -29,7 +29,7 @@ func KidsAllowed(t *Title, maxAge int) bool {
 	return false
 }
 
-// kidsWhere : même règle que KidsAllowed, en SQL (pages « Parcourir » : pagination juste).
+// kidsWhere: same rule as KidsAllowed, in SQL ("Browse" pages: correct pagination).
 func kidsWhere(maxAge int) (string, []any) {
 	conds := make([]string, len(kidsGenres))
 	args := []any{maxAge}
@@ -40,14 +40,14 @@ func kidsWhere(maxAge int) (string, []any) {
 	return "(cert_age BETWEEN 0 AND ? OR (cert_age < 0 AND (" + strings.Join(conds, " OR ") + ")))", args
 }
 
-// CertTarget : titre dont la classification reste à lire chez TMDb.
+// CertTarget: title whose rating is still to be read at TMDb.
 type CertTarget struct {
 	ID     int64
 	Kind   string
 	TMDBID string
 }
 
-// CertPending renvoie des titres enrichis dont la classification n'a jamais été lue (rattrapage en arrière-plan).
+// CertPending returns enriched titles whose rating has never been read (background catch-up).
 func (s *Store) CertPending(ctx context.Context, limit int) ([]CertTarget, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles
 WHERE tmdb_id <> '' AND enriched_at > 0 AND cert_at = 0 ORDER BY popularity DESC LIMIT ?`, limit)
@@ -66,7 +66,7 @@ WHERE tmdb_id <> '' AND enriched_at > 0 AND cert_at = 0 ORDER BY popularity DESC
 	return out, rows.Err()
 }
 
-// SetCert enregistre la classification d'un titre TMDb (toutes ses versions ; -1 : aucune trouvée).
+// SetCert records the rating of a TMDb title (all its versions; -1: none found).
 func (s *Store) SetCert(ctx context.Context, kind, tmdbID string, age int) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE titles SET cert_age = ?, cert_at = strftime('%s', 'now') WHERE kind = ? AND tmdb_id = ?`, age, kind, tmdbID)
 	return err

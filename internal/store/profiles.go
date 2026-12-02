@@ -13,20 +13,20 @@ type Profile struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
-	Lang  string `json:"lang"` // langue de l'interface : fr, en ; vide : celle de l'appareil
-	// MaxAge : profil enfant, âge maximal des contenus (6, 10, 12 ou 16) ; 0 : profil adulte.
+	Lang  string `json:"lang"` // interface language: fr, en; empty: the device's
+	// MaxAge: kids profile, maximum content age (6, 10, 12 or 16); 0: adult profile.
 	MaxAge int `json:"maxAge,omitempty"`
 }
 
-// KidsAges : âges proposés pour un profil enfant.
+// KidsAges: ages offered for a kids profile.
 var KidsAges = []int{6, 10, 12, 16}
 
 func validAge(a int) bool { return a == 0 || slices.Contains(KidsAges, a) }
 
-// Langs : langues de l'interface.
+// Langs: interface languages.
 var Langs = []string{"fr", "en"}
 
-// validLang : langue connue, ou vide (celle de l'appareil).
+// validLang: known language, or empty (the device's).
 func validLang(l string) bool {
 	return l == "" || slices.Contains(Langs, l)
 }
@@ -36,8 +36,8 @@ var (
 	ErrConflict = errors.New("déjà existant")
 )
 
-// palette : couleurs des profils, dans le style « Avant-première » (ivoire d'abord ; pas d'orange ni de rouge, qui se
-// confondraient avec le vermillon des actions et le rose des erreurs).
+// palette: profile colors, in the "Avant-première" style (ivory first; no orange or red, which would be
+// confused with the vermilion of actions and the pink of errors).
 var palette = []string{"#f5f2e9", "#a98bff", "#5fd4ff", "#ffc857", "#8fd694", "#c9b8a0"}
 
 func (s *Store) Profiles(ctx context.Context, userID int64) ([]Profile, error) {
@@ -77,7 +77,7 @@ func (s *Store) CreateProfile(ctx context.Context, userID int64, name, lang stri
 	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang, MaxAge: maxAge}, nil
 }
 
-// UpdateProfile renomme un profil, change sa langue et son âge maximal (profil enfant).
+// UpdateProfile renames a profile, changes its language and its maximum age (kids profile).
 func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string, maxAge int) (*Profile, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 30 || !validLang(lang) || !validAge(maxAge) {
@@ -96,7 +96,7 @@ func (s *Store) UpdateProfile(ctx context.Context, id int64, name, lang string, 
 	return &Profile{ID: id, Name: name, Color: palette[int(id-1)%len(palette)], Lang: lang, MaxAge: maxAge}, nil
 }
 
-// ProfileMaxAge renvoie l'âge maximal d'un profil d'un compte (0 : adulte, ou profil inconnu de ce compte).
+// ProfileMaxAge returns the maximum age of an account's profile (0: adult, or profile unknown to this account).
 func (s *Store) ProfileMaxAge(ctx context.Context, userID, id int64) (int, error) {
 	var age int
 	err := s.db.QueryRowContext(ctx, `SELECT max_age FROM profiles WHERE id = ? AND user_id = ?`, id, userID).Scan(&age)
@@ -111,7 +111,7 @@ func (s *Store) DeleteProfile(ctx context.Context, id int64) error {
 	return err
 }
 
-// ProfileOwner renvoie le compte propriétaire d'un profil (0 si inconnu).
+// ProfileOwner returns the account owning a profile (0 if unknown).
 func (s *Store) ProfileOwner(ctx context.Context, id int64) (int64, error) {
 	var owner sql.NullInt64
 	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM profiles WHERE id = ?`, id).Scan(&owner)

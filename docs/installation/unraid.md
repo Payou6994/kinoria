@@ -1,10 +1,10 @@
-# Installer Kinoria sur Unraid
+# Installing Kinoria on Unraid
 
-Depuis l'onglet **Docker** d'Unraid (6.12 ou plus récent), avec le modèle fourni ou à la main.
+From the Unraid **Docker** tab (6.12 or later), with the provided template or by hand.
 
-## 1. Avec le modèle Kinoria
+## 1. With the Kinoria template
 
-En terminal Unraid (icône `>_` en haut à droite) :
+In the Unraid terminal (`>_` icon at the top right):
 
 ```sh
 mkdir -p /boot/config/plugins/dockerMan/templates-user
@@ -12,53 +12,53 @@ curl -fsSL https://raw.githubusercontent.com/Payou6994/kinoria/main/docs/install
   -o /boot/config/plugins/dockerMan/templates-user/my-kinoria.xml
 ```
 
-Puis Docker › **Add Container** › Template : `kinoria`. Les champs sont remplis ; vérifiez le dossier des données
-(`/mnt/user/appdata/kinoria` par défaut) et le port (8085), puis **Apply**.
+Then Docker › **Add Container** › Template: `kinoria`. The fields are filled in; check the data folder
+(`/mnt/user/appdata/kinoria` by default) and the port (8085), then **Apply**.
 
-## 2. À la main
+## 2. By hand
 
-Docker › **Add Container** :
+Docker › **Add Container**:
 
-| Champ                     | Valeur                                                |
+| Field                     | Value                                                 |
 |---------------------------|-------------------------------------------------------|
 | Name                      | `kinoria`                                             |
 | Repository                | `ghcr.io/payou6994/kinoria:latest`                    |
 | Network Type              | `bridge`                                              |
 | Extra Parameters          | `--user 99:100`                                       |
-| Port (Add… › Port)        | conteneur `8080`, hôte `8085`                         |
-| Path (Add… › Path)        | conteneur `/data`, hôte `/mnt/user/appdata/kinoria`   |
+| Port (Add… › Port)        | container `8080`, host `8085`                         |
+| Path (Add… › Path)        | container `/data`, host `/mnt/user/appdata/kinoria`   |
 | Variable (Add… › Variable)| `TZ` = `Europe/Paris`                                 |
 
-`99:100` est l'utilisateur `nobody` et le groupe `users` d'Unraid, propriétaires habituels de `appdata`. Avant le
-premier démarrage, donnez-leur le dossier : `mkdir -p /mnt/user/appdata/kinoria && chown 99:100 /mnt/user/appdata/kinoria`.
+`99:100` is Unraid's `nobody` user and `users` group, the usual owners of `appdata`. Before the first start, give them
+the folder: `mkdir -p /mnt/user/appdata/kinoria && chown 99:100 /mnt/user/appdata/kinoria`.
 
-## 3. Premier démarrage
+## 3. First start
 
-Docker › kinoria › **WebUI** (ou `http://<adresse-du-serveur>:8085`) et suivez l'assistant : administrateur,
-fournisseur Xtream, clé TMDb (facultative), catégories. Faites-le aussitôt : tant qu'aucun administrateur n'existe, le
-premier venu le crée.
+Docker › kinoria › **WebUI** (or `http://<server-address>:8085`) and follow the wizard: administrator, Xtream
+provider, TMDb key (optional), categories. Do it right away: as long as no administrator exists, whoever comes first
+creates one.
 
-## 4. Transcodage matériel (Intel, facultatif)
+## 4. Hardware transcoding (Intel, optional)
 
-Sur un processeur Intel avec GPU intégré (Quick Sync), Kinoria convertit le HEVC en H.264 pour les navigateurs qui ne
-le lisent pas. Dans le conteneur (Edit) :
+On an Intel processor with an integrated GPU (Quick Sync), Kinoria converts HEVC to H.264 for browsers that cannot
+play it. In the container (Edit):
 
-- Add another Path, Port, Variable, Label or Device › **Device** : `/dev/dri`
-- Extra Parameters : `--user 99:100 --group-add <GID>`, où `<GID>` est le groupe propriétaire du GPU : en terminal,
-  `ls -ln /dev/dri`, 4e colonne de la ligne `renderD128`.
+- Add another Path, Port, Variable, Label or Device › **Device**: `/dev/dri`
+- Extra Parameters: `--user 99:100 --group-add <GID>`, where `<GID>` is the group owning the GPU: in the terminal,
+  `ls -ln /dev/dri`, 4th column of the `renderD128` line.
 
-Le plugin **Intel GPU TOP** n'est pas nécessaire, mais le pilote i915 doit être chargé (`ls /dev/dri` affiche
-`renderD128`). Administration › Tableau de bord indique ensuite « Transcodage matériel : disponible ».
+The **Intel GPU TOP** plugin is not required, but the i915 driver must be loaded (`ls /dev/dri` shows `renderD128`).
+Administration › Dashboard then shows "Hardware transcoding: available".
 
-## 5. Mise à jour
+## 5. Updating
 
-Docker › **Check for Updates**, puis **apply update** sur kinoria. La base est migrée automatiquement.
+Docker › **Check for Updates**, then **apply update** on kinoria. The database is migrated automatically.
 
-## 6. Accès depuis l'extérieur
+## 6. Access from outside
 
-Avec votre proxy inverse habituel (Nginx Proxy Manager, SWAG, Traefik…) en HTTPS vers `<serveur>:8085`. Pas de
-WebSocket ; prévoyez des délais de lecture longs.
+With your usual reverse proxy (Nginx Proxy Manager, SWAG, Traefik…) over HTTPS to `<server>:8085`. No WebSocket;
+allow long read timeouts.
 
-## Sauvegarde
+## Backup
 
-Administration › Serveur › « Sauvegarde » dans Kinoria, ou le plugin Appdata Backup sur `appdata/kinoria`.
+Administration › Server › "Backup" in Kinoria, or the Appdata Backup plugin on `appdata/kinoria`.

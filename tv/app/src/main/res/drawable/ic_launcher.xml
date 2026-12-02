@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icône « Avant-première » : « k » ivoire et point carré vermillon (la marque « kinoria. ») sur noir neutre.
-     Même dessin que les icônes du web et de l'application iOS. -->
+<!-- « Avant-première » icon: ivory « k » and vermilion square dot (the « kinoria. » mark) on neutral black.
+     Same drawing as the web and iOS app icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"

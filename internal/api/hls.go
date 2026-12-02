@@ -18,16 +18,16 @@ import (
 	"kinoria/internal/play"
 )
 
-// Lecture HLS pour Safari et l'application iOS (voir play/hls.go). Une demande de flux avec ?hls=1 ouvre une session :
-// la lecture habituelle (connexion partagée, suivi d'activité, conversion, sous-titres) est lancée en interne et son
-// MP4 fragmenté est découpé en segments, servis par /api/hls/{sid}/{fichier}. La session s'arrête quand le lecteur se
-// ferme (DELETE), quand il ne demande plus rien, ou à la fin du flux.
+// HLS playback for Safari and the iOS app (see play/hls.go). A stream request with ?hls=1 opens a session: the
+// usual playback (shared connection, activity tracking, conversion, subtitles) is started internally and its
+// fragmented MP4 is cut into segments, served by /api/hls/{sid}/{file}. The session stops when the player closes
+// (DELETE), when it no longer requests anything, or at the end of the stream.
 
 const (
-	hlsIdleVOD  = 5 * time.Minute  // film en pause : la session (et la connexion) reste ouverte un moment
-	hlsIdleLive = 45 * time.Second // TV en direct : le lecteur recharge la liste toutes les quelques secondes
-	hlsKeep     = 20               // segments gardés derrière le dernier demandé (film)
-	hlsStartMax = 45 * time.Second // délai maximal pour le premier segment
+	hlsIdleVOD  = 5 * time.Minute  // paused movie: the session (and the connection) stays open for a while
+	hlsIdleLive = 45 * time.Second // live TV: the player reloads the playlist every few seconds
+	hlsKeep     = 20               // segments kept behind the last one requested (movie)
+	hlsStartMax = 45 * time.Second // maximum delay for the first segment
 )
 
 type hlsSession struct {
@@ -37,25 +37,25 @@ type hlsSession struct {
 	live    bool
 	cancel  context.CancelFunc
 	done    chan struct{}
-	last    atomic.Int64 // dernière demande du lecteur (Unix nano)
+	last    atomic.Int64 // last player request (Unix nano)
 
 	mu       sync.Mutex
-	pruned   int    // segments supprimés jusqu'à ce numéro (exclu)
-	lastList []byte // dernière liste de lecture complète
+	pruned   int    // segments deleted up to this number (excluded)
+	lastList []byte // last complete playlist
 }
 
 func (s *hlsSession) touch() { s.last.Store(time.Now().UnixNano()) }
 
-// playlist lit la liste de lecture. ffmpeg la réécrit sur place à chaque segment : une lecture qui tombe pendant
-// l'écriture donne une liste tronquée, remplacée alors par la dernière version complète.
+// playlist reads the playlist. ffmpeg rewrites it in place at each segment: a read that happens during the
+// write gives a truncated list, then replaced by the last complete version.
 func (s *hlsSession) playlist() []byte {
-	data, err := os.ReadFile(filepath.Join(s.dir, play.HLSMedia)) // #nosec G304 -- dossier temporaire de la session
+	data, err := os.ReadFile(filepath.Join(s.dir, play.HLSMedia)) // #nosec G304 -- session temporary directory
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil && bytes.HasPrefix(data, []byte("#EXTM3U\n")) && bytes.HasSuffix(data, []byte("\n")) && bytes.Contains(data, []byte("#EXTINF")) {
 		if !s.live {
-			// Film : la liste grandit au fil de la conversion (sans fin annoncée) ; sans cette indication, le lecteur
-			// partirait près de sa fin comme pour un direct, et rattraperait la conversion.
+			// Movie: the playlist grows as the conversion goes (with no announced end); without this hint, the player
+			// would start near its end as for a live stream, and catch up with the conversion.
 			data = bytes.Replace(data, []byte("#EXTM3U\n"), []byte("#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n"), 1)
 		}
 		s.lastList = data
@@ -65,7 +65,7 @@ func (s *hlsSession) playlist() []byte {
 
 func (s *hlsSession) idle() time.Duration { return time.Since(time.Unix(0, s.last.Load())) }
 
-// prune supprime les segments déjà lus d'un film (le lecteur ne revient pas en arrière : un saut ouvre une nouvelle session).
+// prune deletes the segments of a movie already played (the player does not go back: a seek opens a new session).
 func (s *hlsSession) prune(current int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,8 +95,8 @@ func (m *hlsManager) get(id string) *hlsSession {
 	return m.sessions[id]
 }
 
-// stopKey arrête la session précédente du même lecteur (saut, changement de piste) et attend qu'elle ait libéré
-// sa connexion avant d'en ouvrir une autre.
+// stopKey stops the same player's previous session (seek, track change) and waits until it has released its
+// connection before opening another one.
 func (m *hlsManager) stopKey(key string) {
 	m.mu.Lock()
 	var old []*hlsSession
@@ -115,7 +115,7 @@ func (m *hlsManager) stopKey(key string) {
 	}
 }
 
-// reap arrête les sessions abandonnées (lecteur fermé sans prévenir) et nettoie les dossiers d'un démarrage précédent.
+// reap stops abandoned sessions (player closed without notice) and cleans up the directories of a previous startup.
 func (m *hlsManager) startReaper() {
 	m.reaper.Do(func() {
 		if old, err := filepath.Glob(filepath.Join(os.TempDir(), "kinoria-hls-*")); err == nil {
@@ -137,7 +137,7 @@ func (m *hlsManager) startReaper() {
 	})
 }
 
-// hlsable ajoute la lecture HLS (?hls=1) à une route de flux.
+// hlsable adds HLS playback (?hls=1) to a stream route.
 func (s *Server) hlsable(h http.HandlerFunc, live bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("hls") != "1" {
@@ -148,7 +148,7 @@ func (s *Server) hlsable(h http.HandlerFunc, live bool) http.HandlerFunc {
 	}
 }
 
-// hlsStart ouvre une session et répond {url, id} dès que le premier segment est prêt, ou l'erreur de la lecture.
+// hlsStart opens a session and answers {url, id} as soon as the first segment is ready, or the playback error.
 func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.HandlerFunc, live bool) {
 	m := &s.hls
 	m.startReaper()
@@ -163,7 +163,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	}
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
-	// La session dure au-delà de cette requête : contexte détaché (le compte connecté reste dans ses valeurs).
+	// The session lasts beyond this request: detached context (the signed-in account stays in its values).
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	sess := &hlsSession{id: hex.EncodeToString(b), key: key, uid: uid, dir: dir, live: live, cancel: cancel, done: make(chan struct{})}
 	sess.touch()
@@ -173,13 +173,13 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	}
 	m.sessions[sess.id] = sess
 	m.mu.Unlock()
-	slog.Info("hls : session ouverte", "id", sess.id[:8], "flux", r.URL.Path) // sans la requête : un jeton de lecture (?t=) n'a rien à faire dans les journaux
+	slog.Info("hls: session opened", "id", sess.id[:8], "stream", r.URL.Path) // without the query: a playback token (?t=) has no business in the logs
 
 	in := r.Clone(ctx)
 	q := in.URL.Query()
 	q.Del("hls")
 	if !live {
-		q.Set("hlsaudio", "1") // son d'origine gardé quand Safari et iOS le lisent (voir appleAudio)
+		q.Set("hlsaudio", "1") // original audio kept when Safari and iOS play it (see appleAudio)
 	} else {
 		q.Del("hlsaudio")
 	}
@@ -188,8 +188,8 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	in.Header.Del("Range")
 	in.Header.Del("Accept-Encoding")
 
-	segDone := make(chan struct{}) // découpage terminé (fin du flux ou erreur)
-	var segErr error               // erreur du découpage, lisible après segDone
+	segDone := make(chan struct{}) // segmenting finished (end of stream or error)
+	var segErr error               // segmenting error, readable after segDone
 	pr, pw := io.Pipe()
 	rw := &pipeResponse{header: http.Header{}, pw: pw, ready: make(chan struct{})}
 	var wg sync.WaitGroup
@@ -202,7 +202,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	}()
 	go func() {
 		defer wg.Done()
-		// Débit du fichier annoncé par la lecture interne (en-tête écrit avant les premiers octets lus ici).
+		// File bitrate announced by the internal playback (header written before the first bytes read here).
 		bitrate := func() int {
 			n, _ := strconv.Atoi(rw.header.Get("Kinoria-Bitrate"))
 			return n * 1000
@@ -212,18 +212,18 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 			segErr = err
 		}
 		close(segDone)
-		_ = pr.Close() // découpage arrêté : la lecture interne échoue à l'écriture et libère sa connexion
+		_ = pr.Close() // segmenting stopped: the internal playback fails on write and releases its connection
 	}()
 	go func() {
-		// Flux entièrement découpé : les segments restent servis jusqu'à la fermeture du lecteur (DELETE) ou
-		// son inactivité ; la connexion du fournisseur, elle, est déjà libérée.
+		// Stream fully segmented: the segments remain served until the player closes (DELETE) or goes idle; the
+		// provider connection, for its part, is already released.
 		wg.Wait()
 		<-ctx.Done()
 		m.mu.Lock()
 		delete(m.sessions, sess.id)
 		m.mu.Unlock()
 		_ = os.RemoveAll(dir)
-		slog.Info("hls : session fermée", "id", sess.id[:8])
+		slog.Info("hls: session closed", "id", sess.id[:8])
 		close(sess.done)
 	}()
 
@@ -244,15 +244,15 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 		_, _ = w.Write(rw.errBody())
 		return
 	}
-	// Premier segment : la liste est lisible dès qu'elle en décrit un.
+	// First segment: the playlist is readable as soon as it describes one.
 	deadline := time.Now().Add(hlsStartMax)
 	for {
-		if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
+		if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- session temporary directory
 			break
 		}
 		select {
 		case <-segDone:
-			if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- dossier temporaire de la session
+			if data, err := os.ReadFile(filepath.Join(dir, play.HLSMedia)); err == nil && bytes.Contains(data, []byte("#EXTINF")) { // #nosec G304 -- session temporary directory
 				continue
 			}
 			cancel()
@@ -260,7 +260,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 			if b := rw.errBody(); len(b) > 0 {
 				msg = string(b)
 			} else if segErr != nil && isAdmin(r) {
-				// Détail technique pour l'administrateur (message de ffmpeg, sans adresse : l'entrée est un tube).
+				// Technical detail for the administrator (ffmpeg message, without address: the input is a pipe).
 				msg += " " + segErr.Error()
 			}
 			http.Error(w, msg, http.StatusBadGateway)
@@ -277,12 +277,12 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 		}
 	}
 	sess.touch()
-	// audio : traitement du son (aac, copy, surround), pour le libellé du lecteur ; vide pour la TV en direct.
+	// audio: audio processing (aac, copy, surround), for the player label; empty for live TV.
 	writeJSON(w, map[string]string{"id": sess.id, "url": "/api/hls/" + sess.id + "/" + play.HLSPlaylist, "audio": rw.header.Get("Kinoria-Audio")})
 }
 
-// hlsFile : GET /api/hls/{sid}/{file} — liste de lecture et segments d'une session. Sans cookie exigé (lecteur
-// vidéo d'iOS) : l'identifiant de session, impossible à deviner, suffit ; un autre compte connecté n'y a pas accès.
+// hlsFile: GET /api/hls/{sid}/{file} — playlist and segments of a session. No cookie required (iOS video
+// player): the session id, impossible to guess, is enough; another signed-in account has no access to it.
 func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 	sess := s.hls.get(r.PathValue("sid"))
 	name := r.PathValue("file")
@@ -295,9 +295,9 @@ func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 	case name == play.HLSPlaylist || name == play.HLSMedia:
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.Header().Set("Cache-Control", "no-store")
-		// Vidéo HEVC : la liste maître (codec, HDR) d'abord ; le lecteur demande ensuite la liste des segments.
+		// HEVC video: the master playlist (codec, HDR) first; the player then requests the segment playlist.
 		if name == play.HLSPlaylist {
-			if master, err := os.ReadFile(filepath.Join(sess.dir, play.HLSMaster)); err == nil { // #nosec G304 -- dossier temporaire de la session
+			if master, err := os.ReadFile(filepath.Join(sess.dir, play.HLSMaster)); err == nil { // #nosec G304 -- session temporary directory
 				_, _ = w.Write(master)
 				return
 			}
@@ -317,10 +317,10 @@ func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 			sess.prune(n)
 		}
 	}
-	http.ServeFile(w, r, filepath.Join(sess.dir, name)) // nom vérifié par play.HLSFile
+	http.ServeFile(w, r, filepath.Join(sess.dir, name)) // name checked by play.HLSFile
 }
 
-// hlsStop : DELETE /api/hls/{sid} — le lecteur se ferme, la connexion se libère tout de suite.
+// hlsStop: DELETE /api/hls/{sid} — the player closes, the connection is released right away.
 func (s *Server) hlsStop(w http.ResponseWriter, r *http.Request) {
 	if sess := s.hls.get(r.PathValue("sid")); sess != nil && sess.uid == userID(r) {
 		sess.cancel()
@@ -328,8 +328,8 @@ func (s *Server) hlsStop(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// pipeResponse reçoit la réponse de la lecture interne : le corps part vers le découpage HLS, une erreur est gardée
-// pour être renvoyée au lecteur.
+// pipeResponse receives the response of the internal playback: the body goes to the HLS segmenter, an error is
+// kept to be returned to the player.
 type pipeResponse struct {
 	header http.Header
 	pw     *io.PipeWriter
@@ -350,7 +350,7 @@ func (p *pipeResponse) WriteHeader(code int) {
 	}
 	p.mu.Unlock()
 	if code >= 400 {
-		return // le corps de l'erreur suit ; ready à la fin de la lecture interne
+		return // the error body follows; ready at the end of the internal playback
 	}
 	p.once.Do(func() { close(p.ready) })
 }

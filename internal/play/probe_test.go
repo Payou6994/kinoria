@@ -18,10 +18,10 @@ Output #0, mp4, to 'pipe:1':
 func TestParseFile(t *testing.T) {
 	f := parseFile(ffmpegDV)
 	if f.VideoCodec != "hevc" || f.Width != 3840 || f.Height != 2160 || f.HDR != "Dolby Vision" || f.Duration != 2*3600+22*60+31 {
-		t.Fatalf("vidéo : %+v", f)
+		t.Fatalf("video: %+v", f)
 	}
 	if len(f.Tracks) != 2 || f.Tracks[0].Profile != "Dolby TrueHD + Dolby Atmos" || Channels(f.Tracks[0].Channels) != 8 || Channels(f.Tracks[1].Channels) != 6 {
-		t.Fatalf("pistes : %+v", f.Tracks)
+		t.Fatalf("tracks: %+v", f.Tracks)
 	}
 	if f := parseFile(ffmpegHead); f.HDR != "HDR10" || f.Width != 3840 || f.Height != 1632 {
 		t.Fatalf("HDR10 : %+v", f)

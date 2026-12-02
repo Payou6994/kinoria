@@ -13,12 +13,12 @@ import (
 	"kinoria/internal/source"
 )
 
-// fakeDirect imite un fournisseur maladroit : il ignore la fin des plages et peut répondre en 200.
+// fakeDirect mimics a clumsy provider: it ignores the end of ranges and may answer with a 200.
 type fakeDirect struct {
 	source.Source
 	data      string
-	ignoreAll bool // répond toujours 200 avec le fichier entier
-	cuts      int  // nombre de réponses coupées après 3 octets
+	ignoreAll bool // always answers 200 with the whole file
+	cuts      int  // number of responses cut after 3 bytes
 }
 
 type fakeDirectStream struct{ f *fakeDirect }
@@ -33,7 +33,7 @@ func (s fakeDirectStream) Open(_ context.Context, rng string) (*http.Response, e
 		h.Set("Content-Length", fmt.Sprint(len(d)))
 		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(d))}, nil
 	}
-	if from < 0 { // comme le fournisseur : en-tête invalide et octets du début
+	if from < 0 { // like the provider: invalid header and bytes from the start
 		h.Set("Content-Range", fmt.Sprintf("bytes %d/%d", from, len(d)))
 		h.Set("Content-Length", fmt.Sprint(-from+1))
 		return &http.Response{StatusCode: 206, Header: h, Body: io.NopCloser(strings.NewReader(d[:-from+1]))}, nil
@@ -48,7 +48,7 @@ func (s fakeDirectStream) Open(_ context.Context, rng string) (*http.Response, e
 	return &http.Response{StatusCode: 206, Header: h, Body: io.NopCloser(body)}, nil
 }
 
-// fastResume : reprises sans attente pendant les tests.
+// fastResume: resumes without waiting during tests.
 func fastResume(t *testing.T) {
 	saved := resumeBackoff
 	resumeBackoff = []time.Duration{time.Millisecond}
@@ -85,10 +85,10 @@ func TestServeDirectRanges(t *testing.T) {
 		}
 		if w.Code != c.status || w.Body.String() != c.body || w.Header().Get("Content-Range") != c.cr ||
 			w.Header().Get("Accept-Ranges") != "bytes" {
-			t.Errorf("%q (ignore=%v) : %d %q %q", c.rng, c.ignore, w.Code, w.Body.String(), w.Header().Get("Content-Range"))
+			t.Errorf("%q (ignore=%v): %d %q %q", c.rng, c.ignore, w.Code, w.Body.String(), w.Header().Get("Content-Range"))
 		}
 		if c.status != 416 && w.Header().Get("Content-Length") != fmt.Sprint(len(c.body)) {
-			t.Errorf("%q : Content-Length %s", c.rng, w.Header().Get("Content-Length"))
+			t.Errorf("%q: Content-Length %s", c.rng, w.Header().Get("Content-Length"))
 		}
 	}
 }

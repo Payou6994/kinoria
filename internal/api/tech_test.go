@@ -45,16 +45,16 @@ func TestTechIsFetchedOnceThenCached(t *testing.T) {
 	defer srv.Close()
 	c := newClient(t, srv)
 	if code, body := c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`); code != 201 {
-		t.Fatalf("setup : %d %s", code, body)
+		t.Fatalf("setup: %d %s", code, body)
 	}
 
 	for i := range 2 {
 		code, body := c.do("GET", "/api/titles/1/tech", "")
 		if code != 200 || !strings.Contains(body, `"resolution":"4K"`) || !strings.Contains(body, `"hdr":"HDR10"`) || !strings.Contains(body, `"mode":"remux"`) {
-			t.Fatalf("appel %d : %d %s", i+1, code, body)
+			t.Fatalf("call %d: %d %s", i+1, code, body)
 		}
 	}
 	if n := calls.Load(); n != 1 {
-		t.Fatalf("la fiche doit être demandée une seule fois au fournisseur, %d appels", n)
+		t.Fatalf("the details must be requested from the provider only once, %d calls", n)
 	}
 }

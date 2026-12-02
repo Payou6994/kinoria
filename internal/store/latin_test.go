@@ -15,15 +15,15 @@ func TestLatinNames(t *testing.T) {
 	}
 	defer st.Close()
 	if _, known, _ := st.LatinName(ctx, 42); known {
-		t.Fatal("personne jamais demandée connue")
+		t.Fatal("never requested person is known")
 	}
 	if err := st.SetLatinName(ctx, 42, "Masahiro Motoki"); err != nil {
 		t.Fatal(err)
 	}
 	if n, known, _ := st.LatinName(ctx, 42); !known || n != "Masahiro Motoki" {
-		t.Fatalf("nom latin = %q %v", n, known)
+		t.Fatalf("Latin name = %q %v", n, known)
 	}
-	// Fiches enrichies : seule celle aux noms non latins repasse par l'enrichissement.
+	// Enriched records: only the one with non-Latin names goes back through enrichment.
 	if err := st.Upsert(ctx, []Title{{Kind: "movie", SourceID: 1, Name: "A", TMDBID: "1"}, {Kind: "movie", SourceID: 2, Name: "B", TMDBID: "2"}}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +35,6 @@ func TestLatinNames(t *testing.T) {
 	var pending int
 	_ = st.db.QueryRow(`SELECT count(*) FROM titles WHERE enriched_at = 0`).Scan(&pending)
 	if pending != 1 {
-		t.Fatalf("%d fiches à refaire, 1 attendue", pending)
+		t.Fatalf("%d records to redo, want 1", pending)
 	}
 }

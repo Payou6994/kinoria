@@ -1,12 +1,12 @@
-## Quoi
+## What
 
-<!-- Ce que change cette pull request, en quelques lignes. -->
+<!-- What this pull request changes, in a few lines. -->
 
-Ferme #
+Fixes #
 
-## Vérifié
+## Checked
 
 - [ ] `gofmt -l .`, `go vet ./...`, `go test ./...`
 - [ ] `cd web && npx tsc --noEmit && npm run build`
-- [ ] Essayé en local (navigateur et/ou application TV)
-- [ ] Rien de secret envoyé aux clients ni écrit dans les journaux
+- [ ] Tried locally (browser and/or TV app)
+- [ ] Nothing secret sent to clients or written to the logs

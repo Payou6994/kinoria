@@ -12,10 +12,10 @@ import (
 	"kinoria/internal/store"
 )
 
-// router se présente comme une seule source au reste de Kinoria et aiguille chaque demande vers la source d'où vient
-// le flux, d'après sa clé (store.EncodeKey) : fiches, épisodes, lectures. Les identifiants d'épisodes rendus portent
-// eux aussi leur source, pour que leur lecture et leur position retrouvent le bon fournisseur. Pour la source n° 1,
-// clés et identifiants sont ceux du fournisseur, inchangés.
+// router presents itself as a single source to the rest of Kinoria and dispatches each request to the source the
+// stream comes from, based on its key (store.EncodeKey): details, episodes, playback. Returned episode IDs carry
+// their source too, so that their playback and position find the right provider. For source #1,
+// keys and IDs are the provider's, unchanged.
 type router struct{ a *App }
 
 var errNoSource = errors.New("source de ce flux absente ou hors service")
@@ -27,7 +27,7 @@ func (r router) Kind() string {
 	return "multi"
 }
 
-// Each n'est pas aiguillé : la synchro parcourt les sources une à une (App.Sources).
+// Each is not dispatched: the sync walks the sources one by one (App.Sources).
 func (r router) Each(context.Context, string, func([]source.Item, int) error) error {
 	return errors.New("parcours du catalogue : par source")
 }
@@ -58,7 +58,7 @@ func (r router) Episodes(ctx context.Context, seriesKey int64) ([]source.Episode
 	eps, err := src.Episodes(ctx, k)
 	for i := range eps {
 		eps[i].ID = store.EncodeKey(sid, eps[i].ID)
-		// L'UUID sert à ouvrir l'épisode (Ref.ID) : marqué de la même source quand c'est l'identifiant numérique.
+		// The UUID is used to open the episode (Ref.ID): tagged with the same source when it is the numeric ID.
 		if n, err := strconv.ParseInt(eps[i].UUID, 10, 64); err == nil {
 			eps[i].UUID = strconv.FormatInt(store.EncodeKey(sid, n), 10)
 		}
@@ -87,7 +87,7 @@ func (r router) Stream(ref source.Ref) source.Stream {
 	return src.Stream(ref)
 }
 
-// Image : une image vient du serveur d'une source ; celle dont l'hôte correspond la relaie, sinon la première.
+// Image: an image comes from a source's server; the one whose host matches relays it, otherwise the first.
 func (r router) Image(ctx context.Context, u string) (*http.Response, error) {
 	host := ""
 	if p, err := url.Parse(u); err == nil {
@@ -108,7 +108,7 @@ func (r router) Image(ctx context.Context, u string) (*http.Response, error) {
 	return first.Image(ctx, u)
 }
 
-// sourceHost : hôte du serveur d'une source ("" si inconnu).
+// sourceHost: host of a source's server ("" if unknown).
 func sourceHost(a *App, sid int64) string {
 	raw := ""
 	if sid == 1 {
@@ -126,12 +126,12 @@ func sourceHost(a *App, sid int64) string {
 	return ""
 }
 
-// failedStream : flux d'une source absente.
+// failedStream: stream of a missing source.
 type failedStream struct{ err error }
 
 func (f failedStream) Open(context.Context, string) (*http.Response, error) { return nil, f.err }
 
-// Channels : le router se déclare « TV en direct » quand une source l'est ; la liste est lue par source (synchro).
+// Channels: the router declares itself "live TV" when a source does; the list is read per source (sync).
 func (r router) Channels(context.Context) ([]source.Channel, error) {
 	return nil, errors.New("chaînes : par source")
 }

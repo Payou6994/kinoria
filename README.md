@@ -1,123 +1,124 @@
 # Kinoria
 
-Interface de streaming auto-hébergée, « façon Netflix », pour les films et séries d'un compte **Xtream Codes** :
-bannière, rangées par genre, recherche, fiches TMDb, versions (4K / HD), langue audio, séries par saison, plusieurs
-comptes et profils. Un seul binaire Go sert l'API et l'interface web ; ffmpeg convertit à la volée ce que le navigateur
-ne lit pas.
+Self-hosted, "Netflix-like" streaming interface for the movies and series of an **Xtream Codes** account: banner,
+rows by genre, search, TMDb details, versions (4K / HD), audio language, series by season, multiple accounts and
+profiles. A single Go binary serves the API and the web interface; ffmpeg converts on the fly whatever the browser
+cannot play.
 
-Les identifiants du fournisseur restent sur le serveur : ils ne sont jamais envoyés aux navigateurs ni écrits dans les
-journaux. Kinoria respecte le nombre de connexions simultanées du compte.
+The provider credentials stay on the server: they are never sent to browsers nor written to the logs. Kinoria
+respects the account's number of simultaneous connections.
 
 ## Installation
 
-Guides pas à pas : [Docker](docs/installation/docker.md), [Synology](docs/installation/synology.md),
-[Unraid](docs/installation/unraid.md). En résumé :
+Step-by-step guides: [Docker](docs/installation/docker.md), [Synology](docs/installation/synology.md),
+[Unraid](docs/installation/unraid.md). In short:
 
-### Ce qu'il faut
+### What you need
 
-- Une machine qui fait tourner Docker (NAS, serveur, PC, Raspberry Pi 4 ou 5) en **amd64** ou **arm64** : l'image
-  existe pour les deux, Docker prend celle de la machine.
-- Un compte **Xtream Codes** : adresse du serveur, utilisateur, mot de passe (fournis par votre abonnement).
-- Facultatif mais conseillé : une **clé TMDb** gratuite ([themoviedb.org](https://www.themoviedb.org/settings/api)) pour
-  les résumés, affiches, logos, bandes-annonces et le Top 10.
+- A machine running Docker (NAS, server, PC, Raspberry Pi 4 or 5) on **amd64** or **arm64**: the image exists for
+  both, Docker picks the one matching the machine.
+- An **Xtream Codes** account: server address, username, password (provided by your subscription).
+- Optional but recommended: a free **TMDb key** ([themoviedb.org](https://www.themoviedb.org/settings/api)) for
+  summaries, posters, logos, trailers and the Top 10.
 
-### 1. Lancer le conteneur
+### 1. Start the container
 
-Copiez `compose.example.yaml` (et, si besoin, `.env.example` en `.env`), puis :
+Copy `compose.example.yaml` (and, if needed, `.env.example` to `.env`), then:
 
 ```sh
 docker compose -f compose.example.yaml up -d
 ```
 
-- `PUID` / `PGID` : propriétaire des fichiers de données sur l'hôte (`id -u` / `id -g`).
-- `KINORIA_DATA` : dossier de l'hôte où vit la base (`kinoria.db`). C'est le seul à sauvegarder.
-- Le port publié est 8085 (le conteneur écoute sur 8080).
+- `PUID` / `PGID`: owner of the data files on the host (`id -u` / `id -g`).
+- `KINORIA_DATA`: host folder holding the database (`kinoria.db`). It is the only one to back up.
+- The published port is 8085 (the container listens on 8080).
 
-Aucune autre variable n'est nécessaire : tout se règle dans l'interface.
+No other variable is needed: everything is configured in the interface.
 
-### 2. Premier démarrage
+### 2. First start
 
-Ouvrez http://adresse-du-serveur:8085 :
+Open http://server-address:8085:
 
-1. **Compte administrateur** : identifiant et mot de passe (8 caractères minimum).
-2. **Fournisseur** : adresse, utilisateur et mot de passe Xtream. Kinoria teste le compte avant de continuer.
-3. **TMDb** : collez la clé, ou « Passer » (à ajouter plus tard dans Administration › Serveur).
-4. **Catégories** : les catégories du fournisseur, groupées par langue ou pays. « Garder seulement » ne garde qu'un
-   groupe (par exemple FR) ; décochez aussi ce qui ne vous intéresse pas (sports, adultes…).
-5. **Synchronisation** : Kinoria lit le catalogue (une à deux minutes pour quelques dizaines de milliers de titres).
-   Les fiches TMDb se complètent ensuite en arrière-plan, en commençant par ce qui s'affiche à l'accueil.
+1. **Administrator account**: username and password (8 characters minimum).
+2. **Provider**: Xtream address, username and password. Kinoria tests the account before continuing.
+3. **TMDb**: paste the key, or "Skip" (it can be added later in Administration › Server).
+4. **Categories**: the provider's categories, grouped by language or country. "Keep only" keeps a single group (for
+   example FR); also untick what does not interest you (sports, adult…).
+5. **Synchronisation**: Kinoria reads the catalogue (one to two minutes for a few tens of thousands of titles). TMDb
+   details are then filled in in the background, starting with what is shown on the home page.
 
-> **Sécurité** : tant qu'aucun administrateur n'existe, le premier qui ouvre Kinoria le crée (assistant ouvert à tous).
-> Faites ce premier démarrage aussitôt le conteneur lancé, sur votre réseau, avant de l'exposer à l'extérieur.
+> **Security**: as long as no administrator exists, the first person to open Kinoria creates one (the wizard is open
+> to anyone). Do this first start right after launching the container, on your own network, before exposing it to
+> the outside.
 
-**Plusieurs fournisseurs** : Administration › Serveur › « Sources » ajoute d'autres comptes Xtream ou des listes M3U
-(chaînes, et films si la liste en contient ; chaînes HLS lues avec ffmpeg). L'ordre est la préférence : une œuvre
-proposée par plusieurs sources se lit chez la première qui a une connexion libre, sinon la lecture bascule sur la
-suivante.
+**Several providers**: Administration › Server › "Sources" adds other Xtream accounts or M3U playlists (channels, and
+movies if the playlist contains any; HLS channels are played through ffmpeg). The order is the preference: a title
+offered by several sources plays from the first one with a free connection, otherwise playback falls back to the
+next one.
 
-Tout reste modifiable dans **Administration › Serveur** : compte, catégories, étiquettes de versions, lectures
-simultanées, fréquence de synchronisation, langue TMDb. Les autres membres du foyer se créent dans
-**Administration › Utilisateurs**.
+Everything remains editable in **Administration › Server**: account, categories, version labels, simultaneous
+streams, synchronisation frequency, TMDb language. Other household members are created in
+**Administration › Users**.
 
-### 3. Accès depuis l'extérieur (facultatif)
+### 3. Access from outside (optional)
 
-Placez Kinoria derrière votre proxy inverse habituel (Traefik, Caddy, Nginx Proxy Manager, Pangolin…) avec HTTPS,
-vers le port 8085. Aucun réglage particulier : pas de WebSocket, les lectures passent par des requêtes HTTP classiques
-(prévoir des délais de lecture longs, une lecture de film pouvant durer plusieurs heures).
+Put Kinoria behind your usual reverse proxy (Traefik, Caddy, Nginx Proxy Manager, Pangolin…) with HTTPS, pointing to
+port 8085. No special setting: no WebSocket, playback goes through plain HTTP requests (allow long read timeouts, as
+playing a movie can last several hours).
 
-### 4. Transcodage matériel (facultatif)
+### 4. Hardware transcoding (optional)
 
-Les navigateurs qui ne lisent pas le HEVC reçoivent une version H.264 transcodée par le GPU Intel (VAAPI, machines
-amd64 ; ailleurs la conversion reste logicielle). Pour l'activer, donnez au conteneur l'accès au GPU :
+Browsers that cannot play HEVC receive an H.264 version transcoded by the Intel GPU (VAAPI, amd64 machines; elsewhere
+the conversion stays in software). To enable it, give the container access to the GPU:
 
 ```yaml
     devices:
       - /dev/dri:/dev/dri
     group_add:
-      - "video"   # ou le GID propriétaire de /dev/dri/renderD128 sur l'hôte
+      - "video"   # or the GID owning /dev/dri/renderD128 on the host
 ```
 
-### 5. Sur la TV : application Kinoria TV (Fire TV, Android TV)
+### 5. On the TV: Kinoria TV app (Fire TV, Android TV)
 
-Une application Android affiche Kinoria en plein écran et se pilote à la télécommande : flèches pour se déplacer,
-OK pour ouvrir, Retour pour revenir ; dans le lecteur, ←/→ reculent ou avancent de 10 s, ↓ donne accès aux boutons
-(audio, sous-titres, épisode suivant). Lecture/pause et avance/retour rapides de la télécommande fonctionnent aussi.
-Appuyer sur Accueil pendant un film enregistre la position et libère la connexion du fournisseur.
+An Android app shows Kinoria full screen and is driven with the remote: arrows to move, OK to open, Back to go back;
+in the player, ←/→ skip back or forward 10 s, ↓ gives access to the buttons (audio, subtitles, next episode). The
+remote's play/pause and fast-forward/rewind keys work too. Pressing Home during a movie saves the position and frees
+the provider connection.
 
-Installation sur Fire TV avec l'application **Downloader** (Appstore Amazon) :
+Installation on Fire TV with the **Downloader** app (Amazon Appstore):
 
-1. Paramètres › Ma Fire TV › Options pour les développeurs › Applications de sources inconnues : autoriser Downloader.
-2. Dans Downloader : `http://<adresse-du-serveur>:8085/kinoria-tv.apk`, puis Installer. Le serveur Kinoria sert
-   lui-même l'application (sans connexion) ; l'adresse exacte est affichée dans Administration › Tableau de bord.
-3. Au premier lancement, saisir l'adresse du serveur (par exemple `http://192.168.1.10:8085`) ; la touche Menu ≡
-   (ou le menu du compte › « Changer de serveur ») permet de la changer plus tard.
+1. Settings › My Fire TV › Developer options › Apps from unknown sources: allow Downloader.
+2. In Downloader: `http://<server-address>:8085/kinoria-tv.apk`, then Install. The Kinoria server serves the app
+   itself (no sign-in needed); the exact address is shown in Administration › Dashboard.
+3. On first launch, enter the server address (for example `http://192.168.1.10:8085`); the Menu key ≡ (or the
+   account menu › "Change server") lets you change it later.
 
-Les mises à jour s'installent par-dessus de la même façon. Le code est dans `tv/`, construit par
-`.github/workflows/tv.yml` ; chaque nouvelle version relance la construction de l'image Docker, qui l'embarque.
+Updates are installed over the top the same way. The code is in `tv/`, built by `.github/workflows/tv.yml`; each new
+version triggers a rebuild of the Docker image, which embeds it.
 
-### 6. Sur téléphone et tablette
+### 6. On phones and tablets
 
-**Application web installable** (Android, iPhone, iPad, ordinateur) : ouvrez Kinoria dans le navigateur, puis
-« Installer l'application » (Chrome, Edge) ou, sur iPhone et iPad, Partager › « Sur l'écran d'accueil ». Kinoria
-s'ouvre alors en plein écran avec son icône ; sur téléphone, les rubriques passent en onglets en bas de l'écran.
+**Installable web app** (Android, iPhone, iPad, computer): open Kinoria in the browser, then "Install app" (Chrome,
+Edge) or, on iPhone and iPad, Share › "Add to Home Screen". Kinoria then opens full screen with its icon; on phones,
+the sections become tabs at the bottom of the screen.
 
-**Application iOS** (iPhone, iPad) : le code est dans `ios/` (SwiftUI, vue web plein écran), construit par
-`.github/workflows/ios.yml` sur un Mac de GitHub et publié dans la version GitHub « ios » (`kinoria-ios.ipa`). Sans
-compte Apple Developer, l'application n'est pas signée : installez-la avec [Sideloadly](https://sideloadly.io) ou
-AltStore et votre identifiant Apple (signature valable 7 jours, à renouveler). Au premier lancement, saisissez
-l'adresse du serveur ; elle se change ensuite dans le menu du compte › « Changer de serveur ».
+**iOS app** (iPhone, iPad): the code is in `ios/` (SwiftUI, full-screen web view), built by
+`.github/workflows/ios.yml` on a GitHub Mac runner and published in the "ios" GitHub release (`kinoria-ios.ipa`).
+Without an Apple Developer account the app is not signed: install it with [Sideloadly](https://sideloadly.io) or
+AltStore and your Apple ID (signature valid for 7 days, to be renewed). On first launch, enter the server address; it
+can be changed later in the account menu › "Change server".
 
-Safari et l'application iOS ne lisent pas les flux convertis envoyés d'un seul tenant : pour eux, Kinoria découpe les
-conversions et la TV en direct en segments **HLS** (sans réencodage), servis le temps de la lecture. Ils gardent le son
-d'origine quand l'appareil le lit (Dolby Digital, Dolby Digital Plus et Atmos) et reçoivent le reste du son multicanal
-en Dolby Digital Plus 5.1 ; les autres navigateurs reçoivent de l'AAC 5.1 (ou stéréo pour un son d'origine stéréo).
+Safari and the iOS app cannot play converted streams sent in one piece: for them, Kinoria cuts conversions and live TV
+into **HLS** segments (without re-encoding), served for the duration of playback. They keep the original audio when
+the device can play it (Dolby Digital, Dolby Digital Plus and Atmos) and receive other multichannel audio as Dolby
+Digital Plus 5.1; other browsers receive AAC 5.1 (or stereo for stereo source audio).
 
 ### 7. API
 
-L'API est décrite en OpenAPI 3.1 : `http://<serveur>:8085/api/openapi.yaml` (sans connexion). Chaque réponse porte
-l'en-tête `Kinoria-API-Version`. Authentification par cookie de session (`POST /api/login`).
+The API is described in OpenAPI 3.1: `http://<server>:8085/api/openapi.yaml` (no sign-in needed). Every response
+carries the `Kinoria-API-Version` header. Authentication uses a session cookie (`POST /api/login`).
 
-### Mise à jour
+### Updating
 
 ```sh
 docker compose -f compose.example.yaml pull kinoria
@@ -127,47 +128,47 @@ docker compose -f compose.example.yaml up -d kinoria
 Versions: `latest` follows the released versions (`1.0.0`, `1.1.0`…, see the GitHub releases and their notes);
 `edge` follows the `main` branch between releases, for testing. Pin a version with `ghcr.io/payou6994/kinoria:1.0`.
 
-Seul le conteneur Kinoria est recréé ; la base est migrée automatiquement au démarrage.
+Only the Kinoria container is recreated; the database is migrated automatically at startup.
 
-### Sauvegarde
+### Backup
 
-Administration → Serveur → « Sauvegarde » : « Télécharger une sauvegarde » donne une copie complète du serveur, prise
-sans l'arrêter (comptes, profils, Ma liste, reprises, favoris, historique, réglages ; elle contient les identifiants du
-fournisseur et la clé TMDb : à garder en lieu sûr). Pour la restaurer, sur ce serveur ou une installation neuve (créez
-d'abord un administrateur provisoire) : « Restaurer », puis reconnectez-vous avec un compte de la sauvegarde.
+Administration → Server → "Backup": "Download a backup" gives a full copy of the server, taken without stopping it
+(accounts, profiles, My list, resume points, favourites, history, settings; it contains the provider credentials and
+the TMDb key: keep it somewhere safe). To restore it, on this server or a fresh installation (create a temporary
+administrator first): "Restore", then sign in again with an account from the backup.
 
-Sans passer par l'interface : arrêtez le conteneur et copiez le dossier `KINORIA_DATA` (fichiers `kinoria.db*`).
+Without the interface: stop the container and copy the `KINORIA_DATA` folder (`kinoria.db*` files).
 
-### Réglages techniques
+### Technical settings
 
-Deux variables restent possibles, rarement utiles : `KINORIA_ADDR` (adresse d'écoute, `:8080` par défaut) et
-`KINORIA_DB` (base SQLite, `/data/kinoria.db` par défaut).
+Two variables remain available, rarely useful: `KINORIA_ADDR` (listen address, `:8080` by default) and `KINORIA_DB`
+(SQLite database, `/data/kinoria.db` by default).
 
-## Développement
+## Development
 
 ```sh
 cd web && npm install && npm run build && cd ..
-go run ./cmd/kinoria          # API + front sur :8080
-cd web && npx vite            # front à chaud sur :5173, /api relayé vers :8080
+go run ./cmd/kinoria          # API + front end on :8080
+cd web && npx vite            # hot-reloaded front end on :5173, /api proxied to :8080
 ```
 
-Avant de committer : `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
+Before committing: `gofmt -l .`, `go vet ./...`, `go test ./...`, `cd web && npx tsc --noEmit && npm run build`.
 
-## Feuille de route
+## Roadmap
 
-1. Base serveur : tri des catégories, enrichissement TMDb à grande échelle, assistant de premier démarrage.
-2. Films et séries : reprise de lecture, vu / pas vu, sous-titres, pages et filtres.
-3. TV en direct : chaînes, guide des programmes.
-4. Multi-utilisateurs façon Plex : invitations, droits, activité en cours, historique, sauvegarde.
-5. Clients : application installable (PWA), application iOS, transcodage matériel, Android TV, API documentée.
-6. Publication : image multi-architecture (amd64, arm64) et guides d'installation, interface en anglais.
+1. Server foundation: category sorting, large-scale TMDb enrichment, first-start wizard.
+2. Movies and series: resume playback, watched / unwatched, subtitles, pages and filters.
+3. Live TV: channels, programme guide.
+4. Plex-style multi-user: invitations, permissions, current activity, history, backup.
+5. Clients: installable app (PWA), iOS app, hardware transcoding, Android TV, documented API.
+6. Release: multi-architecture image (amd64, arm64) and installation guides, English interface.
 
-## Licence
+## License
 
-Kinoria est un logiciel libre sous licence **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)) : vous
-pouvez l'utiliser, l'étudier, le modifier et le redistribuer ; une version modifiée proposée à d'autres, y compris
-comme service en ligne, doit l'être avec son code source sous la même licence.
+Kinoria is free software under the **GNU Affero General Public License v3.0** ([LICENSE](LICENSE)): you may use,
+study, modify and redistribute it; a modified version offered to others, including as an online service, must be
+offered with its source code under the same license.
 
-Composants tiers, chacun sous sa propre licence : ffmpeg (LGPL/GPL, dans l'image Docker), AndroidX Media3 (Apache
-2.0) et son décodeur FFmpeg (Jellyfin, GPL-3.0), AetherEngine (LGPL-3.0, application iOS), React (MIT), polices Archivo et Source Serif 4
-(SIL Open Font License), modules Go et npm listés dans `go.mod` et `web/package.json`.
+Third-party components, each under its own license: ffmpeg (LGPL/GPL, in the Docker image), AndroidX Media3 (Apache
+2.0) and its FFmpeg decoder (Jellyfin, GPL-3.0), AetherEngine (LGPL-3.0, iOS app), React (MIT), Archivo and Source
+Serif 4 fonts (SIL Open Font License), Go and npm modules listed in `go.mod` and `web/package.json`.

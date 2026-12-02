@@ -6,7 +6,7 @@ import { watched } from "../progress";
 import { navigate } from "../router";
 import { t } from "../i18n";
 
-/** Charge les épisodes d'une série (mis en cache par le serveur). */
+/** Loads the episodes of a series (cached by the server). */
 export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "error" {
   const [eps, setEps] = useState<Episode[] | null | "error">(null);
   useEffect(() => {
@@ -24,7 +24,7 @@ export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "e
 
 const minutes = (s?: number) => (s ? t("{n} min", { n: Math.max(1, Math.round(s / 60)) }) : "");
 
-/** Saisons (onglets) et liste des épisodes ; un clic lance la lecture. */
+/** Seasons (tabs) and episode list; a click starts playback. */
 export function Episodes({
   title,
   episodes,
@@ -35,7 +35,7 @@ export function Episodes({
   title: Title;
   episodes: Episode[] | null | "error";
   progress?: Progress[];
-  /** Version de la série choisie sur la fiche (sinon la version par défaut de l'appareil). */
+  /** Version of the series chosen on the details page (otherwise the device's default version). */
   source?: number;
   onWatched?: (on: boolean, part: { episode?: number; season?: number }) => void;
 }) {

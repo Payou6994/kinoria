@@ -9,11 +9,11 @@ import (
 	"kinoria/internal/store"
 )
 
-// Bascule entre sources (ticket #28) : quand la source de la version choisie n'a plus de connexion libre (ou que son
-// fournisseur refuse le flux), la lecture passe sur la même œuvre chez une autre source, la mieux classée parmi
-// celles pas encore essayées. Le premier qui lance garde la main : on ne coupe jamais une lecture en cours.
+// Failover between sources (ticket #28): when the source of the chosen version has no free connection left (or its
+// provider refuses the stream), playback moves to the same work at another source, the best ranked among those
+// not tried yet. First come keeps it: an ongoing playback is never cut.
 
-// refSource : source (n° 1, 2…) d'un flux à lire, d'après sa clé.
+// refSource: source (no. 1, 2…) of a stream to play, from its key.
 func refSource(ref source.Ref) int64 {
 	n, err := strconv.ParseInt(ref.ID, 10, 64)
 	if err != nil {
@@ -23,7 +23,7 @@ func refSource(ref source.Ref) int64 {
 	return sid
 }
 
-// withSource : la même requête, avec la version imposée (?source=).
+// withSource: the same request, with the version forced (?source=).
 func withSource(r *http.Request, id int64) *http.Request {
 	r2 := r.Clone(r.Context())
 	q := r2.URL.Query()
@@ -32,8 +32,8 @@ func withSource(r *http.Request, id int64) *http.Request {
 	return r2
 }
 
-// alternative : publication du titre chez une source pas encore essayée (préférence de l'administrateur d'abord,
-// puis la mieux classée des versions de cette source). ok faux s'il n'y en a pas.
+// alternative: publication of the title at a source not tried yet (administrator preference first, then the
+// best ranked of that source's versions). ok is false if there is none.
 func (s *Server) alternative(r *http.Request, t *store.Title, src source.Source, tried map[int64]bool) (int64, bool) {
 	streams, err := s.st.Streams(r.Context(), t.ID)
 	if err != nil {
@@ -50,7 +50,7 @@ func (s *Server) alternative(r *http.Request, t *store.Title, src source.Source,
 	if len(keys) == 0 {
 		return 0, false
 	}
-	// Versions les mieux classées d'abord (même ordre que le choix par défaut), puis par source préférée.
+	// Best ranked versions first (same order as the default choice), then by preferred source.
 	rank := map[int64]int{}
 	if t.Kind == "movie" {
 		if srcs, err := s.loadSources(r.Context(), t, src); err == nil {
@@ -76,7 +76,7 @@ func (s *Server) alternative(r *http.Request, t *store.Title, src source.Source,
 	return keys[0], true
 }
 
-// started indique si la réponse a déjà commencé (une bascule n'est alors plus possible).
+// started tells whether the response has already begun (a failover is then no longer possible).
 func started(w http.ResponseWriter) bool {
 	sw, ok := w.(*sentWriter)
 	return ok && sw.sent

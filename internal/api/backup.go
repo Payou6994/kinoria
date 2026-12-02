@@ -12,13 +12,13 @@ import (
 	"kinoria/internal/store"
 )
 
-// Sauvegarde et restauration (phase 4.5), depuis l'administration.
+// Backup and restore (phase 4.5), from the administration.
 
-// maxBackup : taille maximale d'une sauvegarde envoyée (le catalogue complet tient largement dedans).
+// maxBackup: maximum size of an uploaded backup (the full catalog fits in it with room to spare).
 const maxBackup = 4 << 30
 
-// backup : GET /api/admin/backup — télécharge une copie de toute la base (comptes, profils, listes, historique,
-// réglages ; elle contient donc les identifiants du fournisseur et la clé TMDb).
+// backup: GET /api/admin/backup — downloads a copy of the whole database (accounts, profiles, lists, history,
+// settings; it therefore contains the provider credentials and the TMDb key).
 func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp("", "kinoria-sauvegarde-")
 	if err != nil {
@@ -31,7 +31,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	f, err := os.Open(path) // #nosec G304 -- fichier créé ci-dessus dans un dossier temporaire
+	f, err := os.Open(path) // #nosec G304 -- file created above in a temporary directory
 	if err != nil {
 		fail(w, err)
 		return
@@ -49,7 +49,7 @@ func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, fi.ModTime(), f)
 }
 
-// restore : POST /api/admin/restore (corps : le fichier de sauvegarde) — remplace toutes les données.
+// restore: POST /api/admin/restore (body: the backup file) — replaces all data.
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp("", "kinoria-restauration-")
 	if err != nil {
@@ -58,7 +58,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.RemoveAll(dir)
 	path := filepath.Join(dir, "sauvegarde.db")
-	f, err := os.Create(path) // #nosec G304 -- fichier temporaire créé ici
+	f, err := os.Create(path) // #nosec G304 -- temporary file created here
 	if err != nil {
 		fail(w, err)
 		return
@@ -79,7 +79,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	// Données remplacées : réglages relus, caches vidés.
+	// Data replaced: settings reloaded, caches cleared.
 	if err := s.app.Reload(r.Context()); err != nil {
 		fail(w, err)
 		return

@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Juste après un changement de média, le fournisseur refuse un instant (connexion précédente encore comptée) :
-// le flux est redemandé et finit par s'ouvrir ; un refus qui dure reste un refus.
+// Right after a media change, the provider refuses for a moment (previous connection still counted):
+// the stream is requested again and ends up opening; a lasting refusal stays a refusal.
 func TestOpenRetriesWhileBusy(t *testing.T) {
 	saved := busyRetries
 	busyRetries = []time.Duration{time.Millisecond, time.Millisecond}
@@ -31,16 +31,16 @@ func TestOpenRetriesWhileBusy(t *testing.T) {
 
 	resp, err := c.Open(context.Background(), "movie", 1, "mkv", "")
 	if err != nil {
-		t.Fatalf("flux refusé malgré les nouvelles tentatives : %v", err)
+		t.Fatalf("stream refused despite retries: %v", err)
 	}
 	resp.Body.Close()
 	if calls.Load() != 3 {
-		t.Fatalf("%d demandes, 3 attendues", calls.Load())
+		t.Fatalf("%d requests, 3 expected", calls.Load())
 	}
 
 	calls.Store(0)
 	atomic.StoreInt32(&refuse, 10)
 	if _, err := c.Open(context.Background(), "movie", 1, "mkv", ""); !errors.Is(err, ErrBusy) {
-		t.Fatalf("refus durable : %v", err)
+		t.Fatalf("lasting refusal: %v", err)
 	}
 }

@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
 import { useProfile } from "./profile";
 
-// Ma liste du profil courant, gardée en mémoire et synchronisée avec le serveur.
+// My list of the current profile, kept in memory and synced with the server.
 const listeners = new Set<() => void>();
 let ids: number[] = [];
 let loadedFor = 0;
@@ -19,7 +19,7 @@ async function load(pid: number) {
     const server = await api.myListIds(pid);
     if (loadedFor === pid) set(server);
   } catch {
-    /* liste indisponible : vide jusqu'au prochain chargement */
+    /* list unavailable: empty until the next load */
   }
 }
 

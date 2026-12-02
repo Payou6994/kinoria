@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Recommandations TMDb par titre (ticket #25), en cache : « parce que vous avez regardé… ».
+// TMDb recommendations per title (ticket #25), cached: "because you watched…".
 
 const recsSchema = `
 CREATE TABLE IF NOT EXISTS recs (
@@ -24,12 +24,12 @@ CREATE TABLE IF NOT EXISTS recs_fetched (
 	PRIMARY KEY (rf_kind, rf_source)
 );`
 
-// RecsFetched : date de la dernière récupération des recommandations d'un titre TMDb (zéro : jamais).
+// RecsFetched: date of the last fetch of a TMDb title's recommendations (zero: never).
 func (s *Store) RecsFetched(ctx context.Context, kind, tmdbID string) (time.Time, error) {
 	var at int64
 	err := s.db.QueryRowContext(ctx, `SELECT rf_at FROM recs_fetched WHERE rf_kind = ? AND rf_source = ?`, kind, tmdbID).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, nil // pas encore récupérées
+		return time.Time{}, nil // not fetched yet
 	}
 	if err != nil {
 		return time.Time{}, err
@@ -37,7 +37,7 @@ func (s *Store) RecsFetched(ctx context.Context, kind, tmdbID string) (time.Time
 	return time.Unix(at, 0), nil
 }
 
-// SetRecs enregistre les recommandations d'un titre TMDb (remplace les précédentes).
+// SetRecs saves the recommendations of a TMDb title (replaces the previous ones).
 func (s *Store) SetRecs(ctx context.Context, kind, tmdbID string, ids []string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -59,8 +59,8 @@ func (s *Store) SetRecs(ctx context.Context, kind, tmdbID string, ids []string) 
 	return tx.Commit()
 }
 
-// Recommended renvoie les titres du catalogue recommandés pour un titre TMDb, dans l'ordre de TMDb, une version par
-// titre, sans ceux que le profil a déjà commencés ou vus (toutes versions).
+// Recommended returns the catalog titles recommended for a TMDb title, in TMDb order, one version per
+// title, without those the profile has already started or watched (all versions).
 func (s *Store) Recommended(ctx context.Context, profile int64, kind, tmdbID string, limit int) ([]Title, error) {
 	f := Filter{Kind: kind}
 	w, args := f.where()
@@ -74,8 +74,8 @@ ORDER BY rec_rank LIMIT ?`
 	return s.query(ctx, q, append(all, profile, limit)...)
 }
 
-// RecentlyWatched renvoie les derniers titres regardés par un profil (au moins 5 minutes, ou terminés), avec une
-// fiche TMDb, du plus récent au plus ancien : sources des recommandations.
+// RecentlyWatched returns the last titles watched by a profile (at least 5 minutes, or finished), with a
+// TMDb record, from most recent to oldest: sources of the recommendations.
 func (s *Store) RecentlyWatched(ctx context.Context, profile int64, limit int) ([]Title, error) {
 	q := `SELECT ` + cols + ` FROM titles JOIN (
 	SELECT title_id, max(updated_at) AS last FROM progress

@@ -1,9 +1,9 @@
 import SwiftUI
 import WebKit
 
-/// La page du serveur Kinoria dans une vue web : vidéos lues dans la page (et en plein écran natif), cookies de
-/// session gardés, balayage pour revenir en arrière. Les liens vers d'autres sites (fiches TMDb, YouTube) s'ouvrent
-/// dans Safari ; une page d'authentification devant le serveur (proxy d'accès) reste dans l'application.
+/// The Kinoria server page in a web view: videos played in the page (and in native full screen), session cookies
+/// kept, swipe to go back. Links to other sites (TMDb pages, YouTube) open in Safari; an authentication page in
+/// front of the server (access proxy) stays in the app.
 struct WebView: UIViewRepresentable {
     let server: URL
     let onFailure: (String) -> Void
@@ -18,13 +18,13 @@ struct WebView: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = true
         config.allowsAirPlayForMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
-        config.websiteDataStore = .default() // cookies de session gardés entre deux lancements
-        // Identifiant ajouté au navigateur : la page sait qu'elle est dans l'application (lecture HLS).
-        // Version de l'application, affichée par la page « À propos » (web/src/device.ts).
+        config.websiteDataStore = .default() // session cookies kept between launches
+        // Identifier added to the user agent: the page knows it runs in the app (HLS playback).
+        // App version, shown by the « About » page (web/src/device.ts).
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         config.applicationNameForUserAgent = "KinoriaiOS/\(version) Mobile/15E148 Safari/604.1"
-        // Lecteur natif : la page appelle window.KinoriaApp.play(json), comme le pont KinoriaTV de la TV ;
-        // changeServer() (menu du compte) revient à l'écran de réglage.
+        // Native player: the page calls window.KinoriaApp.play(json), like the TV's KinoriaTV bridge;
+        // changeServer() (account menu) goes back to the setup screen.
         let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
             "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); } };"
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -40,7 +40,7 @@ struct WebView: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
 
-        // Tirer vers le bas : recharger la page.
+        // Pull down: reload the page.
         let refresh = UIRefreshControl()
         refresh.tintColor = UIColor(Style.ivory)
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.reload(_:)), for: .valueChanged)
@@ -62,7 +62,7 @@ struct WebView: UIViewRepresentable {
 
         init(_ parent: WebView) { self.parent = parent }
 
-        /// La page confie une lecture au lecteur natif (fichier d'origine, voir NativePlayer.swift).
+        /// The page hands playback to the native player (original file, see NativePlayer.swift).
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "kinoriaServer" {
                 parent.onChangeServer()
@@ -70,7 +70,7 @@ struct WebView: UIViewRepresentable {
             }
             guard message.name == "kinoriaPlay", let json = message.body as? String, let web,
                   let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
-            // Cookie de session de la page, pour enregistrer la position depuis le lecteur.
+            // The page's session cookie, to save the position from the player.
             web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
                 let host = URL(string: request.url)?.host ?? ""
                 let header = cookies.filter { host.hasSuffix($0.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) }
@@ -94,12 +94,12 @@ struct WebView: UIViewRepresentable {
             sender.endRefreshing()
         }
 
-        /// Même site que le serveur (ou sous-domaine du même domaine, pour un proxy d'authentification) : dans
-        /// l'application ; autres sites : Safari.
+        /// Same site as the server (or a subdomain of the same domain, for an authentication proxy): in the app;
+        /// other sites: Safari.
         private func belongs(_ url: URL) -> Bool {
             guard let host = url.host?.lowercased(), let own = parent.server.host?.lowercased() else { return false }
             if host == own { return true }
-            // Adresse IP ou nom sans domaine : seulement le serveur lui-même.
+            // IP address or name without a domain: only the server itself.
             let labels = own.split(separator: ".")
             guard labels.count >= 2, let last = labels.last, Int(last) == nil else { return false }
             let domain = labels.suffix(2).joined(separator: ".")
@@ -113,12 +113,12 @@ struct WebView: UIViewRepresentable {
             if (scheme == "http" || scheme == "https") && (belongs(url) || action.targetFrame?.isMainFrame == false) {
                 return decisionHandler(.allow)
             }
-            // Lien externe (TMDb, YouTube…) ou autre application : ouvert hors de Kinoria.
+            // External link (TMDb, YouTube…) or another app: opened outside Kinoria.
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
         }
 
-        /// Liens target="_blank" : ouverts dans Safari.
+        /// target="_blank" links: opened in Safari.
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url { UIApplication.shared.open(url) }
             return nil
@@ -134,7 +134,7 @@ struct WebView: UIViewRepresentable {
             parent.onLoaded()
         }
 
-        /// Processus de la page arrêté par iOS (mémoire) : on la recharge.
+        /// Page process killed by iOS (memory): reload it.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             webView.reload()
         }

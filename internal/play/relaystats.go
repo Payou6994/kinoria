@@ -5,19 +5,19 @@ import (
 	"time"
 )
 
-// Journal du relais (ticket #123) : ce que le relais a fait face au fournisseur depuis le démarrage du serveur
-// (reprises après coupure, bascules vers une autre version, abandons), affiché dans l'administration.
+// Relay log (ticket #123): what the relay did against the provider since the server started
+// (resumes after a cut, switches to another version, give-ups), shown in the administration.
 
-// Événements du relais.
+// Relay events.
 const (
-	EventResume   = "reprise" // chaîne coupée ou bloquée, rouverte
-	EventFallback = "bascule" // chaîne remplacée par une autre version
-	EventGiveUp   = "abandon" // reprise impossible, lecture arrêtée
-	EventVODCut   = "coupure" // réponse d'un film coupée en cours, suite redemandée
+	EventResume   = "reprise" // channel cut or stuck, reopened
+	EventFallback = "bascule" // channel replaced by another version
+	EventGiveUp   = "abandon" // resume impossible, playback stopped
+	EventVODCut   = "coupure" // movie response cut midway, rest requested again
 )
 
-// RelayEvent : un événement du relais. Name : chaîne (vide pour un film) ; Other : version de secours ; Seconds :
-// durée de la coupure ou de l'attente avant abandon.
+// RelayEvent: a relay event. Name: channel (empty for a movie); Other: fallback version; Seconds:
+// duration of the cut or of the wait before giving up.
 type RelayEvent struct {
 	At      time.Time `json:"at"`
 	Kind    string    `json:"kind"`
@@ -26,7 +26,7 @@ type RelayEvent struct {
 	Seconds int       `json:"seconds,omitempty"`
 }
 
-// RelayStats : compteurs depuis le démarrage et derniers événements (les plus récents d'abord).
+// RelayStats: counters since startup and latest events (most recent first).
 type RelayStats struct {
 	Resumes   int          `json:"resumes"`
 	Fallbacks int          `json:"fallbacks"`
@@ -41,7 +41,7 @@ var relayLog struct {
 	s  RelayStats
 }
 
-// RecordRelay note un événement du relais.
+// RecordRelay records a relay event.
 func RecordRelay(e RelayEvent) {
 	if e.At.IsZero() {
 		e.At = time.Now()
@@ -62,7 +62,7 @@ func RecordRelay(e RelayEvent) {
 	}
 }
 
-// Relay renvoie une copie du journal du relais.
+// Relay returns a copy of the relay log.
 func Relay() RelayStats {
 	relayLog.mu.Lock()
 	defer relayLog.mu.Unlock()

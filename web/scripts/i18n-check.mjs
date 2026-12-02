@@ -1,7 +1,7 @@
-// Contrôle de la traduction (npm run i18n) :
-// 1. chaque texte passé à t() ou tn() a sa traduction anglaise (src/i18n/en) ;
-// 2. aucun texte d'interface en dur : texte JSX, attributs lisibles (placeholder, title, aria-label, alt) et chaînes en
-//    français hors de t() / tn(). Une ligne marquée « i18n-ignore » (en commentaire) est ignorée.
+// Translation check (npm run i18n):
+// 1. every text passed to t() or tn() has its English translation (src/i18n/en);
+// 2. no hard-coded interface text: JSX text, readable attributes (placeholder, title, aria-label, alt) and French
+//    strings outside t() / tn(). A line marked "i18n-ignore" (in a comment) is skipped.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ const files = [];
   }
 })(root);
 
-// Dictionnaire : clés des fichiers src/i18n/en/*.ts (« "français": "english", »).
+// Dictionary: keys of the src/i18n/en/*.ts files (« "français": "english", »).
 const keys = new Set();
 const enDir = join(root, "i18n", "en");
 for (const f of readdirSync(enDir)) {
@@ -25,7 +25,7 @@ for (const f of readdirSync(enDir)) {
   for (const m of src.matchAll(/^\s*("(?:[^"\\]|\\.)*")\s*:/gm)) keys.add(JSON.parse(m[1]));
 }
 
-/** Fin d'une chaîne ouverte en i (guillemet c), en sautant les caractères échappés. */
+/** End of a string opened at i (quote c), skipping escaped characters. */
 function endOfString(s, i) {
   const c = s[i];
   let j = i + 1;
@@ -33,7 +33,7 @@ function endOfString(s, i) {
   return j;
 }
 
-/** Remplace les commentaires par des espaces (mêmes positions), en respectant les chaînes. */
+/** Replaces comments with spaces (same positions), respecting strings. */
 function stripComments(s) {
   let out = "";
   for (let i = 0; i < s.length; ) {
@@ -60,7 +60,7 @@ function stripComments(s) {
   return out;
 }
 
-/** Intervalles [début, fin[ des appels t( … ) et tn( … ). */
+/** [start, end[ ranges of the t( … ) and tn( … ) calls. */
 function callSpans(s) {
   const spans = [];
   for (const m of s.matchAll(/(?<![\w.$])(t|tn)\(/g)) {
@@ -93,7 +93,7 @@ for (const file of files) {
   const rel = relative(root, file).replace(/\\/g, "/");
   const report = (i, what) => !ignored(i) && problems.push(`${rel}:${lineOf(i)}  ${what}`);
 
-  // 1. Textes de t() / tn() sans traduction.
+  // 1. t() / tn() texts without a translation.
   for (const [a, b] of spans) {
     for (const m of s.slice(a, b).matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`([^`$]*)`/g)) {
       const text = m[1] !== undefined ? JSON.parse(`"${m[1]}"`) : (m[2] ?? m[3]).replace(/\\'/g, "'");
@@ -104,20 +104,20 @@ for (const file of files) {
   }
 
   if (file.endsWith(".tsx")) {
-    // 2a. Texte JSX : après une balise « > », jusqu'à « < » ou « { ».
+    // 2a. JSX text: after a tag's ">", up to "<" or "{".
     for (const m of s.matchAll(/(?<![=\-])>([^<>{}]*[A-Za-zÀ-ÿ]{2,}[^<>{}]*)(?=[<{])/g)) {
       const text = m[1].trim();
-      // (sauf les types génériques : useState<X>(…), et le code entre deux expressions JSX)
+      // (except generic types: useState<X>(…), and code between two JSX expressions)
       if (text && !/^[();:]/.test(text) && !/^[\w$.]+\s*(=>|&&|\|\||\?)/.test(text) && !/[;=(,]\s*$/.test(text)) {
-        report(m.index, `texte JSX : ${JSON.stringify(text)}`);
+        report(m.index, `JSX text: ${JSON.stringify(text)}`);
       }
     }
-    // 2b. Attributs lus par l'utilisateur ou les lecteurs d'écran.
+    // 2b. Attributes read by the user or by screen readers.
     for (const m of s.matchAll(/\b(placeholder|title|aria-label|alt|label)="([^"]*[A-Za-zÀ-ÿ][^"]*)"/g)) {
-      report(m.index, `attribut ${m[1]} : ${JSON.stringify(m[2])}`);
+      report(m.index, `attribute ${m[1]}: ${JSON.stringify(m[2])}`);
     }
   }
-  // 2c. Chaînes en français hors de t() / tn().
+  // 2c. French strings outside t() / tn().
   for (const m of s.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
     const text = m[1] ?? m[2] ?? m[3];
     if (!text || (!/\s/.test(text.trim()) && !/[éèêàâçôûùîïëœ]/i.test(text))) continue;
@@ -125,11 +125,11 @@ for (const file of files) {
     if (inCall(m.index)) continue;
     const before = s.slice(Math.max(0, m.index - 30), m.index);
     if (/(import|from|className=|console\.\w+\()\s*$/.test(before)) continue;
-    report(m.index, `chaîne : ${JSON.stringify(text.length > 70 ? text.slice(0, 70) + "…" : text)}`);
+    report(m.index, `string: ${JSON.stringify(text.length > 70 ? text.slice(0, 70) + "…" : text)}`);
   }
 }
 
-if (missing.size) console.error(`Traductions manquantes (${missing.size}) :\n  ${[...missing].join("\n  ")}`);
-if (problems.length) console.error(`Textes en dur (${problems.length}) :\n  ${problems.join("\n  ")}`);
+if (missing.size) console.error(`Missing translations (${missing.size}):\n  ${[...missing].join("\n  ")}`);
+if (problems.length) console.error(`Hard-coded texts (${problems.length}):\n  ${problems.join("\n  ")}`);
 if (missing.size || problems.length) process.exit(1);
-console.log(`Traduction complète : ${keys.size} textes, ${files.length} fichiers.`);
+console.log(`Translation complete: ${keys.size} texts, ${files.length} files.`);

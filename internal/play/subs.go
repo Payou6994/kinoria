@@ -14,29 +14,29 @@ import (
 	"kinoria/internal/source"
 )
 
-// Sous-titres texte : pendant une conversion, ffmpeg écrit aussi chaque piste de sous-titres texte du fichier en WebVTT
-// dans un fichier temporaire (une seule lecture du flux, donc aucune connexion supplémentaire chez le fournisseur).
-// Le lecteur lit les répliques au fur et à mesure (Cues). Les sous-titres en image (PGS, DVD) ne sont pas convertibles
-// en texte : ils sont ignorés.
+// Text subtitles: during a conversion, ffmpeg also writes each text subtitle track of the file as WebVTT
+// to a temporary file (a single read of the stream, hence no extra connection at the provider).
+// The player reads the cues as they come (Cues). Image subtitles (PGS, DVD) cannot be converted
+// to text: they are ignored.
 
-// textCodecs : codecs de sous-titres que ffmpeg sait convertir en WebVTT.
+// textCodecs: subtitle codecs ffmpeg can convert to WebVTT.
 var textCodecs = map[string]bool{"subrip": true, "srt": true, "ass": true, "ssa": true, "mov_text": true, "webvtt": true, "text": true}
 
-// TextSubtitle indique qu'une piste est un sous-titre texte, donc proposable dans le lecteur.
+// TextSubtitle tells that a track is a text subtitle, hence offerable in the player.
 func TextSubtitle(t Track) bool { return t.Kind == "subtitle" && textCodecs[strings.ToLower(t.Codec)] }
 
-// subsKeep : durée de conservation des répliques après la fin d'une conversion (le lecteur a pu prendre de l'avance).
+// subsKeep: how long cues are kept after a conversion ends (the player may have got ahead).
 const subsKeep = 10 * time.Minute
 
 var sidPattern = regexp.MustCompile(`^[a-z0-9]{8,40}$`)
 
-// ValidSID contrôle l'identifiant de session de sous-titres choisi par le lecteur.
+// ValidSID checks the subtitle session id chosen by the player.
 func ValidSID(sid string) bool { return sidPattern.MatchString(sid) }
 
 type subSession struct {
-	owner string         // compte et titre qui ont lancé la conversion
-	files map[int]string // index de piste de sous-titres → fichier WebVTT
-	ended time.Time      // fin de la conversion (zéro tant qu'elle tourne)
+	owner string         // account and title that started the conversion
+	files map[int]string // subtitle track index → WebVTT file
+	ended time.Time      // end of the conversion (zero while it runs)
 }
 
 type subStore struct {
@@ -45,8 +45,8 @@ type subStore struct {
 	m    map[string]*subSession
 }
 
-// begin prépare l'extraction des sous-titres texte connus d'un fichier pour la session sid et renvoie les sorties
-// ffmpeg à ajouter, plus la fonction à appeler en fin de conversion. Rien si les pistes ne sont pas encore connues.
+// begin prepares the extraction of a file's known text subtitles for session sid and returns the ffmpeg
+// outputs to add, plus the function to call at the end of the conversion. Nothing if the tracks are not known yet.
 func (p *Player) beginSubs(t source.Ref, sid, owner string) ([]string, func()) {
 	if sid == "" || !ValidSID(sid) {
 		return nil, func() {}
@@ -66,7 +66,7 @@ func (p *Player) beginSubs(t source.Ref, sid, owner string) ([]string, func()) {
 	s.cleanLocked()
 	if s.root == "" {
 		s.root = filepath.Join(os.TempDir(), "kinoria-subs")
-		// Fichiers laissés par un précédent démarrage du serveur.
+		// Files left by a previous server start.
 		if old, err := filepath.Glob(filepath.Join(s.root, "*.vtt")); err == nil {
 			for _, f := range old {
 				_ = os.Remove(f)
@@ -80,7 +80,7 @@ func (p *Player) beginSubs(t source.Ref, sid, owner string) ([]string, func()) {
 		s.m = map[string]*subSession{}
 	}
 	if old, ok := s.m[sid]; ok && old.owner != owner {
-		return nil, func() {} // identifiant déjà pris par un autre compte
+		return nil, func() {} // id already taken by another account
 	}
 	sess := &subSession{owner: owner, files: map[int]string{}}
 	var args []string
@@ -97,7 +97,7 @@ func (p *Player) beginSubs(t source.Ref, sid, owner string) ([]string, func()) {
 	}
 }
 
-// cleanLocked supprime les sessions terminées depuis plus de subsKeep.
+// cleanLocked deletes sessions ended more than subsKeep ago.
 func (s *subStore) cleanLocked() {
 	for sid, sess := range s.m {
 		if !sess.ended.IsZero() && time.Since(sess.ended) > subsKeep {
@@ -109,15 +109,15 @@ func (s *subStore) cleanLocked() {
 	}
 }
 
-// Cue est une réplique, en secondes depuis le début du flux converti.
+// Cue is a subtitle cue, in seconds from the start of the converted stream.
 type Cue struct {
 	Start float64 `json:"start"`
 	End   float64 `json:"end"`
 	Text  string  `json:"text"`
 }
 
-// Cues renvoie les répliques de la piste track écrites depuis la n-ième (from), et si la conversion est terminée.
-// ok est faux si la session est inconnue, d'un autre compte, ou ne contient pas cette piste.
+// Cues returns the cues of track track written since the n-th one (from), and whether the conversion has ended.
+// ok is false if the session is unknown, belongs to another account, or does not contain this track.
 func (p *Player) Cues(sid, owner string, track, from int) (cues []Cue, ended, ok bool) {
 	s := &p.subs
 	s.mu.Lock()
@@ -131,13 +131,13 @@ func (p *Player) Cues(sid, owner string, track, from int) (cues []Cue, ended, ok
 	if !ok {
 		return nil, false, false
 	}
-	data, err := os.ReadFile(file) // #nosec G304 -- chemin fixé par beginSubs (dossier temporaire + identifiant validé)
+	data, err := os.ReadFile(file) // #nosec G304 -- path set by beginSubs (temporary folder + validated id)
 	if err != nil {
-		return []Cue{}, ended, true // fichier pas encore créé
+		return []Cue{}, ended, true // file not created yet
 	}
 	all, _ := parseVTT(data)
 	if !ended && len(all) > 0 && data[len(data)-1] != '\n' {
-		all = all[:len(all)-1] // dernière réplique en cours d'écriture (ffmpeg écrit chaque réplique d'un bloc)
+		all = all[:len(all)-1] // last cue being written (ffmpeg writes each cue in one block)
 	}
 	if from < 0 || from > len(all) {
 		from = len(all)
@@ -147,7 +147,7 @@ func (p *Player) Cues(sid, owner string, track, from int) (cues []Cue, ended, ok
 
 var cueTiming = regexp.MustCompile(`^((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})`)
 
-// parseVTT lit les répliques d'un fichier WebVTT (texte brut, balises de style conservées telles quelles).
+// parseVTT reads the cues of a WebVTT file (plain text, style tags kept as is).
 func parseVTT(data []byte) ([]Cue, error) {
 	out := []Cue{}
 	var cur *Cue
@@ -180,7 +180,7 @@ func parseVTT(data []byte) ([]Cue, error) {
 	return out, sc.Err()
 }
 
-// vttTime convertit « hh:mm:ss.mmm » ou « mm:ss.mmm » en secondes.
+// vttTime converts "hh:mm:ss.mmm" or "mm:ss.mmm" to seconds.
 func vttTime(v string) float64 {
 	v = strings.ReplaceAll(v, ",", ".")
 	parts := strings.Split(v, ":")

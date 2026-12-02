@@ -8,16 +8,16 @@ import (
 	"sync"
 )
 
-// Compression : les réponses JSON (l'accueil pèse plusieurs centaines de Ko) et les fichiers de l'interface (scripts,
-// styles) partent compressés quand le navigateur l'accepte. Jamais les flux vidéo, images, sauvegardes ni l'APK : déjà
-// compressés, lus par plages ou envoyés au fil de l'eau.
+// Compression: JSON responses (the home page weighs several hundred KB) and UI files (scripts, styles) are sent
+// compressed when the browser accepts it. Never video streams, images, backups or the APK: already compressed,
+// read by ranges or streamed.
 
 var gzipPool = sync.Pool{New: func() any {
 	w, _ := gzip.NewWriterLevel(io.Discard, gzip.DefaultCompression)
 	return w
 }}
 
-// compressible indique si la réponse à ce chemin gagne à être compressée.
+// compressible tells whether the response for this path is worth compressing.
 func compressible(path string) bool {
 	if strings.HasPrefix(path, "/api/") {
 		for _, suffix := range []string{"/stream", "/logo", "/image", "/backup", "/restore"} {
@@ -28,7 +28,7 @@ func compressible(path string) bool {
 		return true
 	}
 	if path == "/" || !strings.Contains(path[strings.LastIndex(path, "/")+1:], ".") {
-		return true // pages de l'interface (index.html)
+		return true // UI pages (index.html)
 	}
 	for _, ext := range []string{".js", ".css", ".html", ".svg", ".json", ".webmanifest"} {
 		if strings.HasSuffix(path, ext) {
@@ -45,7 +45,7 @@ type gzipWriter struct {
 	on      bool
 }
 
-// WriteHeader décide pour de bon : compression seulement pour un contenu texte non déjà encodé.
+// WriteHeader decides for good: compression only for text content not already encoded.
 func (g *gzipWriter) WriteHeader(code int) {
 	if !g.decided {
 		g.decided = true
@@ -75,7 +75,7 @@ func (g *gzipWriter) Write(p []byte) (int, error) {
 	return g.ResponseWriter.Write(p)
 }
 
-// Unwrap laisse http.ResponseController atteindre la connexion (délais de lecture).
+// Unwrap lets http.ResponseController reach the connection (read deadlines).
 func (g *gzipWriter) Unwrap() http.ResponseWriter { return g.ResponseWriter }
 
 func compress(next http.Handler) http.Handler {

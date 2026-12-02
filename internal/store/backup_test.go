@@ -12,7 +12,7 @@ import (
 func TestBackupRestore(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	// Installation d'origine : un administrateur, un compte, un profil, une chaîne favorite, une lecture.
+	// Original install: an administrator, an account, a profile, a favorite channel, a playback.
 	a, err := Open(filepath.Join(dir, "a.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestBackupRestore(t *testing.T) {
 	}
 	a.Close()
 
-	// Installation neuve : un administrateur provisoire, puis restauration.
+	// Fresh install: a temporary administrator, then restore.
 	b, err := Open(filepath.Join(dir, "b.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -43,38 +43,38 @@ func TestBackupRestore(t *testing.T) {
 	}
 	users, _ := b.Users(ctx)
 	if len(users) != 2 || users[0].Username != "admin" || users[1].Username != "maman" || !users[1].Rights.NoLive {
-		t.Fatalf("comptes restaurés : %+v", users)
+		t.Fatalf("restored accounts: %+v", users)
 	}
 	if _, err := b.Authenticate(ctx, "admin", "motdepasse1"); err != nil {
-		t.Fatalf("connexion avec l'ancien mot de passe : %v", err)
+		t.Fatalf("login with the old password: %v", err)
 	}
 	if _, err := b.Authenticate(ctx, "provisoire", "motdepasse1"); err == nil {
-		t.Fatal("le compte provisoire doit disparaître")
+		t.Fatal("the temporary account must disappear")
 	}
 	ps2, _ := b.Profiles(ctx, users[1].ID)
 	if favs, _ := b.ChannelFavorites(ctx, ps2[0].ID); len(favs) != 1 {
-		t.Fatalf("favoris : %v", favs)
+		t.Fatalf("favorites: %v", favs)
 	}
 	if h, _ := b.History(ctx, 0, 10); len(h) != 1 {
-		t.Fatalf("historique : %+v", h)
+		t.Fatalf("history: %+v", h)
 	}
 	if set, _ := b.Settings(ctx); set["xtream_url"] != "http://fournisseur" {
-		t.Fatalf("réglages : %v", set)
+		t.Fatalf("settings: %v", set)
 	}
 	_ = admin
 
-	// Fichier qui n'est pas une sauvegarde : refusé, données intactes.
+	// File that is not a backup: rejected, data intact.
 	junk := filepath.Join(dir, "junk.db")
 	os.WriteFile(junk, []byte("pas une base"), 0o600)
 	if err := b.Restore(ctx, junk); !errors.Is(err, ErrBadBackup) {
-		t.Fatalf("fichier invalide : %v", err)
+		t.Fatalf("invalid file: %v", err)
 	}
 	if users, _ := b.Users(ctx); len(users) != 2 {
-		t.Fatal("données modifiées par une restauration refusée")
+		t.Fatal("data modified by a rejected restore")
 	}
 }
 
-// Une sauvegarde qui contient un déclencheur (ou une vue) est refusée avant d'être ouverte en écriture.
+// A backup containing a trigger (or a view) is rejected before being opened in write mode.
 func TestRestoreRefusesTriggers(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -99,6 +99,6 @@ func TestRestoreRefusesTriggers(t *testing.T) {
 	}
 	b.Close()
 	if err := a.Restore(ctx, backup); !errors.Is(err, ErrBadBackup) {
-		t.Fatalf("sauvegarde piégée acceptée : %v", err)
+		t.Fatalf("booby-trapped backup accepted: %v", err)
 	}
 }

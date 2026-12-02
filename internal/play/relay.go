@@ -17,9 +17,9 @@ import (
 	"kinoria/internal/source"
 )
 
-// relay est un petit serveur HTTP sur la boucle locale : ffmpeg y lit le film au lieu d'appeler la source directement.
-// Kinoria garde ainsi la main sur chaque requête partielle (Range) : journal de ce que répond le fournisseur,
-// en-têtes de position complétés quand ils manquent, et plus de jeton sur la ligne de commande de ffmpeg.
+// relay is a small HTTP server on the loopback: ffmpeg reads the movie from it instead of calling the source directly.
+// Kinoria thus keeps control of each partial request (Range): log of what the provider answers,
+// position headers completed when missing, and no more token on ffmpeg's command line.
 type relay struct {
 	once sync.Once
 	base string
@@ -30,10 +30,10 @@ type relay struct {
 }
 
 type relayTarget struct {
-	stream source.Stream // garde la session de la source entre les requêtes partielles (sauts)
+	stream source.Stream // keeps the source session between partial requests (seeks)
 
 	mu   sync.Mutex
-	size int64 // taille totale du fichier, apprise d'une réponse de la source (0 : inconnue)
+	size int64 // total file size, learnt from a source response (0: unknown)
 }
 
 func (rl *relay) start() error {
@@ -44,14 +44,14 @@ func (rl *relay) start() error {
 			return
 		}
 		rl.base = "http://" + ln.Addr().String() + "/"
-		// Pas de délai d'écriture : un flux de film dure des heures ; délai sur les en-têtes contre les connexions lentes.
+		// No write timeout: a movie stream lasts hours; header timeout against slow connections.
 		srv := &http.Server{Handler: rl, ReadHeaderTimeout: 10 * time.Second}
 		go func() { _ = srv.Serve(ln) }()
 	})
 	return rl.err
 }
 
-// register rend l'adresse locale d'un film, valable jusqu'à l'appel de la fonction de fin.
+// register returns the local address of a movie, valid until the end function is called.
 func (rl *relay) register(src source.Source, target source.Ref) (string, func(), error) {
 	if err := rl.start(); err != nil {
 		return "", nil, err
@@ -86,7 +86,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, err := t.stream.Open(r.Context(), rng)
 	if err != nil {
 		if r.Context().Err() == nil {
-			slog.Warn("relais : ouverture refusée", "range", rng, "err", err)
+			slog.Warn("relay: open refused", "range", rng, "err", err)
 		}
 		code := http.StatusBadGateway
 		if errors.Is(err, source.ErrBusy) {
@@ -98,7 +98,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 
 	h := resp.Header
-	slog.Info("relais", "range", rng, "statut", resp.StatusCode, "content-range", h.Get("Content-Range"),
+	slog.Info("relay", "range", rng, "status", resp.StatusCode, "content-range", h.Get("Content-Range"),
 		"content-length", h.Get("Content-Length"), "accept-ranges", h.Get("Accept-Ranges"))
 
 	from := rangeStart(rng)
@@ -121,10 +121,10 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	status := resp.StatusCode
 	switch {
 	case status == http.StatusOK && from > 0:
-		// Le fournisseur renvoie le fichier depuis le début : ffmpeg devrait tout relire pour atteindre la position.
-		slog.Warn("relais : le fournisseur ignore la position demandée", "range", rng)
+		// The provider sends the file from the start: ffmpeg would have to read everything again to reach the position.
+		slog.Warn("relay: provider ignores the requested position", "range", rng)
 	case status == http.StatusPartialContent && h.Get("Content-Range") == "" && size > 0:
-		// Réponse partielle sans Content-Range : on le complète, sinon ffmpeg ne sait pas où il se trouve.
+		// Partial response without Content-Range: we fill it in, otherwise ffmpeg does not know where it is.
 		end := size - 1
 		if length > 0 {
 			end = from + length - 1
@@ -133,8 +133,8 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(status)
 	n, err := io.Copy(w, resp.Body)
-	// Réponse partielle coupée en cours par le fournisseur : on redemande la suite (même connexion libérée d'abord),
-	// pour que ffmpeg reçoive tous les octets annoncés sans relancer lui-même la lecture.
+	// Partial response cut midway by the provider: we request the rest (same connection freed first),
+	// so that ffmpeg gets all the announced bytes without restarting playback itself.
 	if status != http.StatusPartialContent || length <= 0 || r.Context().Err() != nil {
 		return
 	}
@@ -144,7 +144,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			err = io.ErrUnexpectedEOF
 		}
-		slog.Warn("relais : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
+		slog.Warn("relay: provider response cut, resuming", "byte", pos, "err", err)
 		RecordRelay(RelayEvent{Kind: EventVODCut})
 		body.Close()
 		if !resumeWait(r.Context(), tries) {
@@ -152,12 +152,12 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		next, oerr := t.stream.Open(r.Context(), fmt.Sprintf("bytes=%d-%d", pos, end))
 		if oerr != nil {
-			slog.Warn("relais : reprise impossible", "octet", pos, "err", oerr)
+			slog.Warn("relay: resume impossible", "byte", pos, "err", oerr)
 			return
 		}
 		if first, _, _ := responseSpan(next); next.StatusCode != http.StatusPartialContent || first != pos {
 			next.Body.Close()
-			slog.Warn("relais : reprise refusée par le fournisseur", "statut", next.StatusCode)
+			slog.Warn("relay: resume refused by the provider", "status", next.StatusCode)
 			return
 		}
 		body = next.Body
@@ -168,7 +168,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body.Close()
 }
 
-// rangeStart lit le premier octet demandé dans « bytes=N-… » (0 si absent ou illisible).
+// rangeStart reads the first requested byte in "bytes=N-…" (0 if missing or unreadable).
 func rangeStart(h string) int64 {
 	s, ok := strings.CutPrefix(strings.TrimSpace(h), "bytes=")
 	if !ok {
@@ -182,7 +182,7 @@ func rangeStart(h string) int64 {
 	return n
 }
 
-// contentRangeTotal lit la taille totale dans « bytes A-B/TOTAL » (0 si inconnue).
+// contentRangeTotal reads the total size in "bytes A-B/TOTAL" (0 if unknown).
 func contentRangeTotal(h string) int64 {
 	_, total, ok := strings.Cut(h, "/")
 	if !ok {

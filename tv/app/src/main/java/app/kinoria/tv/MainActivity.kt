@@ -35,25 +35,25 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /**
- * Kinoria pour Android : l'interface du serveur Kinoria en plein écran, pilotée à la télécommande sur un téléviseur,
- * au doigt sur un téléphone ou une tablette (voir isTelevision).
+ * Kinoria for Android: the Kinoria server interface full screen, driven by the remote control on a TV set,
+ * by touch on a phone or tablet (see isTelevision).
  *
- * - Au premier lancement (ou touche Menu ≡), on saisit l'adresse du serveur, gardée ensuite.
- * - Les flèches vont à la page (navigation entre vignettes de l'interface) ; OK active ; Retour revient à la page
- *   précédente, puis quitte depuis l'accueil.
- * - Lecture/pause, avance et retour rapides de la télécommande sont traduits pour le lecteur (k, l, j).
+ * - On first launch (or with the Menu ≡ key), the server address is entered, then kept.
+ * - Arrow keys go to the page (navigation between the interface tiles); OK activates; Back goes to the previous
+ *   page, then quits from the home page.
+ * - The remote's play/pause, fast forward and rewind keys are translated for the player (k, l, j).
  */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private var web: WebView? = null
     private var setup: View? = null
     private var customView: View? = null
-    /** Page en cours de chargement après « Se connecter » : l'écran de réglage reste affiché jusqu'au bout. */
+    /** Page loading after « Se connecter »: the setup screen stays shown until it finishes. */
     private var connecting = false
 
     private val prefs by lazy { getSharedPreferences("kinoria", MODE_PRIVATE) }
 
-    /** Téléviseur (interface TV, télécommande) ; sinon téléphone ou tablette (interface tactile). */
+    /** TV set (TV interface, remote control); otherwise phone or tablet (touch interface). */
     private val tv by lazy { isTelevision() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         if (tv) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
-            // Téléphone : barres du système visibles, au noir de la salle.
+            // Phone: system bars visible, in the theatre black.
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.statusBarColor = Color.parseColor("#070708")
             window.navigationBarColor = Color.parseColor("#070708")
@@ -84,16 +84,16 @@ class MainActivity : Activity() {
                 mediaPlaybackRequiresUserGesture = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
-                // Application et version, lues par la page (web/src/device.ts) : interface TV ou tactile, « À propos ».
+                // App and version, read by the page (web/src/device.ts): TV or touch interface, « About ».
                 userAgentString = "$userAgentString ${if (tv) "KinoriaTV" else "KinoriaAndroid"}/${appVersion()}"
             }
             CookieManager.getInstance().setAcceptCookie(true)
-            // Lecteur natif : la page lui confie la lecture (voir PlayerActivity et web/src/device.ts).
-            // (KinoriaTV sur un téléviseur, KinoriaApp sur un téléphone comme l'application iOS.)
+            // Native player: the page hands playback to it (see PlayerActivity and web/src/device.ts).
+            // (KinoriaTV on a TV set, KinoriaApp on a phone like the iOS app.)
             w.addJavascriptInterface(Bridge(), if (tv) "KinoriaTV" else "KinoriaApp")
             w.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    // Liens externes (bandes-annonces, TMDb…) : on reste dans Kinoria.
+                    // External links (trailers, TMDb…): stay in Kinoria.
                     return Uri.parse(request.url.toString()).host != Uri.parse(currentServer()).host
                 }
 
@@ -105,7 +105,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    // Page chargée : l'écran de réglage (« Connexion… ») laisse la place à Kinoria.
+                    // Page loaded: the setup screen (« Connexion… ») gives way to Kinoria.
                     if (connecting) {
                         connecting = false
                         setup?.let { root.removeView(it) }
@@ -116,7 +116,7 @@ class MainActivity : Activity() {
                 }
             }
             w.webChromeClient = object : WebChromeClient() {
-                // Plein écran demandé par la page (lecteur) : la vue vidéo remplace la page.
+                // Full screen requested by the page (player): the video view replaces the page.
                 override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                     customView = view
                     root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -149,7 +149,7 @@ class MainActivity : Activity() {
 
     private fun currentServer() = prefs.getString("server", "") ?: ""
 
-    // Couleurs du style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique « Réglage du serveur »).
+    // « Avant-première » style colours (mockup docs/maquette-avant-premiere.html, section « Réglage du serveur »).
     private val bg = Color.parseColor("#070708")
     private val panel = Color.parseColor("#121214")
     private val ivory = Color.parseColor("#f5f2e9")
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /** Fond à angles vifs : aplat, bordure ; une bordure blanche plus épaisse quand l'élément est sélectionné. */
+    /** Sharp-cornered background: fill, border; a thicker white border when the element is focused. */
     private fun square(fill: Int, stroke: Int, strokeDp: Int, focusStroke: Int = Color.WHITE, focusDp: Int = 3): StateListDrawable {
         fun shape(c: Int, w: Int) = GradientDrawable().apply {
             setColor(fill)
@@ -189,8 +189,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Écran de réglage : adresse du serveur Kinoria (ex. http://192.168.1.1:8085), au style « Avant-première ».
-     * message : erreur à afficher (serveur injoignable) ; connectingTo : connexion en cours vers cette adresse.
+     * Setup screen: Kinoria server address (e.g. http://192.168.1.1:8085), in the « Avant-première » style.
+     * message: error to show (server unreachable); connectingTo: connection in progress to this address.
      */
     private fun showSetup(message: String?, connectingTo: String? = null) {
         if (connectingTo == null) web?.visibility = View.GONE
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         var first: View = input
         when {
             connectingTo != null -> {
-                // Connexion en cours : indicateur ivoire, l'écran reste jusqu'au chargement de la page.
+                // Connecting: ivory spinner, the screen stays until the page has loaded.
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -284,7 +284,7 @@ class MainActivity : Activity() {
                     else "Sur le réseau de la maison, ou l'adresse publique de votre serveur.",
                     muted,
                 ))
-                // Téléphone : bouton sur toute la largeur (maquette, « Réglage du serveur »).
+                // Phone: full-width button (mockup, « Réglage du serveur »).
                 buttons.addView(button("Se connecter", true) { connect() },
                     LinearLayout.LayoutParams(if (tv) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 box.addView(buttons)
@@ -311,12 +311,12 @@ class MainActivity : Activity() {
         return if (uri.host.isNullOrBlank()) null else s
     }
 
-    /** Appelé par la page (fil JavaScript) : ouvre le lecteur natif. */
-    /** Applications YouTube des téléviseurs (Fire TV, Android TV), dans l'ordre de préférence. */
+    /** Called by the page (JavaScript thread): opens the native player. */
+    /** YouTube apps of TV sets (Fire TV, Android TV), in order of preference. */
     private val YOUTUBE_APPS = listOf("com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube")
 
     inner class Bridge {
-        /** « Changer de serveur » (menu du compte de la page) : retour à l'écran de réglage. */
+        /** « Changer de serveur » (the page's account menu): back to the setup screen. */
         @JavascriptInterface
         fun changeServer() {
             runOnUiThread { showSetup(null) }
@@ -331,15 +331,15 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Bande-annonce YouTube : ouverte dans l'application YouTube de la TV (sinon le navigateur), en plein écran,
-         * plutôt qu'intégrée à la page (elle captait la télécommande). Faux si rien ne sait l'ouvrir.
+         * YouTube trailer: opened in the TV's YouTube app (otherwise the browser), full screen, rather than embedded
+         * in the page (it captured the remote control). False if nothing can open it.
          */
         @JavascriptInterface
         fun openTrailer(id: String): Boolean {
             if (!Regex("[A-Za-z0-9_-]{6,20}").matches(id)) return false
             val url = Uri.parse("https://www.youtube.com/watch?v=$id")
-            // L'application YouTube de la TV d'abord, désignée directement (sinon Android demande quelle application
-            // utiliser) : Fire TV, puis Android TV ; en dernier recours, le choix d'Android.
+            // The TV's YouTube app first, targeted directly (otherwise Android asks which app to use): Fire TV, then
+            // Android TV; as a last resort, Android's chooser.
             val candidates = YOUTUBE_APPS.map { Intent(Intent.ACTION_VIEW, url).setPackage(it) } +
                 Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$id")) +
                 Intent(Intent.ACTION_VIEW, url)
@@ -348,7 +348,7 @@ class MainActivity : Activity() {
                 try {
                     startActivity(intent)
                 } catch (_: Exception) {
-                    // Application disparue entre-temps : rien à faire, l'utilisateur reste sur la fiche.
+                    // App gone in the meantime: nothing to do, the user stays on the details page.
                 }
             }
             return true
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val w = web
-        // Écran de réglage ouvert depuis Kinoria (« Changer de serveur », Menu) : Retour y revient sans rien changer.
+        // Setup screen opened from Kinoria (« Changer de serveur », Menu): Back returns to it without changing anything.
         if (setup != null && !connecting && event.keyCode == KeyEvent.KEYCODE_BACK && w != null && currentServer().isNotBlank()) {
             if (event.action == KeyEvent.ACTION_UP) {
                 setup?.let { root.removeView(it) }
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
                     if (customView != null) {
                         w.webChromeClient?.onHideCustomView()
                     } else {
-                        // La page peut garder la touche pour elle (fermer un menu) ; sinon page précédente, puis sortie.
+                        // The page may keep the key for itself (close a menu); otherwise previous page, then exit.
                         w.evaluateJavascript("window.kinoriaBack ? window.kinoriaBack() : false") { handled ->
                             if (handled != "true") {
                                 if (w.canGoBack()) w.goBack() else finish()
@@ -397,14 +397,14 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        // Touches multimédia traduites en raccourcis du lecteur : lecture/pause = k, avance rapide = l, retour rapide = j,
-        // chaîne + / − = Page précédente / suivante
-        // (sans effet sur le bouton sélectionné). OK reste géré par la WebView : Entrée sur un bouton, clavier sur un champ.
+        // Media keys translated into player shortcuts: play/pause = k, fast forward = l, rewind = j,
+        // channel + / − = Page Up / Page Down
+        // (no effect on the focused button). OK stays handled by the WebView: Enter on a button, keyboard on a field.
         val mapped = when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> KeyEvent.KEYCODE_K
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> KeyEvent.KEYCODE_L
             KeyEvent.KEYCODE_MEDIA_REWIND -> KeyEvent.KEYCODE_J
-            // TV en direct : chaîne + / − = page suivante / précédente (zapping dans le lecteur de la page).
+            // Live TV: channel + / − = next / previous page (channel zapping in the page's player).
             KeyEvent.KEYCODE_CHANNEL_UP -> KeyEvent.KEYCODE_PAGE_UP
             KeyEvent.KEYCODE_CHANNEL_DOWN -> KeyEvent.KEYCODE_PAGE_DOWN
             else -> null
@@ -415,8 +415,8 @@ class MainActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    // Application en arrière-plan (touche Accueil) : la page est prévenue pour enregistrer la position et couper le
-    // flux, ce qui rend la connexion du fournisseur ; au retour, le lecteur reprend où il en était.
+    // App sent to the background (Home key): the page is notified to save the position and stop the stream, which
+    // frees the provider connection; on return, the player resumes where it was.
     override fun onStop() {
         web?.evaluateJavascript("window.dispatchEvent(new Event('kinoria-hide'))", null)
         CookieManager.getInstance().flush()

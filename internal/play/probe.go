@@ -6,15 +6,15 @@ import (
 	"strings"
 )
 
-// FileInfo est ce que ffmpeg décrit du fichier au démarrage d'une conversion : la vidéo réelle (définition, HDR,
-// Dolby Vision), les pistes et la durée. Elle sert à corriger la fiche technique déclarée par la source (voir
-// Player.OnFile), souvent absente ou fausse.
+// FileInfo is what ffmpeg describes of the file when a conversion starts: the actual video (resolution, HDR,
+// Dolby Vision), the tracks and the duration. It is used to correct the technical details declared by the source (see
+// Player.OnFile), often missing or wrong.
 type FileInfo struct {
 	VideoCodec string
 	Width      int
 	Height     int
-	HDR        string // « Dolby Vision », « HDR10 », « HLG » ou vide (SDR)
-	Duration   int    // secondes
+	HDR        string // "Dolby Vision", "HDR10", "HLG" or empty (SDR)
+	Duration   int    // seconds
 	Tracks     []Track
 }
 
@@ -23,8 +23,8 @@ var (
 	videoDims   = regexp.MustCompile(`, (\d{3,5})x(\d{3,5})`)
 )
 
-// parseFile lit la description des entrées de ffmpeg (niveau « info ») : première vidéo qui n'est pas une jaquette,
-// ses données annexes (« DOVI configuration record »), les pistes et la durée.
+// parseFile reads ffmpeg's description of the inputs ("info" level): first video that is not a cover art,
+// its side data ("DOVI configuration record"), the tracks and the duration.
 func parseFile(stderr string) FileInfo {
 	f := FileInfo{Tracks: parseTracks(stderr), Duration: parseDuration(stderr)}
 	if i := strings.Index(stderr, "Output #"); i >= 0 {
@@ -58,8 +58,8 @@ func parseFile(stderr string) FileInfo {
 	return f
 }
 
-// Channels convertit une disposition de canaux décrite par ffmpeg (« 5.1(side) », « stereo », « 6 channels ») en
-// nombre de canaux (0 si inconnue).
+// Channels converts a channel layout described by ffmpeg ("5.1(side)", "stereo", "6 channels") into a
+// number of channels (0 if unknown).
 func Channels(layout string) int {
 	switch {
 	case layout == "mono":

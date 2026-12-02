@@ -22,10 +22,10 @@ export function setProfile(p: Profile | null) {
     if (p) localStorage.setItem(KEY, JSON.stringify(p));
     else localStorage.removeItem(KEY);
   } catch {
-    /* stockage indisponible : le choix vaut pour la session */
+    /* storage unavailable: the choice holds for the session */
   }
   listeners.forEach((l) => l());
-  // Langue du profil (vide : celle de l'appareil) ; sans profil, celle de l'appareil.
+  // Profile language (empty: the device's); without a profile, the device's.
   setLang(p?.lang);
 }
 

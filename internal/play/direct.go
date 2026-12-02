@@ -14,20 +14,20 @@ import (
 	"kinoria/internal/source"
 )
 
-// ServeDirect relaie le fichier tel quel, avec l'en-tête Range pour les sauts.
-// Les lecteurs natifs (AetherEngine) demandent des plages fermées « bytes=A-B » et vérifient la réponse :
-// Kinoria renvoie exactement la plage demandée, même quand le fournisseur ignore la fin, répond depuis un autre
-// octet ou en 200, et annonce toujours « Accept-Ranges: bytes » (le fournisseur y met « 0-TAILLE »).
+// ServeDirect relays the file as is, with the Range header for seeks.
+// Native players (AetherEngine) request closed ranges "bytes=A-B" and check the response:
+// Kinoria returns exactly the requested range, even when the provider ignores the end, answers from another
+// byte or with a 200, and always announces "Accept-Ranges: bytes" (the provider puts "0-SIZE" there).
 func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref) error {
 	rng := r.Header.Get("Range")
-	stream := src.Stream(t) // garde l'adresse du serveur de diffusion pour les reprises
+	stream := src.Stream(t) // keeps the streaming server address for resumes
 	resp, err := stream.Open(r.Context(), rng)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	h := resp.Header
-	slog.Debug("direct", "range", rng, "statut", resp.StatusCode, "content-range", h.Get("Content-Range"),
+	slog.Debug("direct", "range", rng, "status", resp.StatusCode, "content-range", h.Get("Content-Range"),
 		"content-length", h.Get("Content-Length"))
 
 	for _, k := range []string{"Content-Type", "Last-Modified", "ETag"} {
@@ -42,8 +42,8 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	from, to, ranged := parseRange(rng)
 	got, last, total := responseSpan(resp)
 	if ranged && from < 0 && total == 0 && resp.StatusCode == http.StatusPartialContent {
-		// « bytes=-N » (fin du fichier) : le fournisseur répond « Content-Range: bytes -N/TAILLE » avec d'autres
-		// octets. On redemande la même fin en plage explicite, maintenant que la taille est connue.
+		// "bytes=-N" (end of file): the provider answers "Content-Range: bytes -N/SIZE" with other
+		// bytes. The same end is requested again as an explicit range, now that the size is known.
 		if size := contentRangeTotal(h.Get("Content-Range")); size > 0 {
 			resp.Body.Close()
 			start := max(size+from, 0)
@@ -57,18 +57,18 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 			got, last, total = responseSpan(resp)
 		}
 	}
-	pos, end := int64(0), int64(-1) // plage à livrer (end < 0 : relais tel quel, sans reprise)
-	defer func() { body.Close() }() // le corps change à chaque reprise
+	pos, end := int64(0), int64(-1) // range to deliver (end < 0: relayed as is, no resume)
+	defer func() { body.Close() }() // the body changes at each resume
 	switch {
 	case status != http.StatusOK && status != http.StatusPartialContent:
-		// Réponse d'erreur du fournisseur : son code seulement, jamais son corps (certains serveurs y recopient
-		// l'adresse du flux, identifiants du compte compris).
+		// Error response from the provider: its status code only, never its body (some servers copy
+		// the stream address into it, account credentials included).
 		w.Header().Del("Content-Type")
 		w.Header().Del("Content-Length")
 		http.Error(w, fmt.Sprintf("le fournisseur refuse la lecture (HTTP %d)", status), status)
 		return nil
 	case total <= 0:
-		// Taille inconnue : relayée telle quelle.
+		// Unknown size: relayed as is.
 		for _, k := range []string{"Content-Length", "Content-Range"} {
 			if v := h.Get(k); v != "" {
 				w.Header().Set(k, v)
@@ -82,7 +82,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 		}
 		pos, end = 0, last
 	default:
-		if from < 0 { // suffixe « bytes=-N » : les N derniers octets
+		if from < 0 { // suffix "bytes=-N": the last N bytes
 			from, to = max(total+from, 0), total-1
 		}
 		if from >= total {
@@ -94,7 +94,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 			return fmt.Errorf("le fournisseur répond à partir de l'octet %d au lieu de %d", got, from)
 		}
 		if got < from {
-			slog.Warn("direct : le fournisseur ignore la position demandée", "range", rng, "depuis", got)
+			slog.Warn("direct: provider ignores the requested position", "range", rng, "from", got)
 			if _, err := io.CopyN(io.Discard, body, from-got); err != nil {
 				return err
 			}
@@ -119,8 +119,8 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 		}
 		return err
 	}
-	// Le fournisseur coupe parfois une réponse en cours (une seule connexion, une autre requête arrive) :
-	// on reprend là où il s'est arrêté, pour que le lecteur reçoive bien tous les octets annoncés.
+	// The provider sometimes cuts a response midway (a single connection, another request arrives):
+	// we resume where it stopped, so that the player does receive all the announced bytes.
 	for tries := 0; ; tries++ {
 		n, err := io.Copy(w, io.LimitReader(body, end-pos+1))
 		pos += n
@@ -133,9 +133,9 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 		if tries == directRetries {
 			return err
 		}
-		slog.Warn("direct : réponse du fournisseur coupée, reprise", "octet", pos, "err", err)
+		slog.Warn("direct: provider response cut, resuming", "byte", pos, "err", err)
 		RecordRelay(RelayEvent{Kind: EventVODCut})
-		body.Close() // une seule connexion : l'ancienne est fermée avant de redemander la suite
+		body.Close() // a single connection: the old one is closed before requesting the rest
 		if !resumeWait(r.Context(), tries) {
 			return nil
 		}
@@ -151,14 +151,14 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	}
 }
 
-// directRetries : reprises au plus quand le fournisseur coupe une réponse en cours.
+// directRetries: maximum resumes when the provider cuts a response midway.
 const directRetries = 5
 
-// resumeBackoff : attente avant la reprise n° tries (0, 1…) d'une réponse coupée : le fournisseur libère la connexion
-// coupée avant d'accepter la suivante.
+// resumeBackoff: wait before resume number tries (0, 1…) of a cut response: the provider frees the cut
+// connection before accepting the next one.
 var resumeBackoff = []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
 
-// resumeWait attend avant une reprise ; faux si la lecture a été abandonnée entre-temps.
+// resumeWait waits before a resume; false if playback was abandoned in the meantime.
 func resumeWait(ctx context.Context, tries int) bool {
 	select {
 	case <-ctx.Done():
@@ -168,8 +168,8 @@ func resumeWait(ctx context.Context, tries int) bool {
 	}
 }
 
-// parseRange lit une plage simple « bytes=A-B », « bytes=A- » (to = -1) ou « bytes=-N » (from = -N, to = -1).
-// ok est faux sans en-tête, pour plusieurs plages ou une valeur illisible.
+// parseRange reads a simple range "bytes=A-B", "bytes=A-" (to = -1) or "bytes=-N" (from = -N, to = -1).
+// ok is false without a header, for several ranges or an unreadable value.
 func parseRange(h string) (from, to int64, ok bool) {
 	s, found := strings.CutPrefix(strings.TrimSpace(h), "bytes=")
 	if !found || strings.Contains(s, ",") {
@@ -201,8 +201,8 @@ func parseRange(h string) (from, to int64, ok bool) {
 	return from, to, true
 }
 
-// responseSpan rend la plage réellement envoyée par le fournisseur (premier et dernier octet) et la taille totale
-// (0 si inconnue). Une réponse 200 couvre le fichier entier, même quand le fournisseur y joint un Content-Range.
+// responseSpan returns the range actually sent by the provider (first and last byte) and the total size
+// (0 if unknown). A 200 response covers the whole file, even when the provider adds a Content-Range to it.
 func responseSpan(resp *http.Response) (first, last, total int64) {
 	length, _ := strconv.ParseInt(resp.Header.Get("Content-Length"), 10, 64)
 	cr := resp.Header.Get("Content-Range")

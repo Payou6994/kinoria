@@ -1,4 +1,4 @@
-// Kinoria TV : application Android (Fire TV, Android TV) qui affiche l'interface du serveur Kinoria en plein écran.
+// Kinoria TV: Android app (Fire TV, Android TV) that shows the Kinoria server interface full screen.
 pluginManagement {
     repositories {
         google()

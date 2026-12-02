@@ -8,26 +8,26 @@ import (
 	"time"
 )
 
-// Avec une source Xtream, le fournisseur publie souvent le même film plusieurs fois (catégories « 4K », « VOSTFR »,
-// de genre…). Kinoria regroupe ces publications en un seul titre (clé d'identité titles.ident) et garde chacune dans
-// streams : ce sont les versions proposées à la lecture. Ma liste et la progression ne pointent que vers titles.id.
+// With an Xtream source, the provider often publishes the same movie several times ("4K", "VOSTFR",
+// genre categories…). Kinoria groups these publications into a single title (identity key titles.ident) and keeps each one in
+// streams: these are the versions offered for playback. My List and progress only point to titles.id.
 
 const streamsSchema = `CREATE TABLE IF NOT EXISTS streams (
 	kind        TEXT    NOT NULL,             -- movie | series
-	stream_key  INTEGER NOT NULL,             -- stream_id (film) ou series_id (série) chez la source
+	stream_key  INTEGER NOT NULL,             -- stream_id (movie) or series_id (series) at the source
 	title_id    INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
-	name        TEXT    NOT NULL DEFAULT '',  -- nom brut chez le fournisseur
-	category    TEXT    NOT NULL DEFAULT '',  -- nom de la catégorie du fournisseur
+	name        TEXT    NOT NULL DEFAULT '',  -- raw name at the provider
+	category    TEXT    NOT NULL DEFAULT '',  -- provider category name
 	container   TEXT    NOT NULL DEFAULT '',
-	tags        TEXT    NOT NULL DEFAULT '',  -- étiquettes retirées du nom (4K, VOSTFR…), séparées par des virgules
+	tags        TEXT    NOT NULL DEFAULT '',  -- labels removed from the name (4K, VOSTFR…), comma-separated
 	added_at    INTEGER NOT NULL DEFAULT 0,
-	modified_at INTEGER NOT NULL DEFAULT 0,   -- séries : last_modified (relire les épisodes s'il change)
-	tech        TEXT    NOT NULL DEFAULT '',  -- fiche technique en cache (JSON)
+	modified_at INTEGER NOT NULL DEFAULT 0,   -- series: last_modified (reread the episodes if it changes)
+	tech        TEXT    NOT NULL DEFAULT '',  -- cached technical sheet (JSON)
 	seen_at     INTEGER NOT NULL,
 	PRIMARY KEY (kind, stream_key)
 )`
 
-// Stream est une publication d'un titre chez la source.
+// Stream is a publication of a title at the source.
 type Stream struct {
 	Kind       string `json:"-"`
 	Key        int64  `json:"key"`
@@ -41,20 +41,20 @@ type Stream struct {
 	Tech       string `json:"-"`
 }
 
-// Group est un titre et ses publications, tel que la synchro l'a regroupé.
+// Group is a title and its publications, as grouped by the sync.
 type Group struct {
-	Title   Title // Ident obligatoire ; SourceID = plus petite clé de flux (stable d'une synchro à l'autre)
+	Title   Title // Ident required; SourceID = smallest stream key (stable from one sync to the next)
 	Streams []Stream
 }
 
-// UpsertGroups enregistre des titres regroupés par clé d'identité et leurs flux, et marque leur présence (seen_at).
+// UpsertGroups saves titles grouped by identity key and their streams, and marks their presence (seen_at).
 func (s *Store) UpsertGroups(ctx context.Context, groups []Group, seen time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	// La clé source_id d'un titre peut passer à un autre titre quand les regroupements changent : on la libère d'abord.
+	// A title's source_id key can move to another title when groupings change: it is freed first.
 	free, err := tx.PrepareContext(ctx, `UPDATE titles SET source_id = -id WHERE kind = ? AND source_id = ? AND ident <> ?`)
 	if err != nil {
 		return err
@@ -118,7 +118,7 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 	return tx.Commit()
 }
 
-// PurgeStreams supprime les flux d'un type absents de la dernière synchro complète.
+// PurgeStreams deletes the streams of a type missing from the last full sync.
 func (s *Store) PurgeStreams(ctx context.Context, kind string, before time.Time) (int64, error) {
 	r, err := s.db.ExecContext(ctx, `DELETE FROM streams WHERE kind = ? AND seen_at < ?`, kind, before.Unix())
 	if err != nil {
@@ -127,14 +127,14 @@ func (s *Store) PurgeStreams(ctx context.Context, kind string, before time.Time)
 	return r.RowsAffected()
 }
 
-// StaleCount compte les titres d'un type et ceux qu'une purge supprimerait (absents depuis before).
+// StaleCount counts the titles of a type and those a purge would delete (missing since before).
 func (s *Store) StaleCount(ctx context.Context, kind string, before time.Time) (total, stale int, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(seen_at < ?), 0) FROM titles WHERE kind = ?`,
 		before.Unix(), kind).Scan(&total, &stale)
 	return total, stale, err
 }
 
-// Streams renvoie les publications d'un titre, de la plus petite clé à la plus grande.
+// Streams returns a title's publications, from the smallest key to the largest.
 func (s *Store) Streams(ctx context.Context, titleID int64) ([]Stream, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT kind, stream_key, title_id, name, category, container, tags, added_at, modified_at, tech
 FROM streams WHERE title_id = ? ORDER BY stream_key`, titleID)
@@ -154,7 +154,7 @@ FROM streams WHERE title_id = ? ORDER BY stream_key`, titleID)
 	return out, rows.Err()
 }
 
-// StreamEpisodes renvoie les épisodes en cache (JSON) d'une publication de série et leur date d'enregistrement.
+// StreamEpisodes returns the cached episodes (JSON) of a series publication and their save date.
 func (s *Store) StreamEpisodes(ctx context.Context, key int64) (string, time.Time, error) {
 	var v string
 	var at int64
@@ -165,14 +165,14 @@ func (s *Store) StreamEpisodes(ctx context.Context, key int64) (string, time.Tim
 	return v, time.Unix(at, 0), nil
 }
 
-// SetStreamEpisodes met en cache les épisodes (JSON) d'une publication de série.
+// SetStreamEpisodes caches the episodes (JSON) of a series publication.
 func (s *Store) SetStreamEpisodes(ctx context.Context, key int64, episodes string, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE streams SET episodes = ?, episodes_at = ? WHERE kind = 'series' AND stream_key = ?`, episodes, at.Unix(), key)
 	return err
 }
 
-// StreamTech renvoie le titre d'une publication et sa fiche technique en cache (JSON, vide si inconnue).
-// ok est faux si la publication est inconnue.
+// StreamTech returns a publication's title and its cached technical sheet (JSON, empty if unknown).
+// ok is false if the publication is unknown.
 func (s *Store) StreamTech(ctx context.Context, kind string, key int64) (titleID int64, tech string, ok bool, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT title_id, tech FROM streams WHERE kind = ? AND stream_key = ?`, kind, key).Scan(&titleID, &tech)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -181,13 +181,13 @@ func (s *Store) StreamTech(ctx context.Context, kind string, key int64) (titleID
 	return titleID, tech, err == nil, err
 }
 
-// SetStreamTech met en cache la fiche technique d'un flux.
+// SetStreamTech caches a stream's technical sheet.
 func (s *Store) SetStreamTech(ctx context.Context, kind string, key int64, tech string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE streams SET tech = ? WHERE kind = ? AND stream_key = ?`, tech, kind, key)
 	return err
 }
 
-// CategoryCounts compte, par catégorie du fournisseur, les titres importés d'un type (une catégorie exclue vaut 0).
+// CategoryCounts counts, per provider category, the imported titles of a type (an excluded category counts 0).
 func (s *Store) CategoryCounts(ctx context.Context, kind string) (map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT category, count(DISTINCT title_id) FROM streams WHERE kind = ? GROUP BY category`, kind)
 	if err != nil {
@@ -206,9 +206,9 @@ func (s *Store) CategoryCounts(ctx context.Context, kind string) (map[string]int
 	return out, rows.Err()
 }
 
-// DropStreams retire des publications écartées volontairement (catégories ou genres exclus par l'administrateur), puis
-// les titres regroupés qui n'ont plus aucune publication. Contrairement à la purge de fin de synchro, ces suppressions
-// sont voulues : elles ne passent pas par le garde-fou contre les disparitions massives. Renvoie le nombre de titres retirés.
+// DropStreams removes publications deliberately filtered out (categories or genres excluded by the administrator), then
+// the grouped titles that have no publication left. Unlike the end-of-sync purge, these deletions
+// are intentional: they bypass the safeguard against mass disappearances. Returns the number of titles removed.
 func (s *Store) DropStreams(ctx context.Context, kind string, keys []int64) (int64, error) {
 	if len(keys) == 0 {
 		return 0, nil

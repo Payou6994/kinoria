@@ -1,7 +1,7 @@
 package api
 
-// messagesEN : messages du serveur (texte français exact, sans espace autour) → anglais. Voir i18n.go.
-// Les textes viennent de internal/api et des erreurs des autres paquets qui remontent jusqu'à l'interface.
+// messagesEN: server messages (exact French text, without surrounding spaces) → English. See i18n.go.
+// The texts come from internal/api and from errors of other packages that reach the UI.
 var messagesEN = map[string]string{
 	"chaîne HLS illisible":                                      "unreadable HLS channel",
 	"ffmpeg absent : chaînes HLS de la liste M3U illisibles":    "ffmpeg missing: HLS channels of the M3U playlist cannot be read",
@@ -20,7 +20,7 @@ var messagesEN = map[string]string{
 	"source de ce flux absente ou hors service":                 "this stream's source is missing or disabled",
 	"pas de fiche technique dans une liste M3U":                 "no technical details in an M3U playlist",
 	"pas de séries dans une liste M3U":                          "no series in an M3U playlist",
-	// Requêtes et accès
+	// Requests and access
 	"erreur interne":              "internal error",
 	"JSON invalide":               "invalid JSON",
 	"id invalide":                 "invalid id",
@@ -38,7 +38,7 @@ var messagesEN = map[string]string{
 	"valeur invalide":                                 "invalid value",
 	"déjà existant":                                   "already exists",
 
-	// Comptes, profils, invitations, sauvegarde
+	// Accounts, profiles, invitations, backup
 	"ce nom de profil est déjà pris":                                                            "this profile name is already taken",
 	"nom invalide (1 à 30 caractères) ou langue inconnue":                                       "invalid name (1 to 30 characters) or unknown language",
 	"mot de passe actuel incorrect":                                                             "current password is incorrect",
@@ -54,7 +54,7 @@ var messagesEN = map[string]string{
 	"ce fichier n'est pas une sauvegarde de Kinoria (ou elle ne contient aucun administrateur)": "this file is not a Kinoria backup (or it has no admin)",
 	"lectures simultanées : entre 0 (sans limite propre) et 20":                                 "simultaneous streams: between 0 (no own limit) and 20",
 
-	// Réglages et assistant
+	// Settings and wizard
 	"aucune source n'est configurée":                                         "no source is configured",
 	"une synchronisation est déjà en cours":                                  "a sync is already running",
 	"URL Xtream invalide (http://hôte:port attendu)":                         "invalid Xtream URL (http://host:port expected)",
@@ -70,10 +70,10 @@ var messagesEN = map[string]string{
 	"clé TMDb valide":  "TMDb key is valid",
 	"actif":            "active",
 	"essai":            "trial",
-	"connexion":        "login", // action Xtream par défaut (« xtream connexion : … »)
+	"connexion":        "login", // default Xtream action ("xtream connexion : …")
 	"toutes les connexions du fournisseur sont occupées": "all provider connections are in use",
 
-	// Synchronisation
+	// Sync
 	"chaînes":              "channels",
 	"guide des programmes": "TV guide",
 	"aucun titre reçu pour « films » : catalogue conservé":  "no titles received for movies: catalog kept",
@@ -81,12 +81,12 @@ var messagesEN = map[string]string{
 	"aucune chaîne reçue : liste des chaînes conservée":     "no channels received: channel list kept",
 	"guide des programmes : adresse invalide":               "TV guide: invalid address",
 
-	// Matériel
+	// Hardware
 	"détection en cours": "detecting…",
 	"par défaut":         "default",
 	"ce fichier doit être converti, mais ffmpeg n'est pas installé sur le serveur": "this file needs converting, but ffmpeg is not installed on the server",
 
-	// Lecture
+	// Playback
 	"la lecture des séries arrive avec les épisodes":                  "series playback comes with episodes",
 	"cette source ne propose pas la TV en direct":                     "this source doesn't offer live TV",
 	"ce titre n'est pas une série":                                    "this title is not a series",
@@ -112,7 +112,7 @@ var messagesEN = map[string]string{
 	"Essayez Edge, ou Chrome à jour (avec le décodage matériel du HEVC).":                                         "Try Edge, or up-to-date Chrome (with hardware HEVC decoding).",
 	"Essayez Safari, Edge ou Chrome à jour.":                                                                      "Try Safari, Edge or up-to-date Chrome.",
 
-	// Rangées de l'accueil et des pages Films / Séries
+	// Rows of the home page and of the Movies / Series pages
 	"Nouveaux films":              "New movies",
 	"Nouvelles séries":            "New series",
 	"Films sortis récemment":      "Recently released movies",
@@ -133,12 +133,12 @@ var messagesEN = map[string]string{
 	"Films les mieux notés":       "Top rated movies",
 	"Séries les mieux notées":     "Top rated series",
 
-	// Versions d'un film
+	// Versions of a movie
 	"Version standard": "Standard version",
 }
 
-// patternsEN : messages à valeurs variables (expression régulière sur le texte entier, groupes $1, $2… traduits à
-// leur tour). L'ordre compte : les messages complets avant les fragments qu'ils contiennent.
+// patternsEN: messages with variable values (regular expression on the whole text, groups $1, $2… translated in
+// turn). Order matters: complete messages before the fragments they contain.
 var patternsEN = []patternEN{
 	pattern(`(\d+) entrées dans la liste`, "$1 entries in the playlist"),
 	pattern(`liste M3U injoignable \((.+)\)`, "M3U playlist unreachable ($1)"),
@@ -146,7 +146,7 @@ var patternsEN = []patternEN{
 	pattern(`flux M3U injoignable \((.+)\)`, "M3U stream unreachable ($1)"),
 	pattern(`flux M3U : HTTP (\d+)`, "M3U stream: HTTP $1"),
 	pattern(`le fournisseur refuse la lecture \(HTTP (\d+)\)`, "the provider refused playback (HTTP $1)"),
-	// Lecture : conversion, limites, connexions occupées
+	// Playback: conversion, limits, busy connections
 	pattern(`La conversion a échoué : (.+)`, "Conversion failed: $1"),
 	pattern(`La conversion s'est arrêtée avant le premier segment\. (.+)`, "The conversion stopped before the first segment. $1"),
 	pattern(`découpage HLS : (.+)`, "HLS segmenting: $1"),
@@ -168,7 +168,7 @@ var patternsEN = []patternEN{
 	pattern(`la chaîne (.+)`, "the channel $1"),
 	pattern(`envoi de la sauvegarde interrompu : (.+)`, "backup upload interrupted: $1"),
 
-	// Matériel (transcodage VAAPI)
+	// Hardware (VAAPI transcoding)
 	pattern(`(.+) absent : ajoutez « devices: \[/dev/dri:/dev/dri\] » au conteneur`,
 		"$1 missing: add “devices: [/dev/dri:/dev/dri]” to the container"),
 	pattern(`(.+) inaccessible \((.+)\) : ajoutez « group_add: \["(\d+)"\] » au conteneur`,
@@ -177,7 +177,7 @@ var patternsEN = []patternEN{
 	pattern(`encodage H\.264 VAAPI impossible : (.+)`, "VAAPI H.264 encoding failed: $1"),
 	pattern(`décodage HEVC 10 bits par le GPU impossible \(pilote (.+?) : (.+)\)`, "GPU HEVC 10-bit decoding failed (driver $1: $2)"),
 
-	// Compte Xtream (tableau de bord, test de l'assistant)
+	// Xtream account (dashboard, wizard test)
 	pattern(`identifiants Xtream refusés ou compte inactif \(statut : (.+)\)`, "Xtream credentials rejected or account inactive (status: $1)"),
 	pattern(`compte (.+)`, "account $1"),
 	pattern(`expire le (\d{2})/(\d{2})/(\d{4})`, "expires $1/$2/$3"),
@@ -187,11 +187,11 @@ var patternsEN = []patternEN{
 	pattern(`xtream (\S+) : (.+)`, "xtream $1: $2"),
 	pattern(`lecture Xtream : HTTP (\d+)`, "Xtream playback: HTTP $1"),
 
-	// Réglages : règles de versions
+	// Settings: version rules
 	pattern(`règle (\d+) : « motif=ÉTIQUETTE » attendu`, "rule $1: “pattern=LABEL” expected"),
 	pattern(`règle (\d+) : motif invalide \((.+)\)`, "rule $1: invalid pattern ($2)"),
 
-	// Synchronisation, guide des programmes, TMDb
+	// Sync, program guide, TMDb
 	pattern(`(\d+) films sur (\d+) ont disparu chez le fournisseur : suppression suspendue par prudence`,
 		"$1 of $2 movies are gone from the provider: deletion held back as a precaution"),
 	pattern(`(\d+) séries sur (\d+) ont disparu chez le fournisseur : suppression suspendue par prudence`,
@@ -209,12 +209,12 @@ var patternsEN = []patternEN{
 	pattern(`tendance (\S+) : (.+)`, "trending $1: $2"),
 	pattern(`TMDb : HTTP (\d+)`, "TMDb: HTTP $1"),
 
-	// Pages Films / Séries et versions d'un film
+	// Movies / Series pages and versions of a movie
 	pattern(`Films · (.+)`, "Movies · $1"),
 	pattern(`Séries · (.+)`, "Series · $1"),
 	pattern(`Version standard · (.+)`, "Standard version · $1"),
 	pattern(`(.*)stéréo(.*)`, "$1stereo$2"),
 	pattern(`(.*?)(\d+) canaux(.*)`, "$1$2 channels$3"),
-	// Listes « a · b · c » (résumé du compte, libellés) : chaque partie traduite à part.
+	// "a · b · c" lists (account summary, labels): each part translated separately.
 	pattern(`(.+?) · (.+)`, "$1 · $2"),
 }

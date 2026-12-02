@@ -9,8 +9,8 @@ import (
 	"strconv"
 )
 
-// Recommendations renvoie les ids TMDb des titres recommandés pour un titre (« parce que vous avez regardé… »,
-// ticket #25), dans l'ordre de TMDb : deux pages, une quarantaine de titres.
+// Recommendations returns the TMDb ids of the titles recommended for a title ("because you watched…",
+// ticket #25), in TMDb's order: two pages, about forty titles.
 func (c *Client) Recommendations(ctx context.Context, kind, id string) ([]string, error) {
 	media := "movie"
 	if kind == "series" {

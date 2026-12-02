@@ -8,12 +8,12 @@ import (
 	"strings"
 )
 
-// Messages du serveur en anglais (ticket #20). Les messages sont écrits en français dans le code ; l'interface envoie
-// sa langue (en-tête Accept-Language des appels /api). En anglais, translated traduit le corps des réponses d'erreur
-// en texte (http.Error) d'après messagesEN (texte exact) puis patternsEN (messages à valeurs variables) ; un message
-// absent des deux reste en français. Les textes lisibles des réponses JSON passent par tr.
+// Server messages in English (ticket #20). Messages are written in French in the code; the UI sends its language
+// (Accept-Language header of /api calls). In English, translated translates the body of plain-text error
+// responses (http.Error) using messagesEN (exact text) then patternsEN (messages with variable values); a message
+// missing from both stays in French. Readable texts in JSON responses go through tr.
 
-// lang : langue demandée par l'interface (en ; fr par défaut). Seule la première langue de l'en-tête compte.
+// lang: language requested by the UI (en; fr by default). Only the first language of the header counts.
 func lang(r *http.Request) string {
 	h := strings.ToLower(strings.TrimSpace(r.Header.Get("Accept-Language")))
 	if strings.HasPrefix(h, "en") {
@@ -22,7 +22,7 @@ func lang(r *http.Request) string {
 	return "fr"
 }
 
-// tr : texte lisible d'une réponse JSON dans la langue de la requête.
+// tr: readable text of a JSON response in the request's language.
 func tr(r *http.Request, fr string) string {
 	if lang(r) != "en" {
 		return fr
@@ -30,7 +30,7 @@ func tr(r *http.Request, fr string) string {
 	return translateEN(fr)
 }
 
-// translateEN : traduction anglaise d'un message (texte exact, puis modèles), sinon le français.
+// translateEN: English translation of a message (exact text, then patterns), otherwise the French.
 func translateEN(fr string) string {
 	msg := strings.TrimSpace(fr)
 	if en, ok := messagesEN[msg]; ok {
@@ -48,7 +48,7 @@ func translateEN(fr string) string {
 	return fr
 }
 
-// translatePart : partie variable d'un message, traduite en gardant les espaces qui l'entourent.
+// translatePart: variable part of a message, translated while keeping the surrounding spaces.
 func translatePart(s string) string {
 	core := strings.TrimSpace(s)
 	if core == "" {
@@ -60,14 +60,14 @@ func translatePart(s string) string {
 
 type patternEN struct {
 	re *regexp.Regexp
-	en string // $1, $2… : parties variables (traduites à leur tour si elles sont connues)
+	en string // $1, $2…: variable parts (translated in turn if they are known)
 }
 
-// pattern : le motif couvre tout le message, retours à la ligne compris (sortie d'erreur de ffmpeg).
+// pattern: the regexp covers the whole message, line breaks included (ffmpeg error output).
 func pattern(re, en string) patternEN { return patternEN{regexp.MustCompile("(?s)^" + re + "$"), en} }
 
-// translated : en anglais, traduit le corps des réponses d'erreur en texte. Les réponses réussies (flux vidéo
-// compris) passent sans être retenues.
+// translated: in English, translates the body of plain-text error responses. Successful responses (video
+// streams included) pass through without being held.
 func translated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if lang(r) != "en" {
@@ -83,7 +83,7 @@ func translated(next http.Handler) http.Handler {
 type trWriter struct {
 	http.ResponseWriter
 	status  int
-	holding bool // réponse d'erreur en texte : corps retenu pour être traduit
+	holding bool // plain-text error response: body held to be translated
 	buf     bytes.Buffer
 }
 
@@ -122,7 +122,7 @@ func (w *trWriter) finish() {
 	_, _ = w.ResponseWriter.Write([]byte(body))
 }
 
-// Unwrap : http.ResponseController (vidage des flux, délais) atteint l'écrivain d'origine.
+// Unwrap: http.ResponseController (stream flushing, deadlines) reaches the original writer.
 func (w *trWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *trWriter) Flush() {

@@ -1,4 +1,4 @@
-/** Textes communs à plusieurs écrans. */
+/** Texts shared by several screens. */
 export const common: Record<string, string> = {
   "Annuler": "Cancel",
   "Enregistrer": "Save",

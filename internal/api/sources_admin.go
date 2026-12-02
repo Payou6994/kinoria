@@ -15,15 +15,15 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// Administration des sources (plusieurs fournisseurs, ticket #28). La source n° 1 est le compte réglé dans « Serveur »
-// (assistant de premier démarrage) ; ici on ajoute, modifie, ordonne et retire les sources supplémentaires. Les mots
-// de passe ne sont jamais renvoyés.
+// Source administration (several providers, ticket #28). Source no. 1 is the account set in "Serveur"
+// (first-run wizard); here the extra sources are added, edited, ordered and removed. Passwords are never
+// returned.
 
 type providerView struct {
 	ID          int64  `json:"id"`
 	Kind        string `json:"kind"`
 	Name        string `json:"name"`
-	Host        string `json:"host"` // hôte seulement (une adresse M3U peut contenir des identifiants)
+	Host        string `json:"host"` // host only (an M3U address can contain credentials)
 	URL         string `json:"url,omitempty"`
 	Username    string `json:"username,omitempty"`
 	PasswordSet bool   `json:"passwordSet"`
@@ -33,8 +33,8 @@ type providerView struct {
 	Primary     bool   `json:"primary"`
 	Titles      int    `json:"titles"`
 	Channels    int    `json:"channels"`
-	Account     string `json:"account,omitempty"` // état du compte (Xtream), sinon vide
-	Error       string `json:"error,omitempty"`   // compte injoignable
+	Account     string `json:"account,omitempty"` // account status (Xtream), otherwise empty
+	Error       string `json:"error,omitempty"`   // account unreachable
 }
 
 func hostOf(raw string) string {
@@ -44,7 +44,7 @@ func hostOf(raw string) string {
 	return ""
 }
 
-// adminSources : GET /api/admin/sources — sources dans l'ordre de préférence.
+// adminSources: GET /api/admin/sources — sources in order of preference.
 func (s *Server) adminSources(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	set := s.app.Settings()
@@ -93,13 +93,13 @@ type sourceInput struct {
 	Name       string `json:"name"`
 	URL        string `json:"url"`
 	Username   string `json:"username"`
-	Password   string `json:"password"` // vide : inchangé (même serveur seulement)
+	Password   string `json:"password"` // empty: unchanged (same server only)
 	UserAgent  string `json:"userAgent"`
 	MaxStreams int    `json:"maxStreams"`
 	Enabled    *bool  `json:"enabled"`
 }
 
-// validSource vérifie une source avant de l'enregistrer.
+// validSource checks a source before saving it.
 func validSource(x store.ExtraSource) error {
 	if x.Kind != "xtream" && x.Kind != "m3u" {
 		return errors.New("sorte de source inconnue (xtream ou m3u)")
@@ -120,7 +120,7 @@ func validSource(x store.ExtraSource) error {
 	return nil
 }
 
-// createSource : POST /api/admin/sources — ajoute une source (placée en dernier), puis synchronise.
+// createSource: POST /api/admin/sources — adds a source (placed last), then syncs.
 func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	var in sourceInput
 	if !readJSON(w, r, &in) {
@@ -143,7 +143,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]int64{"id": id})
 }
 
-// updateSource : PUT /api/admin/sources/{sid} — modifie une source supplémentaire.
+// updateSource: PUT /api/admin/sources/{sid} — edits an extra source.
 func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("sid"), 10, 64)
 	if err != nil || id <= 1 {
@@ -172,7 +172,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	if in.Password != "" {
 		x.Password = in.Password
 	} else if !app.SameXtreamHost(cur.URL, x.URL) {
-		// Le mot de passe enregistré ne part que vers le serveur pour lequel il a été donné.
+		// The stored password is only sent to the server it was given for.
 		http.Error(w, app.ErrPasswordForOtherHost.Error(), http.StatusBadRequest)
 		return
 	}
@@ -188,7 +188,7 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// deleteSource : DELETE /api/admin/sources/{sid} — retire une source supplémentaire et ce qui vient d'elle.
+// deleteSource: DELETE /api/admin/sources/{sid} — removes an extra source and what comes from it.
 func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("sid"), 10, 64)
 	if err != nil || id <= 1 {
@@ -204,7 +204,7 @@ func (s *Server) deleteSource(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// moveSource : POST /api/admin/sources/{sid}/move {delta: -1|1} — change l'ordre de préférence.
+// moveSource: POST /api/admin/sources/{sid}/move {delta: -1|1} — changes the order of preference.
 func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("sid"), 10, 64)
 	if err != nil {
@@ -239,7 +239,7 @@ func (s *Server) moveSource(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// sourcesChanged recrée les clients des sources et relance une synchro.
+// sourcesChanged recreates the source clients and restarts a sync.
 func (s *Server) sourcesChanged(ctx context.Context, w http.ResponseWriter) {
 	if err := s.app.ReloadSources(ctx); err != nil {
 		fail(w, err)
@@ -248,7 +248,7 @@ func (s *Server) sourcesChanged(ctx context.Context, w http.ResponseWriter) {
 	s.app.WakeSync()
 }
 
-// testSource : POST /api/admin/test/source — essaie une source avant de l'enregistrer (compte Xtream ou liste M3U).
+// testSource: POST /api/admin/test/source — tries a source before saving it (Xtream account or M3U list).
 func (s *Server) testSource(w http.ResponseWriter, r *http.Request) {
 	var in sourceInput
 	if !readJSON(w, r, &in) {

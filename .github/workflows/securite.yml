@@ -1,7 +1,7 @@
 name: securite
 
-# Vérifications de sécurité : à chaque pull request, à chaque fusion sur main et chaque lundi (nouvelles failles
-# publiées sur des dépendances inchangées).
+# Security checks: on every pull request, every merge into main and every Monday (new vulnerabilities published for
+# unchanged dependencies).
 on:
   pull_request:
   push:
@@ -26,18 +26,18 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # Le binaire embarque web/dist : un dossier vide suffit pour compiler.
+      # The binary embeds web/dist: an empty folder is enough to compile.
       - run: mkdir -p web/dist && touch web/dist/index.html
-      - name: Failles connues dans le code et les dépendances (govulncheck)
+      - name: Known vulnerabilities in code and dependencies (govulncheck)
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./...
-      - name: Analyse statique de sécurité (gosec)
+      - name: Security static analysis (gosec)
         run: |
           go install github.com/securego/gosec/v2/cmd/gosec@latest
-          # G104 (erreur ignorée, gravité faible) exclu : il s'agit de fermetures de réponses et de requêtes, sans risque.
+          # G104 (unhandled error, low severity) excluded: these are response and request closes, harmless.
           gosec -quiet -exclude-generated -exclude-dir=web -exclude=G104 ./...
-      - name: Analyse statique générale (staticcheck)
+      - name: General static analysis (staticcheck)
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@latest
           staticcheck ./...
@@ -52,7 +52,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Failles des dépendances embarquées dans le front
+      - name: Vulnerabilities in dependencies shipped in the front end
         working-directory: web
         run: npm audit --omit=dev --audit-level=high
 
@@ -62,20 +62,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # tout l'historique : un secret effacé depuis reste exposé
-      - name: Recherche de secrets dans le code et l'historique
+          fetch-depth: 0 # full history: a secret deleted since remains exposed
+      - name: Search for secrets in code and history
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact --no-banner -v
 
   image:
     name: Image Docker (Trivy)
-    # Construction de l'image : après fusion sur main et chaque lundi, pas à chaque pull request (minutes GitHub).
+    # Image build: after a merge into main and every Monday, not on every pull request (GitHub minutes).
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Construction de l'image (sans publication)
+      - name: Build the image (not published)
         run: docker build -t kinoria:scan .
-      - name: Failles corrigées connues dans l'image (graves et critiques)
+      - name: Known fixed vulnerabilities in the image (high and critical)
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kinoria:scan

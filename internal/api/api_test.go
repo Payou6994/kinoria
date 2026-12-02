@@ -61,7 +61,7 @@ func (c *client) do(method, path, body string) (int, string) {
 func expect(t *testing.T, what string, code, want int, body string) {
 	t.Helper()
 	if code != want {
-		t.Fatalf("%s : HTTP %d (attendu %d) %s", what, code, want, body)
+		t.Fatalf("%s: HTTP %d (want %d) %s", what, code, want, body)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestAuthFlow(t *testing.T) {
 	code, body = admin.do("GET", "/api/setup", "")
 	expect(t, "état setup", code, 200, body)
 	if !strings.Contains(body, `"needed":true`) {
-		t.Fatalf("setup attendu : %s", body)
+		t.Fatalf("setup expected: %s", body)
 	}
 	code, body = admin.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`)
 	expect(t, "setup", code, 201, body)
@@ -86,21 +86,21 @@ func TestAuthFlow(t *testing.T) {
 	code, body = admin.do("GET", "/api/admin/settings", "")
 	expect(t, "réglages", code, 200, body)
 	if strings.Contains(body, "secret") || !strings.Contains(body, `"xtreamPasswordSet":true`) {
-		t.Fatalf("les secrets ne doivent pas sortir : %s", body)
+		t.Fatalf("secrets must not leak: %s", body)
 	}
 	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"pas une url","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
 	expect(t, "URL invalide", code, 400, body)
-	// Autre serveur sans mot de passe : le mot de passe enregistré n'y part pas.
+	// Another server without a password: the stored password is not sent there.
 	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","tmdbLanguage":"fr-FR","syncIntervalMinutes":360}`)
 	expect(t, "autre serveur sans mot de passe", code, 400, body)
 	code, body = admin.do("POST", "/api/admin/test/xtream", `{"url":"http://autre:8080","user":"u","password":""}`)
 	if strings.Contains(body, `"ok":true`) || !strings.Contains(body, "mot de passe") {
-		t.Fatalf("test d'un autre serveur avec le mot de passe enregistré : %d %s", code, body)
+		t.Fatalf("testing another server with the stored password: %d %s", code, body)
 	}
 	code, body = admin.do("PUT", "/api/admin/settings", `{"xtreamUrl":"http://autre:8080/","xtreamUser":"u","xtreamPassword":"nouveau","tmdbLanguage":"fr-FR","syncIntervalMinutes":360,"excludeGenres":["Talk"]}`)
 	expect(t, "réglages valides", code, 200, body)
 	if !strings.Contains(body, `"xtreamUrl":"http://autre:8080"`) || !strings.Contains(body, `"tmdbKeySet":true`) {
-		t.Fatalf("secret effacé ou URL non normalisée : %s", body)
+		t.Fatalf("secret erased or URL not normalized: %s", body)
 	}
 
 	code, body = admin.do("POST", "/api/admin/users", `{"username":"bob","password":"motdepasse2"}`)
@@ -119,7 +119,7 @@ func TestAuthFlow(t *testing.T) {
 	expect(t, "profil d'un autre compte", code, 404, body)
 	code, body = bob.do("GET", "/api/profiles", "")
 	if code != 200 || strings.Contains(body, "Jérémy") {
-		t.Fatalf("profils d'un autre compte visibles : %d %s", code, body)
+		t.Fatalf("another account's profiles visible: %d %s", code, body)
 	}
 
 	req, _ := http.NewRequest("POST", srv.URL+"/api/logout", nil)
@@ -143,11 +143,11 @@ func TestAuthFlow(t *testing.T) {
 	expect(t, "après déconnexion", code, 401, body)
 }
 
-// Titres des rangées et des grilles allégés : ni distribution, ni réalisateurs, ni résumé.
+// Titles in rows and grids are trimmed: no cast, no directors, no overview.
 func TestLightTitles(t *testing.T) {
 	items := []store.Title{{Name: "A", Description: "résumé", Cast: []string{"X"}, Directors: []string{"Y"}, Trailer: "abc", Genres: "Drame"}}
 	light(items)
 	if items[0].Description != "" || items[0].Cast != nil || items[0].Directors != nil || items[0].Trailer != "abc" || items[0].Genres != "Drame" {
-		t.Fatalf("titre allégé : %+v", items[0])
+		t.Fatalf("trimmed title: %+v", items[0])
 	}
 }

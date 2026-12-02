@@ -8,8 +8,8 @@ import (
 	"kinoria/internal/play"
 )
 
-// subsParam lit ?sid= (session de sous-titres choisie par le lecteur) pour une conversion ; la session est liée au
-// compte et au film ou à l'épisode, seuls autorisés à en lire les répliques.
+// subsParam reads ?sid= (subtitle session chosen by the player) for a conversion; the session is tied to the
+// account and to the movie or episode, the only ones allowed to read its cues.
 func subsParam(r *http.Request, title, episode int64) play.Subs {
 	sid := r.URL.Query().Get("sid")
 	if !play.ValidSID(sid) {
@@ -22,9 +22,9 @@ func subsOwner(r *http.Request, title, episode int64) string {
 	return fmt.Sprintf("%d:%d:%d", currentUser(r).ID, title, episode)
 }
 
-// subtitles : GET /api/titles/{id}/subtitles et /api/titles/{id}/episodes/{eid}/subtitles?sid=&track=&from=
-// Répliques de la piste track extraites pendant la conversion en cours (aucun appel au fournisseur), à partir de la
-// from-ième. done : la conversion est finie, plus rien n'arrivera pour cette session.
+// subtitles: GET /api/titles/{id}/subtitles and /api/titles/{id}/episodes/{eid}/subtitles?sid=&track=&from=
+// Cues of track `track` extracted during the ongoing conversion (no provider call), starting from the
+// from-th one. done: the conversion is over, nothing more will come for this session.
 func (s *Server) subtitles(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {

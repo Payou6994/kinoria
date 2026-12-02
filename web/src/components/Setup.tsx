@@ -5,8 +5,8 @@ import { navigate } from "../router";
 import { CategoriesPanel } from "./Admin";
 
 /**
- * Assistant de premier démarrage : fournisseur (compte Xtream), TMDb, catégories, puis première synchronisation.
- * Rien n'est enregistré avant le dernier écran : la première synchronisation applique directement le tri des catégories.
+ * First-run wizard: provider (Xtream account), TMDb, categories, then first sync.
+ * Nothing is saved before the last screen: the first sync directly applies the category selection.
  */
 export function SetupWizard({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(1);
@@ -61,7 +61,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
     }
   };
 
-  // Le lien vers themoviedb.org s'insère à la place de {site}.
+  // The link to themoviedb.org is inserted in place of {site}.
   const tmdbIntro = t(
     "Résumés, affiches, logos, distribution, bandes-annonces et Top 10 viennent de TMDb. La clé est gratuite sur {site}. Sans elle, Kinoria n'affiche que ce que donne le fournisseur.",
   ).split("{site}");
@@ -69,7 +69,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
   return (
     <div className="setup">
       <div className={`setup-card${step === 3 ? " wide" : ""}`}>
-        <span className="brand auth-brand">kinoria{/* i18n-ignore : marque */}</span>
+        <span className="brand auth-brand">kinoria{/* i18n-ignore: brand */}</span>
         <ol className="setup-steps" aria-label={t("Étapes")}>
           {steps.map((s, i) => (
             <li key={s} className={i + 1 === step ? "current" : i + 1 < step ? "done" : ""}>
@@ -112,7 +112,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
             <h1>{t("Fiches des films (TMDb)")}</h1>
             <p className="muted">
               {tmdbIntro[0]}
-              <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" /* i18n-ignore : adresse */>
+              <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" /* i18n-ignore: address */>
                 themoviedb.org
               </a>
               {tmdbIntro[1]}
@@ -179,7 +179,7 @@ function SetupTest({ result }: { result?: TestResult | "pending" }) {
   return <p className={result.ok ? "success" : "error"}>{result.ok ? "✓ " : "✗ "}{result.message}</p>;
 }
 
-/** Dernier écran : la première synchronisation, suivie en direct. */
+/** Last screen: the first sync, followed live. */
 function SetupSync({ onDone }: { onDone: () => void }) {
   const [s, setS] = useState<AdminStatus | null>(null);
   useEffect(() => {

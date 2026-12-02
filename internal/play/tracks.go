@@ -11,15 +11,15 @@ import (
 	"kinoria/internal/source"
 )
 
-// Track décrit une piste audio ou de sous-titres d'un fichier, telle que ffmpeg l'annonce au démarrage.
-// Index est la position parmi les pistes du même type (0 : première piste audio), utilisée par « -map 0:a:N ».
+// Track describes an audio or subtitle track of a file, as ffmpeg announces it at startup.
+// Index is the position among tracks of the same type (0: first audio track), used by "-map 0:a:N".
 type Track struct {
-	Kind     string `json:"kind"` // « audio » ou « subtitle »
+	Kind     string `json:"kind"` // "audio" or "subtitle"
 	Index    int    `json:"index"`
-	Lang     string `json:"lang,omitempty"` // code ISO 639-2 (fre, eng…) tel que déclaré dans le fichier
+	Lang     string `json:"lang,omitempty"` // ISO 639-2 code (fre, eng…) as declared in the file
 	Codec    string `json:"codec,omitempty"`
-	Channels string `json:"channels,omitempty"` // « 5.1(side) », « stereo »…
-	Profile  string `json:"profile,omitempty"`  // « DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…
+	Channels string `json:"channels,omitempty"` // "5.1(side)", "stereo"…
+	Profile  string `json:"profile,omitempty"`  // "DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…
 	Title    string `json:"title,omitempty"`
 	Default  bool   `json:"default,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
@@ -27,7 +27,7 @@ type Track struct {
 
 var streamLine = regexp.MustCompile(`^\s*Stream #0:\d+(?:\[[^\]]*\])?(?:\(([a-zA-Z]{2,3})\))?(?:\[[^\]]*\])?: (Audio|Subtitle): ([^,\s]+)(.*)$`)
 
-// parseTracks lit la description des entrées que ffmpeg écrit au démarrage (niveau de journal « info »).
+// parseTracks reads the input description ffmpeg writes at startup ("info" log level).
 func parseTracks(stderr string) []Track {
 	var out []Track
 	counts := map[string]int{}
@@ -53,13 +53,13 @@ func parseTracks(stderr string) []Track {
 			t.Default = strings.Contains(rest, "(default)")
 			t.Forced = strings.Contains(rest, "(forced)")
 			if kind == "audio" {
-				// « (DTS-HD MA), 48000 Hz, 7.1, s32p (24 bit) » : le profil suit le codec entre parenthèses.
+				// "(DTS-HD MA), 48000 Hz, 7.1, s32p (24 bit)": the profile follows the codec in parentheses.
 				if p, ok := strings.CutPrefix(rest, " ("); ok {
 					if end := strings.Index(p, ")"); end > 0 && !strings.Contains(p[:end], " / ") {
 						t.Profile = p[:end]
 					}
 				}
-				// « , 48000 Hz, 5.1(side), fltp, 640 kb/s »
+				// ", 48000 Hz, 5.1(side), fltp, 640 kb/s"
 				parts := strings.Split(rest, ",")
 				if len(parts) > 2 {
 					t.Channels = strings.TrimSpace(parts[2])
@@ -73,7 +73,7 @@ func parseTracks(stderr string) []Track {
 			continue
 		}
 		if strings.Contains(line, "Stream #") {
-			last = nil // autre type de piste (vidéo, données…)
+			last = nil // another track type (video, data…)
 			continue
 		}
 		if last != nil {
@@ -85,17 +85,17 @@ func parseTracks(stderr string) []Track {
 	return out
 }
 
-// stderrCapture garde le début de la sortie d'erreur de ffmpeg jusqu'à la description des entrées (pour en tirer les pistes),
-// puis seulement les derniers kilo-octets (pour expliquer une erreur).
+// stderrCapture keeps the start of ffmpeg's error output up to the input description (to extract the tracks),
+// then only the last kilobytes (to explain an error).
 type stderrCapture struct {
 	head   bytes.Buffer
 	tail   []byte
 	done   bool
 	onHead func(string)
-	gpu    []string // lignes sur le décodage ou l'encodage par le GPU (hwaccel, VAAPI), où qu'elles soient
+	gpu    []string // lines about GPU decoding or encoding (hwaccel, VAAPI), wherever they are
 }
 
-// gpuLine reconnaît une ligne de ffmpeg sur l'accélération matérielle (raison d'un repli en décodage logiciel).
+// gpuLine recognises an ffmpeg line about hardware acceleration (reason for a fallback to software decoding).
 func gpuLine(l string) bool {
 	low := strings.ToLower(l)
 	return strings.Contains(low, "hwaccel") || strings.Contains(low, "libva") || strings.Contains(low, "vaapi") && (strings.Contains(low, "fail") || strings.Contains(low, "error") || strings.Contains(low, "not supported") || strings.Contains(low, "unsupported"))
@@ -132,7 +132,7 @@ func (c *stderrCapture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// String renvoie ce qui sert à expliquer une erreur : le début s'il n'est pas terminé, sinon la fin.
+// String returns what is used to explain an error: the start if it is not complete, otherwise the end.
 func (c *stderrCapture) String() string {
 	if !c.done {
 		return c.head.String()
@@ -140,7 +140,7 @@ func (c *stderrCapture) String() string {
 	return string(c.tail)
 }
 
-// trackCache retient les pistes de chaque fichier (clé : type + uuid) pour les lectures suivantes.
+// trackCache remembers the tracks of each file (key: type + uuid) for later playbacks.
 type trackCache struct {
 	mu sync.Mutex
 	m  map[string]cachedTracks
@@ -148,7 +148,7 @@ type trackCache struct {
 
 type cachedTracks struct {
 	tracks   []Track
-	duration int // secondes, annoncée par ffmpeg (0 : inconnue)
+	duration int // seconds, announced by ffmpeg (0: unknown)
 	at       time.Time
 }
 
@@ -172,7 +172,7 @@ func (c *trackCache) set(key string, t []Track, duration int) {
 
 var durationLine = regexp.MustCompile(`Duration: (\d+):(\d{2}):(\d{2})`)
 
-// parseDuration lit la durée du fichier dans la description d'entrée de ffmpeg (0 : inconnue, ex. « N/A »).
+// parseDuration reads the file duration in ffmpeg's input description (0: unknown, e.g. "N/A").
 func parseDuration(stderr string) int {
 	if i := strings.Index(stderr, "Output #"); i >= 0 {
 		stderr = stderr[:i]
@@ -189,18 +189,18 @@ func parseDuration(stderr string) int {
 
 func trackKey(t source.Ref) string { return t.Kind + ":" + t.ID + ":" + t.Version }
 
-// Tracks renvoie les pistes connues d'un film ou d'un épisode (vides tant qu'il n'a pas été converti une première fois).
+// Tracks returns the known tracks of a movie or an episode (empty until it has been converted once).
 func (p *Player) Tracks(t source.Ref) []Track {
 	return p.tracks.get(trackKey(t)).tracks
 }
 
-// Duration renvoie la durée du fichier annoncée par ffmpeg lors d'une conversion (0 : pas encore connue).
-// Utile quand la source ne la déclare pas (certains fournisseurs).
+// Duration returns the file duration announced by ffmpeg during a conversion (0: not known yet).
+// Useful when the source does not declare it (some providers).
 func (p *Player) Duration(t source.Ref) int {
 	return p.tracks.get(trackKey(t)).duration
 }
 
-// AudioCount renvoie le nombre de pistes audio connues (0 si inconnu).
+// AudioCount returns the number of known audio tracks (0 if unknown).
 func (p *Player) AudioCount(target source.Ref) int {
 	n := 0
 	for _, t := range p.Tracks(target) {

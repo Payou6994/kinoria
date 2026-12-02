@@ -9,11 +9,11 @@ import (
 	"kinoria/internal/store"
 )
 
-// Droits par compte (phase 4.2) : un compte restreint ne voit et ne lit que les types (films, séries, TV) et les
-// catégories du fournisseur autorisés. Le filtrage est fait ici, côté serveur, pour toutes les listes et la lecture ;
-// l'interface masque en plus ce qui ne sert à rien (menus).
+// Per-account rights (phase 4.2): a restricted account only sees and plays the allowed types (movies, series, TV)
+// and provider categories. Filtering is done here, server side, for every list and for playback; the UI also
+// hides what is useless (menus).
 
-// hiddenTTL : durée de vie du calcul des titres masqués pour une liste de catégories interdites.
+// hiddenTTL: lifetime of the hidden-titles computation for a list of denied categories.
 const hiddenTTL = 5 * time.Minute
 
 type hiddenCache struct {
@@ -26,11 +26,11 @@ type hiddenEntry struct {
 	at  time.Time
 }
 
-// viewer décrit ce que le compte de la requête a le droit de voir.
+// viewer describes what the request's account is allowed to see.
 type viewer struct {
 	rights store.Rights
-	maxAge int            // profil enfant : âge maximal des contenus (0 : adulte)
-	hidden map[int64]bool // titres dont toutes les versions sont dans des catégories interdites
+	maxAge int            // kids profile: maximum content age (0: adult)
+	hidden map[int64]bool // titles whose versions are all in denied categories
 	denied map[string]bool
 }
 
@@ -64,7 +64,7 @@ func (s *Server) viewer(r *http.Request) viewer {
 	return v
 }
 
-// allows indique si le compte peut voir et lire ce titre.
+// allows tells whether the account can see and play this title.
 func (v viewer) allows(t *store.Title) bool {
 	switch {
 	case t == nil:
@@ -77,7 +77,7 @@ func (v viewer) allows(t *store.Title) bool {
 	return !v.hidden[t.ID]
 }
 
-// filter garde les titres autorisés (sans copie quand le compte n'a pas de restriction).
+// filter keeps the allowed titles (without copying when the account has no restriction).
 func (v viewer) filter(items []store.Title) []store.Title {
 	if !v.restricted() {
 		return items
@@ -91,7 +91,7 @@ func (v viewer) filter(items []store.Title) []store.Title {
 	return out
 }
 
-// filterSources retire les versions publiées dans une catégorie interdite au compte.
+// filterSources removes the versions published in a category denied to the account.
 func (v viewer) filterSources(srcs []movieSource) []movieSource {
 	if len(v.denied) == 0 {
 		return srcs
@@ -105,7 +105,7 @@ func (v viewer) filterSources(srcs []movieSource) []movieSource {
 	return out
 }
 
-// allowsChannel indique si le compte peut voir et regarder cette chaîne.
+// allowsChannel tells whether the account can see and watch this channel.
 func (v viewer) allowsChannel(c store.Channel) bool {
 	if v.maxAge > 0 && !kidsChannel(c.Category, c.Name) {
 		return false
@@ -113,5 +113,5 @@ func (v viewer) allowsChannel(c store.Channel) bool {
 	return !v.rights.NoLive && !v.denied[c.Category]
 }
 
-// restricted : un filtrage est nécessaire (droits du compte ou profil enfant).
+// restricted: filtering is needed (account rights or kids profile).
 func (v viewer) restricted() bool { return v.rights.Restricted() || v.maxAge > 0 }

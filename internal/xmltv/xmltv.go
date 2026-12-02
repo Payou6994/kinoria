@@ -1,5 +1,5 @@
-// Package xmltv lit un guide des programmes au format XMLTV, au fil de l'eau : guide du fournisseur (xmltv.php) ou
-// guide externe choisi dans l'administration (souvent compressé en .gz).
+// Package xmltv reads a programme guide in XMLTV format, streamed: the provider's guide (xmltv.php) or an
+// external guide chosen in the administration (often gzip-compressed).
 package xmltv
 
 import (
@@ -16,7 +16,7 @@ import (
 	"kinoria/internal/source"
 )
 
-// Handler reçoit le contenu du guide : les chaînes (identifiant et noms affichés) puis les programmes.
+// Handler receives the guide content: channels (id and display names), then programmes.
 type Handler = source.GuideHandler
 
 type text struct {
@@ -38,7 +38,7 @@ type rawChannel struct {
 	Names []text `xml:"display-name"`
 }
 
-// Time lit une date XMLTV (« 20261127180000 +0100 », fuseau facultatif).
+// Time parses an XMLTV date ("20261127180000 +0100", time zone optional).
 func Time(v string) (time.Time, bool) {
 	v = strings.TrimSpace(v)
 	for _, layout := range []string{"20060102150405 -0700", "20060102150405 -07:00", "20060102150405"} {
@@ -49,8 +49,8 @@ func Time(v string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// Parse décode un guide XMLTV, compressé en gzip ou non. Les programmes sans chaîne, sans titre ou aux dates
-// incohérentes sont ignorés.
+// Parse decodes an XMLTV guide, gzip-compressed or not. Programmes without a channel, without a title or with
+// inconsistent dates are skipped.
 func Parse(r io.Reader, h Handler) error {
 	br := bufio.NewReader(r)
 	if magic, _ := br.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
@@ -65,7 +65,7 @@ func Parse(r io.Reader, h Handler) error {
 	}
 	dec := xml.NewDecoder(r)
 	dec.Strict = false
-	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil } // UTF-8 attendu
+	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil } // UTF-8 expected
 	for {
 		tok, err := dec.Token()
 		if err == io.EOF {
@@ -121,7 +121,7 @@ func Parse(r io.Reader, h Handler) error {
 	}
 }
 
-// pick choisit le texte en français s'il existe, sinon le premier.
+// pick chooses the French text if there is one, otherwise the first.
 func pick(vals []text) string {
 	for _, v := range vals {
 		if strings.HasPrefix(strings.ToLower(v.Lang), "fr") && strings.TrimSpace(v.Text) != "" {
@@ -131,10 +131,10 @@ func pick(vals []text) string {
 	return strings.TrimSpace(vals[0].Text)
 }
 
-// client : pas de délai global (un guide peut être long à venir), la durée est bornée par le contexte.
+// client: no global timeout (a guide can be slow to arrive), the duration is bounded by the context.
 var client = &http.Client{}
 
-// Fetch télécharge un guide externe (http ou https) et le passe à Parse.
+// Fetch downloads an external guide (http or https) and passes it to Parse.
 func Fetch(ctx context.Context, url, userAgent string, h Handler) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -148,7 +148,7 @@ func Fetch(ctx context.Context, url, userAgent string, h Handler) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		// L'adresse peut contenir un jeton : seul l'hôte apparaît dans l'erreur (et donc dans les journaux).
+		// The address may contain a token: only the host appears in the error (and therefore in the logs).
 		return fmt.Errorf("guide des programmes : %s injoignable", req.URL.Host)
 	}
 	defer resp.Body.Close()

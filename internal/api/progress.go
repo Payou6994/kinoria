@@ -11,10 +11,10 @@ import (
 	"kinoria/internal/store"
 )
 
-// continueSize : nombre maximal de titres dans la rangée « Reprendre ».
+// continueSize: maximum number of titles in the "Continue watching" row.
 const continueSize = 20
 
-// titleOf lit le titre {id} ; 404 s'il n'existe pas.
+// titleOf reads title {id}; 404 if it does not exist.
 func (s *Server) titleOf(w http.ResponseWriter, r *http.Request) (*store.Title, bool) {
 	id, ok := pathID(r, "id")
 	if !ok {
@@ -33,8 +33,8 @@ func (s *Server) titleOf(w http.ResponseWriter, r *http.Request) (*store.Title, 
 	return t, true
 }
 
-// saveProgress : PUT /api/profiles/{pid}/progress/{id} — position de lecture envoyée par le lecteur
-// ({"episode": id de l'épisode pour une série, "position": s, "duration": s}).
+// saveProgress: PUT /api/profiles/{pid}/progress/{id} — playback position sent by the player
+// ({"episode": episode id for a series, "position": s, "duration": s}).
 func (s *Server) saveProgress(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -67,7 +67,7 @@ func (s *Server) saveProgress(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// titleProgress : GET /api/profiles/{pid}/progress/{id} — positions du profil dans un film ou les épisodes d'une série.
+// titleProgress: GET /api/profiles/{pid}/progress/{id} — the profile's positions in a movie or the episodes of a series.
 func (s *Server) titleProgress(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -86,7 +86,7 @@ func (s *Server) titleProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, ps)
 }
 
-// forgetProgress : DELETE /api/profiles/{pid}/progress/{id} — retire le titre de « Reprendre ».
+// forgetProgress: DELETE /api/profiles/{pid}/progress/{id} — removes the title from "Continue watching".
 func (s *Server) forgetProgress(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -104,7 +104,7 @@ func (s *Server) forgetProgress(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// resumeItem : une vignette de « Reprendre » — le film ou l'épisode à lancer, et où.
+// resumeItem: a "Continue watching" thumbnail — the movie or episode to start, and where.
 type resumeItem struct {
 	Title    store.Title     `json:"title"`
 	Episode  *source.Episode `json:"episode,omitempty"`
@@ -112,9 +112,9 @@ type resumeItem struct {
 	Duration int             `json:"duration"`
 }
 
-// continueWatching : GET /api/profiles/{pid}/continue — films commencés et non finis, séries en cours. Pour une série
-// dont le dernier épisode regardé est fini, l'épisode suivant est proposé (pris dans le cache des épisodes : aucun
-// appel au fournisseur) ; la série disparaît une fois le dernier épisode vu.
+// continueWatching: GET /api/profiles/{pid}/continue — movies started and not finished, series in progress. For a
+// series whose last watched episode is finished, the next episode is offered (taken from the episode cache: no
+// provider call); the series disappears once the last episode is watched.
 func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -169,7 +169,7 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-// cachedEpisodes lit les épisodes en cache d'une série, sans appel au fournisseur.
+// cachedEpisodes reads a series' cached episodes, without calling the provider.
 func (s *Server) cachedEpisodes(r *http.Request, t *store.Title) []source.Episode {
 	raw, _, err := s.st.Episodes(r.Context(), t.ID)
 	if err != nil || raw == "" {
@@ -193,7 +193,7 @@ func episodeIndex(eps []source.Episode, key string) int {
 	return -1
 }
 
-// watchedIDs : GET /api/profiles/{pid}/watched — titres vus par le profil (marqueurs des vignettes).
+// watchedIDs: GET /api/profiles/{pid}/watched — titles watched by the profile (thumbnail markers).
 func (s *Server) watchedIDs(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok {
@@ -207,8 +207,8 @@ func (s *Server) watchedIDs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, ids)
 }
 
-// setWatched : PUT (vu) ou DELETE (pas vu) /api/profiles/{pid}/watched/{id}[?episode=…|?season=…].
-// Film : le film. Série : un épisode, une saison, ou toute la série (épisodes en cache, aucun appel au fournisseur).
+// setWatched: PUT (watched) or DELETE (unwatched) /api/profiles/{pid}/watched/{id}[?episode=…|?season=…].
+// Movie: the movie. Series: an episode, a season, or the whole series (cached episodes, no provider call).
 func (s *Server) setWatched(watched bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pid, ok := s.ownedProfile(w, r)
@@ -234,7 +234,7 @@ func (s *Server) setWatched(watched bool) http.HandlerFunc {
 			err = s.st.MarkWatched(r.Context(), pid, t.ID, keys, durations)
 		} else {
 			if t.Kind == "movie" || whole {
-				keys = nil // tout le titre
+				keys = nil // the whole title
 			}
 			err = s.st.Unwatch(r.Context(), pid, t.ID, keys)
 		}
@@ -246,7 +246,7 @@ func (s *Server) setWatched(watched bool) http.HandlerFunc {
 	}
 }
 
-// episodeKeys choisit les épisodes visés (?episode=id, ?season=n, sinon tous), dans l'ordre de la série.
+// episodeKeys picks the targeted episodes (?episode=id, ?season=n, otherwise all), in series order.
 func (s *Server) episodeKeys(r *http.Request, t *store.Title) ([]string, []int, error) {
 	eps := s.cachedEpisodes(r, t)
 	if len(eps) == 0 {

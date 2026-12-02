@@ -4,11 +4,11 @@ import { playPath, titlePath } from "./paths";
 import { navigate } from "./router";
 import { useProfile } from "./profile";
 
-/** En dessous de cette position (secondes), la lecture n'a pas vraiment commencé : on repart du début. */
+/** Below this position (seconds), playback hasn't really started: start again from the beginning. */
 export const MIN_RESUME = 30;
 
-/** Positions du profil courant dans un titre (film ou épisodes d'une série), rechargées à chaque ouverture ; reload
- * les relit après un changement (marqué vu / pas vu). */
+/** Positions of the current profile in a title (movie or episodes of a series), reloaded on each opening; reload
+ * re-reads them after a change (marked watched / not watched). */
 export function useProgress(id: number): [Progress[] | null, () => void] {
   const pid = useProfile()?.id ?? 0;
   const [rows, setRows] = useState<Progress[] | null>(null);
@@ -26,13 +26,13 @@ export function useProgress(id: number): [Progress[] | null, () => void] {
   return [rows, useCallback(() => setN((x) => x + 1), [])];
 }
 
-/** Position de reprise d'une ligne de progression (0 : depuis le début). Quelques secondes de recul pour se resituer. */
+/** Resume position of a progress line (0: from the beginning). A few seconds back to get one's bearings. */
 export function resumeAt(p?: Progress): number {
   if (!p || p.finished || p.position < MIN_RESUME) return 0;
   return Math.max(0, p.position - 5);
 }
 
-/** Part déjà regardée (0 à 1), pour les barres de progression. */
+/** Fraction already watched (0 to 1), for progress bars. */
 export function watched(p?: { position: number; duration: number; finished?: boolean }): number {
   if (!p) return 0;
   if (p.finished) return 1;
@@ -41,8 +41,8 @@ export function watched(p?: { position: number; duration: number; finished?: boo
 }
 
 /**
- * Ce que lance le bouton principal d'une série : l'épisode en cours s'il n'est pas fini, sinon le suivant, sinon le
- * premier. resume vaut vrai quand on reprend en cours d'épisode.
+ * What the main button of a series starts: the current episode if not finished, otherwise the next, otherwise the
+ * first. resume is true when resuming in the middle of an episode.
  */
 export function seriesTarget(episodes: Episode[], rows: Progress[]): { episode?: Episode; resume: boolean } {
   const last = rows[0];
@@ -53,8 +53,8 @@ export function seriesTarget(episodes: Episode[], rows: Progress[]): { episode?:
 }
 
 /**
- * Lance un titre depuis une bannière ou un aperçu : un film directement ; une série à l'épisode en cours (sinon le
- * suivant, sinon le premier), comme le bouton de sa fiche. En cas d'échec, la fiche s'ouvre.
+ * Starts a title from a banner or a preview: a movie directly; a series at the current episode (otherwise the
+ * next, otherwise the first), like the button on its details page. On failure, the details page opens.
  */
 export async function playTitle(t: Title, pid: number | undefined) {
   if (t.kind !== "series") {

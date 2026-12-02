@@ -11,13 +11,13 @@ import (
 	"kinoria/internal/xmltv"
 )
 
-// Guide des programmes du compte : xmltv.php renvoie le guide de toutes les chaînes au format XMLTV (souvent plusieurs
-// dizaines de Mo), lu au fil de l'eau par le paquet xmltv.
+// Account programme guide: xmltv.php returns the guide of all channels in XMLTV format (often several
+// tens of MB), streamed through the xmltv package.
 
-// guideClient : pas de délai global (le fichier peut être long à venir), la durée est bornée par le contexte.
+// guideClient: no global timeout (the file can be slow to arrive), the duration is bounded by the context.
 var guideClient = &http.Client{}
 
-// Guide lit le guide XMLTV du compte. L'adresse contient les identifiants : ils sont masqués dans les erreurs.
+// Guide reads the account's XMLTV guide. The address contains the credentials: they are masked in errors.
 func (c *Client) Guide(ctx context.Context, h source.GuideHandler) error {
 	if err := c.gate.wait(ctx); err != nil {
 		return err

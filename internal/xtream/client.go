@@ -1,6 +1,6 @@
-// Package xtream est un client de l'API Xtream Codes (player_api.php), utilisée par la plupart des fournisseurs de télévision par internet
-// et des applications de lecture. Les identifiants voyagent dans les adresses : ils ne sortent jamais de ce paquet
-// (erreurs et journaux masqués) et ne sont jamais transmis au navigateur.
+// Package xtream is a client for the Xtream Codes API (player_api.php), used by most internet TV providers
+// and player apps. Credentials travel in the addresses: they never leave this package
+// (masked in errors and logs) and are never sent to the browser.
 package xtream
 
 import (
@@ -20,16 +20,16 @@ import (
 	"kinoria/internal/source"
 )
 
-// ErrAuth : le serveur refuse les identifiants (ou le compte est désactivé / expiré).
+// ErrAuth: the server rejects the credentials (or the account is disabled / expired).
 var ErrAuth = errors.New("identifiants Xtream refusés ou compte inactif")
 
-// Config décrit un compte Xtream.
+// Config describes an Xtream account.
 type Config struct {
-	URL       string // adresse du serveur, ex. http://fournisseur.tld:8080
+	URL       string // server address, e.g. http://fournisseur.tld:8080
 	Username  string
 	Password  string
-	UserAgent string        // facultatif ; certains fournisseurs filtrent sur le User-Agent
-	Delay     time.Duration // délai minimal entre deux appels à l'API (défaut : 300 ms)
+	UserAgent string        // optional; some providers filter on the User-Agent
+	Delay     time.Duration // minimum delay between two API calls (default: 300 ms)
 }
 
 type Client struct {
@@ -56,16 +56,16 @@ func New(c Config) *Client {
 		user:      c.Username,
 		pass:      c.Password,
 		userAgent: ua,
-		api:       &http.Client{Timeout: 90 * time.Second}, // la liste complète des films peut peser plusieurs dizaines de Mo
-		stream:    &http.Client{},                          // pas de délai global : un film dure des heures
+		api:       &http.Client{Timeout: 90 * time.Second}, // the full movie list can weigh several tens of MB
+		stream:    &http.Client{},                          // no global timeout: a movie lasts hours
 		gate:      newGate(delay),
 	}
 }
 
-// queryPart : paramètres d'une adresse (jeton du serveur de diffusion, identifiants).
+// queryPart: address parameters (streaming server token, credentials).
 var queryPart = regexp.MustCompile(`\?[^\s"']+`)
 
-// redact masque les identifiants et les paramètres d'adresse (jetons) dans un texte (adresse, message d'erreur).
+// redact masks credentials and address parameters (tokens) in a text (address, error message).
 func (c *Client) redact(s string) string {
 	s = queryPart.ReplaceAllString(s, "?***")
 	for _, secret := range []string{c.pass, url.QueryEscape(c.pass), url.PathEscape(c.pass), c.user, url.QueryEscape(c.user), url.PathEscape(c.user)} {
@@ -87,7 +87,7 @@ func (c *Client) apiURL(action string, params url.Values) string {
 	return c.base + "/player_api.php?" + q.Encode()
 }
 
-// call interroge player_api.php et décode la réponse dans out. Réessaie après un refus temporaire (429, 503).
+// call queries player_api.php and decodes the response into out. Retries after a temporary refusal (429, 503).
 func (c *Client) call(ctx context.Context, action string, params url.Values, out any) error {
 	const attempts = 4
 	var last error
@@ -135,7 +135,7 @@ func (c *Client) call(ctx context.Context, action string, params url.Values, out
 			return nil
 		}
 		if err := json.Unmarshal(body, out); err != nil {
-			// Certains panneaux répondent [] ou une page HTML quand il n'y a rien : réponse vide, sans erreur pour un tableau.
+			// Some panels answer [] or an HTML page when there is nothing: empty response, no error for an array.
 			trim := strings.TrimSpace(string(body))
 			if trim == "" || trim == "[]" || trim == "{}" || trim == "null" {
 				return nil
@@ -154,9 +154,9 @@ func actionName(a string) string {
 	return a
 }
 
-// --- Compte ---
+// --- Account ---
 
-// Account décrit l'état du compte (user_info) et du serveur (server_info).
+// Account describes the state of the account (user_info) and of the server (server_info).
 type Account struct {
 	Status         string    `json:"status"`
 	Expires        time.Time `json:"expires,omitempty"`
@@ -182,7 +182,7 @@ type accountResponse struct {
 	} `json:"server_info"`
 }
 
-// Account vérifie les identifiants et renvoie l'état du compte.
+// Account checks the credentials and returns the account state.
 func (c *Client) Account(ctx context.Context) (Account, error) {
 	var r accountResponse
 	if err := c.call(ctx, "", nil, &r); err != nil {
@@ -209,7 +209,7 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 	return a, nil
 }
 
-// --- Catégories ---
+// --- Categories ---
 
 type Category struct {
 	ID       string `json:"id"`
@@ -250,9 +250,9 @@ func (c *Client) SeriesCategories(ctx context.Context) ([]Category, error) {
 	return c.categories(ctx, "get_series_categories")
 }
 
-// --- Films ---
+// --- Movies ---
 
-// Movie est une entrée de get_vod_streams.
+// Movie is an entry of get_vod_streams.
 type Movie struct {
 	StreamID    int64
 	Name        string
@@ -314,7 +314,7 @@ func (r rawMovie) movie() Movie {
 	return m
 }
 
-// Movies renvoie tous les films (categoryID vide) ou ceux d'une catégorie.
+// Movies returns all movies (empty categoryID) or those of one category.
 func (c *Client) Movies(ctx context.Context, categoryID string) ([]Movie, error) {
 	var params url.Values
 	if categoryID != "" {
@@ -333,14 +333,14 @@ func (c *Client) Movies(ctx context.Context, categoryID string) ([]Movie, error)
 	return out, nil
 }
 
-// MovieInfo est le résultat de get_vod_info : fiche détaillée et caractéristiques techniques.
+// MovieInfo is the result of get_vod_info: detailed record and technical characteristics.
 type MovieInfo struct {
 	Movie    Movie
 	Plot     string
 	Cast     string
 	Director string
 	Backdrop string
-	Duration int // secondes
+	Duration int // seconds
 	Tech     source.Tech
 }
 
@@ -360,7 +360,7 @@ type rawStreamInfo struct {
 	} `json:"tags"`
 }
 
-// rawSideData : donnée annexe d'une piste (ffprobe) ; « DOVI configuration record » signale le Dolby Vision.
+// rawSideData: side data of a track (ffprobe); "DOVI configuration record" signals Dolby Vision.
 type rawSideData struct {
 	Type String `json:"side_data_type"`
 }
@@ -394,7 +394,7 @@ type rawVODInfo struct {
 	MovieData Obj[rawMovie]         `json:"movie_data"`
 }
 
-// MovieInfo appelle get_vod_info. Appel au fournisseur : à faire à la demande seulement, et à mettre en cache.
+// MovieInfo calls get_vod_info. Provider call: on demand only, and to be cached.
 func (c *Client) MovieInfo(ctx context.Context, streamID int64) (MovieInfo, error) {
 	var r rawVODInfo
 	if err := c.call(ctx, "get_vod_info", url.Values{"vod_id": {strconv.FormatInt(streamID, 10)}}, &r); err != nil {
@@ -448,7 +448,7 @@ func techOf(container string, bitrate, duration int, video, audio []rawStreamInf
 	for _, v := range video {
 		codec := strings.ToLower(string(v.CodecName))
 		if codec == "" || source.CoverCodecs[codec] {
-			continue // jaquette relevée à la place de la vidéo
+			continue // cover art reported instead of the video
 		}
 		t.VideoCodec = codec
 		t.Width, t.Height = int(v.Width), int(v.Height)
@@ -491,7 +491,7 @@ func techOf(container string, bitrate, duration int, video, audio []rawStreamInf
 	return t
 }
 
-// frameRate convertit « 24000/1001 » en « 23,976 ».
+// frameRate converts "24000/1001" to "23,976".
 func frameRate(s string) string {
 	num, den, ok := strings.Cut(s, "/")
 	n, err1 := strconv.ParseFloat(num, 64)
@@ -502,9 +502,9 @@ func frameRate(s string) string {
 	return strings.Replace(strings.TrimRight(strings.TrimRight(strconv.FormatFloat(n/d, 'f', 3, 64), "0"), "."), ".", ",", 1)
 }
 
-// --- Séries ---
+// --- Series ---
 
-// Series est une entrée de get_series.
+// Series is an entry of get_series.
 type Series struct {
 	SeriesID     int64
 	Name         string
@@ -569,7 +569,7 @@ func (r rawSeries) series() Series {
 	return s
 }
 
-// SeriesList renvoie toutes les séries (categoryID vide) ou celles d'une catégorie.
+// SeriesList returns all series (empty categoryID) or those of one category.
 func (c *Client) SeriesList(ctx context.Context, categoryID string) ([]Series, error) {
 	var params url.Values
 	if categoryID != "" {
@@ -588,7 +588,7 @@ func (c *Client) SeriesList(ctx context.Context, categoryID string) ([]Series, e
 	return out, nil
 }
 
-// Episode est un épisode de get_series_info.
+// Episode is an episode of get_series_info.
 type Episode struct {
 	ID        int64
 	Season    int
@@ -625,7 +625,7 @@ type rawEpisode struct {
 	} `json:"info"`
 }
 
-// rawEpisodes accepte les épisodes groupés par saison ({"1": [...]}), une liste de listes ([[...], [...]]) ou une liste simple.
+// rawEpisodes accepts episodes grouped by season ({"1": [...]}), a list of lists ([[...], [...]]) or a plain list.
 type rawEpisodes []rawEpisode
 
 func (e *rawEpisodes) UnmarshalJSON(b []byte) error {
@@ -658,13 +658,13 @@ type rawSeriesInfo struct {
 	Episodes rawEpisodes    `json:"episodes"`
 }
 
-// SeriesInfo est le résultat de get_series_info.
+// SeriesInfo is the result of get_series_info.
 type SeriesInfo struct {
 	Series   Series
-	Episodes []Episode // triés par saison puis numéro
+	Episodes []Episode // sorted by season then number
 }
 
-// SeriesInfo appelle get_series_info. Appel au fournisseur : à la demande seulement, et à mettre en cache.
+// SeriesInfo calls get_series_info. Provider call: on demand only, and to be cached.
 func (c *Client) SeriesInfo(ctx context.Context, seriesID int64) (SeriesInfo, error) {
 	var r rawSeriesInfo
 	if err := c.call(ctx, "get_series_info", url.Values{"series_id": {strconv.FormatInt(seriesID, 10)}}, &r); err != nil {
@@ -700,10 +700,10 @@ func (c *Client) SeriesInfo(ctx context.Context, seriesID int64) (SeriesInfo, er
 	return out, nil
 }
 
-// --- Lecture ---
+// --- Playback ---
 
-// StreamURL construit l'adresse de lecture d'un film (« movie »), d'un épisode (« series ») ou d'une chaîne (« live »). Elle contient les
-// identifiants : usage interne uniquement (relais local), jamais envoyée au navigateur ni journalisée.
+// StreamURL builds the playback address of a movie ("movie"), an episode ("series") or a channel ("live"). It contains the
+// credentials: internal use only (local relay), never sent to the browser nor logged.
 func (c *Client) StreamURL(kind string, id int64, container string) string {
 	path := "movie"
 	switch kind {
@@ -715,21 +715,21 @@ func (c *Client) StreamURL(kind string, id int64, container string) string {
 	return fmt.Sprintf("%s/%s/%s/%s/%d.%s", c.base, path, url.PathEscape(c.user), url.PathEscape(c.pass), id, containerOf(container))
 }
 
-// ErrBusy est renvoyée quand le fournisseur refuse le flux faute de connexion libre.
+// ErrBusy is returned when the provider refuses the stream because no connection is free.
 var ErrBusy = source.ErrBusy
 
-// Open ouvre un flux en relayant l'en-tête Range. Les redirections (serveurs de diffusion) sont suivies.
+// Open opens a stream, relaying the Range header. Redirects (streaming servers) are followed.
 func (c *Client) Open(ctx context.Context, kind string, id int64, container, rangeHeader string) (*http.Response, error) {
 	return c.openURL(ctx, c.StreamURL(kind, id, container), rangeHeader)
 }
 
-// busyRetries : délais avant de redemander un flux que le fournisseur refuse faute de connexion libre. Juste après
-// un changement de film ou de chaîne, il compte encore la connexion qui vient de se fermer et la libère en quelques
-// secondes (ticket #120) ; une connexion vraiment prise ailleurs reste refusée après ces essais.
+// busyRetries: delays before requesting again a stream the provider refuses for lack of a free connection. Right after
+// a change of movie or channel, it still counts the connection that just closed and frees it within a few
+// seconds (ticket #120); a connection really in use elsewhere is still refused after these attempts.
 var busyRetries = []time.Duration{2 * time.Second, 4 * time.Second}
 
-// openURL ouvre une adresse de flux (adresse construite, ou adresse finale après redirection vers un serveur de
-// diffusion), en réessayant un instant si le fournisseur répond « connexions occupées ».
+// openURL opens a stream address (built address, or final address after a redirect to a streaming
+// server), retrying for a moment if the provider answers "connections busy".
 func (c *Client) openURL(ctx context.Context, u, rangeHeader string) (*http.Response, error) {
 	resp, err := c.openOnce(ctx, u, rangeHeader)
 	for _, wait := range busyRetries {
@@ -758,14 +758,14 @@ func (c *Client) openOnce(ctx context.Context, u, rangeHeader string) (*http.Res
 	resp, err := c.stream.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err() // lecture abandonnée : rien à signaler
+			return nil, ctx.Err() // playback abandoned: nothing to report
 		}
 		return nil, errors.New(c.redact(err.Error()))
 	}
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable ||
 		resp.StatusCode == 458 || resp.StatusCode == 509:
-		// 458 / 509 : codes utilisés par certains panneaux pour « nombre maximal de connexions atteint ».
+		// 458 / 509: codes used by some panels for "maximum number of connections reached".
 		resp.Body.Close()
 		return nil, ErrBusy
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
@@ -778,7 +778,7 @@ func (c *Client) openOnce(ctx context.Context, u, rangeHeader string) (*http.Res
 	return resp, nil
 }
 
-// --- Utilitaires ---
+// --- Utilities ---
 
 func firstNonEmpty(v ...string) string {
 	for _, s := range v {
@@ -797,7 +797,7 @@ func containerOf(ext string) string {
 	return ext
 }
 
-// yearOf extrait une année plausible du premier champ qui en contient une (« 2016 », « 2016-03-10 », « 10/03/2016 »).
+// yearOf extracts a plausible year from the first field that contains one ("2016", "2016-03-10", "10/03/2016").
 func yearOf(v ...string) int {
 	for _, s := range v {
 		s = strings.TrimSpace(s)

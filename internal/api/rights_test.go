@@ -15,7 +15,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Un compte restreint ne voit ni ne lit ce qui lui est interdit ; l'administrateur voit tout.
+// A restricted account neither sees nor plays what it is denied; the administrator sees everything.
 func TestRestrictedAccount(t *testing.T) {
 	ctx := context.Background()
 	prov := fakeXtream(t)
@@ -44,18 +44,18 @@ func TestRestrictedAccount(t *testing.T) {
 	film := titleID(t, st, "Film Test")
 	serie := titleID(t, st, "Série Test")
 
-	// Séries interdites ; film visible seulement par sa version HD (la 4K est dans une catégorie interdite).
+	// Series denied; movie visible only through its HD version (the 4K one is in a denied category).
 	code, body = admin.do("PUT", fmt.Sprintf("/api/admin/users/%d", kid.ID), `{"rights":{"noSeries":true,"deniedCategories":["FR | 4K UHD"]}}`)
 	expect(t, "droits", code, http.StatusNoContent, body)
 	c := newClient(t, srv)
 	c.do("POST", "/api/login", `{"username":"enfant","password":"motdepasse1"}`)
 	code, body = c.do("GET", "/api/me", "")
 	if code != http.StatusOK || !strings.Contains(body, `"noSeries":true`) {
-		t.Fatalf("droits absents de /api/me : %s", body)
+		t.Fatalf("rights missing from /api/me: %s", body)
 	}
 	code, body = c.do("GET", "/api/search?q=test", "")
 	if code != http.StatusOK || !strings.Contains(body, "Film Test") || strings.Contains(body, "Série Test") {
-		t.Fatalf("recherche filtrée : %d %s", code, body)
+		t.Fatalf("filtered search: %d %s", code, body)
 	}
 	code, _ = c.do("GET", fmt.Sprintf("/api/titles/%d", serie), "")
 	expect(t, "série interdite", code, http.StatusNotFound, "")
@@ -64,7 +64,7 @@ func TestRestrictedAccount(t *testing.T) {
 	code, _ = c.do("GET", fmt.Sprintf("/api/titles/%d", film), "")
 	expect(t, "film autorisé", code, http.StatusOK, "")
 
-	// Toutes les catégories du film interdites : le film disparaît aussi.
+	// All the movie's categories denied: the movie disappears too.
 	admin.do("PUT", fmt.Sprintf("/api/admin/users/%d", kid.ID), `{"rights":{"deniedCategories":["FR | 4K UHD","FR | FILMS HD"]}}`)
 	c = newClient(t, srv)
 	c.do("POST", "/api/login", `{"username":"enfant","password":"motdepasse1"}`)
@@ -72,12 +72,12 @@ func TestRestrictedAccount(t *testing.T) {
 	expect(t, "lecture interdite", code, http.StatusNotFound, "")
 	code, body = c.do("GET", "/api/search?q=test", "")
 	if code != http.StatusOK || strings.Contains(body, "Film Test") || !strings.Contains(body, "Série Test") {
-		t.Fatalf("recherche après interdiction : %s", body)
+		t.Fatalf("search after denial: %s", body)
 	}
 
-	// L'administrateur voit tout.
+	// The administrator sees everything.
 	code, body = admin.do("GET", "/api/search?q=test", "")
 	if !strings.Contains(body, "Film Test") || !strings.Contains(body, "Série Test") {
-		t.Fatalf("administrateur : %d %s", code, body)
+		t.Fatalf("administrator: %d %s", code, body)
 	}
 }

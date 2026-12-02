@@ -1,6 +1,6 @@
-/** Lecteurs, TV en direct, guide, fiche technique. */
+/** Players, live TV, guide, technical info. */
 export const player: Record<string, string> = {
-  // Lecteur
+  // Player
   "Erreur du serveur (HTTP {status}).": "Server error (HTTP {status}).",
   "Le serveur ne répond pas.": "The server is not responding.",
   "Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari, Edge ou Chrome sous Windows.":
@@ -47,12 +47,12 @@ export const player: Record<string, string> = {
   "Épisode suivant : {code}": "Next episode: {code}",
   "Plein écran": "Full screen",
 
-  // Pistes
+  // Tracks
   "Langue inconnue": "Unknown language",
   "stéréo": "stereo",
   "forcés": "forced",
 
-  // TV en direct
+  // Live TV
   "Chaîne indisponible.": "Channel unavailable.",
   "Cette chaîne ne peut pas être lue ici (format de diffusion non pris en charge par ce lecteur).":
     "This channel can't be played here (broadcast format not supported by this player).",
@@ -77,7 +77,7 @@ export const player: Record<string, string> = {
   "Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».":
     "No favourite channels: while watching a channel, press OK then “Add to favourites”.",
 
-  // Guide des programmes
+  // Programme guide
   "Plus tôt": "Earlier",
   "Maintenant": "Now",
   "Plus tard": "Later",
@@ -86,7 +86,7 @@ export const player: Record<string, string> = {
   "Aucune chaîne dans cette liste.": "No channels in this list.",
   "Pas de programme": "No programme information",
 
-  // Informations techniques et versions
+  // Technical information and versions
   "{n} canaux": "{n} channels",
   "Audio {n}": "Audio {n}",
   "{h} h {m}": "{h}h {m}",

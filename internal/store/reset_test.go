@@ -31,9 +31,9 @@ func TestResetCatalogKeepsMyList(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c, _ := st.Counts(ctx); c["movie"] != 0 {
-		t.Fatalf("catalogue non vidé : %v", c)
+		t.Fatalf("catalog not emptied: %v", c)
 	}
-	// Nouvelle source : Dune revient avec son tmdb, Amélie par nom + année (autre casse), sous d'autres identifiants.
+	// New source: Dune comes back with its tmdb, Amélie by name + year (different case), under other IDs.
 	if err := st.UpsertGroups(ctx, []Group{
 		{Title: Title{Kind: "movie", SourceID: 900, Ident: "tmdb:438631", Name: "Dune", Year: 2021, TMDBID: "438631", Poster: "p"},
 			Streams: []Stream{{Key: 900, Container: "mkv"}}},
@@ -44,11 +44,11 @@ func TestResetCatalogKeepsMyList(t *testing.T) {
 	}
 	n, err := st.RelinkMyList(ctx)
 	if err != nil || n != 2 {
-		t.Fatalf("rattachement (tmdb, puis nom sans accents ni casse) : %d, %v", n, err)
+		t.Fatalf("reattachment (tmdb, then name ignoring accents and case): %d, %v", n, err)
 	}
 	var pendingLeft int
 	st.db.QueryRowContext(ctx, `SELECT count(*) FROM mylist_pending`).Scan(&pendingLeft)
 	if pendingLeft != 0 {
-		t.Fatalf("%d entrées encore en attente", pendingLeft)
+		t.Fatalf("%d entries still pending", pendingLeft)
 	}
 }

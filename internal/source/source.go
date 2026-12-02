@@ -1,5 +1,5 @@
-// Package source définit ce que Kinoria attend d'une source de films et de séries (catalogue, fiches, épisodes, flux), quel que soit
-// le serveur derrière (Xtream Codes aujourd'hui, voir docs/conception-sources.md).
+// Package source defines what Kinoria expects from a source of movies and series (catalogue, details, episodes, streams), whatever
+// the server behind it (Xtream Codes today, see docs/conception-sources.md).
 package source
 
 import (
@@ -9,54 +9,54 @@ import (
 	"time"
 )
 
-// ErrBusy : la source refuse la lecture faute de connexion libre chez le fournisseur.
+// ErrBusy: the source refuses playback because no provider connection is free.
 var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
 
-// Unavailable : le fournisseur refuse ou ne trouve pas le flux (HTTP 403, 404…) ; le message est montré tel quel.
+// Unavailable: the provider refuses or cannot find the stream (HTTP 403, 404…); the message is shown as is.
 type Unavailable struct{ Msg string }
 
 func (u Unavailable) Error() string { return u.Msg }
 
-// Source est une source de films et de séries.
-// Les méthodes marquées « fournisseur » peuvent interroger le fournisseur : elles ne sont appelées qu'à la demande
-// d'un utilisateur et leur résultat est mis en cache par Kinoria.
+// Source is a source of movies and series.
+// Methods marked "provider" may query the provider: they are only called on a user's request and their result is
+// cached by Kinoria.
 type Source interface {
-	// Kind nomme le type de source (« xtream »).
+	// Kind names the source type ("xtream").
 	Kind() string
-	// Each parcourt le catalogue d'un type (« movie » ou « series ») par lots ; total est le nombre annoncé.
+	// Each walks the catalogue of one type ("movie" or "series") in batches; total is the announced count.
 	Each(ctx context.Context, kind string, fn func(items []Item, total int) error) error
-	// Versions liste les versions d'un film (mêmes film, publié plusieurs fois par le fournisseur).
+	// Versions lists the versions of a movie (same movie, published several times by the provider).
 	Versions(ctx context.Context, movieKey int64) ([]Version, error)
-	// Tech renvoie la fiche technique d'un film, ou d'une version précise (versionID ≠ 0). Fournisseur.
+	// Tech returns the technical details of a movie, or of a specific version (versionID ≠ 0). Provider.
 	Tech(ctx context.Context, movieKey, versionID int64) (Tech, error)
-	// Episodes liste les épisodes d'une série, triés par saison puis numéro. Fournisseur.
+	// Episodes lists the episodes of a series, sorted by season then number. Provider.
 	Episodes(ctx context.Context, seriesKey int64) ([]Episode, error)
-	// Stream prépare la lecture d'un film ou d'un épisode. Le flux renvoyé peut garder un état (session) entre deux
-	// requêtes partielles : un saut rejoint alors la même connexion chez le fournisseur.
+	// Stream prepares playback of a movie or an episode. The returned stream may keep state (session) between two
+	// partial requests: a seek then reuses the same provider connection.
 	Stream(ref Ref) Stream
-	// Image relaie une image fournie par la source (vignettes d'épisodes), pour ne pas exposer son adresse au navigateur.
+	// Image relays an image supplied by the source (episode thumbnails), so its address is not exposed to the browser.
 	Image(ctx context.Context, url string) (*http.Response, error)
 }
 
-// Live est implémentée par les sources qui proposent la TV en direct.
+// Live is implemented by sources that offer live TV.
 type Live interface {
-	// Channels liste les chaînes du compte (catalogue, sans appel par chaîne).
+	// Channels lists the account's channels (catalogue, no per-channel call).
 	Channels(ctx context.Context) ([]Channel, error)
 }
 
-// Guide est implémentée par les sources qui fournissent le guide des programmes (XMLTV).
+// Guide is implemented by sources that provide the programme guide (XMLTV).
 type Guide interface {
-	// Guide parcourt les chaînes et les programmes du guide (fichier complet, lu au fil de l'eau). Fournisseur.
+	// Guide walks the channels and programmes of the guide (whole file, streamed). Provider.
 	Guide(ctx context.Context, h GuideHandler) error
 }
 
-// GuideHandler reçoit le contenu d'un guide : ses chaînes (identifiant et noms affichés), puis ses programmes.
+// GuideHandler receives the content of a guide: its channels (id and display names), then its programmes.
 type GuideHandler struct {
 	Channel   func(id string, names []string)
 	Programme func(Programme) error
 }
 
-// Programme est une émission du guide, rattachée à une chaîne par son identifiant de guide (Channel.EPGID).
+// Programme is a guide programme, linked to a channel by its guide id (Channel.EPGID).
 type Programme struct {
 	Channel     string
 	Start, Stop time.Time
@@ -65,60 +65,60 @@ type Programme struct {
 	Category    string
 }
 
-// Channel est une chaîne de TV en direct telle que la source la décrit.
+// Channel is a live TV channel as the source describes it.
 type Channel struct {
-	Key      int64  // identifiant chez la source (stream_id)
-	Num      int    // numéro chez le fournisseur (ordre d'affichage)
-	Name     string // nom brut chez le fournisseur
-	Logo     string // adresse du logo (relayée par Kinoria, jamais envoyée au navigateur)
-	EPGID    string // identifiant du guide des programmes
-	Category string // nom de la catégorie du fournisseur
-	Archive  bool   // rattrapage disponible
+	Key      int64  // id at the source (stream_id)
+	Num      int    // number at the provider (display order)
+	Name     string // raw name at the provider
+	Logo     string // logo address (relayed by Kinoria, never sent to the browser)
+	EPGID    string // programme guide id
+	Category string // provider category name
+	Archive  bool   // catch-up available
 }
 
-// Stream ouvre un flux, en relayant l'en-tête Range. L'appelant ferme le corps de la réponse.
+// Stream opens a stream, relaying the Range header. The caller closes the response body.
 type Stream interface {
 	Open(ctx context.Context, rangeHeader string) (*http.Response, error)
 }
 
-// Item est une entrée du catalogue telle que la source la décrit (le nettoyage des noms est fait par Kinoria).
+// Item is a catalogue entry as the source describes it (names are cleaned up by Kinoria).
 type Item struct {
-	Key         int64 // identifiant chez la source
+	Key         int64 // id at the source
 	UUID        string
 	Name        string
 	Year        int
 	Description string
-	Genres      string // séparés par des virgules, barres obliques ou barres verticales
+	Genres      string // separated by commas, slashes or vertical bars
 	Rating      float64
 	Poster      string
 	TMDBID      string
 	IMDBID      string
-	Duration    int    // secondes
-	Category    string // nom de la catégorie du fournisseur
+	Duration    int    // seconds
+	Category    string // provider category name
 	Container   string
-	Added       time.Time // date d'ajout chez le fournisseur (zéro si inconnue)
-	Modified    time.Time // séries : dernière modification (zéro si inconnue)
+	Added       time.Time // date added at the provider (zero if unknown)
+	Modified    time.Time // series: last modification (zero if unknown)
 }
 
-// Ref désigne ce qu'on lit : un film ou un épisode, et éventuellement une version précise.
+// Ref designates what is played: a movie or an episode, and optionally a specific version.
 type Ref struct {
-	Kind      string // « movie », « episode » ou « live »
-	ID        string // identifiant du flux chez la source
-	Version   string // version imposée (stream_id) ; vide : la source choisit
-	Container string // extension du fichier (sources Xtream : fait partie de l'adresse)
+	Kind      string // "movie", "episode" or "live"
+	ID        string // stream id at the source
+	Version   string // forced version (stream_id); empty: the source chooses
+	Container string // file extension (Xtream sources: part of the address)
 }
 
-// Version est une publication d'un film chez le fournisseur (catégorie « 4K DOLBY VISION », « DRAME »…).
-// Les étiquettes JSON sont celles du cache existant.
+// Version is a publication of a movie at the provider (category "4K DOLBY VISION", "DRAME"…).
+// The JSON tags are those of the existing cache.
 type Version struct {
-	ID        int64  `json:"relationId"` // identifiant de la version chez la source
-	StreamID  string `json:"streamId"`   // valeur de Ref.Version pour la lire
+	ID        int64  `json:"relationId"` // id of the version at the source
+	StreamID  string `json:"streamId"`   // value of Ref.Version to play it
 	Container string `json:"container"`
 	Category  string `json:"category,omitempty"`
 	Name      string `json:"name,omitempty"`
 }
 
-// Episode décrit un épisode de série.
+// Episode describes a series episode.
 type Episode struct {
 	ID        int64   `json:"id"`
 	UUID      string  `json:"uuid"`
@@ -131,10 +131,10 @@ type Episode struct {
 	AirDate   string  `json:"airDate,omitempty"`
 	Rating    float64 `json:"rating,omitempty"`
 	Container string  `json:"container"`
-	Tech      *Tech   `json:"tech,omitempty"` // fiche technique déclarée par la source avec la liste des épisodes
+	Tech      *Tech   `json:"tech,omitempty"` // technical details declared by the source with the episode list
 }
 
-// Tech regroupe les caractéristiques techniques d'un film telles que le fournisseur les déclare.
+// Tech gathers a movie's technical characteristics as declared by the provider.
 type Tech struct {
 	Container  string `json:"container"`
 	VideoCodec string `json:"videoCodec,omitempty"`
@@ -143,28 +143,28 @@ type Tech struct {
 	HDR        string `json:"hdr,omitempty"`
 	FrameRate  string `json:"frameRate,omitempty"`
 	AudioCodec string `json:"audioCodec,omitempty"`
-	// AudioProfile : profil du son relevé par la source (« DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…).
+	// AudioProfile: audio profile reported by the source ("DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…).
 	AudioProfile string `json:"audioProfile,omitempty"`
-	// Audio : toutes les pistes son déclarées par la source (AudioCodec, AudioProfile et Channels décrivent la première).
+	// Audio: all audio tracks declared by the source (AudioCodec, AudioProfile and Channels describe the first one).
 	Audio    []AudioTrack `json:"audio,omitempty"`
 	Channels int          `json:"channels,omitempty"`
 	Bitrate  int          `json:"bitrate,omitempty"`
 	Duration int          `json:"duration,omitempty"`
 }
 
-// AudioTrack est une piste son de la fiche technique.
+// AudioTrack is an audio track of the technical details.
 type AudioTrack struct {
 	Codec    string `json:"codec,omitempty"`
-	Profile  string `json:"profile,omitempty"` // « DTS-HD MA », « Dolby TrueHD + Dolby Atmos »…
+	Profile  string `json:"profile,omitempty"` // "DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…
 	Channels int    `json:"channels,omitempty"`
-	Lang     string `json:"lang,omitempty"` // code ISO 639-2 déclaré dans le fichier
+	Lang     string `json:"lang,omitempty"` // ISO 639-2 code declared in the file
 	Title    string `json:"title,omitempty"`
 }
 
-// CoverCodecs : codecs d'image fixe. Certains fournisseurs relèvent la jaquette du fichier au lieu de la vidéo.
+// CoverCodecs: still-image codecs. Some providers report the file's cover art instead of the video.
 var CoverCodecs = map[string]bool{"png": true, "mjpeg": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
 
-// Clean retire d'une fiche la « vidéo » qui n'était que la jaquette (fiches enregistrées avant cette correction).
+// Clean removes from technical details the "video" that was only the cover art (details saved before this fix).
 func (t Tech) Clean() Tech {
 	if CoverCodecs[t.VideoCodec] {
 		t.VideoCodec, t.Width, t.Height, t.HDR, t.FrameRate = "", 0, 0, "", ""

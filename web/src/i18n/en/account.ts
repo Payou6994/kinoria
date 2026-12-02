@@ -1,6 +1,6 @@
-/** Connexion, invitations, assistant de premier démarrage. */
+/** Sign-in, invitations, first-run wizard. */
 export const account: Record<string, string> = {
-  // Connexion, invitation, compte
+  // Sign-in, invitation, account
   "Les deux mots de passe ne correspondent pas.": "The two passwords don't match.",
   "Bienvenue sur Kinoria": "Welcome to Kinoria",
   "Créez le compte administrateur du serveur. Vous configurerez ensuite la source (compte Xtream) et TMDb.":
@@ -26,7 +26,7 @@ export const account: Record<string, string> = {
   "Mot de passe actuel": "Current password",
   "Nouveau mot de passe (8 caractères minimum)": "New password (at least 8 characters)",
 
-  // Assistant de premier démarrage
+  // First-run wizard
   "Fournisseur": "Provider",
   "Catégories": "Categories",
   "Synchronisation": "Sync",

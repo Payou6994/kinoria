@@ -1,6 +1,6 @@
 /**
- * Dictionnaire anglais : texte français (clé, tel qu'écrit dans t()) → texte anglais. Un fichier par zone de
- * l'interface, réunis ici. Ajouter une zone : créer le fichier, l'importer ci-dessous.
+ * English dictionary: French text (key, as written in t()) → English text. One file per area of
+ * the interface, gathered here. To add an area: create the file, import it below.
  */
 import { account } from "./account";
 import { admin } from "./admin";

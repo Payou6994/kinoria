@@ -1,37 +1,37 @@
 name: Bug
-description: Quelque chose ne marche pas comme prévu.
+description: Something does not work as expected.
 labels: ["bug"]
 body:
   - type: textarea
-    id: constat
+    id: observed
     attributes:
-      label: Ce qui se passe
-      description: Ce que tu vois, et sur quoi (navigateur, application TV, administration…).
+      label: What happens
+      description: What you see, and where (browser, TV app, administration…).
     validations:
       required: true
   - type: textarea
-    id: etapes
+    id: steps
     attributes:
-      label: Pour reproduire
+      label: Steps to reproduce
       placeholder: |
-        1. Ouvrir…
-        2. Appuyer sur…
-        3. Constater…
+        1. Open…
+        2. Press…
+        3. See…
   - type: textarea
-    id: attendu
+    id: expected
     attributes:
-      label: Ce qui devrait se passer
+      label: What should happen
   - type: dropdown
-    id: ou
+    id: where
     attributes:
-      label: Où
+      label: Where
       options:
-        - Application TV
-        - Navigateur (ordinateur)
-        - Navigateur (téléphone, tablette)
-        - Serveur / administration
+        - TV app
+        - Browser (computer)
+        - Browser (phone, tablet)
+        - Server / administration
   - type: input
     id: version
     attributes:
       label: Version
-      description: Commit ou date de l'image déployée, si connue.
+      description: Commit or date of the deployed image, if known.

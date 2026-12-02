@@ -15,7 +15,7 @@ export const PreviewContext = createContext<PreviewApi>({ show: () => {} });
 
 const HOVER_DELAY = 450;
 
-/** Visuel d'une vignette : fond d'écran (ou affiche), logo ou titre, badge « Nouveau ». */
+/** Tile visual: backdrop (or poster), logo or title, "New" badge. */
 export function CardArt({ title }: { title: Title }) {
   const [broken, setBroken] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
@@ -45,8 +45,8 @@ export function CardArt({ title }: { title: Title }) {
   );
 }
 
-/** Qualité la plus haute d'un titre, en haut à gauche de la vignette : « 4K · DV · ATMOS ». Sobre (pas de couleur par format,
- * réservée à la fiche et au lecteur) ; le HDR n'est pas répété quand le Dolby Vision est là. */
+/** Highest quality of a title, top left of the tile: "4K · DV · ATMOS". Understated (no colour per format,
+ * reserved for the details page and the player); HDR is not repeated when Dolby Vision is present. */
 function CardQuality({ quality }: { quality?: string[] }) {
   if (!quality?.length) return null;
   const has = new Set(quality);
@@ -88,7 +88,7 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
   );
 }
 
-/** Vignette de « Reprendre » : un clic relance la lecture là où elle s'est arrêtée ; la croix retire le titre de la rangée. */
+/** "Continue watching" tile: a click resumes playback where it stopped; the cross removes the title from the row. */
 export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () => void }) {
   const { title, episode } = item;
   const seen = watched(item);

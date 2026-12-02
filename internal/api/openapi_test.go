@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Chaque route déclarée dans New doit figurer dans la documentation OpenAPI (même chemin, même méthode).
+// Every route declared in New must appear in the OpenAPI documentation (same path, same method).
 func TestOpenAPICoversRoutes(t *testing.T) {
 	src, err := os.ReadFile("api.go")
 	if err != nil {
@@ -16,13 +16,13 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 	spec := string(openapiSpec)
 	routes := regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) (/[^"]+)"`).FindAllStringSubmatch(string(src), -1)
 	if len(routes) < 70 {
-		t.Fatalf("seulement %d routes trouvées dans api.go", len(routes))
+		t.Fatalf("only %d routes found in api.go", len(routes))
 	}
 	for _, m := range routes {
 		method, path := strings.ToLower(m[1]), m[2]
 		i := strings.Index(spec, "\n  "+path+":\n")
 		if i < 0 {
-			t.Errorf("%s %s absente de openapi.yaml", m[1], path)
+			t.Errorf("%s %s missing from openapi.yaml", m[1], path)
 			continue
 		}
 		block := spec[i+1:]
@@ -30,7 +30,7 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 			block = block[:j[0]]
 		}
 		if !strings.Contains(block, "\n    "+method+":\n") {
-			t.Errorf("%s %s : méthode absente de openapi.yaml", m[1], path)
+			t.Errorf("%s %s: method missing from openapi.yaml", m[1], path)
 		}
 	}
 }

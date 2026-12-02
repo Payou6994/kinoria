@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Couleurs et typographie du style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique
-/// « Réglage du serveur ») : angles vifs, ivoire, vermillon en aplats seulement, erreurs en rose avec une icône.
+/// Colours and typography of the « Avant-première » style (mockup docs/maquette-avant-premiere.html, section
+/// « Réglage du serveur »): sharp corners, ivory, vermilion in flat areas only, errors in pink with an icon.
 enum Style {
     static let panel = Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x14 / 255)
     static let ivory = Color(red: 0xF5 / 255, green: 0xF2 / 255, blue: 0xE9 / 255)
@@ -10,12 +10,12 @@ enum Style {
     static let error = Color(red: 1, green: 0x8F / 255, blue: 0xA3 / 255)
     static let line = Color(red: 0xF5 / 255, green: 0xF2 / 255, blue: 0xE9 / 255).opacity(0.24)
 
-    /// Marque « kinoria. » : point vermillon.
+    /// « kinoria. » mark: vermilion dot.
     static var brand: Text {
         Text("kinoria").foregroundColor(ivory) + Text(".").foregroundColor(Theme.accent)
     }
 
-    /// Rubrique en capitales étroites.
+    /// Section label in condensed capitals.
     static func label(_ s: String) -> some View {
         Text(s.uppercased())
             .font(.system(size: 12, weight: .heavy).width(.condensed))
@@ -24,7 +24,7 @@ enum Style {
     }
 }
 
-/// Bouton du style : aplat vermillon (action principale) ou contour ivoire, capitales espacées, angles vifs.
+/// Style button: vermilion fill (main action) or ivory outline, spaced capitals, sharp corners.
 struct StyleButton: View {
     let title: String
     var primary = true
@@ -44,8 +44,8 @@ struct StyleButton: View {
     }
 }
 
-/// Écran de réglage : adresse du serveur Kinoria (ex. http://192.168.1.1:8085 ou https://kinoria.exemple.fr).
-/// En cas d'échec, l'erreur en rose avec son icône, « Réessayer » et « Modifier l'adresse ».
+/// Setup screen: Kinoria server address (e.g. http://192.168.1.1:8085 or https://kinoria.exemple.fr).
+/// On failure, the error in pink with its icon, « Réessayer » and « Modifier l'adresse ».
 struct SetupView: View {
     @ObservedObject var settings: ServerSettings
     @State private var address = ""
@@ -108,7 +108,7 @@ struct SetupView: View {
     }
 }
 
-/// Connexion en cours (le temps que la page du serveur se charge) : indicateur ivoire et adresse visée.
+/// Connecting (while the server page loads): ivory spinner and target address.
 struct ConnectingView: View {
     let server: URL
 

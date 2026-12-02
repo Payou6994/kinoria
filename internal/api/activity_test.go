@@ -11,35 +11,35 @@ func TestActivity(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	r1, ok := a.begin("1:movie:10", playing{User: "jeremy", What: "le film « X »", Device: "Chrome · Windows"}, cancel1)
 	if !ok {
-		t.Fatal("première requête refusée")
+		t.Fatal("first request refused")
 	}
-	// Saut : deuxième requête de la même lecture, une seule ligne.
+	// Seek: second request of the same playback, a single row.
 	r2, _ := a.begin("1:movie:10", playing{}, cancel2)
 	list := a.list()
 	if len(list) != 1 || list[0].User != "jeremy" || list[0].ID == "" {
-		t.Fatalf("activité : %+v", list)
+		t.Fatalf("activity: %+v", list)
 	}
 	a.end("1:movie:10", r1)
 	if len(a.list()) != 1 {
-		t.Fatal("la lecture doit rester tant qu'une requête est ouverte")
+		t.Fatal("the playback must remain while a request is open")
 	}
-	// Arrêt : la requête restante est coupée, la lecture ne peut pas reprendre tout de suite.
+	// Stop: the remaining request is cut, the playback cannot resume right away.
 	if !a.stop(list[0].ID) {
-		t.Fatal("arrêt refusé")
+		t.Fatal("stop refused")
 	}
 	if ctx2.Err() == nil {
-		t.Fatal("requête non coupée")
+		t.Fatal("request not cut")
 	}
 	_ = ctx1
 	a.end("1:movie:10", r2)
 	if _, ok := a.begin("1:movie:10", playing{}, func() {}); ok {
-		t.Fatal("reprise acceptée juste après l'arrêt")
+		t.Fatal("resume accepted right after the stop")
 	}
 	if _, ok := a.begin("2:movie:10", playing{}, func() {}); !ok {
-		t.Fatal("un autre compte ne doit pas être bloqué")
+		t.Fatal("another account must not be blocked")
 	}
 	if a.stop("inconnu") {
-		t.Fatal("arrêt d'une lecture inconnue")
+		t.Fatal("stop of an unknown playback")
 	}
 }
 
@@ -55,7 +55,7 @@ func TestDeviceName(t *testing.T) {
 		"Firefox/120.0 (X11)": "Firefox",
 	} {
 		if got := deviceName(ua); got != want {
-			t.Errorf("%q : %q, attendu %q", ua, got, want)
+			t.Errorf("%q: %q, want %q", ua, got, want)
 		}
 	}
 }

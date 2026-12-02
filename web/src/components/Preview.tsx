@@ -18,7 +18,7 @@ export interface PreviewState {
 
 const SCALE = 1.5;
 
-/** Vignette agrandie au survol, positionnée au-dessus de la carte d'origine. */
+/** Tile enlarged on hover, positioned above the original card. */
 export function Preview({ state, onClose }: { state: PreviewState; onClose: () => void }) {
   const profile = useProfile();
   const { title, rect } = state;
@@ -32,7 +32,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
   if (left < margin) {
     left = rect.left;
     origin = "left";
-  } else if (left + width > window.innerWidth - margin) { // i18n-ignore : comparaison, pas du texte
+  } else if (left + width > window.innerWidth - margin) { // i18n-ignore: comparison, not text
     left = rect.right - width;
     origin = "right";
   }

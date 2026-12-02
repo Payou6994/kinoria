@@ -15,8 +15,8 @@ import { navigate, useLocation } from "./router";
 import { useSession } from "./session";
 import { t } from "./i18n";
 
-// Pages lourdes, chargées à la demande : l'administration, l'assistant de premier démarrage et les lecteurs ne
-// pèsent pas sur l'accueil (script initial plus léger, surtout pour la TV).
+// Heavy pages, loaded on demand: administration, the first-run wizard and the players don't
+// weigh on the home page (lighter initial script, especially for the TV).
 const AdminPage = lazy(() => import("./components/Admin").then((m) => ({ default: m.AdminPage })));
 const SetupWizard = lazy(() => import("./components/Setup").then((m) => ({ default: m.SetupWizard })));
 const Player = lazy(() => import("./components/Player").then((m) => ({ default: m.Player })));
@@ -28,7 +28,7 @@ export default function App() {
   if (session.state === "error") return <p className="error pad">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
   if (session.state === "setup") return <SetupPage />;
   if (session.state === "login") {
-    // Lien d'invitation : création du compte (sans session).
+    // Invitation link: account creation (no session).
     const invite = location.pathname.match(/^\/invitation\/([\w-]{20,})$/);
     return invite ? <InvitePage token={invite[1]} /> : <LoginPage />;
   }
@@ -38,7 +38,7 @@ export default function App() {
 function SignedIn({ user }: { user: User }) {
   const profile = useProfile();
   const { path } = useLocation();
-  // Premier démarrage : tant qu'aucune source n'est configurée, l'administrateur passe par l'assistant.
+  // First run: as long as no source is configured, the administrator goes through the wizard.
   const [needsSetup, setNeedsSetup] = useState(false);
   useEffect(() => {
     if (!user.isAdmin) return;
@@ -48,8 +48,8 @@ function SignedIn({ user }: { user: User }) {
       .catch(() => {});
   }, [user.isAdmin]);
 
-  // Un profil supprimé ailleurs ne doit pas rester sélectionné ; un profil renommé (ou recoloré par le style) est
-  // remis à jour, le navigateur gardant sa copie du choix.
+  // A profile deleted elsewhere must not stay selected; a renamed profile (or recoloured by the style) is
+  // refreshed, since the browser keeps its own copy of the choice.
   useEffect(() => {
     if (!profile) return;
     api
@@ -77,11 +77,11 @@ function SignedIn({ user }: { user: User }) {
       </Suspense>
     );
   }
-  // Administration et compte restent accessibles sans choisir de profil.
+  // Administration and account stay reachable without choosing a profile.
   if (!profile && !path.startsWith("/admin") && path !== "/compte") return <ProfileGate />;
   const live = path.match(/^\/direct\/(\d+)$/);
   if (live && profile) {
-    // Pas de clé sur l'adresse : le zapping la remplace sans recréer le lecteur.
+    // No key on the address: channel zapping replaces it without recreating the player.
     return (
       <Suspense fallback={<Loading />}>
       <LivePlayer
@@ -199,7 +199,7 @@ function Shell({ user }: { user: User }) {
   );
 }
 
-/** Chargement d'une page lourde (administration, lecteur) : indicateur ivoire au centre. */
+/** Loading a heavy page (administration, player): ivory indicator in the centre. */
 function Loading() {
   return <div className="player-spinner" role="status" aria-label={t("Chargement")} />;
 }

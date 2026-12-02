@@ -9,9 +9,9 @@ import { androidApp, nativePlayer, tvApp, type NativeResult } from "../device";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
 import { t } from "../i18n";
 
-// Lecteur de TV en direct : plein écran, zapping dans la liste d'où l'on vient (catégorie ou favoris).
-// ↑ / ↓ et les touches chaîne + / − de la télécommande changent de chaîne ; la chaîne ne s'ouvre qu'après une courte
-// pause, pour ne pas ouvrir une connexion chez le fournisseur à chaque appui. OK affiche le bandeau (favori).
+// Live TV player: full screen, zapping within the list we came from (category or favourites).
+// ↑ / ↓ and the remote's channel + / − keys change channel; the channel only opens after a short
+// pause, so as not to open a provider connection on every key press. OK shows the banner (favourite).
 
 const ZAP_DELAY = 700;
 const BANNER_TIME = 5000;
@@ -19,11 +19,11 @@ const BANNER_TIME = 5000;
 export function LivePlayer({ id, list, onExit }: { id: number; list: string; onExit: () => void }) {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const favorites = useChannelFavorites();
-  const [shownId, setShownId] = useState(id); // chaîne affichée dans le bandeau (suit le zapping tout de suite)
-  const [playingId, setPlayingId] = useState(id); // chaîne lue (après la pause de zapping)
+  const [shownId, setShownId] = useState(id); // channel shown in the banner (follows zapping immediately)
+  const [playingId, setPlayingId] = useState(id); // channel being played (after the zapping pause)
   const [banner, setBanner] = useState(true);
   const [waiting, setWaiting] = useState(true);
-  const [blocked, setBlocked] = useState(false); // démarrage automatique refusé (iPhone, iPad)
+  const [blocked, setBlocked] = useState(false); // autoplay refused (iPhone, iPad)
   const [error, setError] = useState<string>();
   const video = useRef<HTMLVideoElement>(null);
   const zapTimer = useRef<number>(undefined);
@@ -39,7 +39,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     return () => ac.abort();
   }, []);
 
-  // Liste de zapping : la catégorie d'origine, les favoris, sinon toutes les chaînes.
+  // Zapping list: the original category, favourites, otherwise all channels.
   const channels = useMemo<Channel[]>(() => {
     const all = allChannels(groups ?? []);
     if (list === ALL_CHANNELS) return all;
@@ -53,7 +53,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   }, [groups, list, favorites.ids, id]);
   const shown = channels.find((c) => c.id === shownId);
 
-  // Guide de la chaîne affichée (avec les résumés), relu à chaque zapping et toutes les minutes.
+  // Guide of the displayed channel (with synopses), re-read on each zap and every minute.
   const [guide, setGuide] = useState<{ now?: Programme; next?: Programme }>({});
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -100,8 +100,8 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   );
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
-  // Kinoria TV et Android : la chaîne est lue par le lecteur natif, telle quelle (son 5.1 d'origine, désentrelacement
-  // par l'appareil) ; chaîne + / − (ou un glissement sur téléphone) reviennent ici pour zapper dans la même liste.
+  // Kinoria TV and Android: the channel is played by the native player, as is (original 5.1 audio, deinterlacing
+  // by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
   const native = tvApp || androidApp ? nativePlayer() : undefined;
   const nativeFor = useRef(0);
   const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
@@ -146,10 +146,10 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     );
   }, [native, playingChannel, playingId, guide.now?.title]);
 
-  // Nouvelle chaîne : on repart d'un lecteur vide. L'ancien flux est coupé explicitement (sinon le navigateur peut
-  // garder sa requête ouverte un moment, et avec elle la connexion chez le fournisseur).
+  // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
+  // keep its request open for a while, and with it the provider connection).
   const src = native ? undefined : `/api/live/${playingId}/stream`;
-  // Safari, iPhone, iPad : la chaîne passe par une session HLS (voir hls.ts).
+  // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
   const hls = useHLS(src, needsHLS());
   useEffect(() => {
     if (hls.error) {
@@ -179,7 +179,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   }, [playable]);
   const onError = useCallback(async () => {
     setWaiting(false);
-    // Le lecteur ne donne pas le message du serveur : on le relit (refus immédiat, sans flux, s'il y en a un).
+    // The player doesn't expose the server's message: fetch it again (immediate refusal, no stream, if there is one).
     const ac = new AbortController();
     if (!src) return;
     try {
@@ -189,7 +189,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         return;
       }
     } catch {
-      /* réseau */
+      /* network */
     } finally {
       ac.abort();
     }
@@ -215,7 +215,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         case " ":
           if (onButton) {
             showBanner();
-            break; // OK sur le bouton du bandeau : le bouton s'en charge
+            break; // OK on the banner button: the button handles it
           }
           e.preventDefault();
           showBanner();
@@ -249,10 +249,10 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
           setWaiting(false);
           setBlocked(false);
         }}
-        onTimeUpdate={() => setWaiting(false)} // « waiting » n'est pas toujours suivi de « playing »
+        onTimeUpdate={() => setWaiting(false)} // "waiting" is not always followed by "playing"
         onWaiting={() => setWaiting(true)}
         onError={() => video.current?.getAttribute("src") && void onError()}
-        // Un direct ne se termine pas : une fin de flux est une coupure (lecture arrêtée, panne), on l'explique.
+        // A live stream doesn't end: an end of stream is a cut (playback stopped, failure), explain it.
         onEnded={() => video.current?.getAttribute("src") && void onError()}
       />
       {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}

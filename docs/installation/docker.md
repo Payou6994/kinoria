@@ -1,95 +1,95 @@
-# Installer Kinoria avec Docker
+# Installing Kinoria with Docker
 
-Pour toute machine Linux qui fait tourner Docker : serveur, PC, mini-serveur, Raspberry Pi 4 ou 5 (64 bits).
-L'image `ghcr.io/payou6994/kinoria` existe en **amd64** (Intel, AMD) et **arm64** (ARM 64 bits) : Docker prend
-d'office celle de la machine.
+For any Linux machine running Docker: server, PC, mini server, Raspberry Pi 4 or 5 (64-bit).
+The image `ghcr.io/payou6994/kinoria` exists for **amd64** (Intel, AMD) and **arm64** (64-bit ARM): Docker
+automatically picks the one matching the machine.
 
-## Ce qu'il faut
+## What you need
 
-- Docker avec le module Compose (`docker compose version`).
-- Un compte Xtream Codes (adresse, utilisateur, mot de passe).
-- Facultatif : une clé TMDb gratuite ([themoviedb.org](https://www.themoviedb.org/settings/api)) pour les résumés,
-  affiches, logos et bandes-annonces.
+- Docker with the Compose plugin (`docker compose version`).
+- An Xtream Codes account (address, username, password).
+- Optional: a free TMDb key ([themoviedb.org](https://www.themoviedb.org/settings/api)) for summaries, posters, logos
+  and trailers.
 
-## 1. Préparer le dossier
+## 1. Prepare the folder
 
 ```sh
 mkdir -p ~/kinoria && cd ~/kinoria
 curl -fsSLO https://raw.githubusercontent.com/Payou6994/kinoria/main/compose.example.yaml
 curl -fsSL https://raw.githubusercontent.com/Payou6994/kinoria/main/.env.example -o .env
-mkdir -p data  # dossier de la base, créé par vous : il vous appartient
-id -u; id -g   # à reporter dans .env (PUID, PGID)
+mkdir -p data  # database folder, created by you: you own it
+id -u; id -g   # to copy into .env (PUID, PGID)
 ```
 
-Dans `.env` :
+In `.env`:
 
-| Variable       | Rôle                                                                  | Exemple  |
+| Variable       | Purpose                                                               | Example  |
 |----------------|-----------------------------------------------------------------------|----------|
-| `PUID`, `PGID` | propriétaire des fichiers de données sur l'hôte                       | `1000`   |
-| `KINORIA_DATA` | dossier de la base (`kinoria.db`), le seul à sauvegarder              | `./data` |
+| `PUID`, `PGID` | owner of the data files on the host                                   | `1000`   |
+| `KINORIA_DATA` | database folder (`kinoria.db`), the only one to back up               | `./data` |
 
-Rien d'autre : le compte Xtream, TMDb et les catégories se règlent dans l'interface.
+Nothing else: the Xtream account, TMDb and categories are set in the interface.
 
-## 2. Lancer
+## 2. Start
 
 ```sh
 docker compose -f compose.example.yaml up -d
-docker compose -f compose.example.yaml logs -f kinoria   # Ctrl+C pour quitter
+docker compose -f compose.example.yaml logs -f kinoria   # Ctrl+C to quit
 ```
 
-Kinoria tourne avec votre utilisateur (`PUID:PGID`) : le dossier `data` doit lui appartenir (créé à l'étape 1, ou
-`sudo chown 1000:1000 data`). Kinoria répond sur le port **8085** : ouvrez `http://<adresse-de-la-machine>:8085` et suivez l'assistant
-(administrateur, fournisseur, TMDb, catégories). Faites-le aussitôt, avant d'exposer Kinoria à l'extérieur : tant
-qu'aucun administrateur n'existe, le premier venu le crée.
+Kinoria runs as your user (`PUID:PGID`): the `data` folder must belong to it (created in step 1, or
+`sudo chown 1000:1000 data`). Kinoria answers on port **8085**: open `http://<machine-address>:8085` and follow the
+wizard (administrator, provider, TMDb, categories). Do it right away, before exposing Kinoria to the outside: as long
+as no administrator exists, whoever comes first creates one.
 
-Sans Compose, l'équivalent en une commande (dossier `./data` à créer avant, appartenant à `PUID:PGID`) :
+Without Compose, the one-command equivalent (create the `./data` folder beforehand, owned by `PUID:PGID`):
 
 ```sh
 docker run -d --name kinoria --restart unless-stopped --user 1000:1000 \
   -p 8085:8080 -v "$PWD/data:/data" -e TZ=Europe/Paris ghcr.io/payou6994/kinoria:latest
 ```
 
-## 3. Transcodage matériel (Intel, facultatif)
+## 3. Hardware transcoding (Intel, optional)
 
-Sur une machine **amd64 avec un processeur Intel** (Quick Sync), Kinoria convertit le HEVC en H.264 avec le GPU pour
-les navigateurs qui ne lisent pas le HEVC. Ajoutez au service `kinoria` :
+On an **amd64 machine with an Intel processor** (Quick Sync), Kinoria converts HEVC to H.264 with the GPU for
+browsers that cannot play HEVC. Add to the `kinoria` service:
 
 ```yaml
     devices:
       - /dev/dri:/dev/dri
     group_add:
-      - "105"   # GID de /dev/dri/renderD128 : ls -ln /dev/dri
+      - "105"   # GID of /dev/dri/renderD128: ls -ln /dev/dri
 ```
 
-`ls -ln /dev/dri` affiche le GID (4e colonne) de `renderD128`. Administration › Tableau de bord indique ensuite
-« Transcodage matériel : disponible », ou la raison d'un échec.
+`ls -ln /dev/dri` shows the GID (4th column) of `renderD128`. Administration › Dashboard then shows "Hardware
+transcoding: available", or the reason for a failure.
 
-Sans GPU Intel (AMD, ARM, Raspberry Pi), les conversions restent logicielles : elles marchent, mais un film 4K peut
-dépasser ce que le processeur convertit en temps réel. Les applications Kinoria (TV, Android, iPhone) ne sont pas
-concernées : elles lisent le fichier d'origine, sans conversion.
+Without an Intel GPU (AMD, ARM, Raspberry Pi), conversions stay in software: they work, but a 4K movie may exceed
+what the processor can convert in real time. The Kinoria apps (TV, Android, iPhone) are not affected: they play the
+original file, without conversion.
 
-## 4. Mise à jour
+## 4. Updating
 
 ```sh
 docker compose -f compose.example.yaml pull kinoria
 docker compose -f compose.example.yaml up -d kinoria
 ```
 
-La base est migrée automatiquement au démarrage.
+The database is migrated automatically at startup.
 
-## 5. Accès depuis l'extérieur
+## 5. Access from outside
 
-Derrière un proxy inverse avec HTTPS (Caddy, Traefik, Nginx Proxy Manager…), vers le port 8085. Pas de WebSocket ;
-prévoyez des délais de lecture longs (un film dure plusieurs heures). Le proxy doit transmettre
-`X-Forwarded-Proto: https` (cookie de session marqué « Secure ») et `X-Forwarded-For` (limite des essais de connexion
-par appareil) ; l'en-tête HSTS se règle sur le proxy. Caddy et Traefik le font d'office. Exemple Caddy :
+Behind a reverse proxy with HTTPS (Caddy, Traefik, Nginx Proxy Manager…), pointing to port 8085. No WebSocket; allow
+long read timeouts (a movie lasts several hours). The proxy must pass `X-Forwarded-Proto: https` (session cookie
+marked "Secure") and `X-Forwarded-For` (sign-in attempt limit per device); the HSTS header is set on the proxy. Caddy
+and Traefik do this by default. Caddy example:
 
 ```
-kinoria.exemple.fr {
+kinoria.example.com {
 	reverse_proxy 127.0.0.1:8085
 }
 ```
 
-## Sauvegarde
+## Backup
 
-Administration › Serveur › « Sauvegarde », ou conteneur arrêté, une copie du dossier `KINORIA_DATA`.
+Administration › Server › "Backup", or, with the container stopped, a copy of the `KINORIA_DATA` folder.

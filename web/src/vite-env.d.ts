@@ -1,2 +1,2 @@
-// Types de Vite (imports de CSS, de polices et de ressources).
+// Vite types (imports of CSS, fonts and assets).
 /// <reference types="vite/client" />

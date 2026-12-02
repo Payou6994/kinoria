@@ -15,33 +15,33 @@ func TestUsersAndSessions(t *testing.T) {
 	}
 	defer st.Close()
 
-	// Profil créé avant tout compte : rattaché au premier administrateur.
+	// Profile created before any account: attached to the first administrator.
 	if _, err := st.db.ExecContext(ctx, `INSERT INTO profiles (name, created_at) VALUES ('Ancien', 0)`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.Setup(ctx, "admin", "court"); err != ErrWeakPassword {
-		t.Fatalf("mot de passe court accepté : %v", err)
+		t.Fatalf("short password accepted: %v", err)
 	}
 	admin, err := st.Setup(ctx, "Admin", "motdepasse1")
 	if err != nil || !admin.IsAdmin {
 		t.Fatalf("Setup = %+v, %v", admin, err)
 	}
 	if _, err := st.Setup(ctx, "autre", "motdepasse2"); err != ErrAlreadySetup {
-		t.Fatalf("second setup : %v", err)
+		t.Fatalf("second setup: %v", err)
 	}
 	if ps, _ := st.Profiles(ctx, admin.ID); len(ps) != 1 || ps[0].Name != "Ancien" {
-		t.Fatalf("profil existant non rattaché : %v", ps)
+		t.Fatalf("existing profile not attached: %v", ps)
 	}
 
 	if _, err := st.Authenticate(ctx, "admin", "mauvais-mdp"); err != ErrBadCredential {
-		t.Fatalf("mauvais mot de passe : %v", err)
+		t.Fatalf("wrong password: %v", err)
 	}
 	if _, err := st.Authenticate(ctx, "inconnu", "motdepasse1"); err != ErrBadCredential {
-		t.Fatalf("compte inconnu : %v", err)
+		t.Fatalf("unknown account: %v", err)
 	}
 	u, err := st.Authenticate(ctx, "ADMIN", "motdepasse1")
 	if err != nil || u.ID != admin.ID {
-		t.Fatalf("identifiant insensible à la casse : %+v, %v", u, err)
+		t.Fatalf("case-insensitive username: %+v, %v", u, err)
 	}
 
 	tok, _, err := st.CreateSession(ctx, admin.ID, time.Hour)
@@ -52,21 +52,21 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Fatalf("session = %+v", su)
 	}
 	if su, _ := st.SessionUser(ctx, tok+"x"); su != nil {
-		t.Fatal("jeton altéré accepté")
+		t.Fatal("tampered token accepted")
 	}
 
 	if err := st.SetAdmin(ctx, admin.ID, false); err != ErrLastAdmin {
-		t.Fatalf("retrait du dernier admin : %v", err)
+		t.Fatalf("demoting the last admin: %v", err)
 	}
 	if err := st.DeleteUser(ctx, admin.ID); err != ErrLastAdmin {
-		t.Fatalf("suppression du dernier admin : %v", err)
+		t.Fatalf("deleting the last admin: %v", err)
 	}
 	bob, err := st.CreateUser(ctx, "bob", "motdepasse3", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ps, _ := st.Profiles(ctx, bob.ID); len(ps) != 1 || ps[0].Name != "bob" {
-		t.Fatalf("profil par défaut du nouveau compte : %v", ps)
+		t.Fatalf("default profile of the new account: %v", ps)
 	}
 	if _, err := st.CreateProfile(ctx, admin.ID, "carla", "", 0); err != nil {
 		t.Fatal(err)
@@ -76,17 +76,17 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ps, _ := st.Profiles(ctx, carla.ID); len(ps) != 1 || ps[0].Name != "carla 2" {
-		t.Fatalf("nom de profil déjà pris : %v", ps)
+		t.Fatalf("profile name already taken: %v", ps)
 	}
 	if _, err := st.CreateUser(ctx, "BOB", "motdepasse3", false); err != ErrConflict {
-		t.Fatalf("doublon : %v", err)
+		t.Fatalf("duplicate: %v", err)
 	}
 
 	if err := st.SetPassword(ctx, admin.ID, "nouveaumdp"); err != nil {
 		t.Fatal(err)
 	}
 	if su, _ := st.SessionUser(ctx, tok); su != nil {
-		t.Fatal("les sessions doivent être fermées après changement de mot de passe")
+		t.Fatal("sessions must be closed after a password change")
 	}
 	if err := st.DeleteUser(ctx, bob.ID); err != nil {
 		t.Fatal(err)
@@ -121,6 +121,6 @@ func TestSetupCreatesProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ps, _ := st.Profiles(ctx, admin.ID); len(ps) != 1 || ps[0].Name != "Jérémy" {
-		t.Fatalf("profil du compte principal : %v", ps)
+		t.Fatalf("main account profile: %v", ps)
 	}
 }

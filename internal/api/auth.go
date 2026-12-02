@@ -26,23 +26,23 @@ func currentUser(r *http.Request) *store.User {
 	return u
 }
 
-// publicAPI liste les routes accessibles sans session.
+// publicAPI lists the routes reachable without a session.
 func publicAPI(r *http.Request) bool {
 	switch r.URL.Path {
 	case "/api/setup", "/api/login", "/api/health", "/api/openapi.yaml":
 		return true
 	}
-	// Segments HLS : le lecteur vidéo d'iOS les demande lui-même, sans toujours joindre les cookies du navigateur.
-	// L'identifiant de session (128 bits aléatoires, remis au seul compte qui l'a ouverte, valable le temps de la
-	// lecture) tient lieu d'autorisation ; voir hlsFile.
+	// HLS segments: the iOS video player requests them itself, without always attaching the browser cookies.
+	// The session id (128 random bits, given only to the account that opened it, valid for the duration of the
+	// playback) acts as authorization; see hlsFile.
 	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/hls/") {
 		return true
 	}
-	// Lien d'invitation : ouvert par une personne qui n'a pas encore de compte.
+	// Invitation link: opened by someone who does not have an account yet.
 	return strings.HasPrefix(r.URL.Path, "/api/invite/")
 }
 
-// withAuth exige une session pour /api/* (sauf routes publiques) et un administrateur pour /api/admin/*.
+// withAuth requires a session for /api/* (except public routes) and an administrator for /api/admin/*.
 func (s *Server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -63,7 +63,7 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
 			}
 		}
-		// Lecteur natif de l'application iOS : jeton de lecture à la place du cookie (voir playtoken.go).
+		// Native player of the iOS app: playback token instead of the cookie (see playtoken.go).
 		if t := r.URL.Query().Get("t"); t != "" && currentUser(r) == nil && r.Method == http.MethodGet {
 			if uid, ok := s.tokens.check(t, r.URL.Path); ok {
 				if u, err := s.st.User(r.Context(), uid); err == nil && u != nil {
@@ -84,7 +84,7 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			http.Error(w, "réservé aux administrateurs", http.StatusForbidden)
 			return
 		}
-		// Profil enfant : pas d'administration, même sur le compte d'un administrateur (ticket #22).
+		// Kids profile: no administration, even on an administrator's account (ticket #22).
 		if strings.HasPrefix(r.URL.Path, "/api/admin/") && s.kidsRefused(w, r) {
 			return
 		}
@@ -92,14 +92,14 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 	})
 }
 
-// sameOrigin bloque les requêtes d'écriture venues d'un autre site (en plus du cookie SameSite=Lax).
+// sameOrigin blocks write requests coming from another site (on top of the SameSite=Lax cookie).
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
 	}
 	o := strings.TrimPrefix(strings.TrimPrefix(origin, "https://"), "http://")
-	// Derrière un reverse proxy, l'hôte public peut n'apparaître que dans X-Forwarded-Host.
+	// Behind a reverse proxy, the public host may only appear in X-Forwarded-Host.
 	for _, h := range []string{r.Host, r.Header.Get("X-Forwarded-Host")} {
 		for _, part := range strings.Split(h, ",") {
 			if part = strings.TrimSpace(part); part != "" && strings.EqualFold(part, o) {
@@ -119,15 +119,15 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 	if err != nil {
 		return err
 	}
-	// Secure dès que la connexion est en HTTPS (proxy inverse) ; en HTTP sur le réseau local, le cookie ne passerait pas.
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly, SameSite=Lax, Secure selon la connexion
+	// Secure as soon as the connection is HTTPS (reverse proxy); over HTTP on the local network, the cookie would not get through.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- HttpOnly, SameSite=Lax, Secure depending on the connection
 		Name: sessionCookie, Value: token, Path: "/", Expires: exp, MaxAge: int(sessionTTL.Seconds()),
 		HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode,
 	})
 	return nil
 }
 
-// limiter freine les essais de mot de passe : 5 échecs par identifiant, puis blocage croissant.
+// limiter slows down password attempts: 5 failures per username, then an increasing lockout.
 type limiter struct {
 	mu   sync.Mutex
 	fail map[string]*attempts
@@ -148,17 +148,17 @@ func (l *limiter) blocked(key string) time.Duration {
 	return time.Until(a.until)
 }
 
-// loginSlots : vérifications de mot de passe simultanées au plus.
+// loginSlots: maximum simultaneous password checks.
 var loginSlots = make(chan struct{}, 2)
 
 func (l *limiter) failed(key string) { l.failedN(key, 5) }
 
-// failedN compte un échec ; au-delà de limit échecs, blocage croissant (30 s de plus par échec, 15 min au plus).
+// failedN counts a failure; beyond limit failures, increasing lockout (30 s more per failure, 15 min at most).
 func (l *limiter) failedN(key string, limit int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.fail) > 10000 {
-		// Beaucoup d'identifiants essayés : on oublie ceux qui ne sont plus bloqués.
+		// Many usernames tried: forget those that are no longer locked.
 		for k, a := range l.fail {
 			if time.Now().After(a.until) {
 				delete(l.fail, k)
@@ -201,7 +201,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// Assistant déjà fait : refus immédiat, sans calcul de mot de passe (bcrypt) qu'un inconnu pourrait multiplier.
+	// Wizard already done: immediate refusal, without a password hash (bcrypt) a stranger could multiply.
 	if n, err := s.st.UserCount(r.Context()); err != nil || n > 0 {
 		if err != nil {
 			fail(w, err)
@@ -239,8 +239,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// Blocage par appareil et identifiant : un inconnu ne peut pas bloquer le compte de l'administrateur depuis
-	// ailleurs ; un appareil qui essaie beaucoup d'identifiants est freiné à part.
+	// Lockout per device and username: a stranger cannot lock the administrator's account from elsewhere;
+	// a device that tries many usernames is slowed down separately.
 	ip := clientIP(r)
 	key := ip + "|" + strings.ToLower(strings.TrimSpace(in.Username))
 	user := "user:" + strings.ToLower(strings.TrimSpace(in.Username))
@@ -249,7 +249,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
 		return
 	}
-	// Vérifications de mot de passe (bcrypt, coûteuses) limitées en parallèle : un afflux d'essais ne sature pas le NAS.
+	// Password checks (bcrypt, expensive) limited in parallel: a flood of attempts does not saturate the NAS.
 	if !takeSlot(r) {
 		return
 	}
@@ -258,7 +258,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrBadCredential) {
 		s.limit.failed(key)
 		s.limit.failedN("ip:"+ip, 20)
-		// Par identifiant, toutes adresses confondues : des essais venus de nombreuses adresses sont freinés aussi.
+		// Per username, all addresses combined: attempts coming from many addresses are slowed down too.
 		s.limit.failedN(user, 50)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
@@ -281,9 +281,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		_ = s.st.DeleteSession(r.Context(), c.Value)
 	}
 	if u := currentUser(r); u != nil {
-		s.tokens.revoke(u.ID) // jetons de lecture du lecteur natif : ils ne survivent pas à la session
+		s.tokens.revoke(u.ID) // native player playback tokens: they do not outlive the session
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- effacement du cookie, mêmes attributs
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- cookie deletion, same attributes
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -300,7 +300,7 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	// Essais du mot de passe actuel limités (session volée : pas de recherche du mot de passe par ce biais).
+	// Attempts at the current password are limited (stolen session: no password guessing this way).
 	key := "pwd:" + strconv.FormatInt(u.ID, 10)
 	if d := s.limit.blocked(key); d > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
@@ -334,7 +334,7 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// takeSlot réserve une des places de calcul de mot de passe (bcrypt, coûteux) ; faux si la requête est abandonnée.
+// takeSlot reserves one of the password hashing slots (bcrypt, expensive); false if the request is abandoned.
 func takeSlot(r *http.Request) bool {
 	select {
 	case loginSlots <- struct{}{}:

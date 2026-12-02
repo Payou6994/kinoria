@@ -13,10 +13,10 @@ import (
 	"kinoria/internal/store"
 )
 
-// Un même film est souvent publié plusieurs fois par le fournisseur (catégorie « 4K DOLBY VISION », catégories de genre…).
-// Kinoria lit ces sources, en déduit une qualité et laisse choisir la version ; chaque version est un flux à part.
+// The same movie is often published several times by the provider ("4K DOLBY VISION" category, genre categories…).
+// Kinoria reads these sources, deduces a quality from them and lets the user choose the version; each version is a separate stream.
 
-// maxSourceTech : nombre maximal de fiches techniques demandées par film (une par source).
+// maxSourceTech: maximum number of technical details requested per movie (one per source).
 const maxSourceTech = 6
 
 type movieSource struct {
@@ -25,27 +25,27 @@ type movieSource struct {
 	HasTech bool        `json:"hasTech"`
 }
 
-// sourceView est ce que voit l'interface : une version du film, identifiée par son stream_id chez la source.
+// sourceView is what the UI sees: a version of the movie, identified by its stream_id at the source.
 type sourceView struct {
 	ID         int64    `json:"id"`
 	Label      string   `json:"label"`
 	Resolution string   `json:"resolution,omitempty"`
 	HDR        string   `json:"hdr,omitempty"`
-	Audio      string   `json:"audio,omitempty"` // « Dolby TrueHD Atmos 7.1 », « Dolby Digital 5.1 »…
+	Audio      string   `json:"audio,omitempty"` // "Dolby TrueHD Atmos 7.1", "Dolby Digital 5.1"…
 	Flags      []string `json:"flags,omitempty"` // VOSTFR, MULTI…
 	Container  string   `json:"container"`
 	Category   string   `json:"category,omitempty"`
 	Bitrate    int      `json:"bitrate,omitempty"` // kb/s
 	Default    bool     `json:"default,omitempty"`
 
-	res, hdr, sound, channels int    // rangs de classement (plus grand = plus fidèle)
-	duration                  int    // secondes, d'après la fiche (0 si inconnue)
-	codec                     string // codec vidéo d'après la fiche (« hevc », « h264 »), vide si inconnu
-	off                       bool   // durée très différente de celle du film : sans doute un autre film ou une version coupée
+	res, hdr, sound, channels int    // ranking ranks (higher = more faithful)
+	duration                  int    // seconds, from the details (0 if unknown)
+	codec                     string // video codec from the details ("hevc", "h264"), empty if unknown
+	off                       bool   // duration very different from the movie's: probably another movie or a cut version
 }
 
-// loadSources renvoie les versions d'un film avec leur fiche technique.
-// Appelé à l'ouverture d'un film ou au lancement de la lecture (demande de l'utilisateur).
+// loadSources returns the versions of a movie with their technical details.
+// Called when a movie is opened or playback is started (user request).
 func (s *Server) loadSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
 	return s.streamSources(ctx, t, src)
 }
@@ -65,7 +65,7 @@ func hasAny(s string, words []string) bool {
 	return false
 }
 
-// hdrRank classe la dynamique d'image : Dolby Vision > HDR10+ > HDR10 > HLG > SDR.
+// hdrRank ranks the picture's dynamic range: Dolby Vision > HDR10+ > HDR10 > HLG > SDR.
 func hdrRank(hdr string) int {
 	switch hdr {
 	case "Dolby Vision":
@@ -80,8 +80,8 @@ func hdrRank(hdr string) int {
 	return 0
 }
 
-// audioName décrit le son d'une version et le classe : sans perte (TrueHD, DTS-HD MA) > E-AC3 > AC3 / DTS > AAC.
-// Atmos passe devant son format de base.
+// audioName describes a version's audio and ranks it: lossless (TrueHD, DTS-HD MA) > E-AC3 > AC3 / DTS > AAC.
+// Atmos goes ahead of its base format.
 func audioName(codec, profile string) (string, int) {
 	p := strings.ToLower(profile)
 	var name string
@@ -119,7 +119,7 @@ func audioName(codec, profile string) (string, int) {
 	return name, rank
 }
 
-// channelsName : « 7.1 », « 5.1 », « stéréo »…
+// channelsName: "7.1", "5.1", "stéréo"…
 func channelsName(n int) string {
 	switch {
 	case n == 8:
@@ -136,7 +136,7 @@ func channelsName(n int) string {
 	return ""
 }
 
-// describe déduit la qualité d'une source : fiche technique d'abord, puis catégorie et nom chez le fournisseur.
+// describe deduces a source's quality: technical details first, then category and name at the provider.
 func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration, codec: ver.Tech.Clean().VideoCodec}
 	tc := ver.Tech.Clean()
@@ -173,7 +173,7 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	case "SD":
 		v.res = 10
 	default:
-		v.res = 25 // inconnue : le plus souvent de la HD
+		v.res = 25 // unknown: most often HD
 	}
 	v.hdr = hdrRank(v.HDR)
 	var name string
@@ -184,8 +184,8 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	return v
 }
 
-// baseLabel : définition, HDR et étiquettes (VOSTFR…). Le son et le débit ne s'ajoutent que pour distinguer
-// deux versions qui auraient sinon le même libellé (voir distinguish).
+// baseLabel: resolution, HDR and tags (VOSTFR…). Audio and bitrate are only added to tell apart two versions
+// that would otherwise have the same label (see distinguish).
 func (v sourceView) baseLabel() string {
 	parts := []string{}
 	switch v.Resolution {
@@ -205,7 +205,7 @@ func (v sourceView) baseLabel() string {
 	return strings.Join(parts, " · ")
 }
 
-// closeBitrate : deux débits égaux à 5 % près (ou l'un inconnu).
+// closeBitrate: two bitrates equal within 5% (or one unknown).
 func closeBitrate(a, b int) bool {
 	if a == 0 || b == 0 {
 		return true
@@ -217,13 +217,13 @@ func closeBitrate(a, b int) bool {
 	return d*20 <= max(a, b)
 }
 
-// same : même fichier publié deux fois (catégorie de genre…) : même image, même son, même débit à 5 % près.
+// same: the same file published twice (genre category…): same picture, same audio, same bitrate within 5%.
 func same(a, b sourceView) bool {
 	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.Bitrate, b.Bitrate)
 }
 
-// better dit si a est plus fidèle que b : définition, puis HDR, puis débit (écart de plus de 5 %), puis son.
-// Une version dont la durée ne correspond pas au film passe après les autres.
+// better tells whether a is more faithful than b: resolution, then HDR, then bitrate (gap over 5%), then audio.
+// A version whose duration does not match the movie goes after the others.
 func better(a, b sourceView) bool {
 	if a.off != b.off {
 		return b.off
@@ -243,10 +243,10 @@ func better(a, b sourceView) bool {
 	return a.channels > b.channels
 }
 
-// sourceViews regroupe les sources identiques (souvent le même fichier publié dans plusieurs catégories),
-// les classe de la plus fidèle à la moins fidèle et marque la version lue par défaut : la plus fidèle que
-// l'appareil sait lire (voir deviceCaps). runtime est la durée du film chez TMDb en secondes (0 si inconnue) : le
-// fournisseur publie parfois sous le même nom un autre film ou une version coupée, reconnaissable à sa durée.
+// sourceViews groups identical sources (often the same file published in several categories), ranks them from
+// the most faithful to the least faithful and marks the version played by default: the most faithful one the
+// device can play (see deviceCaps). runtime is the movie's TMDb duration in seconds (0 if unknown): the
+// provider sometimes publishes another movie or a cut version under the same name, recognizable by its duration.
 func sourceViews(srcs []movieSource, rules []catalog.Rule, caps deviceCaps, runtime int) []sourceView {
 	var out []sourceView
 next:
@@ -258,7 +258,7 @@ next:
 		}
 		for i := range out {
 			if same(out[i], v) {
-				// Même fichier : on garde la source la mieux décrite (débit connu).
+				// Same file: keep the best described source (known bitrate).
 				if out[i].Bitrate == 0 && v.Bitrate > 0 {
 					out[i] = v
 				}
@@ -267,8 +267,8 @@ next:
 		}
 		out = append(out, v)
 	}
-	// Sources sans aucune indication de qualité : le plus souvent le fichier HD déjà listé, republié dans une
-	// catégorie de genre. On ne les propose pas quand une version HD/SD identifiée existe.
+	// Sources without any quality hint: most often the HD file already listed, republished in a genre category.
+	// They are not offered when an identified HD/SD version exists.
 	known := false
 	for _, v := range out {
 		if v.Resolution != "" && v.Resolution != "4K" && len(v.Flags) == 0 {
@@ -292,7 +292,7 @@ next:
 	return out
 }
 
-// durationLabel : « 1 h 30 », « 52 min ».
+// durationLabel: "1 h 30", "52 min".
 func durationLabel(s int) string {
 	h, m := s/3600, (s%3600+30)/60
 	if m == 60 {
@@ -304,10 +304,10 @@ func durationLabel(s int) string {
 	return strconv.Itoa(h) + " h " + strconv.Itoa(m/10) + strconv.Itoa(m%10)
 }
 
-// distinguish complète les libellés identiques par le son quand il diffère, puis par le débit, pour que le choix
-// montre ce qui sépare les versions.
+// distinguish completes identical labels with the audio when it differs, then with the bitrate, so the choice
+// shows what sets the versions apart.
 func distinguish(views []sourceView) {
-	sounds := map[string]map[string]bool{} // libellé → sons différents parmi les versions qui le portent
+	sounds := map[string]map[string]bool{} // label → different audio formats among the versions carrying it
 	for _, v := range views {
 		if sounds[v.Label] == nil {
 			sounds[v.Label] = map[string]bool{}
@@ -330,12 +330,12 @@ func distinguish(views []sourceView) {
 	}
 }
 
-// deviceCaps : ce que l'appareil sait lire. Sans indication, un navigateur : 1080p au plus, sans Dolby Vision
-// (couleurs faussées hors des appareils compatibles). Les lecteurs natifs de Kinoria lisent tout (?best=1) ;
-// un navigateur annonce le reste par ?caps=4k,dv.
+// deviceCaps: what the device can play. Without hints, a browser: 1080p at most, without Dolby Vision (wrong
+// colors outside compatible devices). Kinoria's native players play everything (?best=1); a browser announces
+// the rest through ?caps=4k,dv.
 type deviceCaps struct {
 	all, uhd, dv bool
-	noHEVC       bool // le navigateur ne lit pas le HEVC (?hevc=0) : une version H.264 évite le transcodage
+	noHEVC       bool // the browser cannot play HEVC (?hevc=0): an H.264 version avoids transcoding
 }
 
 func capsOf(r *http.Request) deviceCaps {
@@ -355,14 +355,14 @@ func capsOf(r *http.Request) deviceCaps {
 	return c
 }
 
-// allows dit si l'appareil lit cette version.
+// allows tells whether the device plays this version.
 func (c deviceCaps) allows(v sourceView) bool {
 	return c.all || (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
 }
 
-// pick rend l'index de la version par défaut parmi des versions déjà classées : la première que l'appareil lit,
-// à défaut la plus fidèle (les versions de durée suspecte, classées en dernier, ne sont prises qu'en dernier recours).
-// Un navigateur sans HEVC prend d'abord une version H.264 qu'il lit telle quelle, plutôt qu'un transcodage.
+// pick returns the index of the default version among already ranked versions: the first one the device plays,
+// failing that the most faithful (versions with a suspicious duration, ranked last, are only taken as a last resort).
+// A browser without HEVC first takes an H.264 version it plays as is, rather than a transcode.
 func (c deviceCaps) pick(views []sourceView) int {
 	if c.noHEVC {
 		for i, v := range views {
@@ -384,11 +384,11 @@ func (c deviceCaps) pick(views []sourceView) int {
 	return 0
 }
 
-// pickSource renvoie la source demandée (?source=<id de relation>) ou celle par défaut.
-// ok est faux si les sources sont inconnues.
+// pickSource returns the requested source (?source=<relation id>) or the default one.
+// ok is false if the sources are unknown.
 func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) (movieSource, bool) {
 	srcs, err := s.loadSources(r.Context(), t, src)
-	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
+	srcs = s.viewer(r).filterSources(srcs) // restricted account: versions of denied categories removed
 	if err != nil || len(srcs) == 0 {
 		return movieSource{}, false
 	}
@@ -409,13 +409,13 @@ func (s *Server) pickSource(r *http.Request, t *store.Title, src source.Source) 
 	return srcs[0], true
 }
 
-// movieTarget désigne le film à lire, avec la source choisie quand elle est connue.
+// movieTarget designates the movie to play, with the chosen source when it is known.
 func movieTarget(src source.Source, t *store.Title, ver movieSource, ok bool) source.Ref {
-	// Chaque version est un flux à part entière (stream_id + extension).
+	// Each version is a stream in its own right (stream_id + extension).
 	return source.Ref{Kind: "movie", ID: ver.StreamID, Container: ver.Container}
 }
 
-// versioned : film ou série dont on peut choisir la version, avec une source configurée.
+// versioned: a movie or series whose version can be chosen, with a configured source.
 func (s *Server) versioned(w http.ResponseWriter, r *http.Request) (*store.Title, source.Source, bool) {
 	t := s.getTitle(w, r)
 	if t == nil {
@@ -429,14 +429,14 @@ func (s *Server) versioned(w http.ResponseWriter, r *http.Request) (*store.Title
 	return t, src, true
 }
 
-// sources : GET /api/titles/{id}/sources — versions disponibles d'un film ou d'une série.
+// sources: GET /api/titles/{id}/sources — available versions of a movie or series.
 func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	t, src, ok := s.versioned(w, r)
 	if !ok {
 		return
 	}
 	srcs, err := s.loadSources(r.Context(), t, src)
-	srcs = s.viewer(r).filterSources(srcs) // compte restreint : versions des catégories interdites retirées
+	srcs = s.viewer(r).filterSources(srcs) // restricted account: versions of denied categories removed
 	if err != nil {
 		fail(w, err)
 		return
@@ -452,8 +452,8 @@ func (s *Server) sources(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"sources": views})
 }
 
-// streamSources : versions d'un film regroupées par Kinoria, lues dans la table streams.
-// Les fiches techniques (appel au fournisseur) ne sont demandées que s'il y a un choix à faire, puis gardées.
+// streamSources: versions of a movie grouped by Kinoria, read from the streams table.
+// Technical details (provider call) are only requested if there is a choice to make, then kept.
 func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.Source) ([]movieSource, error) {
 	streams, err := s.st.Streams(ctx, t.ID)
 	if err != nil {
@@ -466,7 +466,7 @@ func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.S
 			ID: st.Key, StreamID: strconv.FormatInt(st.Key, 10), Container: st.Container, Category: st.Category, Name: st.Name,
 		}}
 		if t.Kind == "series" {
-			// Série : la fiche d'un épisode déjà en cache décrit la publication (aucun appel au fournisseur).
+			// Series: the details of an already cached episode describe the publication (no provider call).
 			if tc, ok := s.cachedEpisodeTech(ctx, t, st.Key); ok {
 				ver.Tech, ver.HasTech = tc, true
 			}
@@ -490,8 +490,8 @@ func (s *Server) streamSources(ctx context.Context, t *store.Title, src source.S
 	return out, nil
 }
 
-// versionRules renvoie les règles d'étiquettes de version réglées en administration.
+// versionRules returns the version tag rules set in the administration.
 func (s *Server) versionRules() []catalog.Rule {
-	rules, _ := catalog.ParseRules(s.app.Settings().VersionRules) // déjà validées à l'enregistrement
+	rules, _ := catalog.ParseRules(s.app.Settings().VersionRules) // already validated when saved
 	return rules
 }

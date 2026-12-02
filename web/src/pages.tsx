@@ -12,7 +12,7 @@ import { useWatched } from "./watched";
 import { navigate } from "./router";
 import { locale, t, tn } from "./i18n";
 
-// Pages déjà chargées : affichage immédiat au retour, rafraîchies après 10 min.
+// Pages already loaded: shown immediately on return, refreshed after 10 min.
 const homeCache = new Map<string, { home: Home; at: number }>();
 const HOME_TTL = 10 * 60 * 1000;
 
@@ -21,7 +21,7 @@ export function Browse({ query }: { query: HomeQuery }) {
   const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
   const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
   const [error, setError] = useState<string>();
-  useWatched(true); // marqueurs « Vu » à jour au retour du lecteur
+  useWatched(true); // "Watched" markers up to date when coming back from the player
 
   useEffect(() => {
     const hit = homeCache.get(key);
@@ -65,7 +65,7 @@ export function Browse({ query }: { query: HomeQuery }) {
   );
 }
 
-/** Filtres des pages Films et Séries, gardés dans l'adresse (?genre=&langue=&periode=&qualite=&tri=). */
+/** Filters of the Movies and Series pages, kept in the address (?genre=&langue=&periode=&qualite=&tri=). */
 export interface CatalogFilters {
   genre?: string;
   lang?: string;
@@ -74,10 +74,10 @@ export interface CatalogFilters {
   sort?: string;
 }
 
-/** Libellés des qualités du filtre. */
+/** Labels of the quality filter. */
 const QUALITIES: Record<string, string> = { "4k": "4K", dv: "Dolby Vision", hdr: "HDR", atmos: "Dolby Atmos" };
 
-/** Tris de la page, libellés dans la langue courante (appelée au rendu). */
+/** Page sort orders, labelled in the current language (called at render time). */
 const sorts = () =>
   [
     ["", t("Suggestions")],
@@ -100,8 +100,8 @@ function catalogUrl(base: string, f: CatalogFilters) {
 }
 
 /**
- * Page Films ou Séries : rangées façon Netflix (éventuellement d'un genre) ; dès qu'une langue, une période ou un tri
- * est choisi, grille de tous les titres correspondants, chargée par pages au défilement.
+ * Movies or Series page: Netflix-style rows (possibly of one genre); as soon as a language, a period or a sort
+ * is chosen, a grid of all matching titles, loaded page by page while scrolling.
  */
 export function CatalogPage({ kind, label, base, filters }: { kind: Kind; label: string; base: string; filters: CatalogFilters }) {
   const grid = !!(filters.lang || filters.decade || filters.quality || filters.sort);
@@ -131,7 +131,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
   const set = (patch: Partial<CatalogFilters>) => navigate(catalogUrl(base, { ...filters, ...patch }), { replace: true });
   const any = !!(filters.genre || filters.lang || filters.decade || filters.quality || filters.sort);
   const grid = !!(filters.lang || filters.decade || filters.quality || filters.sort);
-  // Valeur choisie absente de la liste (aucun titre pour l'instant) : gardée pour rester affichée.
+  // Chosen value missing from the list (no title for now): kept so it stays displayed.
   const langs = facets.languages.some((l) => l.value === filters.lang) || !filters.lang ? facets.languages : [{ value: filters.lang, count: 0 }, ...facets.languages];
 
   return (
@@ -185,7 +185,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
           )}
         </select>
         <select className="filter" data-nav-item value={filters.sort || (grid ? "added" : "")} onChange={(e) => set({ sort: e.target.value || undefined })} aria-label={t("Tri")}>
-          {/* « Suggestions » (rangées) n'a de sens que sans langue, période ni qualité. */}
+          {/* "Suggestions" (rows) only makes sense without language, period or quality. */}
           {sorts().filter(([v]) => v || !(filters.lang || filters.decade || filters.quality)).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
@@ -202,7 +202,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
   );
 }
 
-/** Grille filtrée, chargée par pages de 60 titres quand on approche du bas. */
+/** Filtered grid, loaded in pages of 60 titles when nearing the bottom. */
 function BrowseGrid({ query }: { query: BrowseQuery }) {
   const key = JSON.stringify(query);
   const [items, setItems] = useState<Title[]>([]);
@@ -309,7 +309,7 @@ export function SearchPage({ q }: { q: string }) {
   );
 }
 
-/** Rangée « Reprendre » du profil courant, rechargée à chaque retour sur l'accueil (positions à jour). */
+/** "Continue watching" row of the current profile, reloaded on each return to the home page (positions up to date). */
 function ContinueRow() {
   const profile = useProfile();
   const [items, setItems] = useState<ResumeItem[]>([]);
@@ -335,7 +335,7 @@ function ContinueRow() {
   );
 }
 
-/** Rangées « Parce que vous avez regardé… » du profil courant (ticket #25), sous « Reprendre ». */
+/** "Because you watched…" rows of the current profile (ticket #25), below "Continue watching". */
 function BecauseRows() {
   const profile = useProfile();
   const [rows, setRows] = useState<{ because: Title; items: Title[] }[]>([]);
@@ -410,7 +410,7 @@ export function PersonPage({ name }: { name: string }) {
     </section>
   );
 }
-/** Page « À propos » (maquette, rubrique « À propos ») : version du serveur et de l'application, adresse, lecture. */
+/** "About" page (mock-up, "About" section): server and application version, address, playback. */
 export function AboutPage() {
   const [about, setAbout] = useState<{ version: string; commit?: string; built?: string } | null>(null);
   useEffect(() => {
@@ -425,7 +425,7 @@ export function AboutPage() {
       <div className="about">
         <img src="/icons/icon-192.png" width={72} height={72} alt="" />
         <div>
-          <span className="brand" /* i18n-ignore : nom du produit */>kinoria</span>
+          <span className="brand" /* i18n-ignore: product name */>kinoria</span>
           <dl className="facts">
             <div className="facts-row">
               <dt>{t("Serveur")}</dt>

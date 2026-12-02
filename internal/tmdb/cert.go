@@ -14,8 +14,8 @@ import (
 	"kinoria/internal/store"
 )
 
-// Classification d'âge (profils enfants, ticket #22) : celle de la France, sinon celle des États-Unis convertie en
-// âge minimal ; -1 si TMDb n'en donne aucune.
+// Age rating (kids profiles, ticket #22): the French one, otherwise the US one converted to a minimum age;
+// -1 if TMDb gives none.
 
 type releaseDates struct {
 	Results []struct {
@@ -33,13 +33,13 @@ type contentRatings struct {
 	} `json:"results"`
 }
 
-// usAges : classifications américaines (cinéma, puis télévision) en âge minimal.
+// usAges: US ratings (cinema, then television) as a minimum age.
 var usAges = map[string]int{
 	"G": 0, "PG": 10, "PG-13": 13, "R": 17, "NC-17": 18,
 	"TV-Y": 0, "TV-Y7": 7, "TV-G": 0, "TV-PG": 10, "TV-14": 14, "TV-MA": 17,
 }
 
-// frAge lit une classification française (« U », « TP », « 10 », « -12 », « 16 », « 18 »…).
+// frAge reads a French rating ("U", "TP", "10", "-12", "16", "18"…).
 func frAge(c string) (int, bool) {
 	c = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(c), "-"))
 	switch strings.ToUpper(c) {
@@ -54,7 +54,7 @@ func frAge(c string) (int, bool) {
 	return 0, false
 }
 
-// certAge choisit l'âge minimal parmi les classifications par pays (France d'abord, États-Unis ensuite).
+// certAge picks the minimum age among the per-country ratings (France first, then the United States).
 func certAge(byCountry map[string][]string) int {
 	for _, c := range byCountry["FR"] {
 		if n, ok := frAge(c); ok {
@@ -87,7 +87,7 @@ func (r contentRatings) age() int {
 	return certAge(m)
 }
 
-// Cert lit seulement la classification d'un titre (rattrapage des fiches déjà enrichies).
+// Cert reads only the rating of a title (backfill of already enriched titles).
 func (c *Client) Cert(ctx context.Context, kind, id string) (int, error) {
 	path := "/movie/" + url.PathEscape(id) + "/release_dates"
 	if kind == "series" {
@@ -123,8 +123,8 @@ func (c *Client) Cert(ctx context.Context, kind, id string) (int, error) {
 	return r.age(), nil
 }
 
-// RefreshCerts lit la classification des titres enrichis qui n'en ont pas encore (une fois par titre TMDb), au
-// rythme permis par TMDb, jusqu'à épuisement ou arrêt du serveur.
+// RefreshCerts reads the rating of enriched titles that do not have one yet (once per TMDb title), at the
+// rate TMDb allows, until done or the server stops.
 func (c *Client) RefreshCerts(ctx context.Context, st *store.Store) {
 	start, done := time.Now(), 0
 	for ctx.Err() == nil {
@@ -138,18 +138,18 @@ func (c *Client) RefreshCerts(ctx context.Context, st *store.Store) {
 			}
 			age, err := c.Cert(ctx, t.Kind, t.TMDBID)
 			if err != nil {
-				slog.Warn("tmdb : classification", "titre", t.TMDBID, "err", err)
-				age = -1 // essai compté : pas de boucle sur un titre en échec
+				slog.Warn("tmdb: rating", "title", t.TMDBID, "err", err)
+				age = -1 // attempt counted: no loop on a failing title
 			}
 			if err := st.SetCert(ctx, t.Kind, t.TMDBID, age); err != nil {
-				slog.Error("tmdb : enregistrement de la classification", "err", err)
+				slog.Error("tmdb: saving the rating", "err", err)
 				return
 			}
 			done++
-			time.Sleep(50 * time.Millisecond) // une vingtaine de demandes par seconde au plus
+			time.Sleep(50 * time.Millisecond) // about twenty requests per second at most
 		}
 	}
 	if done > 0 {
-		slog.Info("tmdb : classifications lues", "titres", done, "durée", time.Since(start).Round(time.Second))
+		slog.Info("tmdb: ratings read", "titles", done, "duration", time.Since(start).Round(time.Second))
 	}
 }

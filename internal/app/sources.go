@@ -15,16 +15,16 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// Plusieurs fournisseurs (ticket #28). La source n° 1 est le compte des réglages du serveur ; les sources
-// supplémentaires (n° 2, 3…) sont dans store.ExtraSource. Les clés de flux portent leur source (store.EncodeKey).
+// Multiple providers (ticket #28). Source #1 is the account from the server settings; the additional
+// sources (#2, 3…) are in store.ExtraSource. Stream keys carry their source (store.EncodeKey).
 
-// extraState : sources supplémentaires chargées et leurs clients.
+// extraState: loaded additional sources and their clients.
 type extraState struct {
 	list    []store.ExtraSource
 	clients map[int64]source.Source
 }
 
-// ReloadSources relit les sources supplémentaires et recrée leurs clients (après une modification).
+// ReloadSources rereads the additional sources and recreates their clients (after a change).
 func (a *App) ReloadSources(ctx context.Context) error {
 	list, err := a.st.ExtraSources(ctx)
 	if err != nil {
@@ -46,7 +46,7 @@ func (a *App) ReloadSources(ctx context.Context) error {
 	return nil
 }
 
-// newSourceClient crée le client d'une source supplémentaire (nil : sorte inconnue).
+// newSourceClient creates the client of an additional source (nil: unknown kind).
 func newSourceClient(x store.ExtraSource) source.Source {
 	switch x.Kind {
 	case "xtream":
@@ -57,12 +57,12 @@ func newSourceClient(x store.ExtraSource) source.Source {
 	return nil
 }
 
-// TestM3U lit une liste M3U et rend son nombre d'entrées (essai avant enregistrement).
+// TestM3U reads an M3U list and returns its number of entries (trial before saving).
 func (a *App) TestM3U(ctx context.Context, url, userAgent string) (int, error) {
 	return m3u.New(url, userAgent).Count(ctx)
 }
 
-// SetSourceOrder enregistre l'ordre de préférence des sources (n° dans l'ordre voulu).
+// SetSourceOrder saves the preference order of the sources (numbers in the desired order).
 func (a *App) SetSourceOrder(ctx context.Context, ids []int64) error {
 	for pos, id := range ids {
 		if id == 1 {
@@ -86,15 +86,15 @@ func (a *App) SetSourceOrder(ctx context.Context, ids []int64) error {
 	return a.ReloadSources(ctx)
 }
 
-// ExtraSources renvoie les sources supplémentaires (mots de passe compris : à ne jamais renvoyer à l'interface).
+// ExtraSources returns the additional sources (passwords included: never send them to the interface).
 func (a *App) ExtraSources() []store.ExtraSource {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return append([]store.ExtraSource(nil), a.extra.list...)
 }
 
-// Sources renvoie les sources en service, dans l'ordre de préférence : position (la source n° 1 a celle des réglages),
-// puis numéro.
+// Sources returns the active sources, in preference order: position (source #1 has the one from the settings),
+// then number.
 func (a *App) Sources() []catalog.Entry {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -124,7 +124,7 @@ func (a *App) Sources() []catalog.Entry {
 	return out
 }
 
-// SourceByID renvoie le client d'une source (nil : inconnue ou hors service).
+// SourceByID returns a source's client (nil: unknown or disabled).
 func (a *App) SourceByID(sid int64) source.Source {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
@@ -134,13 +134,13 @@ func (a *App) SourceByID(sid int64) source.Source {
 	return a.extra.clients[sid]
 }
 
-// SourceFor renvoie la source d'une clé de flux et l'identifiant du flux chez elle.
+// SourceFor returns the source of a stream key and the stream's ID at that source.
 func (a *App) SourceFor(key int64) (source.Source, int64) {
 	sid, k := store.DecodeKey(key)
 	return a.SourceByID(sid), k
 }
 
-// SourceRank : rang de préférence d'une source (0 : la première ; grand nombre : inconnue).
+// SourceRank: preference rank of a source (0: the first; large number: unknown).
 func (a *App) SourceRank(sid int64) int {
 	for i, e := range a.Sources() {
 		if e.ID == sid {
@@ -150,7 +150,7 @@ func (a *App) SourceRank(sid int64) int {
 	return 1 << 20
 }
 
-// accounts : état du compte de chaque source Xtream, gardé une minute.
+// accounts: account state of each Xtream source, kept one minute.
 type accounts struct {
 	mu sync.Mutex
 	m  map[int64]accountEntry
@@ -168,8 +168,8 @@ func (c *accounts) reset() {
 	c.mu.Unlock()
 }
 
-// AccountFor renvoie l'état du compte d'une source Xtream (nil si ce n'en est pas une), gardé une minute ; fresh :
-// sans cache (vérification avant une lecture).
+// AccountFor returns the account state of an Xtream source (nil if it is not one), kept one minute; fresh:
+// without cache (check before a playback).
 func (a *App) AccountFor(ctx context.Context, sid int64, fresh bool) (*xtream.Account, error) {
 	if sid == 1 {
 		if fresh {
@@ -206,8 +206,8 @@ func (a *App) AccountFor(ctx context.Context, sid int64, fresh bool) (*xtream.Ac
 	return &acc, nil
 }
 
-// StreamLimitFor : lectures simultanées permises chez une source (0 : pas de limite imposée par Kinoria). Source
-// n° 1 : réglage du serveur, sinon le compte ; autres : leur réglage, sinon leur compte Xtream, sinon une.
+// StreamLimitFor: simultaneous playbacks allowed at a source (0: no limit imposed by Kinoria). Source
+// #1: server setting, otherwise the account; others: their setting, otherwise their Xtream account, otherwise one.
 func (a *App) StreamLimitFor(ctx context.Context, sid int64) int {
 	if sid == 1 {
 		return a.StreamLimit(ctx)

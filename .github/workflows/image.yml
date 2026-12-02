@@ -21,14 +21,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Dernière application Kinoria TV (version GitHub « tv »), embarquée dans l'image et servie à /kinoria-tv.apk.
-      # Pull request : tests Go et front seulement ; l'image (amd64 + arm64, essai arm64 émulé) ne se construit
-      # qu'après la fusion sur main, pour ménager les minutes GitHub Actions du dépôt privé.
-      - name: Application TV
+      # Latest Kinoria TV app (GitHub release « tv »), embedded in the image and served at /kinoria-tv.apk.
+      # Pull request: Go and front-end tests only; the image (amd64 + arm64, emulated arm64 smoke test) is only built
+      # after the merge into main, to save GitHub Actions minutes.
+      - name: TV app
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download tv -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::pas d'APK Kinoria TV publié, image sans application TV"
+        run: gh release download tv -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::no Kinoria TV APK published, image without the TV app"
 
       - uses: actions/setup-go@v7
         with:
@@ -42,17 +42,17 @@ jobs:
 
       - name: Front
         working-directory: web
-        # npm run i18n : aucun texte d'interface en dur, chaque texte traduit (ticket #20).
+        # npm run i18n: no hard-coded interface text, every text translated (ticket #20).
         run: npm ci && npm run i18n && npm run build
 
       - name: Vet & test
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
-          # Détecteur d'accès concurrents : diffusions partagées, activité, limites de lecture.
+          # Race detector: shared streams, activity, playback limits.
           go test -race ./...
 
-      # arm64 (NAS ARM, Raspberry Pi 4 et 5) : seule l'étape finale (apk add) passe par l'émulation QEMU.
+      # arm64 (ARM NAS, Raspberry Pi 4 and 5): only the final stage (apk add) goes through QEMU emulation.
       - uses: docker/setup-qemu-action@v4
         if: github.event_name != 'pull_request'
         with:
@@ -61,17 +61,17 @@ jobs:
       - uses: docker/setup-buildx-action@v4
         if: github.event_name != 'pull_request'
 
-      # Essai de l'image arm64 : elle démarre (émulée) et répond sur /api/setup, comme une installation neuve.
-      - name: Essai arm64
+      # arm64 image smoke test: it starts (emulated) and answers on /api/setup, like a fresh install.
+      - name: arm64 smoke test
         if: github.event_name != 'pull_request'
         run: |
           docker buildx build --platform linux/arm64 --load -t kinoria:arm64 --cache-from type=gha .
-          docker run -d --name essai --platform linux/arm64 -p 18080:8080 -e KINORIA_DB=/tmp/kinoria.db kinoria:arm64
+          docker run -d --name smoke --platform linux/arm64 -p 18080:8080 -e KINORIA_DB=/tmp/kinoria.db kinoria:arm64
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:18080/api/setup && break; sleep 2; done
-          docker exec essai uname -m | grep -qx aarch64
-          docker exec essai ffmpeg -hide_banner -version | head -1
-          curl -fsS http://127.0.0.1:18080/api/setup >/dev/null || { docker logs essai; exit 1; }
-          docker rm -f essai
+          docker exec smoke uname -m | grep -qx aarch64
+          docker exec smoke ffmpeg -hide_banner -version | head -1
+          curl -fsS http://127.0.0.1:18080/api/setup >/dev/null || { docker logs smoke; exit 1; }
+          docker rm -f smoke
 
       - uses: docker/login-action@v4
         if: github.event_name != 'pull_request'
@@ -80,15 +80,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Numéro affiché dans « À propos » : la version (1.0.0) pour un tag vX.Y.Z, sinon edge-<commit>.
+      # Number shown in « About »: the version (1.0.0) for a vX.Y.Z tag, otherwise edge-<commit>.
       - id: ver
         if: github.event_name != 'pull_request'
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else echo "version=edge-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"; fi
 
-      # Étiquettes de l'image : « latest » et « 1.0.0 », « 1.0 » pour une version publiée (tag vX.Y.Z) ; « edge » pour
-      # chaque fusion sur main (instance d'essai, curieux). Le NAS, sur « latest », ne change qu'à une nouvelle version.
+      # Image tags: « latest », « 1.0.0 » and « 1.0 » for a published release (vX.Y.Z tag); « edge » for every merge into
+      # main (test instance, the curious). The NAS, on « latest », only changes with a new release.
       - id: meta
         if: github.event_name != 'pull_request'
         uses: docker/metadata-action@v6

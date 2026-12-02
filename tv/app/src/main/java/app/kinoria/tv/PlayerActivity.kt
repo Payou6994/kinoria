@@ -49,28 +49,28 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Lecteur natif (Media3) : lit le fichier d'origine servi par Kinoria (?direct=1), avec les décodeurs de la TV
- * (Dolby Vision, AC3 / E-AC3 / Atmos, sous-titres en image…), sans conversion par le serveur.
+ * Native player (Media3): plays the original file served by Kinoria (?direct=1), with the TV decoders
+ * (Dolby Vision, AC3 / E-AC3 / Atmos, image subtitles…), with no conversion by the server.
  *
- * Haute fidélité (ticket #82) :
- * - son : la TV ou l'ampli reçoit le son d'origine quand il le sait ; sinon le décodeur FFmpeg de Media3 le décode
- *   (TrueHD, DTS-HD…) en multicanal : jamais muet ;
- * - image : la fréquence de l'écran suit la cadence du film (23,976 i/s sans saccade), puis elle est rendue ;
- * - lecture : tampon élargi (jusqu'à 2 minutes, limité en mémoire), repli sur un autre décodeur vidéo ;
- * - habillage au style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique « Lecteur ») : barre
- *   vermillon, curseur ivoire carré, titre et pastilles de format.
+ * High fidelity (ticket #82):
+ * - audio: the TV or the amplifier receives the original audio when it can handle it; otherwise the Media3 FFmpeg
+ *   decoder decodes it (TrueHD, DTS-HD…) to multichannel: never silent;
+ * - video: the display refresh rate follows the film's frame rate (23.976 fps without judder), then is restored;
+ * - playback: enlarged buffer (up to 2 minutes, memory-capped), fallback to another video decoder;
+ * - « Avant-première » style skin (mockup docs/maquette-avant-premiere.html, section « Lecteur »): vermilion bar,
+ *   square ivory scrubber, title and format badges.
  *
- * TV en direct (ticket #85, live: true) : la chaîne d'origine (MPEG-TS de la diffusion partagée, une seule connexion),
- * son 5.1 d'origine, image entrelacée désentrelacée par la TV ; chaîne + / − (ou ↑ / ↓) renvoient { zap: ±1 } à la
- * page, qui ouvre la chaîne voisine de la même liste.
+ * Live TV (ticket #85, live: true): the original channel (MPEG-TS from the shared stream, a single connection),
+ * original 5.1 audio, interlaced video deinterlaced by the TV; channel + / − (or ↑ / ↓) send { zap: ±1 } back to the
+ * page, which opens the neighbouring channel of the same list.
  *
- * Sur un téléphone ou une tablette (#113) : paysage plein écran (barres du système masquées), un toucher affiche les
- * commandes, le geste Retour ferme ; en direct, glisser vers le haut ou le bas change de chaîne. La fréquence de
- * l'écran n'est pas touchée (elle ne sert qu'aux téléviseurs).
+ * On a phone or tablet (#113): full-screen landscape (system bars hidden), a tap shows the controls, the Back gesture
+ * closes; on live TV, swiping up or down changes channel. The display refresh rate is left alone (it only matters
+ * on TV sets).
  *
- * Paramètres (JSON envoyé par la page) : url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
- * audioLang, subtitleLang. La position est enregistrée toutes les 15 s et à la sortie ; le résultat (fin, erreur)
- * revient à la page, qui propose « Réessayer » et l'épisode suivant.
+ * Parameters (JSON sent by the page): url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
+ * audioLang, subtitleLang. The position is saved every 15 s and on exit; the result (end, error) goes back to the
+ * page, which offers « Réessayer » and the next episode.
  */
 @OptIn(markerClass = [UnstableApi::class])
 class PlayerActivity : Activity() {
@@ -129,7 +129,7 @@ class PlayerActivity : Activity() {
         root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(120) })
         setContentView(root)
         if (!tv) immersive()
-        // Titre affiché avec les commandes, et pendant le chargement (écran noir sinon).
+        // Title shown with the controls, and while loading (black screen otherwise).
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             overlay.visibility = if (visibility == View.VISIBLE || !started) View.VISIBLE else View.GONE
         })
@@ -140,12 +140,12 @@ class PlayerActivity : Activity() {
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(60_000)
             .setDefaultRequestProperties(cookie?.let { mapOf("Cookie" to it) } ?: emptyMap())
-        // Son : décodeurs de la TV d'abord (son d'origine vers l'ampli quand il le prend), décodeur FFmpeg en repli
-        // (TrueHD, DTS, DTS-HD… décodés en multicanal plutôt qu'une piste ignorée). Vidéo : repli sur un autre décodeur.
+        // Audio: TV decoders first (original audio to the amplifier when it takes it), FFmpeg decoder as fallback
+        // (TrueHD, DTS, DTS-HD… decoded to multichannel rather than a skipped track). Video: fallback to another decoder.
         val renderers = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        // Tampon : 30 s à 2 min de film d'avance, sans dépasser 160 Mo (un remux 4K dépasse 60 Mb/s).
+        // Buffer: 30 s to 2 min of film ahead, capped at 160 MB (a 4K remux exceeds 60 Mb/s).
         val load = DefaultLoadControl.Builder()
             .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
             .setTargetBufferBytes(160 * 1024 * 1024)
@@ -159,7 +159,7 @@ class PlayerActivity : Activity() {
             .setSeekForwardIncrementMs(10_000)
             .setAudioAttributes(movie, true)
             .build()
-        // Langues préférées de la page (audio, sous-titres), puis le son le plus fidèle à langue égale.
+        // Preferred languages from the page (audio, subtitles), then the most faithful audio for the same language.
         val params = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioMimeTypes(
                 MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3,
@@ -183,7 +183,7 @@ class PlayerActivity : Activity() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                // Aucune piste son lisible (ni par la TV, ni par le décodeur de repli) : on le dit au lieu d'un film muet.
+                // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 if (audio.isNotEmpty() && audio.none { it.isSupported }) {
                     showStatus("Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.")
@@ -191,8 +191,8 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // Réponse passagère du fournisseur (flux non reconnu, coupure réseau) : une seconde tentative avant
-                // d'afficher l'erreur. Pas pour un refus explicite de Kinoria (connexion occupée…).
+                // Transient provider response (unrecognised stream, network drop): a second attempt before showing
+                // the error. Not for an explicit refusal from Kinoria (connection busy…).
                 val refused = error.cause is HttpDataSource.InvalidResponseCodeException
                 val player = this@PlayerActivity.player
                 if (!retried && !refused && player != null) {
@@ -223,7 +223,7 @@ class PlayerActivity : Activity() {
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
-    /** Barre de lecture au style Kinoria : partie lue vermillon, curseur ivoire, reste atténué. */
+    /** Kinoria-style progress bar: played part vermilion, ivory scrubber, rest dimmed. */
     private fun styleTimeBar() {
         val bar = view.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress) ?: return
         bar.setPlayedColor(vermillon)
@@ -231,20 +231,20 @@ class PlayerActivity : Activity() {
         bar.setBufferedColor(Color.argb(110, 245, 242, 233))
         bar.setUnplayedColor(Color.argb(55, 255, 255, 255))
         if (live) {
-            // Direct : ni saut de 10 s, ni barre ni compteur (sans début ni fin) ; le badge « En direct » les remplace.
+            // Live: no 10 s skip, no bar, no counter (no start or end); the « En direct » badge replaces them.
             view.setShowRewindButton(false)
             view.setShowFastForwardButton(false)
             for (id in listOf(androidx.media3.ui.R.id.exo_progress, androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration)) {
                 view.findViewById<View>(id)?.visibility = View.GONE
             }
-            // Bloc du compteur (position · durée) : son séparateur restait seul à l'écran.
+            // Counter block (position · duration): its separator was left alone on screen.
             resources.getIdentifier("exo_time", "id", packageName).takeIf { it != 0 }?.let { view.findViewById<View>(it)?.visibility = View.GONE }
         }
     }
 
     /**
-     * Titre (capitales étroites), épisode et pastilles de format colorées (4K ivoire, HDR jaune, Dolby Vision violet,
-     * son immersif cyan), comme la maquette.
+     * Title (condensed capitals), episode and coloured format badges (4K ivory, HDR yellow, Dolby Vision purple,
+     * immersive audio cyan), as in the mockup.
      */
     private fun titleOverlay(): LinearLayout {
         val box = LinearLayout(this).apply {
@@ -267,7 +267,7 @@ class PlayerActivity : Activity() {
             })
         }
         if (live) {
-            // Badge « En direct » de la maquette : point ivoire, capitales (jamais en rouge).
+            // « En direct » badge from the mockup: ivory dot, capitals (never red).
             box.addView(TextView(this).apply {
                 text = "●  EN DIRECT"
                 textSize = 13f
@@ -315,8 +315,8 @@ class PlayerActivity : Activity() {
     private val hideStatus = Runnable { status.visibility = View.GONE }
 
     /**
-     * Fréquence de l'écran calée sur la cadence du film (23,976 → 23,976 ou 24 Hz, 25 → 50 Hz…), à définition égale :
-     * plus de saccade 3:2 d'un film en 60 Hz. Choisie une fois par lecture, rendue à la sortie.
+     * Display refresh rate matched to the film's frame rate (23.976 → 23.976 or 24 Hz, 25 → 50 Hz…), at the same
+     * resolution: no more 3:2 judder of a film at 60 Hz. Chosen once per playback, restored on exit.
      */
     private fun matchFrameRate(format: Format?) {
         if (!tv || modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
@@ -329,7 +329,7 @@ class PlayerActivity : Activity() {
         val candidates = display.supportedModes.filter {
             it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
         }
-        // Fréquence exacte, sinon un multiple (48 Hz pour 24 i/s, 50 Hz pour 25 i/s) ; la plus basse l'emporte.
+        // Exact rate, otherwise a multiple (48 Hz for 24 fps, 50 Hz for 25 fps); the lowest wins.
         val best = candidates
             .filter { m -> val ratio = m.refreshRate / fps; abs(ratio - ratio.roundToInt()) < 0.01f && ratio.roundToInt() >= 1 }
             .minByOrNull { it.refreshRate } ?: return
@@ -343,7 +343,7 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** Message lisible en français : texte renvoyé par Kinoria (connexion occupée…), sinon la cause du lecteur. */
+    /** Readable message in French: text returned by Kinoria (connection busy…), otherwise the player's cause. */
     private fun describe(e: PlaybackException): String {
         val cause = e.cause
         if (cause is HttpDataSource.InvalidResponseCodeException) {
@@ -366,7 +366,7 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** Téléphone : barres d'état et de navigation masquées, rappelées d'un glissement depuis le bord. */
+    /** Phone: status and navigation bars hidden, brought back by swiping from the edge. */
     @Suppress("DEPRECATION")
     private fun immersive() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -379,7 +379,7 @@ class PlayerActivity : Activity() {
         if (hasFocus && !tv) immersive()
     }
 
-    /** Direct sur téléphone : glisser franchement vers le haut (chaîne suivante) ou le bas (précédente). */
+    /** Live TV on a phone: a clear swipe up (next channel) or down (previous). */
     private val swipe by lazy {
         GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
@@ -399,7 +399,7 @@ class PlayerActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val p = player
-        // Direct : zapping vers la chaîne voisine (la page ouvre la suivante), pas de saut dans le temps.
+        // Live: zap to the neighbouring channel (the page opens the next one), no time skip.
         if (live && event.action == KeyEvent.ACTION_DOWN) {
             val step = when (event.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP -> 1
@@ -417,7 +417,7 @@ class PlayerActivity : Activity() {
                 return true
             }
         }
-        // Commandes masquées : ←/→ reculent ou avancent de 10 s (puis affichent les commandes).
+        // Controls hidden: ←/→ go back or forward 10 s (then show the controls).
         if (p != null && !view.isControllerFullyVisible && event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekBack(); view.showController(); return true }
@@ -432,7 +432,7 @@ class PlayerActivity : Activity() {
         return view.dispatchKeyEvent(event) || super.dispatchKeyEvent(event)
     }
 
-    /** Envoie la position au serveur (cookie de session de la page). */
+    /** Sends the position to the server (the page's session cookie). */
     private fun save(ended: Boolean = false) {
         val p = player ?: return
         val target = args.optString("progressUrl")
@@ -455,7 +455,7 @@ class PlayerActivity : Activity() {
                 conn.responseCode
                 conn.disconnect()
             } catch (_: Exception) {
-                // la prochaine sauvegarde rattrapera
+                // the next save will catch up
             }
         }
     }
@@ -478,8 +478,8 @@ class PlayerActivity : Activity() {
         player = null
     }
 
-    // Touche Accueil ou autre application : position enregistrée et flux coupé (connexion du fournisseur rendue) ;
-    // on revient ensuite sur la page du titre, d'où « Reprendre » relance au bon endroit.
+    // Home key or another app: position saved and stream stopped (provider connection freed);
+    // then back to the title's page, where « Reprendre » resumes at the right spot.
     override fun onStop() {
         super.onStop()
         if (!done) finishWith(JSONObject())

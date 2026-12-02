@@ -8,7 +8,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// ownedProfile vérifie que le profil {pid} appartient au compte connecté.
+// ownedProfile checks that profile {pid} belongs to the signed-in account.
 func (s *Server) ownedProfile(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	pid, ok := pathID(r, "pid")
 	if !ok {
@@ -52,7 +52,7 @@ func (s *Server) createProfile(w http.ResponseWriter, r *http.Request) {
 	profileReply(w, p, err, http.StatusCreated)
 }
 
-// updateProfile : PUT /api/profiles/{pid} — nom et langue de l'interface du profil.
+// updateProfile: PUT /api/profiles/{pid} — name and UI language of the profile.
 func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	pid, ok := s.ownedProfile(w, r)
 	if !ok || s.kidsRefused(w, r) {

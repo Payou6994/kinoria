@@ -17,7 +17,7 @@ export function TitleArt({ title, className }: { title: Title; className: string
   return <h1 className={className}>{title.name}</h1>;
 }
 
-/** Bande-annonce de fond : coupée quand la bannière sort de l'écran, avec bouton son. */
+/** Background trailer: stopped when the banner leaves the screen, with a sound button. */
 export function useHeroTrailer(title: Title) {
   const ref = useRef<HTMLElement>(null);
   const [inView, setInView] = useState(true);

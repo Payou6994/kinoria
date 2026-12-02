@@ -21,7 +21,7 @@ const (
 	pass = "s3cr3t-pass"
 )
 
-// fakeServer imite un panneau Xtream à partir des réponses enregistrées de testdata/.
+// fakeServer mimics an Xtream panel from the recorded responses in testdata/.
 func fakeServer(t *testing.T, files map[string]string) (*httptest.Server, *Client) {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -59,7 +59,7 @@ func fakeServer(t *testing.T, files map[string]string) (*httptest.Server, *Clien
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c := New(Config{URL: srv.URL + "/", Username: user, Password: pass, Delay: time.Millisecond})
-	c.gate.sleep = func(ctx context.Context, d time.Duration) error { return ctx.Err() } // pas d'attente réelle en test
+	c.gate.sleep = func(ctx context.Context, d time.Duration) error { return ctx.Err() } // no real wait in tests
 	return srv, c
 }
 
@@ -70,12 +70,12 @@ func TestAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a.Status != "Active" || a.ActiveCons != 1 || a.MaxConnections != 2 || a.Expires.Year() != 2027 || len(a.Formats) != 2 || a.Trial {
-		t.Fatalf("compte = %+v", a)
+		t.Fatalf("account = %+v", a)
 	}
 
 	_, bad := fakeServer(t, map[string]string{"": "account_bad.json"})
 	if _, err := bad.Account(context.Background()); !errors.Is(err, ErrAuth) {
-		t.Fatalf("identifiants refusés : %v", err)
+		t.Fatalf("credentials rejected: %v", err)
 	}
 }
 
@@ -83,24 +83,24 @@ func TestMoviesTolerateMessyJSON(t *testing.T) {
 	_, c := fakeServer(t, map[string]string{"get_vod_streams": "vod_streams.json", "get_vod_categories": "vod_categories.json"})
 	cats, err := c.VODCategories(context.Background())
 	if err != nil || len(cats) != 2 || cats[0].Name != "|FR| 4K DOLBY VISION" || cats[1].ParentID != "" {
-		t.Fatalf("catégories = %+v, %v", cats, err)
+		t.Fatalf("categories = %+v, %v", cats, err)
 	}
 	ms, err := c.Movies(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(ms) != 3 {
-		t.Fatalf("3 films lisibles attendus (stream_id « abc » ignoré) : %+v", ms)
+		t.Fatalf("3 readable movies expected (stream_id \"abc\" ignored): %+v", ms)
 	}
 	a, b, d := ms[0], ms[1], ms[2]
 	if a.StreamID != 1687131 || a.TMDBID != "333371" || a.Container != "mkv" || a.Rating < 6.99 || a.Added.Unix() != 1770215259 || a.CategoryIDs[0] != "13142" {
-		t.Errorf("film 1 = %+v", a)
+		t.Errorf("movie 1 = %+v", a)
 	}
 	if b.StreamID != 1651392 || b.TMDBID != "" || b.Container != "mp4" || b.Year != 2016 || b.Added.Year() != 2024 || b.CategoryIDs[0] != "13143" {
-		t.Errorf("film 2 (texte, tmdb 0, date en clair) = %+v", b)
+		t.Errorf("movie 2 (text, tmdb 0, plain date) = %+v", b)
 	}
 	if d.Name != "Sans nom mais avec titre" || d.Added.Unix() != 1700000000 || d.Year != 2019 || d.Rating != 7 {
-		t.Errorf("film 3 (titre, millisecondes, release_date) = %+v", d)
+		t.Errorf("movie 3 (title, milliseconds, release_date) = %+v", d)
 	}
 }
 
@@ -112,16 +112,16 @@ func TestMovieInfoTech(t *testing.T) {
 	}
 	tc := in.Tech
 	if tc.VideoCodec != "hevc" || tc.Width != 3840 || tc.HDR != "Dolby Vision" || tc.FrameRate != "23,976" || tc.AudioCodec != "truehd" || tc.Channels != 8 || tc.Bitrate != 15207 || tc.Duration != 6240 {
-		t.Errorf("fiche technique (jaquette png ignorée, audio en objet) = %+v", tc)
+		t.Errorf("technical details (png cover ignored, audio as object) = %+v", tc)
 	}
 	if in.Plot != "Une jeune femme…" || in.Cast != "John Goodman" || in.Backdrop == "" || in.Movie.TMDBID != "333371" || in.Movie.Year != 2016 {
-		t.Errorf("fiche = %+v", in)
+		t.Errorf("details = %+v", in)
 	}
 
 	_, c2 := fakeServer(t, map[string]string{"get_vod_info": "vod_info_empty.json"})
 	empty, err := c2.MovieInfo(context.Background(), 77)
 	if err != nil || empty.Movie.StreamID != 77 || empty.Tech.Container != "mp4" || empty.Tech.VideoCodec != "" {
-		t.Errorf("info vide (\"info\": []) = %+v, %v", empty, err)
+		t.Errorf("empty info (\"info\": []) = %+v, %v", empty, err)
 	}
 }
 
@@ -129,10 +129,10 @@ func TestSeriesAndEpisodes(t *testing.T) {
 	_, c := fakeServer(t, map[string]string{"get_series": "series.json", "get_series_info": "series_info.json"})
 	ss, err := c.SeriesList(context.Background(), "")
 	if err != nil || len(ss) != 1 {
-		t.Fatalf("séries = %+v, %v", ss, err)
+		t.Fatalf("series = %+v, %v", ss, err)
 	}
 	if s := ss[0]; s.SeriesID != 5001 || s.Year != 2005 || s.LastModified.Unix() != 1700000000 || s.TMDBID != "12345" || s.Backdrop != "https://i/b.jpg" {
-		t.Errorf("série = %+v", s)
+		t.Errorf("series = %+v", s)
 	}
 	info, err := c.SeriesInfo(context.Background(), 5001)
 	if err != nil {
@@ -140,25 +140,25 @@ func TestSeriesAndEpisodes(t *testing.T) {
 	}
 	eps := info.Episodes
 	if len(eps) != 3 || eps[0].ID != 9011 || eps[1].ID != 9012 || eps[2].ID != 9021 {
-		t.Fatalf("ordre saison/numéro : %+v", eps)
+		t.Fatalf("season/number order: %+v", eps)
 	}
 	if eps[0].Container != "mkv" || eps[0].Duration != 1289 || eps[0].Tech.VideoCodec != "h264" || eps[0].Tech.Channels != 2 || eps[0].Tech.Bitrate != 1800 {
-		t.Errorf("épisode 1 = %+v", eps[0])
+		t.Errorf("episode 1 = %+v", eps[0])
 	}
 	if eps[1].Duration != 21*60+32 || eps[2].Season != 2 || eps[2].Image != "https://i/e21.jpg" {
-		t.Errorf("durée HH:MM:SS, saison déduite de la clé : %+v / %+v", eps[1], eps[2])
+		t.Errorf("HH:MM:SS duration, season inferred from the key: %+v / %+v", eps[1], eps[2])
 	}
 
 	_, c2 := fakeServer(t, map[string]string{"get_series_info": "series_info_nested.json"})
 	nested, err := c2.SeriesInfo(context.Background(), 1)
 	if err != nil || len(nested.Episodes) != 2 || nested.Episodes[1].Season != 2 {
-		t.Errorf("liste de listes = %+v, %v", nested, err)
+		t.Errorf("list of lists = %+v, %v", nested, err)
 	}
 }
 
 func TestOpenStream(t *testing.T) {
 	saved := busyRetries
-	busyRetries = nil // refus « connexions occupées » rendu aussitôt (nouvelles tentatives : busy_test.go)
+	busyRetries = nil // "connections busy" refusal returned at once (retries: busy_test.go)
 	defer func() { busyRetries = saved }()
 	_, c := fakeServer(t, nil)
 	resp, err := c.Open(context.Background(), "movie", 1687131, "mkv", "bytes=10-")
@@ -168,10 +168,10 @@ func TestOpenStream(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusPartialContent || string(body) != "ABCDEFGHIJ" {
-		t.Fatalf("flux = %d %q", resp.StatusCode, body)
+		t.Fatalf("stream = %d %q", resp.StatusCode, body)
 	}
 	if _, err := c.Open(context.Background(), "movie", 1, "mkv", ""); !errors.Is(err, source.ErrBusy) {
-		t.Fatalf("connexions saturées (458) : %v", err)
+		t.Fatalf("connections saturated (458): %v", err)
 	}
 }
 
@@ -182,7 +182,7 @@ func TestErrorsNeverLeakCredentials(t *testing.T) {
 	_, err2 := c.Open(context.Background(), "movie", 1, "mkv", "")
 	for _, err := range []error{err1, err2} {
 		if err == nil || strings.Contains(err.Error(), pass) || strings.Contains(err.Error(), user) {
-			t.Fatalf("erreur attendue, sans identifiants : %v", err)
+			t.Fatalf("error expected, without credentials: %v", err)
 		}
 	}
 }
@@ -208,10 +208,10 @@ func TestRetryAfterRefusal(t *testing.T) {
 	}
 	ms, err := c.Movies(context.Background(), "")
 	if err != nil || len(ms) != 0 || calls.Load() != 3 {
-		t.Fatalf("après deux refus : %v, %d appels", err, calls.Load())
+		t.Fatalf("after two refusals: %v, %d calls", err, calls.Load())
 	}
 	if len(waited) < 2 || waited[0] != 5*time.Second {
-		t.Fatalf("attentes après refus (Retry-After) : %v", waited)
+		t.Fatalf("waits after refusal (Retry-After): %v", waited)
 	}
 }
 
@@ -249,7 +249,7 @@ func TestAdapterEach(t *testing.T) {
 		t.Errorf("publication 2 = %+v", got[1])
 	}
 	if c.Kind() != "xtream" {
-		t.Error("une source Xtream n'est pas regroupée")
+		t.Error("an Xtream source is not grouped")
 	}
 }
 
@@ -257,10 +257,10 @@ func TestRedactHidesStreamToken(t *testing.T) {
 	c := New(Config{URL: "http://exemple.test", Username: "jean", Password: "secret"})
 	got := c.redact(`Get "http://vod.exemple.test:80/movie/jean/secret/12.mkv?token=ABC123": context canceled`)
 	if strings.Contains(got, "ABC123") || strings.Contains(got, "secret") || strings.Contains(got, "jean") {
-		t.Fatalf("secret visible : %s", got)
+		t.Fatalf("secret visible: %s", got)
 	}
 	if !strings.Contains(got, `12.mkv?***"`) {
-		t.Fatalf("adresse méconnaissable : %s", got)
+		t.Fatalf("address unrecognisable: %s", got)
 	}
 }
 
@@ -278,9 +278,9 @@ func TestTechOfDolbyVisionAndAudioProfile(t *testing.T) {
 	}
 	tc := techOf("mkv", 60000, 0, info.Video, info.Audio)
 	if tc.HDR != "Dolby Vision" || tc.AudioProfile != "DTS-HD MA" || tc.Channels != 8 {
-		t.Fatalf("fiche : %+v", tc)
+		t.Fatalf("details: %+v", tc)
 	}
 	if len(tc.Audio) != 2 || tc.Audio[0].Lang != "fre" || tc.Audio[0].Title != "VFF" || tc.Audio[1].Profile != "Dolby TrueHD + Dolby Atmos" {
-		t.Fatalf("pistes son : %+v", tc.Audio)
+		t.Fatalf("audio tracks: %+v", tc.Audio)
 	}
 }

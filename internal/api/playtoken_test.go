@@ -15,7 +15,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Un jeton de lecture ouvre l'adresse de flux pour laquelle il a été demandé, sans cookie, et rien d'autre.
+// A playback token opens the stream address it was requested for, without a cookie, and nothing else.
 func TestPlayToken(t *testing.T) {
 	ctx := context.Background()
 	prov := fakeXtream(t)
@@ -41,7 +41,7 @@ func TestPlayToken(t *testing.T) {
 	expect(t, "jeton", code, http.StatusOK, body)
 	var out struct{ Token string }
 	if err := json.Unmarshal([]byte(body), &out); err != nil || len(out.Token) < 32 {
-		t.Fatalf("jeton : %s", body)
+		t.Fatalf("token: %s", body)
 	}
 	get := func(u string) int {
 		r, err := http.Get(srv.URL + u)
@@ -52,13 +52,13 @@ func TestPlayToken(t *testing.T) {
 		return r.StatusCode
 	}
 	if c := get(path + "?t=" + out.Token + "&direct=1"); c == http.StatusUnauthorized {
-		t.Errorf("flux avec jeton refusé (%d)", c)
+		t.Errorf("stream with token refused (%d)", c)
 	}
 	if c := get(fmt.Sprintf("/api/titles/%d/tracks?t=%s", film, out.Token)); c != http.StatusUnauthorized {
-		t.Errorf("autre adresse avec le jeton : %d, attendu 401", c)
+		t.Errorf("other address with the token: %d, want 401", c)
 	}
 	if c := get(path + "?t=faux"); c != http.StatusUnauthorized {
-		t.Errorf("jeton inconnu : %d, attendu 401", c)
+		t.Errorf("unknown token: %d, want 401", c)
 	}
 	code, _ = admin.do("GET", "/api/play-token?path=/api/me", "")
 	expect(t, "jeton pour une autre adresse", code, http.StatusBadRequest, "")

@@ -8,15 +8,15 @@ import (
 	"time"
 )
 
-// gate espace les appels à l'API d'un même serveur. Les panneaux Xtream bannissent les adresses qui enchaînent les
-// requêtes (« flood limit ») : on garde un délai minimal entre deux appels, et après un refus (HTTP 429 ou 503) on
-// patiente de plus en plus longtemps, jusqu'à une minute, ou le temps demandé par Retry-After.
-// La lecture des flux n'y passe pas : seuls les appels player_api.php sont concernés.
+// gate spaces out API calls to the same server. Xtream panels ban addresses that fire requests back to back
+// ("flood limit"): a minimum delay is kept between two calls, and after a refusal (HTTP 429 or 503) we
+// wait longer and longer, up to one minute, or the time requested by Retry-After.
+// Stream playback does not go through it: only player_api.php calls are concerned.
 type gate struct {
 	mu      sync.Mutex
-	delay   time.Duration // délai minimal entre deux appels
-	next    time.Time     // pas d'appel avant cet instant
-	backoff time.Duration // attente supplémentaire en cours après un refus
+	delay   time.Duration // minimum delay between two calls
+	next    time.Time     // no call before this instant
+	backoff time.Duration // extra wait in progress after a refusal
 	now     func() time.Time
 	sleep   func(context.Context, time.Duration) error
 }
@@ -41,7 +41,7 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// wait réserve le prochain créneau d'appel et attend qu'il arrive.
+// wait reserves the next call slot and waits for it to come.
 func (g *gate) wait(ctx context.Context) error {
 	g.mu.Lock()
 	now := g.now()
@@ -54,7 +54,7 @@ func (g *gate) wait(ctx context.Context) error {
 	return g.sleep(ctx, at.Sub(now))
 }
 
-// refused enregistre un refus du serveur et renvoie le temps d'attente avant de réessayer.
+// refused records a refusal from the server and returns the wait before retrying.
 func (g *gate) refused(resp *http.Response) time.Duration {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -75,7 +75,7 @@ func (g *gate) refused(resp *http.Response) time.Duration {
 	return wait
 }
 
-// ok signale un appel réussi : l'attente supplémentaire redescend progressivement.
+// ok reports a successful call: the extra wait gradually goes down.
 func (g *gate) ok() {
 	g.mu.Lock()
 	g.backoff /= 2
