@@ -67,7 +67,7 @@ func reenrichNonLatin(db *sql.DB) error {
 	}
 	for start := 0; start < len(ids); start += 500 {
 		chunk := ids[start:min(start+500, len(ids))]
-		q := `UPDATE titles SET enriched_at = 0 WHERE id IN (?` + strings.Repeat(",?", len(chunk)-1) + `)`
+		q := `UPDATE titles SET enriched_at = 0 WHERE id IN (?` + strings.Repeat(",?", len(chunk)-1) + `)` // #nosec G202 -- seulement des « ? », les valeurs passent en paramètres
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
 			args[i] = id
