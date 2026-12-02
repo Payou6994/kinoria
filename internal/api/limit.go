@@ -182,17 +182,6 @@ func (l *streamLeases) release(key string) {
 	}
 }
 
-// lease réserve une lecture chez la source sid pour la requête ; en cas de refus, la réponse est déjà écrite et ok
-// vaut faux. label décrit la lecture pour les autres spectateurs (« le film « Inception » »).
-func (s *Server) lease(w http.ResponseWriter, r *http.Request, what, label string, sid int64) (release func(), ok bool) {
-	release, msg, _ := s.tryLease(r, what, label, sid)
-	if release == nil {
-		http.Error(w, msg, http.StatusConflict)
-		return nil, false
-	}
-	return release, true
-}
-
 // tryLease réserve une lecture chez la source sid ; sinon rend le message du refus et busy (vrai : la source est
 // occupée, une autre source peut prendre le relais ; faux : limite propre au compte Kinoria).
 func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (release func(), msg string, busy bool) {
