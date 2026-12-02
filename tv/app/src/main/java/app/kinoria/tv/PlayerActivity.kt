@@ -229,6 +229,8 @@ class PlayerActivity : Activity() {
             for (id in listOf(androidx.media3.ui.R.id.exo_progress, androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_duration)) {
                 view.findViewById<View>(id)?.visibility = View.GONE
             }
+            // Bloc du compteur (position · durée) : son séparateur restait seul à l'écran.
+            resources.getIdentifier("exo_time", "id", packageName).takeIf { it != 0 }?.let { view.findViewById<View>(it)?.visibility = View.GONE }
         }
     }
 
