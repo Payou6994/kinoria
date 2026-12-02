@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "app.kinoria.tv"
-        minSdk = 22
+        minSdk = 23 // Android 6 : exigé par le décodeur FFmpeg de Media3 (Fire TV et Android TV récentes : bien au-dessus)
         targetSdk = 34
         versionCode = (System.getenv("KINORIA_TV_BUILD") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("KINORIA_TV_BUILD") ?: "1")
