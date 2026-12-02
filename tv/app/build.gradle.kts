@@ -12,7 +12,7 @@ val tvPassword = System.getenv("KINORIA_TV_PASSWORD") ?: ""
 
 android {
     namespace = "app.kinoria.tv"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.kinoria.tv"
@@ -59,6 +59,9 @@ kotlin {
 
 dependencies {
     // Lecteur natif : MKV, HEVC, Dolby Vision, AC3 / E-AC3 / DTS via les décodeurs de la TV, sous-titres texte et image.
-    implementation("androidx.media3:media3-exoplayer:1.4.1")
-    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-exoplayer:1.9.4")
+    implementation("androidx.media3:media3-ui:1.9.4")
+    // Décodeur de son de repli (FFmpeg, construit par Jellyfin pour Media3 1.9) : TrueHD, DTS, DTS-HD… décodés en
+    // multicanal quand la TV ou l'ampli ne les prend pas, au lieu d'une piste ignorée et d'un film muet.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 }

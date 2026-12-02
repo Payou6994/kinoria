@@ -3,39 +3,70 @@ package app.kinoria.tv
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
-import android.widget.Toast
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Lecteur natif (Media3) : lit le fichier d'origine servi par Kinoria (?direct=1), avec les décodeurs de la TV
  * (Dolby Vision, AC3 / E-AC3 / Atmos, sous-titres en image…), sans conversion par le serveur.
  *
- * Paramètres (JSON envoyé par la page) : url, title, subtitle, startMs, durationMs, progressUrl, episode, audioLang,
- * subtitleLang. La position est enregistrée toutes les 15 s et à la sortie ; le résultat (fin, erreur) revient à la page.
+ * Haute fidélité (ticket #82) :
+ * - son : la TV ou l'ampli reçoit le son d'origine quand il le sait ; sinon le décodeur FFmpeg de Media3 le décode
+ *   (TrueHD, DTS-HD…) en multicanal : jamais muet ;
+ * - image : la fréquence de l'écran suit la cadence du film (23,976 i/s sans saccade), puis elle est rendue ;
+ * - lecture : tampon élargi (jusqu'à 2 minutes, limité en mémoire), repli sur un autre décodeur vidéo ;
+ * - habillage au style « Avant-première » (maquette docs/maquette-avant-premiere.html, rubrique « Lecteur ») : barre
+ *   vermillon, curseur ivoire carré, titre et pastilles de format.
+ *
+ * Paramètres (JSON envoyé par la page) : url, title, subtitle, quality, startMs, durationMs, progressUrl, episode,
+ * audioLang, subtitleLang. La position est enregistrée toutes les 15 s et à la sortie ; le résultat (fin, erreur)
+ * revient à la page, qui propose « Réessayer » et l'épisode suivant.
  */
 @OptIn(markerClass = [UnstableApi::class])
 class PlayerActivity : Activity() {
     private lateinit var view: PlayerView
+    private lateinit var overlay: LinearLayout
+    private lateinit var status: TextView
     private var player: ExoPlayer? = null
     private lateinit var args: JSONObject
     private var cookie: String? = null
@@ -43,6 +74,11 @@ class PlayerActivity : Activity() {
     private var started = false
     private var done = false
     private var retried = false
+    private var modeSet = false
+
+    private val ivory = Color.parseColor("#f5f2e9")
+    private val muted = Color.parseColor("#a9a598")
+    private val vermillon = Color.parseColor("#ff5a36")
 
     private val tick = object : Runnable {
         override fun run() {
@@ -65,8 +101,25 @@ class PlayerActivity : Activity() {
             setShowPreviousButton(false)
             controllerShowTimeoutMs = 4000
             keepScreenOn = true
+            setShutterBackgroundColor(Color.BLACK)
         }
-        setContentView(view)
+        styleTimeBar()
+        val root = FrameLayout(this)
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        overlay = titleOverlay()
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        status = TextView(this).apply {
+            textSize = 18f
+            setTextColor(ivory)
+            setShadowLayer(6f, 0f, 1f, Color.BLACK)
+            visibility = View.GONE
+        }
+        root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(120) })
+        setContentView(root)
+        // Titre affiché avec les commandes, et pendant le chargement (écran noir sinon).
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            overlay.visibility = if (visibility == View.VISIBLE || !started) View.VISIBLE else View.GONE
+        })
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent("KinoriaTV")
@@ -74,14 +127,31 @@ class PlayerActivity : Activity() {
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(60_000)
             .setDefaultRequestProperties(cookie?.let { mapOf("Cookie" to it) } ?: emptyMap())
-        val p = ExoPlayer.Builder(this)
+        // Son : décodeurs de la TV d'abord (son d'origine vers l'ampli quand il le prend), décodeur FFmpeg en repli
+        // (TrueHD, DTS, DTS-HD… décodés en multicanal plutôt qu'une piste ignorée). Vidéo : repli sur un autre décodeur.
+        val renderers = DefaultRenderersFactory(this)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+        // Tampon : 30 s à 2 min de film d'avance, sans dépasser 160 Mo (un remux 4K dépasse 60 Mb/s).
+        val load = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
+            .setTargetBufferBytes(160 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+        val p = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setLoadControl(load)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
-            .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
+            .setAudioAttributes(movie, true)
             .build()
-        // Langues préférées de la page (audio, sous-titres) ; sinon les pistes par défaut du fichier.
+        // Langues préférées de la page (audio, sous-titres), puis le son le plus fidèle à langue égale.
         val params = p.trackSelectionParameters.buildUpon()
+            .setPreferredAudioMimeTypes(
+                MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3,
+                MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_AC3,
+            )
         args.optString("audioLang").takeIf { it.isNotBlank() }?.let { params.setPreferredAudioLanguage(it) }
         args.optString("subtitleLang").takeIf { it.isNotBlank() && it != "off" }?.let { params.setPreferredTextLanguage(it) }
         p.trackSelectionParameters = params.build()
@@ -90,9 +160,19 @@ class PlayerActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY && !started) {
                     started = true
+                    overlay.visibility = if (view.isControllerFullyVisible) View.VISIBLE else View.GONE
                     handler.postDelayed(tick, 15_000)
                 }
+                if (state == Player.STATE_READY) matchFrameRate(p.videoFormat)
                 if (state == Player.STATE_ENDED) finishWith(JSONObject().put("ended", true))
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                // Aucune piste son lisible (ni par la TV, ni par le décodeur de repli) : on le dit au lieu d'un film muet.
+                val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (audio.isNotEmpty() && audio.none { it.isSupported }) {
+                    showStatus("Aucune piste son de ce fichier n'est lisible sur cette TV.")
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -103,6 +183,7 @@ class PlayerActivity : Activity() {
                 if (!retried && !refused && player != null) {
                     retried = true
                     val at = player.currentPosition
+                    showStatus("Reconnexion…")
                     handler.postDelayed({
                         this@PlayerActivity.player?.let {
                             it.seekTo(at)
@@ -121,12 +202,109 @@ class PlayerActivity : Activity() {
         p.playWhenReady = true
         p.prepare()
         player = p
-
-        val title = listOf(args.optString("title"), args.optString("subtitle")).filter { it.isNotBlank() }.joinToString(" · ")
-        if (title.isNotBlank()) Toast.makeText(this, title, Toast.LENGTH_SHORT).show()
     }
 
-    /** Message lisible : texte renvoyé par Kinoria (connexion occupée…), sinon l'erreur du lecteur. */
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    /** Barre de lecture au style Kinoria : partie lue vermillon, curseur ivoire, reste atténué. */
+    private fun styleTimeBar() {
+        val bar = view.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress) ?: return
+        bar.setPlayedColor(vermillon)
+        bar.setScrubberColor(ivory)
+        bar.setBufferedColor(Color.argb(110, 245, 242, 233))
+        bar.setUnplayedColor(Color.argb(55, 255, 255, 255))
+    }
+
+    /**
+     * Titre (capitales étroites), épisode et pastilles de format colorées (4K ivoire, HDR jaune, Dolby Vision violet,
+     * son immersif cyan), comme la maquette.
+     */
+    private fun titleOverlay(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(48), dp(32), dp(48), dp(16))
+        }
+        box.addView(TextView(this).apply {
+            text = args.optString("title").uppercase()
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            textSize = 26f
+            setTextColor(ivory)
+            setShadowLayer(8f, 0f, 1f, Color.BLACK)
+        })
+        args.optString("subtitle").takeIf { it.isNotBlank() }?.let { sub ->
+            box.addView(TextView(this).apply {
+                text = sub
+                textSize = 16f
+                setTextColor(muted)
+                setShadowLayer(6f, 0f, 1f, Color.BLACK)
+            })
+        }
+        val quality = args.optString("quality")
+        if (quality.isNotBlank()) {
+            val pills = SpannableStringBuilder()
+            quality.split(" · ").filter { it.isNotBlank() }.forEachIndexed { i, q ->
+                if (i > 0) pills.append("   ")
+                val color = when {
+                    q.contains("Dolby Vision") -> Color.parseColor("#a98bff")
+                    q.contains("HDR") || q.contains("HLG") -> Color.parseColor("#ffc857")
+                    q.contains("Atmos") || q.contains("TrueHD") || q.contains("DTS") -> Color.parseColor("#5fd4ff")
+                    else -> ivory
+                }
+                val startAt = pills.length
+                pills.append("● ").append(q.uppercase())
+                pills.setSpan(ForegroundColorSpan(color), startAt, pills.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            box.addView(TextView(this).apply {
+                text = pills
+                textSize = 13f
+                letterSpacing = 0.06f
+                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                setPadding(0, dp(8), 0, 0)
+                setShadowLayer(6f, 0f, 1f, Color.BLACK)
+            })
+        }
+        return box
+    }
+
+    private fun showStatus(text: String) {
+        status.text = text
+        status.visibility = View.VISIBLE
+        handler.removeCallbacks(hideStatus)
+        handler.postDelayed(hideStatus, 6000)
+    }
+
+    private val hideStatus = Runnable { status.visibility = View.GONE }
+
+    /**
+     * Fréquence de l'écran calée sur la cadence du film (23,976 → 23,976 ou 24 Hz, 25 → 50 Hz…), à définition égale :
+     * plus de saccade 3:2 d'un film en 60 Hz. Choisie une fois par lecture, rendue à la sortie.
+     */
+    private fun matchFrameRate(format: Format?) {
+        if (modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val fps = format?.frameRate ?: return
+        if (fps <= 0f) return
+        modeSet = true
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay ?: return
+        val current = display.mode
+        val candidates = display.supportedModes.filter {
+            it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
+        }
+        // Fréquence exacte, sinon un multiple (48 Hz pour 24 i/s, 50 Hz pour 25 i/s) ; la plus basse l'emporte.
+        val best = candidates
+            .filter { m -> val ratio = m.refreshRate / fps; abs(ratio - ratio.roundToInt()) < 0.01f && ratio.roundToInt() >= 1 }
+            .minByOrNull { it.refreshRate } ?: return
+        if (best.modeId == current.modeId) return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    private fun restoreDisplayMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && modeSet) {
+            window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
+        }
+    }
+
+    /** Message lisible en français : texte renvoyé par Kinoria (connexion occupée…), sinon la cause du lecteur. */
     private fun describe(e: PlaybackException): String {
         val cause = e.cause
         if (cause is HttpDataSource.InvalidResponseCodeException) {
@@ -134,7 +312,19 @@ class PlayerActivity : Activity() {
             return body.ifBlank { "Erreur du serveur (HTTP ${cause.responseCode})." }
         }
         if (cause is HttpDataSource.HttpDataSourceException) return "Le serveur Kinoria ne répond pas."
-        return "Lecture impossible : ${e.errorCodeName}"
+        return when (e.errorCode) {
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+                "Cette TV ne sait pas décoder l'image de ce fichier. Essayez une autre version du film."
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
+                "Le décodeur de la TV n'a pas pu démarrer. Réessayez, ou choisissez une autre version."
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+                "Le fichier du fournisseur est illisible ou incomplet."
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                "La connexion au serveur Kinoria a été perdue."
+            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
+                "La sortie son de la TV a refusé ce format. Essayez une autre piste son."
+            else -> "La lecture s'est arrêtée (${e.errorCodeName})."
+        }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -194,6 +384,8 @@ class PlayerActivity : Activity() {
 
     private fun release() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(hideStatus)
+        restoreDisplayMode()
         player?.release()
         player = null
     }
