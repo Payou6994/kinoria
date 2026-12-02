@@ -11,6 +11,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net/http"
+	"os/exec"
 	"path"
 	"regexp"
 	"strconv"
@@ -257,6 +258,9 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	if err != nil {
 		return nil, err
 	}
+	if isHLS(e.URL) {
+		return s.c.openHLS(ctx, e.URL)
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL, nil)
 	if err != nil {
 		return nil, err
@@ -279,7 +283,7 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 		return nil, source.ErrBusy
 	case resp.StatusCode >= 300:
 		resp.Body.Close()
-		return nil, fmt.Errorf("flux M3U : HTTP %d", resp.StatusCode)
+		return nil, source.Unavailable{Msg: fmt.Sprintf("flux M3U : HTTP %d", resp.StatusCode)}
 	}
 	return resp, nil
 }
@@ -300,4 +304,78 @@ func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 		return nil, fmt.Errorf("image : HTTP %d", resp.StatusCode)
 	}
 	return resp, nil
+}
+
+// isHLS : chaîne diffusée en HLS (liste de segments .m3u8), courant dans les listes publiques.
+func isHLS(u string) bool {
+	return strings.Contains(strings.ToLower(strings.SplitN(u, "?", 2)[0]), ".m3u8")
+}
+
+// openHLS lit une chaîne HLS avec ffmpeg et la rend en flux MPEG-TS continu (sans réencodage), comme une chaîne
+// Xtream : le relais commun et les lecteurs la lisent de la même façon. Fermer le corps arrête ffmpeg.
+func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) {
+	bin, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return nil, errors.New("ffmpeg absent : chaînes HLS de la liste M3U illisibles")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- adresse de la liste choisie par l'administrateur, passée en argument (pas de shell)
+		"-user_agent", c.userAgent, "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
+	var stderr strings.Builder
+	cmd.Stderr = &limitedWriter{w: &stderr, n: 2000}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, err
+	}
+	// Premier octet attendu avant de rendre la main : une chaîne morte (403, 404) est signalée tout de suite.
+	br := bufio.NewReaderSize(out, 64<<10)
+	if _, err := br.Peek(1); err != nil {
+		cancel()
+		_ = cmd.Wait()
+		msg := strings.TrimSpace(stderr.String())
+		if strings.Contains(msg, "403") {
+			return nil, source.Unavailable{Msg: "flux M3U : HTTP 403"}
+		}
+		if strings.Contains(msg, "404") {
+			return nil, source.Unavailable{Msg: "flux M3U : HTTP 404"}
+		}
+		return nil, source.Unavailable{Msg: "chaîne HLS illisible"}
+	}
+	body := &procBody{Reader: br, cancel: cancel, cmd: cmd}
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"video/mp2t"}}, Body: body}, nil
+}
+
+type procBody struct {
+	io.Reader
+	cancel context.CancelFunc
+	cmd    *exec.Cmd
+	once   sync.Once
+}
+
+func (p *procBody) Close() error {
+	p.once.Do(func() {
+		p.cancel()
+		_ = p.cmd.Wait()
+	})
+	return nil
+}
+
+// limitedWriter garde les n premiers octets écrits (sortie d'erreur de ffmpeg).
+type limitedWriter struct {
+	w io.Writer
+	n int
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if l.n > 0 {
+		k := min(len(p), l.n)
+		_, _ = l.w.Write(p[:k])
+		l.n -= k
+	}
+	return len(p), nil
 }

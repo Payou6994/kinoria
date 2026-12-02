@@ -76,6 +76,8 @@ func playError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusNotImplemented)
 	case errors.Is(err, play.ErrNoFFmpeg):
 		http.Error(w, err.Error(), http.StatusNotImplemented)
+	case errors.As(err, new(source.Unavailable)):
+		http.Error(w, err.Error(), http.StatusBadGateway)
 	default:
 		fail(w, err)
 	}

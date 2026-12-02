@@ -773,7 +773,7 @@ func (c *Client) openOnce(ctx context.Context, u, rangeHeader string) (*http.Res
 		return nil, ErrAuth
 	case resp.StatusCode >= 300:
 		resp.Body.Close()
-		return nil, fmt.Errorf("lecture Xtream : HTTP %d", resp.StatusCode)
+		return nil, source.Unavailable{Msg: fmt.Sprintf("lecture Xtream : HTTP %d", resp.StatusCode)}
 	}
 	return resp, nil
 }

@@ -19,6 +19,11 @@ Réponses, commentaires de code et documentation en français ; messages de comm
 - `internal/tmdb` : enrichissement (résumé, genres, logos, distribution, bandes-annonces, affiches) et tendance hebdomadaire (Top 10).
 - `internal/source` : interface commune des sources (catalogue, fiches, épisodes, flux) et types partagés.
   Conception : `docs/conception-sources.md`.
+- Plusieurs sources (`internal/app/sources.go`, `router.go`) : la n° 1 est le compte des réglages, les suivantes
+  (Xtream ou liste M3U, `internal/m3u`) sont dans `sources_extra`. Les clés de flux portent leur source
+  (`store.EncodeKey` : (n° − 1) × 2⁴⁰ + identifiant ; inchangées pour la n° 1) ; l'aiguilleur `router` envoie chaque
+  demande à la bonne source ; connexions comptées par source ; lecture qui bascule sur une autre source si la
+  sienne est occupée (`api/failover.go`).
 - `internal/xtream` : client `player_api.php` (JSON tolérant, identifiants masqués dans les erreurs) et adaptateur
   `source.Source` ; les flux suivent la redirection vers le serveur de diffusion, réutilisée entre les sauts.
 - `internal/play` : lecture directe (MP4, Range relayé) ou remux ffmpeg à la volée (MKV/TS → MP4 fragmenté, son AAC).

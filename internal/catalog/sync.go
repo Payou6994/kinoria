@@ -124,8 +124,12 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 		// Purge par source : une source en panne ou qui ne renvoie rien garde ses titres, sans toucher aux autres.
 		for _, e := range srcs {
 			if received[e.ID] == 0 {
-				slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "source", e.ID, "type", kind)
-				res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
+				// Avertissement seulement si cette source avait des titres de ce type (une liste M3U n'a pas de séries).
+				lo, hi := store.KeyRange(e.ID)
+				if had, _, err := s.st.StaleStreams(ctx, kind, lo, hi, start); err == nil && had > 0 {
+					slog.Warn("sync : la source n'a renvoyé aucun titre, rien n'est supprimé", "source", e.ID, "type", kind)
+					res.Warnings = append(res.Warnings, fmt.Sprintf("aucun titre reçu pour « %s » : catalogue conservé", kindLabel(kind)))
+				}
 				continue
 			}
 			if err := s.purge(ctx, kind, e.ID, start, res); err != nil {

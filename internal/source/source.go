@@ -12,6 +12,11 @@ import (
 // ErrBusy : la source refuse la lecture faute de connexion libre chez le fournisseur.
 var ErrBusy = errors.New("toutes les connexions du fournisseur sont occupées")
 
+// Unavailable : le fournisseur refuse ou ne trouve pas le flux (HTTP 403, 404…) ; le message est montré tel quel.
+type Unavailable struct{ Msg string }
+
+func (u Unavailable) Error() string { return u.Msg }
+
 // Source est une source de films et de séries.
 // Les méthodes marquées « fournisseur » peuvent interroger le fournisseur : elles ne sont appelées qu'à la demande
 // d'un utilisateur et leur résultat est mis en cache par Kinoria.
