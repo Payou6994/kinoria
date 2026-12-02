@@ -306,6 +306,36 @@ export interface TestResult {
   message: string;
 }
 
+/** Source (fournisseur), ticket #28 : la n° 1 est le compte des réglages du serveur. */
+export interface ProviderSource {
+  id: number;
+  kind: "xtream" | "m3u";
+  name: string;
+  host: string;
+  url?: string;
+  username?: string;
+  passwordSet: boolean;
+  userAgent?: string;
+  maxStreams?: number;
+  enabled: boolean;
+  primary: boolean;
+  titles: number;
+  channels: number;
+  account?: string;
+  error?: string;
+}
+
+export interface ProviderSourceInput {
+  kind: "xtream" | "m3u";
+  name: string;
+  url: string;
+  username: string;
+  password: string;
+  userAgent: string;
+  maxStreams: number;
+  enabled: boolean;
+}
+
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
 /** Lecture en cours (tableau de bord). */
@@ -371,6 +401,12 @@ export const admin = {
   settings: () => get<ServerSettings>("/api/admin/settings"),
   saveSettings: (s: SettingsInput) => json<ServerSettings>(send("PUT", "/api/admin/settings", s)),
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),
+  sources: () => get<ProviderSource[]>("/api/admin/sources"),
+  createSource: (s: ProviderSourceInput) => send("POST", "/api/admin/sources", s),
+  updateSource: (id: number, s: ProviderSourceInput) => send("PUT", `/api/admin/sources/${id}`, s),
+  deleteSource: (id: number) => send("DELETE", `/api/admin/sources/${id}`),
+  moveSource: (id: number, delta: number) => send("POST", `/api/admin/sources/${id}/move`, { delta }),
+  testSource: (s: ProviderSourceInput) => json<TestResult>(send("POST", "/api/admin/test/source", s)),
   testXtream: (url: string, user: string, password: string, userAgent: string) =>
     json<TestResult>(send("POST", "/api/admin/test/xtream", { url, user, password, userAgent })),
   categories: () => get<Categories>("/api/admin/categories"),
