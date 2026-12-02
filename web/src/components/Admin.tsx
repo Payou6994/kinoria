@@ -373,7 +373,7 @@ function Dashboard() {
         )}
       </div>
       <div className="panel">
-        <h3>{t("Application TV")}</h3>
+        <h3>{t("Application Android")}</h3>
         {s.tvApp ? (
           <>
             <p>
@@ -382,6 +382,11 @@ function Dashboard() {
               {tvAfter}
             </p>
             <p className="tv-install-url">{`${location.origin}/kinoria-tv.apk`}</p>
+            <p>
+              {t(
+                "Sur un téléphone ou une tablette Android : ouvrir cette adresse dans le navigateur et autoriser l'installation d'applications provenant de ce navigateur. La même application prend l'interface tactile.",
+              )}
+            </p>
             <p className="muted">
               {t("Version du {date} · {size} Mo. Au premier lancement, saisir l'adresse du serveur : {url}", {
                 date: new Date(s.tvApp.built).toLocaleDateString(locale()),
@@ -391,7 +396,7 @@ function Dashboard() {
             </p>
           </>
         ) : (
-          <p className="muted">{t("Cette installation ne contient pas l'application TV.")}</p>
+          <p className="muted">{t("Cette installation ne contient pas l'application Android.")}</p>
         )}
       </div>
       <div className="panel">

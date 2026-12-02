@@ -24,7 +24,16 @@ function tvModeForced(): boolean {
 export const iosApp = /KinoriaiOS/.test(navigator.userAgent);
 
 /**
- * Pont vers le lecteur natif des applications (Media3 sur Kinoria TV, VLC sur l'application iOS) : lit le fichier
+ * Application Kinoria pour téléphone et tablette Android (la même que Kinoria TV, en interface tactile) : sa vue web
+ * ajoute « KinoriaAndroid » à l'identifiant.
+ */
+export const androidApp = /KinoriaAndroid/.test(navigator.userAgent);
+
+/** Application pour téléphone ou tablette (iOS, Android) : pont « KinoriaApp ». */
+const phoneApp = iosApp || androidApp;
+
+/**
+ * Pont vers le lecteur natif des applications (Media3 sur Kinoria TV et Android, VLC sur iOS) : lit le fichier
  * d'origine sans conversion. Principe : le navigateur reçoit une conversion, les applications le fichier d'origine.
  */
 interface NativeBridge {
@@ -33,7 +42,7 @@ interface NativeBridge {
 
 export function nativePlayer(): NativeBridge | undefined {
   const w = window as unknown as { KinoriaTV?: Partial<NativeBridge>; KinoriaApp?: Partial<NativeBridge> };
-  const b = tvApp ? w.KinoriaTV : iosApp ? w.KinoriaApp : undefined;
+  const b = tvApp ? w.KinoriaTV : phoneApp ? w.KinoriaApp : undefined;
   return typeof b?.play === "function" ? (b as NativeBridge) : undefined;
 }
 
@@ -48,21 +57,23 @@ export function tvTrailer(): ((id: string) => boolean) | undefined {
 }
 
 /**
- * « Changer de serveur » (menu du compte) : l'application TV ou iOS revient à son écran de réglage. undefined dans un
+ * « Changer de serveur » (menu du compte) : l'application TV, iOS ou Android revient à son écran de réglage. undefined dans un
  * navigateur (le serveur y est l'adresse de la page) ou avec une application trop ancienne.
  */
 export function changeServer(): (() => void) | undefined {
   const w = window as unknown as { KinoriaTV?: { changeServer?: () => void }; KinoriaApp?: { changeServer?: () => void } };
-  const b = tvApp ? w.KinoriaTV : iosApp ? w.KinoriaApp : undefined;
+  const b = tvApp ? w.KinoriaTV : phoneApp ? w.KinoriaApp : undefined;
   const f = b?.changeServer;
   return typeof f === "function" ? () => f.call(b) : undefined;
 }
 
 /** Application et version, lues dans l'identifiant du navigateur (« KinoriaiOS/1.0 », « KinoriaTV/1.4 »). */
 export function appVersion(): string | undefined {
-  const m = navigator.userAgent.match(/Kinoria(iOS|TV)\/([\w.]+)/);
-  if (m) return `${m[1] === "iOS" ? "iPhone, iPad" : "TV"} ${m[2]}`;
+  const names: Record<string, string> = { iOS: "iPhone, iPad", TV: "TV", Android: "Android" };
+  const m = navigator.userAgent.match(/Kinoria(iOS|TV|Android)\/([\w.]+)/);
+  if (m) return `${names[m[1]]} ${m[2]}`;
   if (iosApp) return "iPhone, iPad";
+  if (androidApp) return "Android";
   if (/KinoriaTV/.test(navigator.userAgent)) return "TV";
   return undefined;
 }

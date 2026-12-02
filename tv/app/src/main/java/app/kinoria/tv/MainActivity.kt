@@ -35,7 +35,8 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /**
- * Kinoria TV : l'interface du serveur Kinoria en plein écran, pilotée à la télécommande.
+ * Kinoria pour Android : l'interface du serveur Kinoria en plein écran, pilotée à la télécommande sur un téléviseur,
+ * au doigt sur un téléphone ou une tablette (voir isTelevision).
  *
  * - Au premier lancement (ou touche Menu ≡), on saisit l'adresse du serveur, gardée ensuite.
  * - Les flèches vont à la page (navigation entre vignettes de l'interface) ; OK active ; Retour revient à la page
@@ -52,9 +53,19 @@ class MainActivity : Activity() {
 
     private val prefs by lazy { getSharedPreferences("kinoria", MODE_PRIVATE) }
 
+    /** Téléviseur (interface TV, télécommande) ; sinon téléphone ou tablette (interface tactile). */
+    private val tv by lazy { isTelevision() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (tv) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            // Téléphone : barres du système visibles, au noir de la salle.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            window.statusBarColor = Color.parseColor("#070708")
+            window.navigationBarColor = Color.parseColor("#070708")
+        }
         root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#070708")) }
         setContentView(root)
         val server = prefs.getString("server", null)
@@ -73,12 +84,13 @@ class MainActivity : Activity() {
                 mediaPlaybackRequiresUserGesture = false
                 loadWithOverviewMode = true
                 useWideViewPort = true
-                // Version de l'application, affichée par la page « À propos » (web/src/device.ts).
-                userAgentString = "$userAgentString KinoriaTV/${appVersion()}"
+                // Application et version, lues par la page (web/src/device.ts) : interface TV ou tactile, « À propos ».
+                userAgentString = "$userAgentString ${if (tv) "KinoriaTV" else "KinoriaAndroid"}/${appVersion()}"
             }
             CookieManager.getInstance().setAcceptCookie(true)
             // Lecteur natif : la page lui confie la lecture (voir PlayerActivity et web/src/device.ts).
-            w.addJavascriptInterface(Bridge(), "KinoriaTV")
+            // (KinoriaTV sur un téléviseur, KinoriaApp sur un téléphone comme l'application iOS.)
+            w.addJavascriptInterface(Bridge(), if (tv) "KinoriaTV" else "KinoriaApp")
             w.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // Liens externes (bandes-annonces, TMDb…) : on reste dans Kinoria.
@@ -187,7 +199,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(120), dp(32), dp(120), dp(32))
+            if (tv) setPadding(dp(120), dp(32), dp(120), dp(32)) else setPadding(dp(24), dp(32), dp(24), dp(32))
         }
         box.addView(TextView(this).apply {
             text = SpannableString("kinoria.").apply {
@@ -267,8 +279,14 @@ class MainActivity : Activity() {
                 first = retry
             }
             else -> {
-                box.addView(note("L'adresse de Kinoria sur votre réseau, avec son port. Flèches et OK de la télécommande.", muted))
-                buttons.addView(button("Se connecter", true) { connect() })
+                box.addView(note(
+                    if (tv) "L'adresse de Kinoria sur votre réseau, avec son port. Flèches et OK de la télécommande."
+                    else "Sur le réseau de la maison, ou l'adresse publique de votre serveur.",
+                    muted,
+                ))
+                // Téléphone : bouton sur toute la largeur (maquette, « Réglage du serveur »).
+                buttons.addView(button("Se connecter", true) { connect() },
+                    LinearLayout.LayoutParams(if (tv) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 box.addView(buttons)
             }
         }

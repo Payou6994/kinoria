@@ -12,8 +12,10 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -62,6 +64,10 @@ import kotlin.math.roundToInt
  * son 5.1 d'origine, image entrelacée désentrelacée par la TV ; chaîne + / − (ou ↑ / ↓) renvoient { zap: ±1 } à la
  * page, qui ouvre la chaîne voisine de la même liste.
  *
+ * Sur un téléphone ou une tablette (#113) : paysage plein écran (barres du système masquées), un toucher affiche les
+ * commandes, le geste Retour ferme ; en direct, glisser vers le haut ou le bas change de chaîne. La fréquence de
+ * l'écran n'est pas touchée (elle ne sert qu'aux téléviseurs).
+ *
  * Paramètres (JSON envoyé par la page) : url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
  * audioLang, subtitleLang. La position est enregistrée toutes les 15 s et à la sortie ; le résultat (fin, erreur)
  * revient à la page, qui propose « Réessayer » et l'épisode suivant.
@@ -80,6 +86,7 @@ class PlayerActivity : Activity() {
     private var retried = false
     private var modeSet = false
     private val live by lazy { args.optBoolean("live") }
+    private val tv by lazy { isTelevision() }
 
     private val ivory = Color.parseColor("#f5f2e9")
     private val muted = Color.parseColor("#a9a598")
@@ -121,6 +128,7 @@ class PlayerActivity : Activity() {
         }
         root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(120) })
         setContentView(root)
+        if (!tv) immersive()
         // Titre affiché avec les commandes, et pendant le chargement (écran noir sinon).
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             overlay.visibility = if (visibility == View.VISIBLE || !started) View.VISIBLE else View.GONE
@@ -178,7 +186,7 @@ class PlayerActivity : Activity() {
                 // Aucune piste son lisible (ni par la TV, ni par le décodeur de repli) : on le dit au lieu d'un film muet.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 if (audio.isNotEmpty() && audio.none { it.isSupported }) {
-                    showStatus("Aucune piste son de ce fichier n'est lisible sur cette TV.")
+                    showStatus("Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.")
                 }
             }
 
@@ -311,7 +319,7 @@ class PlayerActivity : Activity() {
      * plus de saccade 3:2 d'un film en 60 Hz. Choisie une fois par lecture, rendue à la sortie.
      */
     private fun matchFrameRate(format: Format?) {
-        if (modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        if (!tv || modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
         val fps = format?.frameRate ?: return
         if (fps <= 0f) return
         modeSet = true
@@ -345,17 +353,48 @@ class PlayerActivity : Activity() {
         if (cause is HttpDataSource.HttpDataSourceException) return "Le serveur Kinoria ne répond pas."
         return when (e.errorCode) {
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-                "Cette TV ne sait pas décoder l'image de ce fichier. Essayez une autre version du film."
+                "${if (tv) "Cette TV" else "Cet appareil"} ne sait pas décoder l'image de ce fichier. Essayez une autre version du film."
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
-                "Le décodeur de la TV n'a pas pu démarrer. Réessayez, ou choisissez une autre version."
+                "Le décodeur ${if (tv) "de la TV" else "de l'appareil"} n'a pas pu démarrer. Réessayez, ou choisissez une autre version."
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
                 "Le fichier du fournisseur est illisible ou incomplet."
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
                 "La connexion au serveur Kinoria a été perdue."
             PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
-                "La sortie son de la TV a refusé ce format. Essayez une autre piste son."
+                "La sortie son ${if (tv) "de la TV" else "de l'appareil"} a refusé ce format. Essayez une autre piste son."
             else -> "La lecture s'est arrêtée (${e.errorCodeName})."
         }
+    }
+
+    /** Téléphone : barres d'état et de navigation masquées, rappelées d'un glissement depuis le bord. */
+    @Suppress("DEPRECATION")
+    private fun immersive() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !tv) immersive()
+    }
+
+    /** Direct sur téléphone : glisser franchement vers le haut (chaîne suivante) ou le bas (précédente). */
+    private val swipe by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                val start = e1 ?: return false
+                val dy = e2.y - start.y
+                if (abs(dy) < dp(80) || abs(vy) < 2 * abs(vx)) return false
+                finishWith(JSONObject().put("zap", if (dy < 0) 1 else -1))
+                return true
+            }
+        })
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (live && !tv && swipe.onTouchEvent(ev)) return true
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
