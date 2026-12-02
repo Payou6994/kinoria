@@ -416,6 +416,9 @@ export const api = {
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
+  /** Rangées « Parce que vous avez regardé… » du profil (recommandations TMDb limitées au catalogue). */
+  recommendations: (pid: number, signal?: AbortSignal) =>
+    get<{ because: Title; items: Title[] }[]>(`/api/profiles/${pid}/recommendations`, {}, signal),
   progress: (pid: number, id: number, signal?: AbortSignal) => get<Progress[]>(`/api/profiles/${pid}/progress/${id}`, {}, signal),
   forgetProgress: (pid: number, id: number) => send("DELETE", `/api/profiles/${pid}/progress/${id}`),
   watchedIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/watched`),

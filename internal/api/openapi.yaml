@@ -1640,6 +1640,35 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/profiles/{pid}/recommendations:
+    get:
+      tags: [Profils]
+      operationId: recommendations
+      summary: Rangées « Parce que vous avez regardé… »
+      description: Recommandations TMDb des derniers titres regardés par le profil, limitées au catalogue, sans les titres déjà commencés.
+      parameters:
+        - $ref: "#/components/parameters/ProfileID"
+      responses:
+        "200":
+          description: Une rangée par titre regardé récemment.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    because:
+                      $ref: "#/components/schemas/Title"
+                    items:
+                      type: array
+                      items:
+                        $ref: "#/components/schemas/Title"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/profiles/{pid}/list:
     get:
       tags: [Profils]

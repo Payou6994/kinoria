@@ -134,4 +134,5 @@ export const browse: Record<string, string> = {
   "Marquer comme pas vu : épisode {n}": "Mark episode {n} as unwatched",
   "Marquer comme vu : épisode {n}": "Mark episode {n} as watched",
   "Vu · marquer comme pas vu": "Watched · mark as unwatched",
+  "Parce que vous avez regardé {name}": "Because you watched {name}",
 };
