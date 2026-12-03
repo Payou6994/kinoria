@@ -130,7 +130,7 @@ The reference is the "Feuille de route" (roadmap) tab of the study in Claude Doc
 https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (read it before choosing what to do).
 Phases are followed in order, one at a time; an idea outside the current phase goes to "Idées en attente" (pending
 ideas). Details are tracked in GitHub issues (Payou6994/kinoria): one milestone per phase ("Phase 1 — Server
-foundation" … "Phase 6 — Release"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
+foundation" … "Phase 7 — Kinoria player"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
 `playback`, `catalog`, `admin`, `tv`, `high-fidelity`). Everything postponed becomes an issue; commits that address
 one cite it (`Fixes #n`).
 
