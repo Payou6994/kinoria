@@ -1,25 +1,41 @@
 name: release
 
-# Versioning: a vX.Y.Z tag on main publishes a release. The image workflow builds the image (tags X.Y.Z, X.Y and
-# latest); this workflow creates the GitHub release with notes generated from the merged pull requests (titles are in
-# English) and attaches the current Kinoria TV / Android APK.
+# Versioning: a vX.Y.Z tag on main publishes a version, and only versions are published.
+# 1. The Android APK (tv.yml) and the iOS IPA (ios.yml) are built for this version.
+# 2. The GitHub release is created with notes generated in English from the merged pull request titles
+#    (.github/release.yml), with the APK and the IPA attached.
+# 3. The image (image.yml) is built for this version, embedding its APK: tags X.Y.Z, X.Y and latest.
 on:
   push:
     tags: ["v[0-9]*"]
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
+  apk:
+    uses: ./.github/workflows/tv.yml
+    secrets: inherit
+
+  ipa:
+    uses: ./.github/workflows/ios.yml
+
   release:
+    needs: [apk, ipa]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Release
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: |
-          gh release download tv -p kinoria-tv.apk -D dist || echo "::warning::no Kinoria TV APK published yet"
-          files=$(ls dist/kinoria-tv.apk 2>/dev/null || true)
-          gh release create "$TAG" --title "Kinoria ${TAG#v}" --generate-notes --verify-tag $files
+        run: gh release create "$TAG" --title "Kinoria ${TAG#v}" --generate-notes --verify-tag dist/kinoria-tv.apk dist/kinoria-ios.ipa
+
+  image:
+    needs: release
+    uses: ./.github/workflows/image.yml

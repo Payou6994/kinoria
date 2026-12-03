@@ -1,19 +1,16 @@
 name: tv
 
-# Kinoria TV app (Fire TV, Android TV): built on every change to tv/, then published in the GitHub release « tv »
-# (stable address to install it from the TV with the Downloader app).
+# Android app (Fire TV, Android TV, phones and tablets): built, never published here. A pull request that changes tv/
+# checks that the APK builds; "Run workflow" gives a test APK (workflow artifact); the release workflow calls it on a
+# vX.Y.Z tag and attaches the APK to that version's GitHub release.
 on:
-  push:
-    branches: [main]
-    paths: ["tv/**", ".github/workflows/tv.yml"]
-  # Pull request: build only (checks that the APK builds), not published.
   pull_request:
     paths: ["tv/**", ".github/workflows/tv.yml"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
-  actions: write # re-run the image build, which embeds the APK
+  contents: read
 
 concurrency:
   group: tv-${{ github.ref }}
@@ -69,23 +66,3 @@ jobs:
         with:
           name: kinoria-tv
           path: kinoria-tv.apk
-
-      - name: Publish (release « tv »)
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          notes="Kinoria TV, build ${{ github.run_number }} ($(git rev-parse --short HEAD)). Install it on the TV with the Downloader app."
-          if gh release view tv >/dev/null 2>&1; then
-            gh release upload tv kinoria-tv.apk --clobber
-            gh release edit tv --notes "$notes"
-          else
-            gh release create tv kinoria-tv.apk --title "Kinoria TV" --notes "$notes" --prerelease
-          fi
-
-      # The Docker image embeds the APK: rebuild it with the new version.
-      - name: Docker image
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run image.yml --ref main
