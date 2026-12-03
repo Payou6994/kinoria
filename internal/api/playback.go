@@ -206,7 +206,7 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	// tonemapOff: HDR the GPU failed to convert during a previous conversion (washed-out colors).
 	writeJSON(w, map[string]any{"mode": info.Mode, "container": info.Container, "duration": duration, "title": t, "tonemapOff": info.Mode == play.Transcode && hdr != "" && s.play.TonemapFailed(target),
-		"tracks": s.tracksOf(target), "resolution": res, "hdr": hdr})
+		"tracks": s.tracksOf(target), "resolution": res, "hdr": hdr, "frameRate": fps(tc.FrameRate)})
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {

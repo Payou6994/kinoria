@@ -39,6 +39,8 @@ interface PlayInfo {
   hdr?: string;
   /** HDR the GPU failed to convert during a previous conversion: washed-out colours. */
   tonemapOff?: boolean;
+  /** Frame rate from the technical details (0: unknown), for the native players' display rate matching. */
+  frameRate?: number;
 }
 
 const fmt = (s: number) => {
@@ -68,7 +70,6 @@ async function explain(url: string, mediaError: MediaError | null): Promise<stri
 
 /** Full-screen player for a movie, or for a series episode when episode (id at the source) is given. */
 export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
-  // Episodes have no technical info: no transcoding or badge for them for now.
   const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
   // Version chosen on the movie page (?source=), passed on every call; otherwise the server picks the default one.
   // Series: version chosen for the whole series, the episode is played from that release.
@@ -212,6 +213,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         subtitleLang: preferredSubtitleLang() ?? "",
         lang: currentLang(),
         // Next episode: button in the native players' bar.
+        frameRate: info.frameRate ?? 0,
         nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
       }),
     ),

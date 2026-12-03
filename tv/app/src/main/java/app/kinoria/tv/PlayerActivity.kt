@@ -47,6 +47,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
@@ -210,10 +211,7 @@ class PlayerActivity : Activity() {
             .build()
         // Preferred languages from the page (audio, subtitles), then the most faithful audio for the same language.
         val params = p.trackSelectionParameters.buildUpon()
-            .setPreferredAudioMimeTypes(
-                MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3,
-                MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_AC3,
-            )
+            .setPreferredAudioMimeTypes(*audioPreference(movie))
         args.optString("audioLang").takeIf { it.isNotBlank() }?.let { params.setPreferredAudioLanguage(it) }
         args.optString("subtitleLang").takeIf { it.isNotBlank() && it != "off" }?.let { params.setPreferredTextLanguage(it) }
         p.trackSelectionParameters = params.build()
@@ -1128,7 +1126,8 @@ class PlayerActivity : Activity() {
      */
     private fun matchFrameRate(format: Format?) {
         if (!tv || modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val fps = format?.frameRate ?: return
+        // MKV and live TS often leave Format.frameRate unset: the rate from the technical details then (ticket #157).
+        val fps = format?.frameRate?.takeIf { it > 0f } ?: args.optDouble("frameRate", 0.0).toFloat()
         if (fps <= 0f) return
         modeSet = true
         @Suppress("DEPRECATION")
@@ -1137,12 +1136,35 @@ class PlayerActivity : Activity() {
         val candidates = display.supportedModes.filter {
             it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight
         }
-        // Exact rate, otherwise a multiple (48 Hz for 24 fps, 50 Hz for 25 fps); the lowest wins.
+        // Exact rate, otherwise a multiple (48 Hz for 24 fps, 50 Hz for 25 fps): the closest match first (23.976 Hz
+        // rather than 24 Hz for a 23.976 fps film), then the lowest rate.
+        val drift = { m: android.view.Display.Mode -> val ratio = m.refreshRate / fps; abs(ratio - ratio.roundToInt()) }
         val best = candidates
-            .filter { m -> val ratio = m.refreshRate / fps; abs(ratio - ratio.roundToInt()) < 0.01f && ratio.roundToInt() >= 1 }
-            .minByOrNull { it.refreshRate } ?: return
+            .filter { m -> drift(m) < 0.01f && (m.refreshRate / fps).roundToInt() >= 1 }
+            .minWithOrNull(compareBy<android.view.Display.Mode>({ (drift(it) * 10_000).roundToInt() }, { it.refreshRate })) ?: return
         if (best.modeId == current.modeId) return
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+    }
+
+    /**
+     * Preferred audio formats, most faithful first, built from what the output takes as is (ticket #157): a format the
+     * amplifier receives untouched (TrueHD, DTS-HD, E-AC3 Atmos…) comes first; formats that would be decoded and
+     * downmixed come after the lossy Dolby ones (E-AC3 Atmos to the soundbar beats TrueHD decoded to stereo).
+     */
+    @OptIn(UnstableApi::class)
+    private fun audioPreference(attributes: AudioAttributes): Array<String> {
+        val order = listOf(
+            MimeTypes.AUDIO_TRUEHD to C.ENCODING_DOLBY_TRUEHD, MimeTypes.AUDIO_DTS_HD to C.ENCODING_DTS_HD,
+            MimeTypes.AUDIO_E_AC3_JOC to C.ENCODING_E_AC3_JOC, MimeTypes.AUDIO_E_AC3 to C.ENCODING_E_AC3,
+            MimeTypes.AUDIO_DTS to C.ENCODING_DTS, MimeTypes.AUDIO_AC3 to C.ENCODING_AC3,
+        )
+        val caps = runCatching { AudioCapabilities.getCapabilities(this, attributes, null) }.getOrNull()
+        val passthrough = order.filter { caps?.supportsEncoding(it.second) == true }.map { it.first }
+        val decoded = listOf(
+            MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS,
+            MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD,
+        ).filter { it !in passthrough }
+        return (passthrough + decoded).toTypedArray()
     }
 
     private fun restoreDisplayMode() {

@@ -380,6 +380,7 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	// Quality of the episode played, from the details attached to the episode list.
 	if ep.Tech != nil {
 		out["resolution"], out["hdr"] = resolution(ep.Tech.Width, ep.Tech.Height), ep.Tech.HDR
+		out["frameRate"] = fps(ep.Tech.FrameRate) // display rate matching in the native players (ticket #157)
 	}
 	writeJSON(w, out)
 }
