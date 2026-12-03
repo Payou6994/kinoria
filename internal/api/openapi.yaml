@@ -241,6 +241,39 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Wrong password.
+  /api/me/profile:
+    put:
+      tags: [Account]
+      operationId: selectProfile
+      summary: Choose the profile of this session
+      description: >-
+        The profile chosen is kept by the server for this session; a kids profile limits the catalogue, live TV and
+        playback (play tokens included) to its age and refuses the administration. Leaving a kids profile (for another
+        profile, or 0 for the profile choice) requires the account password; attempts are limited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  format: int64
+                  description: Profile id, 0 for none.
+                password:
+                  type: string
+                  description: Account password, required to leave a kids profile.
+      responses:
+        "204":
+          description: Profile recorded for the session.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Wrong password (leaving a kids profile).
+        "404":
+          description: Profile not found on this account.
         "429":
           description: Too many attempts.
 
@@ -2856,6 +2889,10 @@ components:
           description: Number of profiles.
         rights:
           $ref: "#/components/schemas/Rights"
+        profile:
+          type: integer
+          format: int64
+          description: Profile chosen in this session (`PUT /api/me/profile`); absent when none.
 
     Profile:
       type: object

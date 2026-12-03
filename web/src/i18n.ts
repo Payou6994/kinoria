@@ -37,14 +37,6 @@ function storedProfileLang(): Lang | undefined {
   }
 }
 
-function storedProfileId(): number | undefined {
-  try {
-    const p = JSON.parse(localStorage.getItem("kinoria.profile") ?? "null") as { id?: number } | null;
-    return typeof p?.id === "number" ? p.id : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 let lang: Lang = storedProfileLang() ?? deviceLang();
 const listeners = new Set<() => void>();
@@ -90,16 +82,14 @@ export function locale(): string {
   return lang === "fr" ? "fr-FR" : "en-GB";
 }
 
-// /api calls: the interface language goes with every request, for the server's messages, along with the current
-// profile (X-Kinoria-Profile: restricted catalogue of a kids profile, ticket #22).
+// /api calls: the interface language goes with every request, for the server's messages. The current profile is kept
+// by the server in the session (ticket #154).
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;
   if (url.startsWith("/api/") || url.startsWith(`${location.origin}/api/`)) {
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     headers.set("Accept-Language", lang);
-    const pid = storedProfileId();
-    if (pid) headers.set("X-Kinoria-Profile", String(pid));
     return nativeFetch(input, { ...init, headers });
   }
   return nativeFetch(input, init);

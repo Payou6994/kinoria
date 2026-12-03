@@ -20,6 +20,7 @@ const maxTokens = 50
 
 type playToken struct {
 	uid  int64
+	pid  int64 // profile of the session that asked for it: a kids profile stays restricted in the native player
 	path string
 	exp  time.Time
 }
@@ -29,7 +30,7 @@ type playTokens struct {
 	m  map[string]playToken
 }
 
-func (p *playTokens) issue(uid int64, path string) string {
+func (p *playTokens) issue(uid, pid int64, path string) string {
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
 	tok := hex.EncodeToString(b)
@@ -57,7 +58,7 @@ func (p *playTokens) issue(uid int64, path string) string {
 	if n >= maxTokens {
 		delete(p.m, oldest)
 	}
-	p.m[tok] = playToken{uid: uid, path: path, exp: now.Add(playTokenTTL)}
+	p.m[tok] = playToken{uid: uid, pid: pid, path: path, exp: now.Add(playTokenTTL)}
 	return tok
 }
 
@@ -72,15 +73,15 @@ func (p *playTokens) revoke(uid int64) {
 	}
 }
 
-// check returns the token's account if it is valid for this address.
-func (p *playTokens) check(tok, path string) (int64, bool) {
+// check returns the token's account and profile if it is valid for this address.
+func (p *playTokens) check(tok, path string) (uid, pid int64, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	v, ok := p.m[tok]
-	if !ok || time.Now().After(v.exp) || v.path != path {
-		return 0, false
+	v, found := p.m[tok]
+	if !found || time.Now().After(v.exp) || v.path != path {
+		return 0, 0, false
 	}
-	return v.uid, true
+	return v.uid, v.pid, true
 }
 
 // streamPath tells whether path is a stream address a token can open (movie, episode, channel).
@@ -96,5 +97,5 @@ func (s *Server) playTokenHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "adresse de flux attendue", http.StatusBadRequest)
 		return
 	}
-	writeJSON(w, map[string]string{"token": s.tokens.issue(userID(r), path)})
+	writeJSON(w, map[string]string{"token": s.tokens.issue(userID(r), currentUser(r).Profile, path)})
 }
