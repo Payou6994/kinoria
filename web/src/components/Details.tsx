@@ -16,7 +16,7 @@ import { Row } from "./Row";
 import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
-import { t } from "../i18n";
+import { formatRating, t } from "../i18n";
 
 
 function People({ label, names }: { label: string; names?: string[] }) {
@@ -120,7 +120,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
           <TitleArt title={title} className="hero-title" />
           <p className="title-meta">
             {title.new && <span className="new-badge">{t("Nouveau")}</span>}
-            {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
+            {title.rating ? <span className="score">★ {formatRating(title.rating)}</span> : null}
             {title.year ? <span>{title.year}</span> : null}
             <span className="badge">{series ? t("Série") : t("Film")}</span>
             {choice ? (

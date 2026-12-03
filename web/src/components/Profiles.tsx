@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Profile } from "../api";
-import { deviceLang, LANGS, t, type Lang } from "../i18n";
+import { deviceLang, errorText, type Lang, LANGS, t } from "../i18n";
 import { Icon } from "../icons";
 import { setProfile, useProfile } from "../profile";
 
@@ -85,13 +85,13 @@ export function ProfileGate() {
         setProfiles(ps);
         if (ps.length === 0) setAdding(true);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
 
   useEffect(() => {
     void reload();
   }, []);
 
-  const message = (err: unknown) => setError(err instanceof Error ? err.message : String(err));
+  const message = (err: unknown) => setError(errorText(err));
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();

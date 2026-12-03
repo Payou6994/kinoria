@@ -9,7 +9,7 @@ import { tvApp } from "../device";
 import { useProfile } from "../profile";
 import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
-import { t } from "../i18n";
+import { formatRating, t } from "../i18n";
 
 export interface PreviewState {
   title: Title;
@@ -77,7 +77,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
         </div>
         <p className="preview-meta">
           {title.new && <span className="new-badge">{t("Nouveau")}</span>}
-          {title.rating ? <span className="score">★ {title.rating.toFixed(1)}</span> : null}
+          {title.rating ? <span className="score">★ {formatRating(title.rating)}</span> : null}
           {title.year ? <span>{title.year}</span> : null}
           <span className="badge">{title.kind === "series" ? t("Série") : t("Film")}</span>
         </p>

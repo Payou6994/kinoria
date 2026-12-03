@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { admin, type AdminStatus, type TestResult } from "../api";
-import { locale, t, tn } from "../i18n";
+import { errorText, locale, t, tn } from "../i18n";
 import { navigate } from "../router";
 import { CategoriesPanel } from "./Admin";
 
@@ -22,7 +22,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
   const testXtream = async (e: React.FormEvent) => {
     e.preventDefault();
     setTest("pending");
-    const r = await admin.testXtream(url, user, password, "").catch((err) => ({ ok: false, message: String(err) }));
+    const r = await admin.testXtream(url, user, password, "").catch((err) => ({ ok: false, message: errorText(err) }));
     setTest(r.ok ? undefined : r);
     if (r.ok) setStep(2);
   };
@@ -30,7 +30,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
   const testTmdb = async (e: React.FormEvent) => {
     e.preventDefault();
     setTest("pending");
-    const r = await admin.testTmdb(tmdbKey).catch((err) => ({ ok: false, message: String(err) }));
+    const r = await admin.testTmdb(tmdbKey).catch((err) => ({ ok: false, message: errorText(err) }));
     setTest(r.ok ? undefined : r);
     if (r.ok) setStep(3);
   };
@@ -55,7 +55,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
       });
       setStep(4);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

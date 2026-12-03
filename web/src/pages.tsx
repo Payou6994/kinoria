@@ -10,7 +10,7 @@ import { useMyList } from "./mylist";
 import { useProfile } from "./profile";
 import { useWatched } from "./watched";
 import { navigate } from "./router";
-import { locale, t, tn } from "./i18n";
+import { errorText, locale, t, tn } from "./i18n";
 
 // Pages already loaded: shown immediately on return, refreshed after 10 min.
 const homeCache = new Map<string, { home: Home; at: number }>();
@@ -38,7 +38,7 @@ export function Browse({ query }: { query: HomeQuery }) {
         homeCache.set(key, { home: h, at: Date.now() });
         setHome(h);
       })
-      .catch((e) => !ac.signal.aborted && setError(String(e)));
+      .catch((e) => !ac.signal.aborted && setError(errorText(e)));
     return () => ac.abort();
   }, [key, kind, genre, view]);
 

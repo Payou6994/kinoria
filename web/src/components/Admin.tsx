@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { admin, type AdminStatus, type Categories, type Category, type HistoryEntry, type Invite, type Playing, type RelayEvent, type RelayStats, type Rights, type TopItem, type ServerSettings, type TestResult, type User } from "../api";
-import { locale, t, tn } from "../i18n";
+import { errorText, locale, t, tn } from "../i18n";
 import { navigate } from "../router";
 import { Field } from "./Auth";
 import { SourcesPanel } from "./SourcesPanel";
@@ -64,7 +64,7 @@ function ActivityPanel() {
     admin
       .activity()
       .then((l) => (setList(l), setError(undefined)))
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, []);
   useEffect(() => {
     load();
@@ -76,7 +76,7 @@ function ActivityPanel() {
     try {
       await admin.stopActivity(p.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
     load();
   };
@@ -174,14 +174,14 @@ function HistoryPage() {
     admin
       .history(user)
       .then(setList)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [user]);
   useEffect(() => {
     setTop(null);
     admin
       .top(days)
       .then(setTop)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [days]);
 
   return (
@@ -324,7 +324,7 @@ function Dashboard() {
   const [s, setS] = useState<AdminStatus | null>(null);
   const [msg, setMsg] = useState<string>();
 
-  const load = useCallback(() => admin.status().then(setS).catch((e) => setMsg(String(e))), []);
+  const load = useCallback(() => admin.status().then(setS).catch((e) => setMsg(errorText(e))), []);
   useEffect(() => {
     void load();
     const timer = setInterval(load, 5000);
@@ -338,7 +338,7 @@ function Dashboard() {
       setMsg(t("Synchronisation lancée."));
       setTimeout(load, 800);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
+      setMsg(errorText(e));
     }
   };
 
@@ -440,7 +440,7 @@ function Dashboard() {
             <p className="muted">
               {t("Version du {date} · {size} Mo. Au premier lancement, saisir l'adresse du serveur : {url}", {
                 date: new Date(s.tvApp.built).toLocaleDateString(locale()),
-                size: (s.tvApp.size / 1048576).toFixed(1),
+                size: (s.tvApp.size / 1048576).toLocaleString(locale(), { maximumFractionDigits: 1 }),
                 url: location.origin,
               })}
             </p>
@@ -552,7 +552,7 @@ function ServerSettingsPage() {
   };
 
   useEffect(() => {
-    admin.settings().then(fill).catch((e) => setMsg({ ok: false, text: String(e) }));
+    admin.settings().then(fill).catch((e) => setMsg({ ok: false, text: errorText(e) }));
   }, []);
 
   // Changing server or account rebuilds the catalogue (unrelated identifiers).
@@ -590,17 +590,17 @@ function ServerSettingsPage() {
       fill(s);
       setMsg({ ok: true, text: t("Configuration enregistrée. Une synchronisation démarre si la source, les catégories ou TMDb ont changé.") });
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setMsg({ ok: false, text: errorText(err) });
     }
   };
 
   const testX = async () => {
     setXTest("pending");
-    setXTest(await admin.testXtream(xUrl, xUser, xPassword, xAgent).catch((e) => ({ ok: false, message: String(e) })));
+    setXTest(await admin.testXtream(xUrl, xUser, xPassword, xAgent).catch((e) => ({ ok: false, message: errorText(e) })));
   };
   const testT = async () => {
     setTTest("pending");
-    setTTest(await admin.testTmdb(tmdbKey).catch((e) => ({ ok: false, message: String(e) })));
+    setTTest(await admin.testTmdb(tmdbKey).catch((e) => ({ ok: false, message: errorText(e) })));
   };
 
   if (!saved) return <p className="muted">{t("Chargement…")}</p>;
@@ -780,7 +780,7 @@ function BackupPanel() {
       setMsg({ ok: true, text: t("Sauvegarde restaurée. Reconnectez-vous avec un compte de la sauvegarde ; la page va se recharger.") });
       window.setTimeout(() => location.assign("/"), 2500);
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setMsg({ ok: false, text: errorText(e) });
     } finally {
       setBusy(false);
       setConfirm(false);
@@ -864,7 +864,7 @@ export function CategoriesPanel({
     setState({ kind: "loading" });
     loadCategories()
       .then((c) => setState({ kind: "ready", movies: c.movies, series: c.series, live: c.live ?? [] }))
-      .catch((e) => setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
+      .catch((e) => setState({ kind: "error", message: errorText(e) }));
   };
   useEffect(load, []);
 
@@ -1018,7 +1018,7 @@ function RightsEditor({ user, onClose, onSaved }: { user: User; onClose: () => v
       });
       onSaved();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
   };
 
@@ -1076,7 +1076,7 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
         setList(l);
         if (l.some((i) => i.usedAt)) onUsed();
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   }, [onUsed]);
   useEffect(load, [load]);
 
@@ -1090,7 +1090,7 @@ function InvitesPanel({ onUsed }: { onUsed: () => void }) {
       setNote("");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -1192,7 +1192,7 @@ function UsersPage({ me }: { me: User }) {
   const [deleteFor, setDeleteFor] = useState<User | null>(null);
   const [rightsFor, setRightsFor] = useState<User | null>(null);
 
-  const load = useCallback(() => admin.users().then(setUsers).catch((e) => setMsg({ ok: false, text: String(e) })), []);
+  const load = useCallback(() => admin.users().then(setUsers).catch((e) => setMsg({ ok: false, text: errorText(e) })), []);
   useEffect(() => {
     void load();
   }, [load]);
@@ -1204,7 +1204,7 @@ function UsersPage({ me }: { me: User }) {
       setMsg({ ok: true, text: ok });
       await load();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setMsg({ ok: false, text: errorText(e) });
     }
   };
 

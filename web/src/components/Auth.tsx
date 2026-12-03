@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { auth } from "../api";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
 import { signedIn } from "../session";
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
@@ -50,7 +50,7 @@ export function SetupPage() {
     try {
       signedIn(await auth.setup(username, password));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -103,7 +103,7 @@ export function InvitePage({ token }: { token: string }) {
       history.replaceState(null, "", "/"); // the link is no longer valid
       signedIn(u);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -150,7 +150,7 @@ export function LoginPage() {
     try {
       signedIn(await auth.login(username, password));
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -184,7 +184,7 @@ export function AccountPage({ username }: { username: string }) {
       setNext("");
       setMsg({ ok: true, text: t("Mot de passe modifié. Les autres appareils ont été déconnectés.") });
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
+      setMsg({ ok: false, text: errorText(err) });
     }
   };
 

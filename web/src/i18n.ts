@@ -77,6 +77,21 @@ export function tn(n: number, one: string, many: string, vars?: Record<string, s
   return t(singular ? one : many, { n: n.toLocaleString(locale()), ...vars });
 }
 
+/**
+ * Readable text of a failure (ticket #159): the server's message when it gave one, otherwise a sentence in the
+ * interface language rather than the browser's « TypeError: Failed to fetch ».
+ */
+export function errorText(e: unknown): string {
+  if (e instanceof TypeError) return t("Le serveur Kinoria ne répond pas. Vérifiez la connexion et réessayez.");
+  if (e instanceof Error && e.message) return e.message;
+  return t("Une erreur est survenue.");
+}
+
+/** TMDb rating with the interface's decimal separator (« 8,7 » in French). */
+export function formatRating(r: number): string {
+  return r.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
 /** Locale for dates and numbers (fr-FR, en-GB: day before month, 24-hour clock). */
 export function locale(): string {
   return lang === "fr" ? "fr-FR" : "en-GB";

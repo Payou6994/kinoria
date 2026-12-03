@@ -7,4 +7,6 @@ export const common: Record<string, string> = {
   "Retour": "Back",
   "Continuer": "Continue",
   "Terminé": "Done",
+  "Le serveur Kinoria ne répond pas. Vérifiez la connexion et réessayez.": "The Kinoria server is not responding. Check the connection and try again.",
+  "Une erreur est survenue.": "Something went wrong.",
 };
