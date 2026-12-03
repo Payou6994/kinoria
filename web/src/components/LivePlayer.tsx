@@ -7,7 +7,7 @@ import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
 import { androidApp, nativePlayer, tvApp, type NativeResult } from "../device";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
-import { t } from "../i18n";
+import { currentLang, t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
 // ↑ / ↓ and the remote's channel + / − keys change channel; the channel only opens after a short
@@ -142,6 +142,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         title: playingChannel.name,
         subtitle: guide.now?.title ?? "",
         live: true,
+        lang: currentLang(),
       }),
     );
   }, [native, playingChannel, playingId, guide.now?.title]);

@@ -86,6 +86,10 @@ class PlayerActivity : Activity() {
     private var retried = false
     private var modeSet = false
     private val live by lazy { args.optBoolean("live") }
+    /** Profile language sent by the page ("fr", "en"); the device language without it. */
+    private val lang by lazy { args.optString("lang") }
+
+    private fun t(fr: String, en: String) = tr(fr, en, lang)
     private val tv by lazy { isTelevision() }
 
     private val ivory = Color.parseColor("#f5f2e9")
@@ -139,7 +143,10 @@ class PlayerActivity : Activity() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(60_000)
-            .setDefaultRequestProperties(cookie?.let { mapOf("Cookie" to it) } ?: emptyMap())
+            // Accept-Language: Kinoria's refusals (connection busy…) come back in the profile language.
+            .setDefaultRequestProperties(
+                mapOf("Accept-Language" to if (french(lang)) "fr" else "en") + (cookie?.let { mapOf("Cookie" to it) } ?: emptyMap()),
+            )
         // Audio: TV decoders first (original audio to the amplifier when it takes it), FFmpeg decoder as fallback
         // (TrueHD, DTS, DTS-HD… decoded to multichannel rather than a skipped track). Video: fallback to another decoder.
         val renderers = DefaultRenderersFactory(this)
@@ -178,7 +185,7 @@ class PlayerActivity : Activity() {
                 }
                 if (state == Player.STATE_READY) matchFrameRate(p.videoFormat)
                 if (state == Player.STATE_ENDED) {
-                    finishWith(if (live) JSONObject().put("error", "La chaîne s'est interrompue.") else JSONObject().put("ended", true))
+                    finishWith(if (live) JSONObject().put("error", t("La chaîne s'est interrompue.", "The channel stopped.")) else JSONObject().put("ended", true))
                 }
             }
 
@@ -186,7 +193,12 @@ class PlayerActivity : Activity() {
                 // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 if (audio.isNotEmpty() && audio.none { it.isSupported }) {
-                    showStatus("Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.")
+                    showStatus(
+                        t(
+                            "Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.",
+                            "No audio track of this file can be played on this ${if (tv) "TV" else "device"}.",
+                        ),
+                    )
                 }
             }
 
@@ -198,7 +210,7 @@ class PlayerActivity : Activity() {
                 if (!retried && !refused && player != null) {
                     retried = true
                     val at = player.currentPosition
-                    showStatus("Reconnexion…")
+                    showStatus(t("Reconnexion…", "Reconnecting…"))
                     handler.postDelayed({
                         this@PlayerActivity.player?.let {
                             it.seekTo(at)
@@ -269,7 +281,7 @@ class PlayerActivity : Activity() {
         if (live) {
             // « En direct » badge from the mockup: ivory dot, capitals (never red).
             box.addView(TextView(this).apply {
-                text = "●  EN DIRECT"
+                text = t("●  EN DIRECT", "●  LIVE")
                 textSize = 13f
                 letterSpacing = 0.12f
                 typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -343,26 +355,35 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /** Readable message in French: text returned by Kinoria (connection busy…), otherwise the player's cause. */
+    /** Readable message in the profile language: text returned by Kinoria (connection busy…), otherwise the player's cause. */
     private fun describe(e: PlaybackException): String {
         val cause = e.cause
         if (cause is HttpDataSource.InvalidResponseCodeException) {
             val body = String(cause.responseBody).trim()
-            return body.ifBlank { "Erreur du serveur (HTTP ${cause.responseCode})." }
+            return body.ifBlank { t("Erreur du serveur (HTTP ${cause.responseCode}).", "Server error (HTTP ${cause.responseCode}).") }
         }
-        if (cause is HttpDataSource.HttpDataSourceException) return "Le serveur Kinoria ne répond pas."
+        if (cause is HttpDataSource.HttpDataSourceException) return t("Le serveur Kinoria ne répond pas.", "The Kinoria server is not responding.")
         return when (e.errorCode) {
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-                "${if (tv) "Cette TV" else "Cet appareil"} ne sait pas décoder l'image de ce fichier. Essayez une autre version du film."
+                t(
+                    "${if (tv) "Cette TV" else "Cet appareil"} ne sait pas décoder l'image de ce fichier. Essayez une autre version du film.",
+                    "This ${if (tv) "TV" else "device"} cannot decode this file's picture. Try another version of the movie.",
+                )
             PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
-                "Le décodeur ${if (tv) "de la TV" else "de l'appareil"} n'a pas pu démarrer. Réessayez, ou choisissez une autre version."
+                t(
+                    "Le décodeur ${if (tv) "de la TV" else "de l'appareil"} n'a pas pu démarrer. Réessayez, ou choisissez une autre version.",
+                    "The ${if (tv) "TV" else "device"}'s decoder could not start. Try again, or choose another version.",
+                )
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-                "Le fichier du fournisseur est illisible ou incomplet."
+                t("Le fichier du fournisseur est illisible ou incomplet.", "The provider's file is unreadable or incomplete.")
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                "La connexion au serveur Kinoria a été perdue."
+                t("La connexion au serveur Kinoria a été perdue.", "The connection to the Kinoria server was lost.")
             PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
-                "La sortie son ${if (tv) "de la TV" else "de l'appareil"} a refusé ce format. Essayez une autre piste son."
-            else -> "La lecture s'est arrêtée (${e.errorCodeName})."
+                t(
+                    "La sortie son ${if (tv) "de la TV" else "de l'appareil"} a refusé ce format. Essayez une autre piste son.",
+                    "The ${if (tv) "TV" else "device"}'s audio output refused this format. Try another audio track.",
+                )
+            else -> t("La lecture s'est arrêtée (${e.errorCodeName}).", "Playback stopped (${e.errorCodeName}).")
         }
     }
 

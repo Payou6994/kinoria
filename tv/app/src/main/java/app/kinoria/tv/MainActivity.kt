@@ -100,7 +100,7 @@ class MainActivity : Activity() {
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
                         connecting = false
-                        showSetup("Serveur injoignable : vérifiez l'adresse et le port.")
+                        showSetup(tr("Serveur injoignable : vérifiez l'adresse et le port.", "Server unreachable: check the address and port."))
                     }
                 }
 
@@ -212,7 +212,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(16))
         })
         box.addView(TextView(this).apply {
-            text = "ADRESSE DU SERVEUR"
+            text = tr("ADRESSE DU SERVEUR", "SERVER ADDRESS")
             typeface = narrow
             letterSpacing = 0.14f
             textSize = 14f
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
                 showSetup(null, url)
                 open(url)
             } else {
-                input.error = "Adresse invalide (http://hôte:port)"
+                input.error = tr("Adresse invalide (http://hôte:port)", "Invalid address (http://host:port)")
             }
         }
         var first: View = input
@@ -266,26 +266,28 @@ class MainActivity : Activity() {
                     isIndeterminate = true
                     indeterminateTintList = android.content.res.ColorStateList.valueOf(ivory)
                 }, LinearLayout.LayoutParams(dp(22), dp(22)))
-                row.addView(note("Connexion à ${Uri.parse(connectingTo).host}…", ivory).apply { setPadding(dp(12), 0, 0, 0) })
+                row.addView(note(tr("Connexion à ${Uri.parse(connectingTo).host}…", "Connecting to ${Uri.parse(connectingTo).host}…"), ivory).apply { setPadding(dp(12), 0, 0, 0) })
                 box.addView(row)
             }
             message != null -> {
                 box.addView(note("⚠  $message", errorPink))
-                val retry = button("Réessayer", true) { connect() }
+                val retry = button(tr("Réessayer", "Retry"), true) { connect() }
                 buttons.addView(retry)
-                buttons.addView(button("Modifier l'adresse", false) { input.requestFocus() },
+                buttons.addView(button(tr("Modifier l'adresse", "Change the address"), false) { input.requestFocus() },
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(12) })
                 box.addView(buttons)
                 first = retry
             }
             else -> {
                 box.addView(note(
-                    if (tv) "L'adresse de Kinoria sur votre réseau, avec son port. Flèches et OK de la télécommande."
-                    else "Sur le réseau de la maison, ou l'adresse publique de votre serveur.",
+                    if (tv) tr("L'adresse de Kinoria sur votre réseau, avec son port. Flèches et OK de la télécommande.",
+                        "Kinoria's address on your network, with its port. Arrows and OK on the remote.")
+                    else tr("Sur le réseau de la maison, ou l'adresse publique de votre serveur.",
+                        "On your home network, or your server's public address."),
                     muted,
                 ))
                 // Phone: full-width button (mockup, « Réglage du serveur »).
-                buttons.addView(button("Se connecter", true) { connect() },
+                buttons.addView(button(tr("Se connecter", "Connect"), true) { connect() },
                     LinearLayout.LayoutParams(if (tv) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 box.addView(buttons)
             }

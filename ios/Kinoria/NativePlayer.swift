@@ -21,6 +21,8 @@ struct PlayRequest: Decodable {
     var episode: Int = 0
     var audioLang: String = ""
     var subtitleLang: String = ""
+    /// Profile language ("fr", "en") for the player's messages; the device language without it.
+    var lang: String?
 }
 
 /// A single engine for the whole app lifetime (AetherEngine recommendation).
@@ -59,7 +61,7 @@ final class NativePlayerController: AVPlayerViewController {
         allowsPictureInPicturePlayback = true
         videoGravity = .resizeAspect
         guard let engine = Playback.engine, let url = URL(string: request.url) else {
-            finish(error: "Le lecteur n'a pas pu démarrer.")
+            finish(error: tr("Le lecteur n'a pas pu démarrer.", "The player could not start.", lang: request.lang))
             return
         }
         engine.backgroundPlaybackEnabled = true
@@ -85,7 +87,7 @@ final class NativePlayerController: AVPlayerViewController {
             } catch is CancellationError {
                 // load superseded by another one: nothing to report
             } catch {
-                self?.finish(error: "Lecture impossible : \(error.localizedDescription)")
+                self?.finish(error: tr("Lecture impossible : \(error.localizedDescription)", "Cannot play: \(error.localizedDescription)", lang: self?.request.lang))
             }
         }
         saveTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
@@ -134,7 +136,7 @@ final class NativePlayerController: AVPlayerViewController {
                 case .ended:
                     self.finish(ended: true)
                 case .error(let message):
-                    self.finish(error: message.isEmpty ? "La lecture s'est interrompue." : message)
+                    self.finish(error: message.isEmpty ? tr("La lecture s'est interrompue.", "Playback stopped.", lang: self.request.lang) : message)
                 default:
                     break
                 }

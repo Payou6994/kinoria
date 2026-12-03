@@ -127,7 +127,7 @@ struct WebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             let e = error as NSError
             if e.code == NSURLErrorCancelled { return }
-            parent.onFailure("Serveur injoignable : vérifiez l'adresse et le port.")
+            parent.onFailure(tr("Serveur injoignable : vérifiez l'adresse et le port.", "Server unreachable: check the address and port."))
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
