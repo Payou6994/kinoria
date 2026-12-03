@@ -232,7 +232,14 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	for _, q := range []string{
+	// Schema version (ticket #156): the steps below run once each, in order, and PRAGMA user_version records how many
+	// have run. Append new steps at the end, never insert or remove one. Every step stays idempotent (IF NOT EXISTS,
+	// duplicate column ignored): databases from before the version number replay them all once.
+	var done int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&done); err != nil {
+		return err
+	}
+	steps := []string{
 		`CREATE INDEX IF NOT EXISTS titles_enrich ON titles (enriched_at) WHERE tmdb_id <> ''`,
 		`CREATE INDEX IF NOT EXISTS titles_popular ON titles (kind, popularity DESC)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS titles_ident ON titles (kind, ident) WHERE ident <> ''`,
@@ -277,11 +284,17 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS programmes_stop ON programmes (stop)",
 		"CREATE INDEX IF NOT EXISTS titles_name ON titles (kind, name COLLATE NOCASE, year)",
 		"CREATE INDEX IF NOT EXISTS titles_year ON titles (kind, year DESC, rating DESC)",
-	} {
+	}
+	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
 			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
 				continue // column already added
 			}
+			return err
+		}
+	}
+	if done != len(steps) {
+		if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(steps))); err != nil {
 			return err
 		}
 	}
