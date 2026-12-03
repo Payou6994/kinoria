@@ -6,7 +6,7 @@ import { setProfile, useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
 import { signOut } from "../session";
 import { Avatar } from "./Profiles";
-import { t } from "../i18n";
+import { errorText, t } from "../i18n";
 
 /** Top bar links, labelled in the current language (called at render time). */
 const links = () =>
@@ -212,7 +212,7 @@ function KidsExit({ onDone }: { onDone: () => void }) {
       onDone();
       void setProfile(null, { sync: false });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
   return (

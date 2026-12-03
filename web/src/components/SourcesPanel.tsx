@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { admin, type ProviderSource, type ProviderSourceInput, type TestResult } from "../api";
-import { locale, t, tn } from "../i18n";
+import { errorText, locale, t, tn } from "../i18n";
 
 /**
  * Sources (several providers, ticket #28; mock-up, "Sources"): the order is the preference; a movie or a
@@ -17,7 +17,7 @@ export function SourcesPanel() {
     admin
       .sources()
       .then(setList)
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(errorText(e)));
   useEffect(() => {
     void reload();
   }, []);
@@ -27,7 +27,7 @@ export function SourcesPanel() {
     try {
       await p;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     }
     await reload();
   };
@@ -152,7 +152,7 @@ function SourceForm({ initial, onDone }: { initial?: ProviderSource; onDone: () 
       else await admin.createSource(v);
       onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     }
   };
 
@@ -175,7 +175,7 @@ function SourceForm({ initial, onDone }: { initial?: ProviderSource; onDone: () 
           <input
             value={v.url}
             onChange={(e) => set({ url: e.target.value })}
-            placeholder={xtream ? "http://fournisseur.example:8080" : "http://fournisseur.example/liste.m3u"}
+            placeholder={xtream ? t("http://fournisseur.example:8080") : t("http://fournisseur.example/liste.m3u")}
             required
           />
         </label>
@@ -214,7 +214,7 @@ function SourceForm({ initial, onDone }: { initial?: ProviderSource; onDone: () 
       {test && <p className={test.ok ? "ok" : "error"}>{test.message}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="btns">
-        <button type="button" className="btn btn-more" onClick={() => admin.testSource(v).then(setTest).catch((e) => setError(String(e)))}>
+        <button type="button" className="btn btn-more" onClick={() => admin.testSource(v).then(setTest).catch((e) => setError(errorText(e)))}>
           {t("Essayer")}
         </button>
         <button type="submit" className="btn btn-play">

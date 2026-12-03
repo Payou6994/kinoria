@@ -7,7 +7,7 @@ import { tvApp } from "../device";
 import { useProfile } from "../profile";
 import { playTitle } from "../progress";
 import { Trailer } from "./Trailer";
-import { t } from "../i18n";
+import { formatRating, t } from "../i18n";
 
 export function TitleArt({ title, className }: { title: Title; className: string }) {
   const [broken, setBroken] = useState(false);
@@ -76,7 +76,7 @@ export function Hero({ title }: { title: Title }) {
       </div>
       <div className="hero-side">
         {soundButton}
-        {title.rating ? <span className="hero-rating">★ {title.rating.toFixed(1)}</span> : null}
+        {title.rating ? <span className="hero-rating">★ {formatRating(title.rating)}</span> : null}
       </div>
     </section>
   );

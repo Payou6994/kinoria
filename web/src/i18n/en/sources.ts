@@ -24,4 +24,6 @@ export const sources: Record<string, string> = {
   "0 : une seule.": "0: just one.",
   "Source en service": "Source enabled",
   "Essayer": "Try",
+  "http://fournisseur.example:8080": "http://provider.example:8080",
+  "http://fournisseur.example/liste.m3u": "http://provider.example/list.m3u",
 };

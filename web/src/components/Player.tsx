@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { iosApp, nativePlayer, type NativeResult } from "../device";
-import { currentLang, t } from "../i18n";
+import { currentLang, errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
 import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
@@ -142,7 +142,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         setAudio(pickAudio(i.tracks ?? []));
         document.title = `${i.title.name}${i.episode ? ` ${episodeCode(i.episode)}` : ""} – Kinoria`;
       })
-      .catch((e) => !ac.signal.aborted && setError(e instanceof Error ? e.message : String(e)));
+      .catch((e) => !ac.signal.aborted && setError(errorText(e)));
     return () => {
       ac.abort();
       document.title = "Kinoria";
