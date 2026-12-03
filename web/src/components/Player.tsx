@@ -743,7 +743,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       {inCredits && next && !error && (
         <div className="next-card" role="dialog" aria-label={t("Épisode suivant")} data-nav-row>
           <div className="next-card-thumb">
-            {next.image && <img src={img(next.image, "w500")} alt="" />}
+            {(next.image || movie?.backdrop) && <img src={img(next.image || movie?.backdrop, "w500")} alt="" />}
             <span className="next-card-count" style={{ width: `${(1 - countdown / COUNTDOWN) * 100}%` }} />
           </div>
           <div className="next-card-body">
