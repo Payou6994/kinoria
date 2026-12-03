@@ -7,6 +7,7 @@ import { navigate, useLocation } from "../router";
 import { signOut } from "../session";
 import { Avatar } from "./Profiles";
 import { errorText, t } from "../i18n";
+import { useBackClose } from "../useBackClose";
 
 /** Top bar links, labelled in the current language (called at render time). */
 const links = () =>
@@ -135,14 +136,10 @@ function AccountMenu({ user }: { user: User }) {
   useEffect(() => {
     if (!open) return;
     const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", esc);
-    };
+    return () => document.removeEventListener("mousedown", outside);
   }, [open]);
+  useBackClose(open, () => setOpen(false));
 
   const switchServer = changeServer();
   // Kids profile (ticket #22): switching profile asks for the account password; no account, no administration.
@@ -201,6 +198,7 @@ function AccountMenu({ user }: { user: User }) {
 
 /** Leaving a kids profile: account password (mock-up, "Profile and language"). */
 function KidsExit({ onDone }: { onDone: () => void }) {
+  useBackClose(true, onDone);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const submit = async (e: React.FormEvent) => {

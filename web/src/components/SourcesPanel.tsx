@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { admin, type ProviderSource, type ProviderSourceInput, type TestResult } from "../api";
 import { errorText, locale, t, tn } from "../i18n";
+import { useBackClose } from "../useBackClose";
 
 /**
  * Sources (several providers, ticket #28; mock-up, "Sources"): the order is the preference; a movie or a
@@ -11,6 +12,7 @@ export function SourcesPanel() {
   const [list, setList] = useState<ProviderSource[] | null>(null);
   const [editing, setEditing] = useState<ProviderSource | "new" | null>(null);
   const [confirm, setConfirm] = useState<ProviderSource | null>(null);
+  useBackClose(confirm !== null, () => setConfirm(null));
   const [error, setError] = useState<string>();
 
   const reload = () =>
