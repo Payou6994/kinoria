@@ -21,7 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # Android app embedded in the image and served at /kinoria-tv.apk: the APK of this version's release (tag), or of
       # the latest release for an "edge" build.
@@ -33,11 +33,11 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then rel="$GITHUB_REF_NAME"; else rel=""; fi
           gh release download $rel -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::no published APK, image without the Android app"
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -56,12 +56,12 @@ jobs:
           go test -race ./...
 
       # arm64 (ARM NAS, Raspberry Pi 4 and 5): only the final stage (apk add) goes through QEMU emulation.
-      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         if: github.event_name != 'pull_request'
         with:
           platforms: arm64
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         if: github.event_name != 'pull_request'
 
       # arm64 image smoke test: it starts (emulated) and answers on /api/setup, like a fresh install.
@@ -76,7 +76,7 @@ jobs:
           curl -fsS http://127.0.0.1:18080/api/setup >/dev/null || { docker logs smoke; exit 1; }
           docker rm -f smoke
 
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
@@ -94,7 +94,7 @@ jobs:
       # main (test instance, the curious). The NAS, on « latest », only changes with a new release.
       - id: meta
         if: github.event_name != 'pull_request'
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/kinoria
           flavor: latest=false
@@ -105,7 +105,7 @@ jobs:
             type=raw,value=edge,enable={{is_default_branch}}
             type=sha,format=short
 
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         if: github.event_name != 'pull_request'
         with:
           context: .

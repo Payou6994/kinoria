@@ -34,6 +34,7 @@ const (
 type hlsSession struct {
 	id, key string
 	uid     int64
+	cookie  string // session cookie of the request that opened it: stopped at that session's sign-out
 	dir     string
 	live    bool
 	cancel  context.CancelFunc
@@ -116,6 +117,27 @@ func (m *hlsManager) stopKey(key string) {
 	}
 }
 
+// stopUser stops the sessions of an account (password changed, account modified or deleted), or only those opened by
+// one sign-in session (cookie not empty: sign-out). Before the audit of 3 December 2026 they went on being served.
+func (m *hlsManager) stopUser(uid int64, cookie string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.uid == uid && (cookie == "" || s.cookie == cookie) {
+			s.cancel()
+		}
+	}
+}
+
+// stopAll stops every session (backup restored: accounts and sessions replaced).
+func (m *hlsManager) stopAll() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		s.cancel()
+	}
+}
+
 // reap stops abandoned sessions (player closed without notice) and cleans up the directories of a previous startup.
 func (m *hlsManager) startReaper() {
 	m.reaper.Do(func() {
@@ -167,6 +189,9 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	// The session lasts beyond this request: detached context (the signed-in account stays in its values).
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	sess := &hlsSession{id: hex.EncodeToString(b), key: key, uid: uid, dir: dir, live: live, cancel: cancel, done: make(chan struct{})}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		sess.cookie = c.Value
+	}
 	sess.touch()
 	m.mu.Lock()
 	if m.sessions == nil {

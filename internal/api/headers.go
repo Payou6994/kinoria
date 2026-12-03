@@ -18,6 +18,11 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", contentPolicy)
+		// Behind an HTTPS reverse proxy: the browser keeps to HTTPS for this name (one year). Sent over HTTPS only (a
+		// browser ignores it over HTTP anyway); the address on the local network, in HTTP, is not concerned.
+		if secureRequest(r) {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

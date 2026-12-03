@@ -16,7 +16,7 @@ settings:
 packages:
   AetherEngine:
     url: https://github.com/superuser404notfound/AetherEngine
-    from: "7.78.0"
+    exactVersion: "7.78.0" # pinned (audit of 3 December 2026): updated by hand, Dependabot does not read XcodeGen
 targets:
   Kinoria:
     type: application

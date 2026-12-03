@@ -6,9 +6,11 @@ import (
 	"strings"
 )
 
-// clientIP returns the device address. Behind a reverse proxy (request coming from a private or local address),
-// we take the one it passes in X-Forwarded-For; a request coming straight from the Internet cannot choose its
-// address this way.
+// clientIP returns the device address. Behind a reverse proxy (request coming from the machine itself or from a Docker
+// network, where proxies such as Pangolin, Traefik or Nginx Proxy Manager run next to Kinoria), we take the one it passes
+// in X-Forwarded-For. A device of the local network (192.168.x, 10.x) talking to Kinoria directly is not believed: it
+// could otherwise choose a new address at each attempt and get round the login limits (audit of 3 December 2026); a
+// request coming straight from the Internet cannot either.
 //
 // X-Forwarded-For is read from right to left: each proxy appends the address that contacted it, and whatever
 // the device may have written itself stays on the left. The first public address starting from the right is thus
@@ -19,7 +21,7 @@ func clientIP(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	ip := net.ParseIP(host)
-	if ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+	if ip != nil && (ip.IsLoopback() || dockerNet.Contains(ip)) {
 		if f := r.Header.Get("X-Forwarded-For"); f != "" {
 			var local string
 			parts := strings.Split(f, ",")
@@ -45,3 +47,9 @@ func clientIP(r *http.Request) string {
 	}
 	return host
 }
+
+// dockerNet: Docker's default address range for its networks (172.17.0.0/16 and the next ones).
+var dockerNet = func() *net.IPNet {
+	_, n, _ := net.ParseCIDR("172.16.0.0/12")
+	return n
+}()

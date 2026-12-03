@@ -90,5 +90,8 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	s.hidden.mu.Lock()
 	s.hidden.m = nil
 	s.hidden.mu.Unlock()
+	// Accounts replaced: playback tokens and HLS sessions of the previous ones stop.
+	s.tokens.revokeAll()
+	s.hls.stopAll()
 	w.WriteHeader(http.StatusNoContent)
 }

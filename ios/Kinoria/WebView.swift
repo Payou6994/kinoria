@@ -124,14 +124,15 @@ struct WebView: UIViewRepresentable {
             if (scheme == "http" || scheme == "https") && (belongs(url) || action.targetFrame?.isMainFrame == false) {
                 return decisionHandler(.allow)
             }
-            // External link (TMDb, YouTube…) or another app: opened outside Kinoria.
-            UIApplication.shared.open(url)
+            // External link (TMDb, YouTube…): opened in Safari. Other schemes (another app) are not opened: the page has
+            // no reason to launch an app, and a link from elsewhere must not (audit of 3 December 2026).
+            if scheme == "http" || scheme == "https" { UIApplication.shared.open(url) }
             decisionHandler(.cancel)
         }
 
         /// target="_blank" links: opened in Safari.
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if let url = action.request.url { UIApplication.shared.open(url) }
+            if let url = action.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") { UIApplication.shared.open(url) }
             return nil
         }
 
