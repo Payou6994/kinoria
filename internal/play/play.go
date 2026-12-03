@@ -93,6 +93,11 @@ func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movi
 
 // RemuxArgs builds the ffmpeg command: start at start seconds, video copied, audio according to out (stereo AAC by
 // default), fragmented MP4 on standard output.
+// A copied video can only start on a keyframe, up to a few seconds before start: the audio starts on that same
+// keyframe (-noaccurate_seek). Otherwise it started exactly at start, and the browser played the gap at the head of
+// the audio track as if it were not there: the sound ran ahead of the picture by the distance to the keyframe
+// (ticket #147). The playback therefore begins a little before the requested position, subtitles included (same
+// ffmpeg process).
 // The input is the address of the local relay (relay.go), which always accepts partial requests (Range).
 // audio is the index of the wanted audio track (0: the first). The "info" log level makes ffmpeg describe
 // the file's tracks at startup (see tracks.go), without a progress bar (-nostats).
@@ -100,7 +105,7 @@ func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
 	if start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+		args = append(args, "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	args = append(args,
 		"-i", input,
