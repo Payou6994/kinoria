@@ -143,6 +143,10 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         subtitle: guide.now?.title ?? "",
         live: true,
         lang: currentLang(),
+        // Channel banner of the native player: number, logo and guide (re-read by the player every minute).
+        number: playingChannel.num ?? 0,
+        logoUrl: playingChannel.logo ? `${location.origin}/api/live/${playingId}/logo` : "",
+        guideUrl: `${location.origin}/api/live/${playingId}/guide`,
       }),
     );
   }, [native, playingChannel, playingId, guide.now?.title]);
