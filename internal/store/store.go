@@ -94,7 +94,10 @@ CREATE TABLE IF NOT EXISTS mylist (
 
 func Open(path string) (*Store, error) {
 	q := url.Values{}
-	for _, p := range []string{"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)"} {
+	// cache_size (32 MB per connection) and temp_store: the catalogue's sorts and counts stay in memory instead of
+	// the default 2 MB cache and temporary files (ticket #158).
+	for _, p := range []string{"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)",
+		"cache_size(-32000)", "temp_store(MEMORY)"} {
 		q.Add("_pragma", p)
 	}
 	// Transactions taken for writing from the start (BEGIN IMMEDIATE): a transaction that reads then writes would

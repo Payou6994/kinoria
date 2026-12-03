@@ -3,9 +3,11 @@ package play
 import (
 	"bufio"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +39,15 @@ type subSession struct {
 	owner string         // account and title that started the conversion
 	files map[int]string // subtitle track index → WebVTT file
 	ended time.Time      // end of the conversion (zero while it runs)
+	read  map[int]*cueCache
+}
+
+// cueCache: cues of a track already read, and where the file was read up to (ticket #158: the whole file used
+// to be read and parsed again at every poll, every 3 s, for the length of the film).
+type cueCache struct {
+	mu   sync.Mutex
+	off  int64
+	cues []Cue
 }
 
 type subStore struct {
@@ -123,26 +134,61 @@ func (p *Player) Cues(sid, owner string, track, from int) (cues []Cue, ended, ok
 	s.mu.Lock()
 	sess := s.m[sid]
 	var file string
+	var cache *cueCache
 	if sess != nil && sess.owner == owner {
 		file, ok = sess.files[track]
 		ended = !sess.ended.IsZero()
+		if ok {
+			if sess.read == nil {
+				sess.read = map[int]*cueCache{}
+			}
+			if cache = sess.read[track]; cache == nil {
+				cache = &cueCache{}
+				sess.read[track] = cache
+			}
+		}
 	}
 	s.mu.Unlock()
 	if !ok {
 		return nil, false, false
 	}
-	data, err := os.ReadFile(file) // #nosec G304 -- path set by beginSubs (temporary folder + validated id)
-	if err != nil {
-		return []Cue{}, ended, true // file not created yet
-	}
-	all, _ := parseVTT(data)
-	if !ended && len(all) > 0 && data[len(data)-1] != '\n' {
-		all = all[:len(all)-1] // last cue being written (ffmpeg writes each cue in one block)
-	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cache.readMore(file, ended)
+	all := cache.cues
 	if from < 0 || from > len(all) {
 		from = len(all)
 	}
-	return all[from:], ended, true
+	return slices.Clone(all[from:]), ended, true
+}
+
+// readMore parses what was written since the last read, up to the last complete cue (blank line); everything
+// once the conversion has ended.
+func (c *cueCache) readMore(file string, ended bool) {
+	f, err := os.Open(file) // #nosec G304 -- path set by beginSubs (temporary folder + validated id)
+	if err != nil {
+		return // file not created yet
+	}
+	defer f.Close()
+	if _, err := f.Seek(c.off, io.SeekStart); err != nil {
+		return
+	}
+	data, err := io.ReadAll(f)
+	if err != nil || len(data) == 0 {
+		return
+	}
+	cut := len(data)
+	if !ended && data[len(data)-1] != '\n' {
+		// Last cue being written (ffmpeg writes each cue in one block): read up to the previous blank line.
+		i := bytes.LastIndex(data, []byte("\n\n"))
+		if i < 0 {
+			return
+		}
+		cut = i + 2
+	}
+	cues, _ := parseVTT(data[:cut])
+	c.cues = append(c.cues, cues...)
+	c.off += int64(cut)
 }
 
 var cueTiming = regexp.MustCompile(`^((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d+:)?\d{1,2}:\d{2}[.,]\d{3})`)
