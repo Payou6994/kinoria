@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Player icon, same drawing as the mockup (section « Lecteur Kinoria »). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20,4H4a2,2 0,0 0,-2 2v12a2,2 0,0 0,2 2h16a2,2 0,0 0,2 -2V6a2,2 0,0 0,-2 -2zM4,12h4v2H4zM14,18H4v-2h10zM20,18h-4v-2h4zM20,14H10v-2h10z" />
+</vector>
