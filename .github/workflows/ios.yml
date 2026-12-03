@@ -1,10 +1,13 @@
 name: ios
 
-# Kinoria app for iPhone and iPad: built on a GitHub Mac, never published here. "Run workflow" gives a test IPA
+# Kinoria app for iPhone and iPad: built on a GitHub Mac, never published here. A pull request that changes ios/
+# checks that it builds (a Swift error used to surface only at the version tag); "Run workflow" gives a test IPA
 # (workflow artifact); the release workflow calls it on a vX.Y.Z tag and attaches the IPA to that version's GitHub
 # release. Without an Apple Developer account, the app is not signed: it is installed with a sideloading tool
 # (Sideloadly, AltStore) and an Apple ID, which signs it for 7 days.
 on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
   workflow_call:
 
