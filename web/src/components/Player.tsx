@@ -574,6 +574,39 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     };
   }, []);
 
+  // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar, and how the browser gets it, in words.
+  const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
+  const formatTitle = !info
+    ? ""
+    : info.mode === "transcode"
+      ? info.tonemapOff
+        ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
+        : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
+      : remux
+        ? soundOut === "copy"
+          ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
+          : soundOut === "surround"
+            ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
+            : soundOut === "aac51"
+              ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
+              : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
+        : t("Fichier lu tel quel par le navigateur");
+  const formatText = !info
+    ? ""
+    : info.mode === "transcode"
+      ? info.tonemapOff
+        ? t("transcodage · HDR non converti")
+        : t("transcodage")
+      : remux
+        ? soundOut === "copy"
+          ? t("vidéo et son d'origine")
+          : soundOut === "surround" || soundOut === "aac51"
+            ? t("vidéo d'origine · son 5.1 converti")
+            : t("vidéo d'origine · son converti")
+        : t("lecture directe");
+  // Menu button: language and format of the audio being played (« FRANÇAIS · E-AC3 5.1 »).
+  const audioLabel = listened ? trackLabel(listened) : t("Audio et sous-titres");
+
   return (
     <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
       {movie?.backdrop && waiting && !error && <img className="player-backdrop" src={img(movie.backdrop, "w1280")} alt="" />}
@@ -639,50 +672,29 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           <Icon name="left" size={30} />
         </button>
         {movie && (
-          <span className="player-title">
-            {movie.name}
+          <div className="player-titles">
+            <span className="player-title">{movie.name}</span>
             {info?.episode && (
               <span className="player-episode">
-                {" "}
                 {episodeCode(info.episode)}
                 {info.episode.name ? ` · ${info.episode.name}` : ""}
               </span>
             )}
-          </span>
+            {info && (
+              <span className="player-format" title={formatTitle}>
+                {info.container.toUpperCase()} · {formatText}
+              </span>
+            )}
+          </div>
         )}
-        {info && (
-          <span
-            className="player-format"
-            title={
-              info.mode === "transcode"
-                ? info.tonemapOff
-                  ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
-                  : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
-                : remux
-                  ? soundOut === "copy"
-                    ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
-                    : soundOut === "surround"
-                      ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
-                      : soundOut === "aac51"
-                        ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
-                        : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
-                  : t("Fichier lu tel quel par le navigateur")
-            }
-          >
-            {info.container.toUpperCase()}
-            {(info.resolution || tech?.resolution) ? ` · ${info.resolution || tech?.resolution}` : ""}
-            {(info.hdr || tech?.hdr) ? ` ${info.hdr || tech?.hdr}` : ""} · {info.mode === "transcode"
-              ? info.tonemapOff
-                ? t("transcodage · HDR non converti")
-                : t("transcodage")
-              : remux
-                ? soundOut === "copy"
-                  ? t("vidéo et son d'origine")
-                  : soundOut === "surround" || soundOut === "aac51"
-                    ? t("vidéo d'origine · son 5.1 converti")
-                    : t("vidéo d'origine · son converti")
-                : t("lecture directe")}
-          </span>
+        {pills.length > 0 && (
+          <div className="player-pills">
+            {pills.map((q) => (
+              <span key={q} className={`badge-q${/vision|^dv$/i.test(q) ? " q-dv" : /hdr|hlg/i.test(q) ? " q-hdr" : ""}`}>
+                {q}
+              </span>
+            ))}
+          </div>
         )}
       </div>
 
@@ -739,102 +751,110 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             <div className="player-progress-knob" style={{ left: `${pct}%` }} />
           </div>
           <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
-              <Icon name={playing ? "pause" : "play"} size={32} />
-            </button>
             <button className="player-btn" data-nav-item onClick={() => seek(current - 10)} aria-label={t("Reculer de 10 secondes")}>
               <Icon name="back10" size={30} />
+            </button>
+            <button className="player-btn player-btn-main" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
+              <Icon name={playing ? "pause" : "play"} size={30} />
             </button>
             <button className="player-btn" data-nav-item onClick={() => seek(current + 10)} aria-label={t("Avancer de 10 secondes")}>
               <Icon name="fwd10" size={30} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
+            <span className="player-time">
+              {fmt(current)} <span className="player-time-total">/ {total ? fmt(total) : "--:--"}</span>
+            </span>
+            <button className="player-btn push" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
               <Icon name={muted ? "mute" : "sound"} size={28} />
             </button>
-            <span className="player-time">
-              {fmt(current)} / {total ? fmt(total) : "--:--"}
-            </span>
-            <span className="player-name">{info?.episode ? `${movie?.name} · ${episodeCode(info.episode)}` : movie?.name}</span>
             {(audioTracks.length > 1 || hasSubs || imageSubs.length > 0) && (
-              <div className="player-menu-wrap push">
-                <button
-                  className="player-btn" data-nav-item
-                  onClick={() => setMenu((m) => !m)}
-                  aria-label={t("Audio et sous-titres")}
-                  aria-expanded={menu}
-                  title={t("Audio et sous-titres")}
-                >
-                  <Icon name="audio" size={28} />
-                </button>
-                {menu && (
-                  <div className="player-menu" role="menu" aria-label={t("Audio et sous-titres")} data-nav-row>
-                    {audioTracks.length > 1 && (
-                      <>
-                        <p className="player-menu-title">{t("Audio")}</p>
-                        {audioTracks.map((tr) => (
-                          <button
-                            key={tr.index}
-                            role="menuitemradio"
-                            aria-checked={tr.index === audio}
-                            data-nav-item className={`player-menu-item${tr.index === audio ? " active" : ""}`}
-                            onClick={() => changeAudio(tr.index)}
-                          >
-                            <Icon name="check" size={18} />
-                            <span>{trackLabel(tr)}</span>
-                          </button>
-                        ))}
-                      </>
-                    )}
-                    {hasSubs && (
-                      <>
-                        <p className="player-menu-title">{t("Sous-titres")}</p>
-                        {[-1, ...textSubs.map((t) => t.index)].map((i) => (
-                          <button
-                            key={i}
-                            role="menuitemradio"
-                            aria-checked={i === sub}
-                            data-nav-item className={`player-menu-item${i === sub ? " active" : ""}`}
-                            onClick={() => changeSub(i)}
-                          >
-                            <Icon name="check" size={18} />
-                            <span>{i < 0 ? t("Désactivés") : subtitleLabel(textSubs.find((t) => t.index === i)!)}</span>
-                          </button>
-                        ))}
-                      </>
-                    )}
-                    {imageSubs.length > 0 && (
-                      <>
-                        <p className="player-menu-title">{t("Sous-titres en image")}</p>
-                        {imageSubs.map((t) => (
-                          <p key={t.index} className="player-menu-item is-unavailable" aria-disabled="true">
-                            <span>{subtitleLabel(t)}</span>
-                          </p>
-                        ))}
-                        <p className="player-menu-note">
-                          {t("Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.")}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
+              <button
+                className="player-chip"
+                data-nav-item
+                onClick={() => setMenu((m) => !m)}
+                aria-label={t("Audio et sous-titres")}
+                aria-expanded={menu}
+                title={t("Audio et sous-titres")}
+              >
+                <Icon name="audio" size={22} />
+                <span>{audioLabel}</span>
+              </button>
             )}
             {next && (
               <button
-                data-nav-item className={`player-btn${audioTracks.length > 1 || hasSubs ? "" : " push"}`}
+                className="player-chip"
+                data-nav-item
                 onClick={playNext}
                 aria-label={t("Épisode suivant")}
                 title={t("Épisode suivant : {code}", { code: episodeCode(next) })}
               >
-                <Icon name="next" size={28} />
+                <Icon name="next" size={20} />
+                <span>{t("Épisode suivant")}</span>
               </button>
             )}
-            <button data-nav-item className={`player-btn${next || audioTracks.length > 1 || hasSubs ? "" : " push"}`} onClick={fullscreen} aria-label={t("Plein écran")}>
+            <button className="player-btn" data-nav-item onClick={fullscreen} aria-label={t("Plein écran")}>
               <Icon name="fullscreen" size={28} />
             </button>
           </div>
         </div>
       )}
+
+      {menu && info && !error && !native && (
+        <div className="player-panel" role="dialog" aria-label={t("Audio et sous-titres")} onClick={(e) => e.stopPropagation()}>
+          <div className="player-panel-cols" data-nav-row>
+            <div className="player-panel-col" role="menu" aria-label={t("Audio")}>
+              <p className="player-panel-title">{t("Audio")}</p>
+              {audioTracks.map((tr) => (
+                <button
+                  key={tr.index}
+                  role="menuitemradio"
+                  aria-checked={tr.index === audio}
+                  data-nav-item
+                  className={`player-panel-item${tr.index === audio ? " active" : ""}`}
+                  onClick={() => changeAudio(tr.index)}
+                >
+                  <PanelLabel label={trackLabel(tr)} />
+                </button>
+              ))}
+            </div>
+            <div className="player-panel-col" role="menu" aria-label={t("Sous-titres")}>
+              <p className="player-panel-title">{t("Sous-titres")}</p>
+              {[-1, ...textSubs.map((tk) => tk.index)].map((i) => (
+                <button
+                  key={i}
+                  role="menuitemradio"
+                  aria-checked={i === sub}
+                  data-nav-item
+                  className={`player-panel-item${i === sub ? " active" : ""}`}
+                  onClick={() => changeSub(i)}
+                >
+                  <PanelLabel label={i < 0 ? t("Désactivés") : subtitleLabel(textSubs.find((tk) => tk.index === i)!)} />
+                </button>
+              ))}
+              {imageSubs.map((tk) => (
+                <p key={tk.index} className="player-panel-item is-unavailable" aria-disabled="true">
+                  <PanelLabel label={`${subtitleLabel(tk)} · ${t("image · applications seulement")}`} />
+                </p>
+              ))}
+              {imageSubs.length > 0 && (
+                <p className="player-panel-note">
+                  {t("Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.")}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Panel entry: the language in large type, the rest (format, forced…) below it, as in the mockup. */
+function PanelLabel({ label }: { label: string }) {
+  const [head, ...rest] = label.split(" · ");
+  return (
+    <>
+      <span>{head}</span>
+      {rest.length > 0 && <small>{rest.join(" · ")}</small>}
+    </>
   );
 }

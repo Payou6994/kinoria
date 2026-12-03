@@ -291,31 +291,29 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
             <ChannelLogo channel={shown} />
           </span>
           <span className="live-banner-text">
-            {shown.num ? <span className="channel-num">{shown.num}</span> : null}
-            <span className="live-banner-name">{shown.name}</span>
-            {guide.now ? (
-              <span className="live-now">
-                <span className="live-now-time">
-                  {clock(guide.now.start)} – {clock(guide.now.stop)}
-                </span>
-                <span className="live-now-title">{guide.now.title}</span>
-                <span className="channel-now-bar live-now-bar">
-                  <span
-                    style={{
-                      width: `${Math.round(elapsed(Date.parse(guide.now.start) / 1000, Date.parse(guide.now.stop) / 1000) * 100)}%`,
-                    }}
-                  />
-                </span>
-                {guide.now.description && <span className="live-now-desc">{guide.now.description}</span>}
-              </span>
-            ) : (
-              <span className="muted live-banner-hint">{t("↑ ↓ chaîne précédente / suivante")}</span>
-            )}
-            {guide.next && (
-              <span className="muted live-next">
-                {t("Ensuite {time}", { time: clock(guide.next.start) })} · {guide.next.title}
+            <span className="live-banner-eyebrow">
+              {shown.num ? `${shown.num} · ` : ""}
+              {shown.name}
+            </span>
+            <span className="live-banner-name">{guide.now?.title ?? shown.name}</span>
+            {guide.now && (
+              <span className="channel-now-bar live-now-bar">
+                <span
+                  style={{
+                    width: `${Math.round(elapsed(Date.parse(guide.now.start) / 1000, Date.parse(guide.now.stop) / 1000) * 100)}%`,
+                  }}
+                />
               </span>
             )}
+            {(guide.now || guide.next) && (
+              <span className="live-banner-times">
+                {guide.now ? `${clock(guide.now.start)} – ${clock(guide.now.stop)}` : ""}
+                {guide.now && guide.next ? " · " : ""}
+                {guide.next ? t("À suivre : {title}, {time}", { title: guide.next.title, time: clock(guide.next.start) }) : ""}
+              </span>
+            )}
+            {guide.now?.description && <span className="live-now-desc">{guide.now.description}</span>}
+            {!guide.now && <span className="muted live-banner-hint">{t("↑ ↓ chaîne précédente / suivante")}</span>}
           </span>
           <button
             ref={favButton}

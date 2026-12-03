@@ -40,7 +40,7 @@ export const player: Record<string, string> = {
   "Audio et sous-titres": "Audio and subtitles",
   "Audio": "Audio",
   "Désactivés": "Off",
-  "Sous-titres en image": "Image-based subtitles",
+  "image · applications seulement": "image · apps only",
   "Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.":
     "The browser can't display these subtitles (images). They show in the Kinoria TV and iPhone apps.",
   "Épisode suivant": "Next episode",
@@ -59,7 +59,7 @@ export const player: Record<string, string> = {
   "Retour aux chaînes": "Back to channels",
   "EN DIRECT": "LIVE",
   "↑ ↓ chaîne précédente / suivante": "↑ ↓ previous / next channel",
-  "Ensuite {time}": "Next {time}",
+  "À suivre : {title}, {time}": "Up next: {title}, {time}",
   "Favori": "Favourite",
   "Ajouter aux favoris": "Add to favourites",
   "Regarder {name}": "Watch {name}",
