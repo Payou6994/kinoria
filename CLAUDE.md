@@ -140,3 +140,5 @@ one cite it (`Fixes #n`).
 4. Plex-style multi-user: invitations, permissions, current activity, history, backup.
 5. Clients: PWA, hardware transcoding, Android TV, documented API.
 6. Release: identity, multi-architecture image, English, security and license.
+7. Kinoria player: one player interface drawn by Kinoria on every device (web, TV, iPhone, Android) on top of the
+   current engines: Android and iOS player UIs, web player aligned, next episode, playback speed, skip intro.
