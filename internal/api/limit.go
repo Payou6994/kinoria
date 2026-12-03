@@ -31,12 +31,15 @@ const accountLag = 10 * time.Minute
 // restarts a request for the same playback, which therefore does not count as one more connection, even if the old
 // request is not closed yet.
 type streamLeases struct {
-	mu     sync.Mutex
-	m      map[string]int       // playback key → open requests
-	who    map[string]holder    // playback key → who watches what (message when everything is taken)
-	recent map[string]time.Time // playback key → closing of its last request
-	closed map[string]time.Time // playback key → closing, for playbacks that held a connection (see minServed)
-	sids   map[string]int64     // playback key → source (no. 1, 2…) of the connection, for closed playbacks
+	mu  sync.Mutex
+	m   map[string]int    // playback key → open requests
+	who map[string]holder // playback key → who watches what (message when everything is taken)
+	// playback key → every viewer, in order of arrival (a live channel is shared): the account limits count each of
+	// them, and who[key] follows the earliest one still there (ticket #156).
+	viewers map[string][]holder
+	recent  map[string]time.Time // playback key → closing of its last request
+	closed  map[string]time.Time // playback key → closing, for playbacks that held a connection (see minServed)
+	sids    map[string]int64     // playback key → source (no. 1, 2…) of the connection, for closed playbacks
 }
 
 // minServed: a playback shorter than this most likely never got a connection from the provider (refused at once);
@@ -64,16 +67,17 @@ func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.m == nil {
-		l.m, l.who, l.sids = map[string]int{}, map[string]holder{}, map[string]int64{}
+		l.m, l.who, l.sids, l.viewers = map[string]int{}, map[string]holder{}, map[string]int64{}, map[string][]holder{}
 	}
 	if l.m[key] == 0 && max > 0 && l.countSource(h.sid) >= max {
 		return false
 	}
+	h.since = time.Now()
 	if l.m[key] == 0 {
-		h.since = time.Now()
 		l.who[key] = h
 		l.sids[key] = h.sid
 	}
+	l.viewers[key] = append(l.viewers[key], h)
 	l.m[key]++
 	return true
 }
@@ -89,24 +93,34 @@ func (l *streamLeases) countSource(sid int64) int {
 	return n
 }
 
-// userCount counts the ongoing playbacks opened by an account.
+// userCount counts the ongoing playbacks of an account, a shared live channel included (once per playback key:
+// a seek's overlapping request is the same playback).
 func (l *streamLeases) userCount(uid int64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := 0
-	for _, h := range l.who {
-		if h.uid == uid {
+	for _, vs := range l.viewers {
+		if watching(vs, uid) {
 			n++
 		}
 	}
 	return n
 }
 
+func watching(vs []holder, uid int64) bool {
+	for _, h := range vs {
+		if h.uid == uid {
+			return true
+		}
+	}
+	return false
+}
+
 // userLimit checks the account's own limit of simultaneous playbacks (rights); "" if it is not reached.
 func (s *Server) userLimit(r *http.Request, key string) string {
 	u := currentUser(r)
 	max := u.Effective().MaxStreams
-	if u == nil || max <= 0 || s.streams.holds(key) || s.streams.userCount(u.ID) < max {
+	if u == nil || max <= 0 || s.streams.holdsFor(key, u.ID) || s.streams.userCount(u.ID) < max {
 		return ""
 	}
 	if max == 1 {
@@ -173,13 +187,36 @@ func (l *streamLeases) holds(key string) bool {
 	return l.m[key] > 0 || time.Since(l.recent[key]) < leaseGrace
 }
 
-func (l *streamLeases) release(key string) {
+// holdsFor: like holds, but an ongoing playback only counts for an account already among its viewers (another
+// account joining a shared channel is checked against its own limit).
+func (l *streamLeases) holdsFor(key string, uid int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.m[key] > 0 {
+		return watching(l.viewers[key], uid)
+	}
+	return time.Since(l.recent[key]) < leaseGrace
+}
+
+// release ends one request of the playback, opened by account uid.
+func (l *streamLeases) release(key string, uid int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if vs := l.viewers[key]; len(vs) > 0 {
+		i := len(vs) - 1
+		for j, h := range vs {
+			if h.uid == uid {
+				i = j
+				break
+			}
+		}
+		l.viewers[key] = append(vs[:i:i], vs[i+1:]...)
+	}
 	if l.m[key] <= 1 {
 		lasted := time.Since(l.who[key].since)
 		delete(l.m, key)
 		delete(l.who, key)
+		delete(l.viewers, key)
 		if l.recent == nil {
 			l.recent, l.closed = map[string]time.Time{}, map[string]time.Time{}
 		}
@@ -198,6 +235,15 @@ func (l *streamLeases) release(key string) {
 		}
 	} else {
 		l.m[key]--
+		// The earliest viewer still there is the one named in the busy message (the first may have left).
+		if vs := l.viewers[key]; len(vs) > 0 {
+			first := vs[0]
+			// since stays the connection's: it decides whether the closed connection is discounted (minServed).
+			first.sid, first.what, first.since = l.who[key].sid, l.who[key].what, l.who[key].since
+			if l.who[key].uid != first.uid {
+				l.who[key] = first
+			}
+		}
 	}
 }
 
@@ -225,7 +271,7 @@ func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (relea
 	if !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
 		return nil, s.streams.busyMessage(sid, max, isAdmin(r)), true
 	}
-	return func() { s.streams.release(key) }, "", false
+	return func() { s.streams.release(key, uid) }, "", false
 }
 
 // recentlyClosed counts the playbacks closed by Kinoria less than accountLag ago and not resumed since: the
@@ -278,7 +324,7 @@ func (s *Server) liveLease(r *http.Request, channel int64, label string) (func()
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return func() { s.streams.release(key) }, nil
+	return func() { s.streams.release(key, uid) }, nil
 }
 
 // isAdmin tells whether the request comes from an administrator.
