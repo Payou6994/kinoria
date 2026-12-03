@@ -1,7 +1,7 @@
 // Translation check (npm run i18n):
 // 1. every text passed to t() or tn() has its English translation (src/i18n/en);
-// 2. no hard-coded interface text: JSX text, readable attributes (placeholder, title, aria-label, alt) and French
-//    strings outside t() / tn(). A line marked "i18n-ignore" (in a comment) is skipped.
+// 2. no hard-coded interface text: JSX text, readable attributes (placeholder, title, aria-label, alt, as "…" or
+//    {"…"}) and French or English sentences outside t() / tn(). A line marked "i18n-ignore" (in a comment) is skipped.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +77,9 @@ function callSpans(s) {
   return spans;
 }
 
+// English sentences written in the code instead of going through t() with their French key (ticket #160).
+const english = /^[A-Z][a-z]+(?: [\w'’-]+){2,}/;
+const englishWords = /\b(the|your|you|is|are|not|cannot|can't|please|failed|unable|could|this|was)\b/;
 const french =
   /[éèêàâçôûùîïëœÉÈÀÇ]|\b(le|la|les|des|du|une|un|de|et|pour|avec|sur|dans|pas|vous|votre|aucun|aucune|est|sont)\b/i;
 const problems = [];
@@ -116,12 +119,19 @@ for (const file of files) {
     for (const m of s.matchAll(/\b(placeholder|title|aria-label|alt|label)="([^"]*[A-Za-zÀ-ÿ][^"]*)"/g)) {
       report(m.index, `attribute ${m[1]}: ${JSON.stringify(m[2])}`);
     }
+    // Same attributes given as a JS string: placeholder={"…"} (ticket #160).
+    // Brand names and values made only of ${…} are not interface text.
+    for (const m of s.matchAll(/\b(placeholder|title|aria-label|alt|label)=\{\s*(["'`])([^"'`]*[A-Za-zÀ-ÿ][^"'`]*)\2\s*\}/g)) {
+      const text = m[3].replace(/\$\{[^}]*\}/g, "");
+      if (/[A-Za-zÀ-ÿ]/.test(text) && text.trim() !== "Kinoria") report(m.index, `attribute ${m[1]}: ${JSON.stringify(m[3])}`);
+    }
   }
   // 2c. French strings outside t() / tn().
   for (const m of s.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
     const text = m[1] ?? m[2] ?? m[3];
     if (!text || (!/\s/.test(text.trim()) && !/[éèêàâçôûùîïëœ]/i.test(text))) continue;
-    if (!french.test(text.replace(/\$\{[^}]*\}/g, ""))) continue;
+    const plain = text.replace(/\$\{[^}]*\}/g, "");
+    if (!french.test(plain) && !(english.test(plain) && englishWords.test(plain))) continue;
     if (inCall(m.index)) continue;
     const before = s.slice(Math.max(0, m.index - 30), m.index);
     if (/(import|from|className=|console\.\w+\()\s*$/.test(before)) continue;

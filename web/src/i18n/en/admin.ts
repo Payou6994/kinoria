@@ -233,4 +233,6 @@ export const admin: Record<string, string> = {
   "Abandons": "Gave up",
   "Relais du fournisseur": "Provider relay",
   "Aucune coupure du fournisseur depuis le démarrage du serveur.": "No provider cut since the server started.",
+  "https://exemple.org/guide.xml.gz": "https://example.org/guide.xml.gz",
+  "Reality, Talk, News": "Reality, Talk, News",
 };
