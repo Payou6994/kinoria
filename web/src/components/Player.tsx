@@ -24,6 +24,11 @@ import {
 } from "../tracks";
 import { useTech } from "./TechInfo";
 
+/** End credits: the last seconds of an episode, where the next episode card shows. */
+const CREDITS = 30;
+/** Countdown of the next episode card, in seconds of playback. */
+const COUNTDOWN = 10;
+
 interface PlayInfo {
   mode: "direct" | "remux" | "transcode";
   container: string;
@@ -206,6 +211,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         audioLang: preferredAudioLang() ?? "",
         subtitleLang: preferredSubtitleLang() ?? "",
         lang: currentLang(),
+        // Next episode: button in the bar, then a card with a countdown during the end credits.
+        nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
+        nextImage: info.next ? (img(info.next.image || info.title.backdrop, "w500") ?? "") : "",
       }),
     ),
     );
@@ -215,7 +223,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
   nativeDone.current = (r: NativeResult) => {
     if (r.error) setError(r.error);
-    else if (r.ended && next) playNext();
+    else if ((r.ended || r.next) && next) playNext();
     else onExit();
   };
   useEffect(() => {
@@ -498,6 +506,19 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const movie = info?.title;
 
+  // Next episode card (mockup « Lecteur Kinoria »): during the end credits, the next episode with a countdown; without
+  // an action it starts, « Voir le générique » closes the card (the next episode still follows at the very end).
+  const [creditsDismissed, setCreditsDismissed] = useState(false);
+  const cardStart = useRef<number | null>(null);
+  const inCredits = !!next && !native && total > CREDITS + 60 && current >= total - CREDITS && !creditsDismissed;
+  if (!inCredits) cardStart.current = null;
+  else if (cardStart.current === null) cardStart.current = current;
+  const countdown = cardStart.current === null ? COUNTDOWN : Math.max(0, Math.ceil(COUNTDOWN - (current - cardStart.current)));
+  useEffect(() => {
+    if (inCredits && countdown <= 0) playNext();
+  }, [inCredits, countdown, playNext]);
+  useEffect(() => setCreditsDismissed(false), [id, episode]);
+
   // Saving the position (resume playback): every 15 s during playback, on pause, at the end and when
   // leaving the player. Nothing is sent until the video has started.
   const saveRef = useRef<(keepalive?: boolean) => void>(() => {});
@@ -715,6 +736,30 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             <button className="btn btn-more" onClick={onExit} data-nav-item>
               {t("Retour")}
             </button>
+          </div>
+        </div>
+      )}
+
+      {inCredits && next && !error && (
+        <div className="next-card" role="dialog" aria-label={t("Épisode suivant")} data-nav-row>
+          <div className="next-card-thumb">
+            {next.image && <img src={img(next.image, "w500")} alt="" />}
+            <span className="next-card-count" style={{ width: `${(1 - countdown / COUNTDOWN) * 100}%` }} />
+          </div>
+          <div className="next-card-body">
+            <span className="next-card-kicker">{t("Épisode suivant · dans {n} s", { n: countdown })}</span>
+            <strong>
+              {episodeCode(next)}
+              {next.name ? ` · ${next.name}` : ""}
+            </strong>
+            <div className="next-card-actions">
+              <button className="btn btn-play" data-nav-item autoFocus onClick={playNext}>
+                <Icon name="play" size={18} /> {t("Lire")}
+              </button>
+              <button className="btn btn-more" data-nav-item onClick={() => setCreditsDismissed(true)}>
+                {t("Voir le générique")}
+              </button>
+            </div>
           </div>
         </div>
       )}
