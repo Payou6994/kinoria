@@ -35,13 +35,12 @@ struct PlayRequest: Decodable {
     var number = 0
     var logoUrl = ""
     var guideUrl = ""
-    /// Next episode (« S1 · É4 · Les Cendres ») and its picture: button in the bar, card during the end credits.
+    /// Next episode (« S1 · É4 · Les Cendres »): « Épisode suivant » button in the bar.
     var nextTitle = ""
-    var nextImage = ""
 
     private enum CodingKeys: String, CodingKey {
         case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
-             number, logoUrl, guideUrl, nextTitle, nextImage
+             number, logoUrl, guideUrl, nextTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -62,7 +61,6 @@ struct PlayRequest: Decodable {
         logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl) ?? ""
         guideUrl = try c.decodeIfPresent(String.self, forKey: .guideUrl) ?? ""
         nextTitle = try c.decodeIfPresent(String.self, forKey: .nextTitle) ?? ""
-        nextImage = try c.decodeIfPresent(String.self, forKey: .nextImage) ?? ""
     }
 }
 
@@ -113,12 +111,6 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private let spinner = UIActivityIndicatorView(style: .large)
     private let flash = UILabel()
     private var banner: LiveBannerView?
-    private var nextCard: NextCardView?
-    /// « Voir le générique »: the card stays closed for this episode.
-    private var creditsDismissed = false
-    /// End credits: the last 30 s; the card counts down 10 s of playback, then the next episode starts.
-    private static let credits: Double = 30
-    private static let countdown: Double = 10
     private var pip: AVPictureInPictureController?
     private var saveTimer: Timer?
     private var hideTimer: Timer?
@@ -174,7 +166,6 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         }
         buildTopBar()
         if request.live { buildBanner() } else { buildBottomBar(); buildCenter() }
-        if !request.live, !request.nextTitle.isEmpty { buildNextCard() }
         buildPanel()
         buildSpinnerAndFlash()
         buildGestures()
@@ -611,43 +602,11 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
         track.update(position: engine.clock.currentTime, buffered: engine.clock.bufferedPosition, duration: duration)
         if !track.dragging { showTime(engine.clock.currentTime) }
-        watchCredits(position: engine.clock.currentTime, duration: duration)
     }
 
-    private func buildNextCard() {
-        let card = NextCardView(title: request.nextTitle, image: request.nextImage, french: isFrench(request.lang),
-                                onPlay: { [weak self] in self?.playNext() },
-                                onDismiss: { [weak self] in
-                                    self?.creditsDismissed = true
-                                    self?.nextCard?.hide()
-                                })
-        nextCard = card
-        card.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(card)
-        NSLayoutConstraint.activate([
-            card.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            card.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -96),
-            card.widthAnchor.constraint(equalToConstant: phone ? 300 : 380),
-        ])
-    }
-
-    /// End credits: shows the next episode card and starts the next episode when its countdown runs out.
-    private func watchCredits(position: Double, duration: Double) {
-        guard let card = nextCard else { return }
-        let inCredits = started && !creditsDismissed && pip?.isPictureInPictureActive != true &&
-            duration > Self.credits + 60 && position >= duration - Self.credits
-        if !inCredits {
-            card.hide()
-            return
-        }
-        let left = card.show(at: position, countdown: Self.countdown)
-        if left <= 0 { playNext() }
-    }
-
-    /// Next episode (button, end-credits card): back to the page, which opens it; the current one counts as watched
-    /// at the credits.
+    /// « Épisode suivant »: back to the page, which opens the next episode.
     private func playNext() {
-        finish(ended: nextCard?.visible == true, extra: ["next": true])
+        finish(extra: ["next": true])
     }
 
     /// « 54:12 / 2:22:04 », the duration dimmed.
@@ -1076,109 +1035,3 @@ final class LiveBannerView: UIView {
     }
 }
 
-/// Next episode card (mockup « Lecteur Kinoria »): thumbnail with the countdown line in vermilion, « Épisode suivant
-/// · dans 8 s », the episode, « Lire » and « Voir le générique ».
-@MainActor
-final class NextCardView: UIView {
-    private let kicker = UILabel()
-    private let thumb = UIImageView()
-    private let fill = UIView()
-    private var fillWidth: NSLayoutConstraint?
-    private let french: Bool
-    private var start: Double?
-    private(set) var visible = false
-
-    init(title: String, image: String, french: Bool, onPlay: @escaping () -> Void, onDismiss: @escaping () -> Void) {
-        self.french = french
-        super.init(frame: .zero)
-        backgroundColor = K.panel
-        layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
-        layer.borderWidth = 1
-        isHidden = true
-        thumb.backgroundColor = K.surface2
-        thumb.contentMode = .scaleAspectFill
-        thumb.clipsToBounds = true
-        fill.backgroundColor = K.vermilion
-        kicker.font = K.condensed(11, .heavy)
-        kicker.textColor = K.muted
-        let name = UILabel()
-        name.text = title
-        name.font = K.condensed(17, .heavy)
-        name.textColor = K.ivory
-        name.numberOfLines = 2
-        var playConfig = UIButton.Configuration.filled()
-        playConfig.baseBackgroundColor = K.vermilion
-        playConfig.baseForegroundColor = UIColor(red: 0x14 / 255, green: 0x06 / 255, blue: 0x03 / 255, alpha: 1)
-        playConfig.background.cornerRadius = 0
-        playConfig.image = UIImage(systemName: "play.fill")
-        playConfig.imagePadding = 6
-        var playTitle = AttributedString((french ? "Lire" : "Play").uppercased())
-        playTitle.font = K.condensed(13, .heavy)
-        playConfig.attributedTitle = playTitle
-        let play = UIButton(configuration: playConfig, primaryAction: UIAction { _ in onPlay() })
-        var creditsConfig = UIButton.Configuration.plain()
-        creditsConfig.baseForegroundColor = K.ivory
-        creditsConfig.background.strokeColor = K.ivory
-        creditsConfig.background.strokeWidth = 2
-        creditsConfig.background.cornerRadius = 0
-        var creditsTitle = AttributedString((french ? "Voir le générique" : "Watch the credits").uppercased())
-        creditsTitle.font = K.condensed(13, .heavy)
-        creditsConfig.attributedTitle = creditsTitle
-        let credits = UIButton(configuration: creditsConfig, primaryAction: UIAction { _ in onDismiss() })
-        let buttons = UIStackView(arrangedSubviews: [play, credits])
-        buttons.spacing = 8
-        let body = UIStackView(arrangedSubviews: [kicker, name, buttons])
-        body.axis = .vertical
-        body.spacing = 6
-        body.setCustomSpacing(12, after: name)
-        for v in [thumb, fill, body] as [UIView] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(v)
-        }
-        fillWidth = fill.widthAnchor.constraint(equalToConstant: 0)
-        NSLayoutConstraint.activate([
-            thumb.leadingAnchor.constraint(equalTo: leadingAnchor),
-            thumb.trailingAnchor.constraint(equalTo: trailingAnchor),
-            thumb.topAnchor.constraint(equalTo: topAnchor),
-            thumb.heightAnchor.constraint(equalTo: thumb.widthAnchor, multiplier: 9.0 / 16.0),
-            fill.leadingAnchor.constraint(equalTo: thumb.leadingAnchor),
-            fill.bottomAnchor.constraint(equalTo: thumb.bottomAnchor),
-            fill.heightAnchor.constraint(equalToConstant: 4),
-            fillWidth!,
-            body.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            body.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-            body.topAnchor.constraint(equalTo: thumb.bottomAnchor, constant: 12),
-            body.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -14),
-        ])
-        if let url = URL(string: image), !image.isEmpty {
-            Task { [weak self] in
-                guard let result = try? await URLSession.shared.data(from: url), let img = UIImage(data: result.0) else { return }
-                self?.thumb.image = img
-            }
-        }
-    }
-
-    required init?(coder: NSCoder) { fatalError("unused") }
-
-    /// Shows the card (counting down from the first call) and returns the seconds left.
-    func show(at position: Double, countdown: Double) -> Double {
-        if !visible {
-            visible = true
-            start = position
-            isHidden = false
-        }
-        let left = max(0, countdown - (position - (start ?? position)))
-        let sec = Int(left.rounded(.up))
-        kicker.text = french ? "ÉPISODE SUIVANT · DANS \(sec) S" : "NEXT EPISODE · IN \(sec) S"
-        layoutIfNeeded()
-        fillWidth?.constant = thumb.bounds.width * CGFloat(1 - left / countdown)
-        return left
-    }
-
-    func hide() {
-        guard visible else { return }
-        visible = false
-        start = nil
-        isHidden = true
-    }
-}

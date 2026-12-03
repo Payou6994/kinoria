@@ -105,9 +105,6 @@ class PlayerActivity : Activity() {
     private var forward: View? = null
     private var chipText: TextView? = null
     private var banner: LiveBanner? = null
-    private var nextCard: NextCard? = null
-    /** « Voir le générique »: the card stays closed for this episode. */
-    private var creditsDismissed = false
 
     private var player: ExoPlayer? = null
     private lateinit var args: JSONObject
@@ -277,30 +274,13 @@ class PlayerActivity : Activity() {
         refreshChip()
         showControls()
         banner?.load()
-        nextCard?.let { handler.post(creditsWatch) }
     }
 
-    /** Next episode (button, end-credits card): back to the page, which opens it; the current one counts as watched at the credits. */
+    /** « Épisode suivant »: back to the page, which opens the next episode. */
     private fun playNext() {
-        finishWith(JSONObject().put("next", true).put("ended", nextCard?.visible == true))
+        finishWith(JSONObject().put("next", true))
     }
 
-    /** End credits: the last 30 s of an episode; the card counts down 10 s of playback, then the next episode starts. */
-    private val creditsWatch = object : Runnable {
-        override fun run() {
-            val p = player ?: return
-            val card = nextCard ?: return
-            val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: args.optLong("durationMs", 0)
-            val pos = p.currentPosition
-            val inCredits = started && !creditsDismissed && !isInPip() && dur > CREDITS_MS + 60_000 && pos >= dur - CREDITS_MS
-            if (inCredits) card.show(pos) else card.hide()
-            if (inCredits && card.left(pos) <= 0) {
-                playNext()
-                return
-            }
-            handler.postDelayed(this, 250)
-        }
-    }
 
     private fun requestHeaders(): Map<String, String> =
         mapOf("Accept-Language" to if (french(lang)) "fr" else "en") + (cookie?.let { mapOf("Cookie" to it) } ?: emptyMap())
@@ -335,14 +315,6 @@ class PlayerActivity : Activity() {
         }
         root.addView(controls, match())
 
-        if (!live && args.optString("nextTitle").isNotBlank()) {
-            val card = NextCard()
-            nextCard = card
-            root.addView(card.view, FrameLayout.LayoutParams(dp(if (tv) 400 else 320), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin = dp(if (tv) 40 else 16)
-                bottomMargin = dp(if (tv) 150 else 110)
-            })
-        }
         panel = buildPanel()
         root.addView(panel, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * if (tv) 0.56 else 0.7).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
 
@@ -637,8 +609,7 @@ class PlayerActivity : Activity() {
         controls.visibility = View.GONE
         shown = false
         handler.removeCallbacks(progress)
-        // The next episode card keeps the remote focus on its « Lire » button.
-        if (nextCard?.visible == true) nextCard?.focus() else root.requestFocus()
+        root.requestFocus()
     }
 
     private fun scheduleHide() {
@@ -1063,123 +1034,6 @@ class PlayerActivity : Activity() {
         }
     }
 
-    /**
-     * Next episode card (mockup « Lecteur Kinoria »): thumbnail with the countdown line in vermilion, « Épisode
-     * suivant · dans 8 s », the episode, « Lire » and « Voir le générique ».
-     */
-    private inner class NextCard {
-        val view: LinearLayout
-        private val fill: View
-        private val bar: FrameLayout
-        private val kicker: TextView
-        private val play: View
-        private var start = -1L
-        var visible = false
-            private set
-
-        init {
-            view = LinearLayout(this@PlayerActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.argb(245, 18, 18, 20))
-                visibility = View.GONE
-            }
-            val thumb = FrameLayout(this@PlayerActivity).apply { setBackgroundColor(Ui.surface2) }
-            val image = ImageView(this@PlayerActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-            thumb.addView(image, match())
-            bar = FrameLayout(this@PlayerActivity)
-            fill = View(this@PlayerActivity).apply { setBackgroundColor(Ui.vermillon) }
-            bar.addView(fill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
-            thumb.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4), Gravity.BOTTOM))
-            view.addView(thumb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (tv) 225 else 180)))
-            val body = LinearLayout(this@PlayerActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(14))
-            }
-            kicker = TextView(this@PlayerActivity).apply {
-                textSize = 11f
-                letterSpacing = 0.16f
-                typeface = Ui.condensed
-                setTextColor(Ui.muted)
-            }
-            body.addView(kicker)
-            body.addView(TextView(this@PlayerActivity).apply {
-                text = args.optString("nextTitle")
-                textSize = 17f
-                typeface = Ui.condensed
-                setTextColor(Ui.ivory)
-                maxLines = 2
-                setPadding(0, dp(4), 0, dp(10))
-            })
-            val buttons = LinearLayout(this@PlayerActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            fun button(label: String, primary: Boolean, onClick: () -> Unit) = TextView(this@PlayerActivity).apply {
-                text = label.uppercase(uiLocale)
-                textSize = 13f
-                letterSpacing = 0.08f
-                typeface = Ui.condensed
-                gravity = Gravity.CENTER
-                setTextColor(if (primary) Ui.onVermillon else Ui.ivory)
-                background = Ui.button(this@PlayerActivity, if (primary) Ui.vermillon else Color.TRANSPARENT, Ui.ivory, if (primary) 0 else 2)
-                setPadding(dp(20), dp(14), dp(20), dp(14))
-                isFocusable = true
-                isClickable = true
-                setOnClickListener { onClick() }
-            }
-            play = button(t("Lire", "Play"), true) { playNext() }
-            buttons.addView(play)
-            buttons.addView(button(t("Voir le générique", "Watch the credits"), false) {
-                creditsDismissed = true
-                hide()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
-            body.addView(buttons)
-            view.addView(body)
-            val url = args.optString("nextImage")
-            if (url.isNotBlank()) {
-                thread {
-                    try {
-                        val conn = URL(url).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                        conn.disconnect()
-                        if (bmp != null) runOnUiThread { image.setImageBitmap(bmp) }
-                    } catch (_: Exception) {
-                        // no picture: the dark block stays
-                    }
-                }
-            }
-        }
-
-        /** Remaining countdown, in milliseconds of playback since the card appeared. */
-        fun left(pos: Long) = if (start < 0) COUNTDOWN_MS else COUNTDOWN_MS - (pos - start)
-
-        fun show(pos: Long) {
-            if (!visible) {
-                visible = true
-                start = pos
-                view.visibility = View.VISIBLE
-                if (tv) play.requestFocus()
-            }
-            val remaining = left(pos).coerceAtLeast(0)
-            val sec = (remaining + 999) / 1000
-            kicker.text = t("ÉPISODE SUIVANT · DANS $sec S", "NEXT EPISODE · IN $sec S")
-            bar.post {
-                fill.layoutParams = fill.layoutParams.apply { width = (bar.width * (1f - remaining.toFloat() / COUNTDOWN_MS)).toInt() }
-            }
-        }
-
-        fun focus() {
-            if (tv) play.requestFocus()
-        }
-
-        fun hide() {
-            if (!visible) return
-            visible = false
-            start = -1
-            view.visibility = View.GONE
-            if (tv && !shown) root.requestFocus()
-        }
-    }
-
     /** Channel initials when it has no logo (« TF1 FHD » → « TF1 »). */
     private fun initialsOf(name: String): String {
         val quality = Regex("^(HD|FHD|UHD|SD|4K|HEVC|H265)$", RegexOption.IGNORE_CASE)
@@ -1421,8 +1275,6 @@ class PlayerActivity : Activity() {
             return super.dispatchKeyEvent(event)
         }
         if (panelOpen) return super.dispatchKeyEvent(event)
-        // Next episode card on screen: the arrows and OK go to its buttons.
-        if (nextCard?.visible == true && !shown && code in CARD_KEYS) return super.dispatchKeyEvent(event)
         if (!shown && down) {
             when (code) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
@@ -1452,10 +1304,6 @@ class PlayerActivity : Activity() {
     private fun back() {
         when {
             panelOpen -> closePanel()
-            nextCard?.visible == true -> {
-                creditsDismissed = true
-                nextCard?.hide()
-            }
             tv && shown && started && !live -> hideControls()
             else -> finishWith(JSONObject())
         }
@@ -1523,12 +1371,6 @@ class PlayerActivity : Activity() {
     companion object {
         const val EXTRA_JSON = "json"
         const val EXTRA_RESULT = "result"
-        private const val CREDITS_MS = 30_000L
-        private const val COUNTDOWN_MS = 10_000L
-        private val CARD_KEYS = setOf(
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-        )
         private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
     }
 }

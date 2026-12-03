@@ -45,9 +45,6 @@ export const player: Record<string, string> = {
     "The browser can't display these subtitles (images). They show in the Kinoria TV and iPhone apps.",
   "Épisode suivant": "Next episode",
   "Épisode suivant : {code}": "Next episode: {code}",
-  "Épisode suivant · dans {n} s": "Next episode · in {n} s",
-  "Voir le générique": "Watch the credits",
-  "Lire": "Play",
   "Plein écran": "Full screen",
 
   // Tracks
