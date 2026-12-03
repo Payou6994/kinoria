@@ -26,8 +26,10 @@ const leaseGrace = 15 * time.Second
 const accountLag = 10 * time.Minute
 
 // streamLeases counts ongoing playbacks to respect the subscription's number of connections.
-// A playback is identified by the user and the title (or episode): a seek restarts a request for the same
-// playback, which therefore does not count as one more connection, even if the old request is not closed yet.
+// A playback key is "<user>:<source no.>:<what>", what being "movie:<id>", "series:<id>" (every episode of a series
+// shares it); a live channel is "0:live:<channel>", shared by every viewer (liveLease). A seek or the next episode
+// restarts a request for the same playback, which therefore does not count as one more connection, even if the old
+// request is not closed yet.
 type streamLeases struct {
 	mu     sync.Mutex
 	m      map[string]int       // playback key → open requests

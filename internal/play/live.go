@@ -68,6 +68,3 @@ func (p *Player) ServeLiveDirect(w http.ResponseWriter, r *http.Request, key str
 	}
 	return err
 }
-
-// LiveViewers returns the number of viewers of a channel (0: not broadcast, opening it will take a connection).
-func (p *Player) LiveViewers(key string) int { return p.hub.Viewers(key) }
