@@ -3,6 +3,7 @@ package api
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStreamLeases(t *testing.T) {
@@ -64,6 +65,16 @@ func TestRecentlyClosed(t *testing.T) {
 	if l.recentlyClosed(0) != 1 {
 		t.Fatal("playback closed just now not counted")
 	}
+	// The provider was seen counting a closed movie for 5 to 7 minutes (#144).
+	l.recent["1:film:1"] = time.Now().Add(-7 * time.Minute)
+	if l.recentlyClosed(0) != 1 {
+		t.Fatal("playback closed 7 minutes ago no longer counted")
+	}
+	l.recent["1:film:1"] = time.Now().Add(-accountLag - time.Second)
+	if l.recentlyClosed(0) != 0 {
+		t.Fatal("playback closed long ago still counted")
+	}
+	l.recent["1:film:1"] = time.Now()
 	l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"})
 	if l.recentlyClosed(0) != 0 {
 		t.Fatal("resumed playback counted as closed")

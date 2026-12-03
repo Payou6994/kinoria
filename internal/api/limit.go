@@ -19,7 +19,11 @@ const leaseGrace = 15 * time.Second
 // accountLag: the provider still counts a closed connection for a while (its active connections counter is
 // updated with a delay). A playback Kinoria closed more recently than that is removed from this counter before
 // concluding that a device outside Kinoria is using the subscription (ticket #120).
-const accountLag = 60 * time.Second
+// Measured on 3 December 2026: a movie closed at 10:09 was still counted at 10:13 and gone at 10:16, so 5 to 7
+// minutes; one minute refused live TV for minutes after a movie (ticket #144). Ten minutes covers it. The cost:
+// a device outside Kinoria that takes the connection in those ten minutes is not detected beforehand, and the
+// provider's own refusal is what the viewer sees.
+const accountLag = 10 * time.Minute
 
 // streamLeases counts ongoing playbacks to respect the subscription's number of connections.
 // A playback is identified by the user and the title (or episode): a seek restarts a request for the same
