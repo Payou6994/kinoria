@@ -29,8 +29,9 @@ var ErrSlowViewer = errors.New("spectateur trop lent")
 
 // Hub groups the broadcasts in progress, one per channel.
 type Hub struct {
-	mu sync.Mutex
-	m  map[string]*broadcast
+	mu      sync.Mutex
+	m       map[string]*broadcast
+	opening map[string]chan struct{} // channels being opened: a second viewer waits instead of opening it again
 }
 
 type broadcast struct {
@@ -72,9 +73,35 @@ func (h *Hub) Viewers(key string) int {
 // Join joins a channel's broadcast, or starts it with open (which opens the stream at the provider and returns the
 // function that frees the connection). open is only called if the channel is not already being broadcast.
 func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub, error) {
-	if s := h.existing(key); s != nil {
-		return s, nil
+	// Two viewers opening the same channel within the provider's opening time: the second waits for the first and
+	// joins its broadcast, instead of asking the provider for a second connection and being refused (audit of
+	// 3 December 2026). If the first opening fails, the next viewer tries for itself.
+	for {
+		h.mu.Lock()
+		if b := h.m[key]; b != nil {
+			if s := b.add(); s != nil {
+				h.mu.Unlock()
+				return s, nil
+			}
+		}
+		wait, busy := h.opening[key]
+		if !busy {
+			if h.opening == nil {
+				h.opening = map[string]chan struct{}{}
+			}
+			h.opening[key] = make(chan struct{})
+			h.mu.Unlock()
+			break
+		}
+		h.mu.Unlock()
+		<-wait
 	}
+	defer func() {
+		h.mu.Lock()
+		close(h.opening[key])
+		delete(h.opening, key)
+		h.mu.Unlock()
+	}()
 	// Opening outside the lock: it may wait for another channel to free its connection (zapping), which needs
 	// precisely this lock.
 	body, release, err := open()
@@ -102,16 +129,6 @@ func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub
 	go b.run()
 	slog.Info("live: broadcast opened", "channel", key)
 	return s, nil
-}
-
-// existing joins the broadcast in progress of a channel (nil if there is none).
-func (h *Hub) existing(key string) *Sub {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if b := h.m[key]; b != nil {
-		return b.add()
-	}
-	return nil
 }
 
 // add registers a viewer, with the last seconds of the stream (nil if the broadcast just ended).
@@ -155,9 +172,9 @@ func (b *broadcast) publish(p []byte) {
 	// Buffer trimmed in one go when it reaches twice its size (and not at each chunk: copying
 	// 3 MB at each stream read cost hundreds of MB/s of copies on the NAS).
 	if len(b.backlog) >= 2*hubBacklog {
-		over := len(b.backlog) - hubBacklog
-		// Whole TS packets are removed: the kept stream always starts at the beginning of a packet.
-		over += (tsPacket - over%tsPacket) % tsPacket
+		// The kept stream starts at the beginning of a TS packet: found on the sync bytes rather than counted from the
+		// start, since a stream resumed after a cut may have been appended in the middle of a packet.
+		over := tsSync(b.backlog, len(b.backlog)-hubBacklog)
 		b.backlog = append(make([]byte, 0, 2*hubBacklog), b.backlog[min(over, len(b.backlog)):]...)
 	}
 	for s := range b.subs {
@@ -251,4 +268,16 @@ func (s *Sub) Close() error {
 		_ = b.body.Close()
 	}
 	return nil
+}
+
+// tsSync returns the first position from `from` where MPEG-TS packets start (sync byte 0x47 three packets in a row),
+// or from rounded up to a whole packet when none is found.
+func tsSync(b []byte, from int) int {
+	from = max(from, 0)
+	for i := from; i+2*tsPacket < len(b) && i < from+4*tsPacket; i++ {
+		if b[i] == 0x47 && b[i+tsPacket] == 0x47 && b[i+2*tsPacket] == 0x47 {
+			return i
+		}
+	}
+	return from + (tsPacket-from%tsPacket)%tsPacket
 }
