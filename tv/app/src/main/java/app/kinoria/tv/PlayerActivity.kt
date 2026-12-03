@@ -440,11 +440,12 @@ class PlayerActivity : Activity() {
             val play = iconButton(R.drawable.k_pause, 64, main = true) { togglePlay() }
             playButtons = playButtons + play
             row.addView(play)
-            forward = iconButton(R.drawable.k_forward, 56) { seekBy(10_000) }.apply {
+            val fwd = iconButton(R.drawable.k_forward, 56) { seekBy(10_000) }.apply {
                 id = View.generateViewId()
                 contentDescription = t("Avancer de 10 secondes", "Forward 10 seconds")
             }
-            row.addView(forward)
+            forward = fwd
+            row.addView(fwd)
         }
         time = TextView(this).apply {
             textSize = 15f
