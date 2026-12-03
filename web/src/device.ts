@@ -81,6 +81,8 @@ export function appVersion(): string | undefined {
 /** What the native player returns when it closes. */
 export interface NativeResult {
   ended?: boolean;
+  /** Next episode requested (button, card of the end credits). */
+  next?: boolean;
   error?: string;
   position?: number;
 }

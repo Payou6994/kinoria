@@ -276,6 +276,12 @@ class PlayerActivity : Activity() {
         banner?.load()
     }
 
+    /** « Épisode suivant »: back to the page, which opens the next episode. */
+    private fun playNext() {
+        finishWith(JSONObject().put("next", true))
+    }
+
+
     private fun requestHeaders(): Map<String, String> =
         mapOf("Accept-Language" to if (french(lang)) "fr" else "en") + (cookie?.let { mapOf("Cookie" to it) } ?: emptyMap())
 
@@ -485,6 +491,32 @@ class PlayerActivity : Activity() {
             c.nextFocusLeftId = f.id
         }
         row.addView(c)
+        if (args.optString("nextTitle").isNotBlank()) {
+            // Next episode during the whole episode, on every device (mockup).
+            val n = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Ui.button(this@PlayerActivity, Color.TRANSPARENT, Color.argb(140, 255, 255, 255), 1)
+                setPadding(dp(18), dp(14), dp(20), dp(14))
+                isFocusable = true
+                isClickable = true
+                contentDescription = t("Épisode suivant", "Next episode")
+                setOnClickListener { playNext() }
+            }
+            n.addView(ImageView(this).apply {
+                setImageResource(R.drawable.k_next)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
+            }, LinearLayout.LayoutParams(dp(20), dp(20)))
+            n.addView(TextView(this).apply {
+                text = t("ÉPISODE SUIVANT", "NEXT EPISODE")
+                textSize = 13f
+                letterSpacing = 0.06f
+                typeface = Ui.condensed
+                setTextColor(Color.WHITE)
+                setPadding(dp(8), 0, 0, 0)
+            })
+            row.addView(n, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        }
         bar.addView(row)
         return bar
     }

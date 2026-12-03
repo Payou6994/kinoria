@@ -35,10 +35,12 @@ struct PlayRequest: Decodable {
     var number = 0
     var logoUrl = ""
     var guideUrl = ""
+    /// Next episode (« S1 · É4 · Les Cendres »): « Épisode suivant » button in the bar.
+    var nextTitle = ""
 
     private enum CodingKeys: String, CodingKey {
         case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
-             number, logoUrl, guideUrl
+             number, logoUrl, guideUrl, nextTitle
     }
 
     init(from decoder: Decoder) throws {
@@ -58,6 +60,7 @@ struct PlayRequest: Decodable {
         number = try c.decodeIfPresent(Int.self, forKey: .number) ?? 0
         logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl) ?? ""
         guideUrl = try c.decodeIfPresent(String.self, forKey: .guideUrl) ?? ""
+        nextTitle = try c.decodeIfPresent(String.self, forKey: .nextTitle) ?? ""
     }
 }
 
@@ -402,6 +405,12 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let row = UIStackView(arrangedSubviews: [timeLabel, UIView(), chip])
         row.axis = .horizontal
         row.alignment = .center
+        row.spacing = 8
+        if !request.nextTitle.isEmpty {
+            // Next episode during the whole episode, on every device (mockup).
+            let next = K.chip("forward.end.fill", t("Épisode suivant", "Next episode")) { [weak self] in self?.playNext() }
+            row.addArrangedSubview(next)
+        }
         for v in [bottomBar, shade, track, row] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
         controls.addSubview(bottomBar)
         bottomBar.addSubview(shade)
@@ -593,6 +602,11 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
         track.update(position: engine.clock.currentTime, buffered: engine.clock.bufferedPosition, duration: duration)
         if !track.dragging { showTime(engine.clock.currentTime) }
+    }
+
+    /// « Épisode suivant »: back to the page, which opens the next episode.
+    private func playNext() {
+        finish(extra: ["next": true])
     }
 
     /// « 54:12 / 2:22:04 », the duration dimmed.
@@ -1020,3 +1034,4 @@ final class LiveBannerView: UIView {
         times.isHidden = parts.isEmpty
     }
 }
+

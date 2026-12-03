@@ -206,6 +206,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         audioLang: preferredAudioLang() ?? "",
         subtitleLang: preferredSubtitleLang() ?? "",
         lang: currentLang(),
+        // Next episode: button in the native players' bar.
+        nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
       }),
     ),
     );
@@ -215,7 +217,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
   nativeDone.current = (r: NativeResult) => {
     if (r.error) setError(r.error);
-    else if (r.ended && next) playNext();
+    else if ((r.ended || r.next) && next) playNext();
     else onExit();
   };
   useEffect(() => {
@@ -497,6 +499,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
   const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const movie = info?.title;
+
 
   // Saving the position (resume playback): every 15 s during playback, on pause, at the end and when
   // leaving the player. Nothing is sent until the video has started.
