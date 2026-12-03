@@ -76,7 +76,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Native player: default version = the best (4K, Dolby Vision), which the TV decodes itself.
   const best = !source && !!nativePlayer();
   const caps = !source && !best ? capsParam() : "";
-  const hevc = [episode ? "" : hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
+  const hevc = [hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);

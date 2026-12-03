@@ -331,6 +331,31 @@ func episodeMode(ep *source.Episode) play.Mode {
 	return play.Remux
 }
 
+// episodePlan picks the playback mode of an episode in the browser, like plan for a movie (ticket #157): Dolby
+// audio the browser cannot play (?ac3=0) is converted, HEVC video it cannot decode (?hevc=0) is transcoded when the
+// server has hardware for it. The details come from the episode list (ep.Tech); unknown details keep the container's mode.
+func (s *Server) episodePlan(r *http.Request, ep *source.Episode) (play.Mode, error) {
+	mode := episodeMode(ep)
+	if r.URL.Query().Get("direct") == "1" {
+		return play.Direct, nil
+	}
+	var tc source.Tech
+	if ep.Tech != nil {
+		tc = ep.Tech.Clean()
+	}
+	if mode == play.Direct && r.URL.Query().Get("ac3") == "0" && tc.AudioCodec != "" && !browserAudio[tc.AudioCodec] {
+		mode = play.Remux
+	}
+	if r.URL.Query().Get("hevc") == "0" && tc.VideoCodec == "hevc" {
+		hw := s.hardware()
+		if !hw.Available {
+			return mode, errNoTranscode{hw.Message, hevcAdvice(r.UserAgent())}
+		}
+		mode = play.Transcode
+	}
+	return mode, nil
+}
+
 // episodePlay: GET /api/titles/{id}/episodes/{eid}/play
 func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	t, src, ep, next, ok := s.episodeOf(w, r)
@@ -343,8 +368,13 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 		n := episodeView(t, *next)
 		nextView = &n
 	}
+	mode, err := s.episodePlan(r, ep)
+	if err != nil {
+		playError(w, err)
+		return
+	}
 	out := map[string]any{
-		"mode": episodeMode(ep), "container": ep.Container, "duration": max(ep.Duration, s.play.Duration(episodeTarget(ep))),
+		"mode": mode, "container": ep.Container, "duration": max(ep.Duration, s.play.Duration(episodeTarget(ep))),
 		"title": t, "episode": episodeView(t, *ep), "next": nextView, "tracks": s.tracksOf(episodeTarget(ep)),
 	}
 	// Quality of the episode played, from the details attached to the episode list.
@@ -421,7 +451,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 // serveEpisode plays an episode: original file (native player, MP4), otherwise conversion.
 func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, ep *source.Episode) error {
 	// direct=1: native player (Kinoria TV), original file without conversion.
-	if episodeMode(ep) == play.Direct || r.URL.Query().Get("direct") == "1" {
+	mode, err := s.episodePlan(r, ep)
+	if err != nil {
+		return err
+	}
+	if mode == play.Direct {
 		return play.ServeDirect(w, r, src, episodeTarget(ep))
 	}
 	start, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
@@ -429,10 +463,14 @@ func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.T
 	audio := s.audioParam(r, target)
 	var tc source.Tech
 	if ep.Tech != nil {
-		tc = *ep.Tech
+		tc = ep.Tech.Clean()
 	}
 	out := s.appleAudio(r, target, audio, tc)
 	w.Header().Set("Kinoria-Audio", out.String())
+	if mode == play.Transcode {
+		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, max(start, 0),
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, subsParam(r, t.ID, ep.ID))
+	}
 	setBitrate(w, tc.Bitrate)
 	return s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
 }
