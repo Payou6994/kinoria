@@ -102,6 +102,7 @@ class PlayerActivity : Activity() {
     private var bottom: View? = null
     private var playButtons = listOf<ImageView>()
     private var chip: View? = null
+    private var forward: View? = null
     private var chipText: TextView? = null
     private var banner: LiveBanner? = null
 
@@ -439,7 +440,11 @@ class PlayerActivity : Activity() {
             val play = iconButton(R.drawable.k_pause, 64, main = true) { togglePlay() }
             playButtons = playButtons + play
             row.addView(play)
-            row.addView(iconButton(R.drawable.k_forward, 56) { seekBy(10_000) }.apply { contentDescription = t("Avancer de 10 secondes", "Forward 10 seconds") })
+            forward = iconButton(R.drawable.k_forward, 56) { seekBy(10_000) }.apply {
+                id = View.generateViewId()
+                contentDescription = t("Avancer de 10 secondes", "Forward 10 seconds")
+            }
+            row.addView(forward)
         }
         time = TextView(this).apply {
             textSize = 15f
@@ -472,6 +477,12 @@ class PlayerActivity : Activity() {
         }
         c.addView(chipText)
         chip = c
+        // The time between them is not focusable: → from « forward 10 s » goes straight to the menu, and back.
+        c.id = View.generateViewId()
+        forward?.let { f ->
+            f.nextFocusRightId = c.id
+            c.nextFocusLeftId = f.id
+        }
         row.addView(c)
         bar.addView(row)
         return bar
@@ -788,7 +799,24 @@ class PlayerActivity : Activity() {
 
     /** Codec and channels, and the track's own label (audio description…). */
     private fun audioDetail(f: Format): String =
-        listOfNotNull(codecAndChannels(f).takeIf { it.isNotBlank() }, f.label?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        listOfNotNull(codecAndChannels(f).takeIf { it.isNotBlank() }, extraLabel(f)).joinToString(" · ")
+
+    /**
+     * What the track's label adds to its language (« SDH », « Commentaire »…): files often label their tracks with the
+     * language itself (« French [Forced] »), which the panel already shows.
+     */
+    private fun extraLabel(f: Format): String? {
+        var s = f.label ?: return null
+        val code = f.language
+        val names = mutableListOf("forced", "forcés", "forcé", "forces", "default")
+        if (!code.isNullOrBlank()) {
+            val loc = Locale.forLanguageTag(code)
+            names += listOf(loc.getDisplayLanguage(Locale.ENGLISH), loc.getDisplayLanguage(Locale.FRENCH), loc.getDisplayLanguage(loc), code)
+        }
+        for (n in names.filter { it.isNotBlank() }) s = s.replace(Regex("\\b" + Regex.escape(n) + "\\b", RegexOption.IGNORE_CASE), " ")
+        s = s.replace(Regex("[\\[\\]()|,;:·-]"), " ").replace(Regex("\\s+"), " ").trim()
+        return s.takeIf { it.isNotBlank() }
+    }
 
     /** « forcés », « image (PGS) », and the track's own label. */
     private fun subtitleDetail(f: Format): String {
@@ -800,7 +828,7 @@ class PlayerActivity : Activity() {
             else -> null
         }
         val forced = if ((f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) t("forcés", "forced") else null
-        return listOfNotNull(f.label?.takeIf { it.isNotBlank() }, forced, image).joinToString(" · ")
+        return listOfNotNull(extraLabel(f), forced, image).joinToString(" · ")
     }
 
     // ---- Live TV banner -----------------------------------------------------------------------------------------
