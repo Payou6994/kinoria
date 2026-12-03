@@ -68,12 +68,23 @@ struct WebView: UIViewRepresentable {
                 parent.onChangeServer()
                 return
             }
-            guard message.name == "kinoriaPlay", let json = message.body as? String, let web,
+            guard message.name == "kinoriaPlay", message.frameInfo.isMainFrame, let json = message.body as? String, let web,
+                  let page = web.url,
                   let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
+            // Every address of the request must be the Kinoria page's own (scheme, host, port): the player sends the
+            // session cookie to them (audit of 3 December 2026).
+            let own = [request.url, request.progressUrl, request.logoUrl, request.guideUrl].filter { !$0.isEmpty }.allSatisfy { u in
+                guard let p = URL(string: u) else { return false }
+                return p.scheme == page.scheme && p.host == page.host && p.port == page.port
+            }
+            guard own else { return }
             // The page's session cookie, to save the position from the player.
             web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                let host = URL(string: request.url)?.host ?? ""
-                let header = cookies.filter { host.hasSuffix($0.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) }
+                let host = (URL(string: request.url)?.host ?? "").lowercased()
+                let header = cookies.filter { c in
+                    let domain = c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                    return host == domain || host.hasSuffix("." + domain)
+                }
                     .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
                 Task { @MainActor in
                     let player = NativePlayerController(request: request, cookie: header.isEmpty ? nil : header) { [weak web] result in

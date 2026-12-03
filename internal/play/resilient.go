@@ -40,7 +40,17 @@ type Resilient struct {
 	timer   *time.Timer
 
 	reprises int // successful reopenings (statistics)
+
+	// A reopening only counts as a recovery once the stream really flows again (resumeBytes): a channel that answers
+	// then closes at once was otherwise reopened every 500 ms forever (audit of 3 December 2026). Until then, the
+	// waits keep growing and the give-up deadline runs from the first cut. Touched by the reading goroutine only.
+	cutAt       time.Time
+	attempts    int
+	sinceReopen int64
 }
+
+// resumeBytes: data received after a reopening for the stream to count as flowing again.
+const resumeBytes = 1 << 20
 
 // Reprises: number of times the stream was resumed after a cut.
 func (r *Resilient) Reprises() int {
@@ -85,6 +95,12 @@ func (r *Resilient) Read(p []byte) (int, error) {
 		n, err := body.Read(p)
 		if n > 0 {
 			r.timer.Reset(r.stall)
+			if !r.cutAt.IsZero() {
+				r.sinceReopen += int64(n)
+				if r.sinceReopen >= resumeBytes {
+					r.cutAt, r.attempts = time.Time{}, 0
+				}
+			}
 			return n, nil
 		}
 		if err == nil {
@@ -114,9 +130,12 @@ func (r *Resilient) reopen(why error) bool {
 		_ = r.body.Close() // a single connection: the old one is closed before reopening one
 	}
 	r.mu.Unlock()
-	cut := time.Now()
+	if r.cutAt.IsZero() {
+		r.cutAt = time.Now()
+	}
+	cut := r.cutAt
 	deadline := cut.Add(r.retry)
-	for i := 0; time.Now().Before(deadline); i++ {
+	for i := r.attempts; time.Now().Before(deadline); i++ {
 		wait := liveBackoff[min(i, len(liveBackoff)-1)]
 		select {
 		case <-r.ctx.Done():
@@ -137,6 +156,7 @@ func (r *Resilient) reopen(why error) bool {
 		r.body = body
 		r.reprises++
 		r.mu.Unlock()
+		r.attempts, r.sinceReopen = i+1, 0
 		r.timer.Reset(r.stall)
 		slog.Info("live: stream resumed", "channel", r.label, "attempt", i+1)
 		RecordRelay(RelayEvent{Kind: EventResume, Name: r.label, Seconds: int(time.Since(cut).Round(time.Second) / time.Second)})

@@ -131,11 +131,23 @@ func pick(vals []text) string {
 	return strings.TrimSpace(vals[0].Text)
 }
 
-// client: no global timeout (a guide can be slow to arrive), the duration is bounded by the context.
-var client = &http.Client{}
+// client: no global timeout (a guide can be slow to arrive), but a bounded wait for the answer and FetchTimeout for
+// the whole download.
+var client = func() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = time.Minute
+	return &http.Client{Transport: t}
+}()
+
+// FetchTimeout: longest download of a guide. The caller's context is the application's, which never ends: a guide
+// server that stopped sending kept the catalogue sync « running » forever, and no sync ran any more (audit of
+// 3 December 2026).
+const FetchTimeout = 15 * time.Minute
 
 // Fetch downloads an external guide (http or https) and passes it to Parse.
 func Fetch(ctx context.Context, url, userAgent string, h Handler) error {
+	ctx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("guide des programmes : adresse invalide")

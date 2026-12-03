@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"kinoria/internal/source"
@@ -190,31 +188,11 @@ var publicImageClient = &http.Client{
 	Timeout: 20 * time.Second,
 	Transport: &http.Transport{
 		Proxy:                 nil,
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}).DialContext,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, Control: source.PublicOnly}).DialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 15 * time.Second,
 		MaxIdleConnsPerHost:   2,
 	},
-}
-
-// errLocalAddress: image from a site other than the provider, on a local address.
-var errLocalAddress = errors.New("adresse locale refusée")
-
-func publicOnly(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return err
-	}
-	ip = ip.Unmap()
-	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
-		netip.MustParsePrefix("100.64.0.0/10").Contains(ip) { // CGNAT, Tailscale
-		return errLocalAddress
-	}
-	return nil
 }
 
 // sameHost tells whether address u is on the provider account's host.
@@ -237,8 +215,8 @@ func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 		client = imageClient
 	}
 	resp, err := client.Do(req)
-	if errors.Is(err, errLocalAddress) {
-		return nil, fmt.Errorf("image : %w", errLocalAddress)
+	if errors.Is(err, source.ErrLocalAddress) {
+		return nil, fmt.Errorf("image : %w", source.ErrLocalAddress)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("image : %s", c.redact(err.Error()))

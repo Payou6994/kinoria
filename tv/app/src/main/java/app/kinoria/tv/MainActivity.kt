@@ -327,6 +327,20 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun play(json: String) {
             runOnUiThread {
+                // Every address of the request must be the Kinoria page's own (scheme, host, port): the player sends the
+                // session cookie to them, and the bridge is reachable from any frame of the page (a trailer, an injected
+                // frame on a plain-HTTP network). Audit of 3 December 2026.
+                val page = web?.url?.let { Uri.parse(it) } ?: return@runOnUiThread
+                val args = try {
+                    JSONObject(json)
+                } catch (_: Exception) {
+                    return@runOnUiThread
+                }
+                val own = listOf("url", "progressUrl", "logoUrl", "guideUrl").map { args.optString(it) }.filter { it.isNotBlank() }.all { u ->
+                    val p = Uri.parse(u)
+                    p.scheme == page.scheme && p.host == page.host && p.port == page.port
+                }
+                if (!own) return@runOnUiThread
                 CookieManager.getInstance().flush()
                 startActivityForResult(Intent(this@MainActivity, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_JSON, json), PLAY)
             }

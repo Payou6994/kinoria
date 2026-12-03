@@ -39,6 +39,9 @@ type Client struct {
 	url, userAgent string
 	http           *http.Client
 	stream         *http.Client
+	// public: streams and logos on another host than the playlist's: the addresses come from a third party, they must
+	// not make the server probe its own network (audit of 3 December 2026).
+	public *http.Client
 
 	mu      sync.Mutex
 	entries map[int64]Entry
@@ -51,7 +54,7 @@ func New(url, userAgent string) *Client {
 		userAgent = "Kinoria"
 	}
 	return &Client{url: url, userAgent: userAgent, http: &http.Client{Timeout: 2 * time.Minute},
-		stream: &http.Client{Timeout: 0}}
+		stream: source.StreamClient(), public: source.PublicStreamClient()}
 }
 
 func (c *Client) Kind() string { return "m3u" }
@@ -258,6 +261,9 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	if err != nil {
 		return nil, err
 	}
+	if !source.HTTPURL(e.URL) {
+		return nil, source.Unavailable{Msg: "flux M3U : seules les adresses http et https sont lues"}
+	}
 	if isHLS(e.URL) {
 		return s.c.openHLS(ctx, e.URL)
 	}
@@ -269,7 +275,7 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	if rangeHeader != "" {
 		req.Header.Set("Range", rangeHeader)
 	}
-	resp, err := s.c.stream.Do(req)
+	resp, err := s.c.clientFor(e.URL, s.c.stream).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -288,14 +294,26 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	return resp, nil
 }
 
+// clientFor: the playlist's own host may be on the local network (a relay next to Kinoria); any other host is reached
+// only on public addresses.
+func (c *Client) clientFor(u string, own *http.Client) *http.Client {
+	if source.SameHost(u, c.url) {
+		return own
+	}
+	return c.public
+}
+
 // Image relays an image from the playlist (logos).
 func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
+	if !source.HTTPURL(u) {
+		return nil, errors.New("image : seules les adresses http et https sont lues")
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.userAgent)
-	resp, err := c.http.Do(req)
+	resp, err := c.clientFor(u, c.http).Do(req)
 	if err != nil {
 		return nil, errors.New("image injoignable")
 	}
@@ -320,7 +338,10 @@ func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) 
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- playlist address chosen by the administrator, passed as an argument (no shell)
-		"-user_agent", c.userAgent, "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
+		"-user_agent", c.userAgent,
+		// Only the network protocols HLS needs: an entry of a third-party playlist must not reach files or other
+		// ffmpeg protocols (audit of 3 December 2026).
+		"-protocol_whitelist", "http,https,tcp,tls,crypto", "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 2000}
 	out, err := cmd.StdoutPipe()

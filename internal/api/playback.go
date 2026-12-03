@@ -14,6 +14,7 @@ import (
 	"kinoria/internal/play"
 	"kinoria/internal/source"
 	"kinoria/internal/store"
+	"kinoria/internal/xtream"
 )
 
 // playable checks that the title exists, is a movie and that a source is configured.
@@ -78,10 +79,16 @@ func playError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusNotImplemented)
 	case errors.As(err, new(source.Unavailable)):
 		http.Error(w, err.Error(), http.StatusBadGateway)
+	case errors.Is(err, xtream.ErrAuth):
+		// 401 / 403 on a stream: shown as « erreur interne » before the audit of 3 December 2026.
+		http.Error(w, refusedByProvider, http.StatusBadGateway)
 	default:
 		fail(w, err)
 	}
 }
+
+// refusedByProvider: the provider refuses the stream itself (HTTP 401 / 403).
+const refusedByProvider = "Le fournisseur refuse cette lecture : abonnement expiré ou suspendu, ou connexion déjà utilisée ailleurs."
 
 // errNoTranscode: the browser cannot play HEVC and the server cannot transcode it.
 type errNoTranscode struct{ reason, advice string }
@@ -233,8 +240,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, msg, http.StatusConflict)
 			return
 		}
-		err = s.serveMovie(w, r, t, src, info, tc, target)
-		release()
+		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
+		err = func() error {
+			defer release()
+			return s.serveMovie(w, r, t, src, info, tc, target)
+		}()
 		if errors.Is(err, source.ErrBusy) && !started(w) {
 			tried[sid] = true
 			if alt, ok := s.alternative(r, t, src, tried); ok {

@@ -136,7 +136,12 @@ type limiter struct {
 type attempts struct {
 	n     int
 	until time.Time
+	last  time.Time // last failure: the count is forgotten after failForget without failure
 }
+
+// failForget: failures older than this no longer count. Before the audit of 3 December 2026 the per-username count
+// never went down, so 50 typos over months locked the account for everyone.
+const failForget = time.Hour
 
 func (l *limiter) blocked(key string) time.Duration {
 	l.mu.Lock()
@@ -166,11 +171,12 @@ func (l *limiter) failedN(key string, limit int) {
 		}
 	}
 	a := l.fail[key]
-	if a == nil {
+	if a == nil || time.Since(a.last) > failForget {
 		a = &attempts{}
 		l.fail[key] = a
 	}
 	a.n++
+	a.last = time.Now()
 	if a.n >= limit {
 		a.until = time.Now().Add(time.Duration(min(a.n-limit+1, 30)) * 30 * time.Second)
 	}
@@ -269,6 +275,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limit.reset(key)
 	s.limit.reset("ip:" + ip)
+	s.limit.reset(user)
 	if err := s.startSession(w, r, u); err != nil {
 		fail(w, err)
 		return

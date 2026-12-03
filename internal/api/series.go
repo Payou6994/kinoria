@@ -399,8 +399,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, msg, http.StatusConflict)
 			return
 		}
-		err := s.serveEpisode(w, r, t, src, &ep)
-		release()
+		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
+		err := func() error {
+			defer release()
+			return s.serveEpisode(w, r, t, src, &ep)
+		}()
 		if errors.Is(err, source.ErrBusy) && !started(w) {
 			tried[sid] = true
 			if alt, ok := s.alternative(r, t, src, tried); ok {

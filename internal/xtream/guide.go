@@ -14,11 +14,14 @@ import (
 // Account programme guide: xmltv.php returns the guide of all channels in XMLTV format (often several
 // tens of MB), streamed through the xmltv package.
 
-// guideClient: no global timeout (the file can be slow to arrive), the duration is bounded by the context.
-var guideClient = &http.Client{}
+// guideClient: no global timeout (the file can be slow to arrive), a bounded wait for the answer; the whole download
+// is bounded by xmltv.FetchTimeout.
+var guideClient = source.StreamClient()
 
 // Guide reads the account's XMLTV guide. The address contains the credentials: they are masked in errors.
 func (c *Client) Guide(ctx context.Context, h source.GuideHandler) error {
+	ctx, cancel := context.WithTimeout(ctx, xmltv.FetchTimeout)
+	defer cancel()
 	if err := c.gate.wait(ctx); err != nil {
 		return err
 	}

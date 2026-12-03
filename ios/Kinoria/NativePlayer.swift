@@ -234,7 +234,16 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                 self.refreshPlayIcon()
                 switch state {
                 case .ended:
-                    self.finish(ended: true)
+                    // A file cut by the provider before 95 % of its known duration is an interruption, not the end
+                    // (the episode was marked watched and the next one started; audit of 3 December 2026).
+                    // The file's own duration first: the catalogue's can differ from the file.
+                    let duration = engine.duration > 0 ? engine.duration : self.request.durationMs / 1000
+                    if !self.request.live, duration > 0, engine.clock.currentTime < duration * 0.95 {
+                        self.finish(error: self.t("La lecture s'est arrêtée avant la fin : le fournisseur a coupé le fichier.",
+                                                  "Playback stopped before the end: the provider cut the file."))
+                    } else {
+                        self.finish(ended: true)
+                    }
                 case .error(let message):
                     self.finish(error: message.isEmpty ? self.t("La lecture s'est interrompue.", "Playback stopped.") : message)
                 case .paused:

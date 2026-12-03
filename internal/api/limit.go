@@ -33,8 +33,13 @@ type streamLeases struct {
 	m      map[string]int       // playback key → open requests
 	who    map[string]holder    // playback key → who watches what (message when everything is taken)
 	recent map[string]time.Time // playback key → closing of its last request
+	closed map[string]time.Time // playback key → closing, for playbacks that held a connection (see minServed)
 	sids   map[string]int64     // playback key → source (no. 1, 2…) of the connection, for closed playbacks
 }
+
+// minServed: a playback shorter than this most likely never got a connection from the provider (refused at once);
+// it is not discounted from the provider's counter, or each refused retry renewed the accountLag blind window.
+const minServed = 5 * time.Second
 
 // holder describes an ongoing playback: user and title or channel.
 type holder struct {
@@ -170,17 +175,25 @@ func (l *streamLeases) release(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.m[key] <= 1 {
+		lasted := time.Since(l.who[key].since)
 		delete(l.m, key)
 		delete(l.who, key)
 		if l.recent == nil {
-			l.recent = map[string]time.Time{}
+			l.recent, l.closed = map[string]time.Time{}, map[string]time.Time{}
 		}
 		for k, at := range l.recent {
 			if time.Since(at) > accountLag {
 				delete(l.recent, k)
+				delete(l.closed, k)
+				if l.m[k] == 0 {
+					delete(l.sids, k)
+				}
 			}
 		}
 		l.recent[key] = time.Now()
+		if lasted >= minServed {
+			l.closed[key] = time.Now()
+		}
 	} else {
 		l.m[key]--
 	}
@@ -219,7 +232,7 @@ func (l *streamLeases) recentlyClosed(sid int64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := 0
-	for k, at := range l.recent {
+	for k, at := range l.closed {
 		if l.m[k] == 0 && l.sids[k] == sid && time.Since(at) < accountLag {
 			n++
 		}
