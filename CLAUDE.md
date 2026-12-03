@@ -87,8 +87,8 @@ the original file, conversion is reserved for the browser.
 - PR title, PR body and commits in English; the body follows the template `.github/pull_request_template.md`, with
   `Fixes #n`.
 - Automatic checks on each PR: `image` (Go and front-end tests only), `securite` (govulncheck, gosec, npm audit,
-  gitleaks) and `tv` if `tv/` changes. The image (amd64 + arm64) and Trivy only run after the merge on `main` (and
-  Trivy every Monday); the iOS app (Mac runner) only on demand. Verify everything locally and on the trial instance
+  gitleaks), `tv` if `tv/` changes and `ios` if `ios/` changes. The image (amd64 + arm64) and Trivy only run after
+  the merge on `main` (and Trivy every Monday). `internal/contract` checks the page ↔ native player JSON fields. Verify everything locally and on the trial instance
   first, push sparingly.
 - Merging (squash) only happens with the user's explicit approval and green checks; the merge on `main` builds and
   publishes the `edge` image.

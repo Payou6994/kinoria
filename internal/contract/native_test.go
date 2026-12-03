@@ -1,0 +1,91 @@
+package contract
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The page hands playback to the native players as JSON (web Player.tsx, LivePlayer.tsx), and they answer with a
+// result (NativeResult in web/src/device.ts). Nothing checked these fields across the three languages (audit of
+// 3 December 2026, ticket #161): a renamed key silently broke the resume point or the next episode.
+
+// iosIgnores: fields the iOS player does not use on purpose.
+var iosIgnores = map[string]bool{
+	"frameRate": true, // the display rate is chosen by the system (AVDisplayManager), not by the app
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// pageFields: keys of the objects passed to JSON.stringify in native.play(…).
+func pageFields(t *testing.T, path string) []string {
+	src := read(t, path)
+	i := strings.Index(src, "native.play(")
+	if i < 0 {
+		t.Fatalf("%s: native.play not found", path)
+	}
+	j := strings.Index(src[i:], "}),")
+	if j < 0 {
+		t.Fatalf("%s: end of the native.play object not found", path)
+	}
+	var out []string
+	for _, m := range regexp.MustCompile(`(?m)^\s{8}(\w+):`).FindAllStringSubmatch(src[i:i+j], -1) {
+		out = append(out, m[1])
+	}
+	if len(out) < 5 {
+		t.Fatalf("%s: only %d fields read", path, len(out))
+	}
+	return out
+}
+
+func TestNativePlayerContract(t *testing.T) {
+	kotlin := read(t, "tv/app/src/main/java/app/kinoria/tv/PlayerActivity.kt")
+	swift := read(t, "ios/Kinoria/NativePlayer.swift")
+	keys := regexp.MustCompile(`case ([^\n]+(?:\n\s+[^\n]+)?)\n\s+}`).FindStringSubmatch(swift[strings.Index(swift, "enum CodingKeys"):])
+	if keys == nil {
+		t.Fatal("iOS CodingKeys not found")
+	}
+	iosKeys := map[string]bool{}
+	for _, k := range strings.FieldsFunc(keys[1], func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
+		iosKeys[k] = true
+	}
+	for _, page := range []string{"web/src/components/Player.tsx", "web/src/components/LivePlayer.tsx"} {
+		for _, f := range pageFields(t, page) {
+			if !regexp.MustCompile(`opt\w*\("` + f + `"`).MatchString(kotlin) {
+				t.Errorf("%s sends %q, never read by the Android player", page, f)
+			}
+			if !iosKeys[f] && !iosIgnores[f] {
+				t.Errorf("%s sends %q, missing from the iOS player's CodingKeys", page, f)
+			}
+		}
+	}
+
+	// Results: every key a native player returns is one the page knows.
+	device := read(t, "web/src/device.ts")
+	result := device[strings.Index(device, "interface NativeResult"):]
+	result = result[:strings.Index(result, "}")]
+	live := read(t, "web/src/components/LivePlayer.tsx")
+	known := func(k string) bool {
+		return strings.Contains(result, k+"?:") || strings.Contains(live, k+"?:")
+	}
+	for _, m := range regexp.MustCompile(`JSONObject\(\)\.put\("(\w+)"`).FindAllStringSubmatch(kotlin, -1) {
+		if !known(m[1]) {
+			t.Errorf("the Android player returns %q, unknown to the page", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`(?:result\["(\w+)"\]|extra: \["(\w+)")`).FindAllStringSubmatch(swift, -1) {
+		k := m[1] + m[2]
+		if !known(k) {
+			t.Errorf("the iOS player returns %q, unknown to the page", k)
+		}
+	}
+}
