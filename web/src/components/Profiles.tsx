@@ -3,6 +3,7 @@ import { api, type Profile } from "../api";
 import { deviceLang, errorText, type Lang, LANGS, t } from "../i18n";
 import { Icon } from "../icons";
 import { setProfile, useProfile } from "../profile";
+import { useBackClose } from "../useBackClose";
 
 export function Avatar({ profile, size = 32 }: { profile: Profile; size?: number }) {
   return (
@@ -73,6 +74,7 @@ export function ProfileGate() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [confirm, setConfirm] = useState(false);
+  useBackClose(confirm, () => setConfirm(false));
   const [name, setName] = useState("");
   const [lang, setLangChoice] = useState<Lang>(deviceLang());
   const [maxAge, setMaxAge] = useState(0);

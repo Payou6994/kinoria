@@ -5,6 +5,7 @@ import { browserPlaysHEVC } from "../hevc";
 import { Icon } from "../icons";
 import { audioName, languageName, premiumAudio } from "../tracks";
 import { locale, t } from "../i18n";
+import { useBackClose } from "../useBackClose";
 
 const codecNames: Record<string, string> = {
   h264: "H.264 (AVC)",
@@ -106,14 +107,10 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
   useEffect(() => {
     if (!open) return;
     const outside = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", outside);
-      document.removeEventListener("keydown", esc);
-    };
+    return () => document.removeEventListener("mousedown", outside);
   }, [open]);
+  useBackClose(open, () => setOpen(false));
 
   const rows: [string, string | undefined][] = tech
     ? [

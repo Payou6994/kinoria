@@ -197,7 +197,8 @@ export function installKeyboardNav(onBack: () => void) {
       case "BrowserBack":
       case "GoBack":
         e.preventDefault();
-        onBack();
+        // An open menu or dialog closes first (useBackClose), as with the Kinoria TV Back key.
+        if (window.dispatchEvent(new Event("kinoria-back", { cancelable: true }))) onBack();
         break;
     }
   };
