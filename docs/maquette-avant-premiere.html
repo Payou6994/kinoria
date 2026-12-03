@@ -277,6 +277,85 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .relay-log time{color:var(--mu);font-variant-numeric:tabular-nums}
 .relay-log .er{color:var(--er)}
 
+/* Lecteur Kinoria : un seul lecteur dessiné par Kinoria sur chaque support. Tailles en cqw : l'écran se lit comme
+   une vraie dalle, quelle que soit sa largeur dans la maquette. */
+.kps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:18px 14px}
+.kp-fig{display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}
+.kp-fig figcaption{font:500 .84rem/1.45 var(--ft);color:var(--mu)}
+.kp-fig figcaption b{color:var(--fg);font-weight:800;font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;margin-right:6px}
+.kp{position:relative;aspect-ratio:16/9;max-width:100%;overflow:hidden;border:1px solid var(--line);container-type:inline-size;color:#fff;background:radial-gradient(ellipse at 65% 30%,#40506a 0,transparent 55%),radial-gradient(ellipse at 22% 65%,#6b4a3a 0,transparent 50%),#000}
+.kp.ep{background:radial-gradient(circle at 70% 30%,#fdf0c4 0 6%,transparent 7%),linear-gradient(180deg,#2a7f7b,#12403f 55%,#061918)}
+.kp.lv{background:radial-gradient(ellipse at 50% 35%,#2b3f73 0,transparent 60%),linear-gradient(180deg,#141a2e,#05070d)}
+.kp.phl{border:1.2cqw solid #1c1c20;border-radius:5cqw}
+.kp-top{position:absolute;inset:0 0 auto;display:flex;align-items:flex-start;gap:1.6cqw;padding:2.4cqw 3cqw 8cqw;background:linear-gradient(180deg,rgba(0,0,0,.85),transparent)}
+.kp-bot{position:absolute;inset:auto 0 0;display:flex;flex-direction:column;gap:1.8cqw;padding:9cqw 3cqw 2.6cqw;background:linear-gradient(0deg,rgba(0,0,0,.9) 45%,transparent)}
+.kp-t{display:flex;flex-direction:column;gap:.4cqw;margin-right:auto;min-width:0;padding-top:.6cqw}
+.kp-t strong{font:900 3.4cqw/1 var(--ft);font-stretch:70%;text-transform:uppercase;letter-spacing:.01em}
+.kp-t span{font:600 1.8cqw var(--ft);color:rgba(245,242,233,.75)}
+.kp .qs{gap:.8cqw;padding-top:.6cqw}
+.kp .q{height:3.4cqw;padding:0 1cqw;font-size:1.45cqw;gap:.7cqw;background:rgba(28,28,32,.85)}
+.kp .q::before{width:.8cqw;height:.8cqw}
+.kp .onair{font-size:1.45cqw;gap:.8cqw;padding-top:1.4cqw}
+.kp .onair::before{width:1cqw;height:1cqw}
+.kp-b{display:grid;place-items:center;width:5.6cqw;height:5.6cqw;flex:none;color:#fff}
+.kp-b svg{width:3cqw;height:3cqw;fill:currentColor}
+.kp-b.main{width:6.6cqw;height:6.6cqw;background:var(--fg);color:var(--bg)}
+.kp-b.big{width:9cqw;height:9cqw}.kp-b.big svg{width:4.6cqw;height:4.6cqw}
+.kp-b.big.main{width:11cqw;height:11cqw}
+.kp .on{outline:.5cqw solid var(--focus);outline-offset:.4cqw}
+.kp-track{position:relative;height:.9cqw;background:rgba(255,255,255,.22)}
+.kp-track u{position:absolute;inset:0 auto 0 0;background:rgba(255,255,255,.3)}
+.kp-track i{position:absolute;inset:0 auto 0 0;background:var(--ac)}
+.kp-track b{position:absolute;top:50%;width:2.2cqw;height:2.2cqw;margin:-1.1cqw 0 0 -1.1cqw;background:var(--fg)}
+.kp-ctl{display:flex;align-items:center;gap:1.4cqw}
+.kp-time{font:600 1.9cqw var(--ft);font-variant-numeric:tabular-nums;white-space:nowrap}
+.kp-time s{text-decoration:none;opacity:.6}
+.kp-chip{display:inline-flex;align-items:center;gap:.9cqw;height:5cqw;padding:0 1.4cqw;box-shadow:inset 0 0 0 .2cqw rgba(255,255,255,.55);font:700 1.55cqw var(--ft);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.kp-chip svg{width:2.6cqw;height:2.6cqw;fill:currentColor}
+.kp-mid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:9cqw}
+.kp-dim{opacity:.35}
+/* Menu audio, sous-titres et vitesse : panneau à droite, choix en bloc inversé */
+.kp-panel{position:absolute;inset:0 0 0 auto;width:56%;background:rgba(18,18,20,.97);border-left:1px solid var(--line);padding:3cqw;display:grid;grid-template-columns:1fr 1fr;gap:2.2cqw 2.4cqw;align-content:start}
+.kp-col{display:flex;flex-direction:column;gap:.5cqw;min-width:0}
+.kp-col.all{grid-column:1/-1}
+.kp-h{font:800 1.35cqw var(--ft);letter-spacing:.16em;text-transform:uppercase;color:var(--mu);margin-bottom:.5cqw}
+.kp-it{display:flex;flex-direction:column;padding:.9cqw 1.2cqw;font:700 1.7cqw/1.2 var(--ft)}
+.kp-it small{font:500 1.35cqw var(--ft);color:var(--mu)}
+.kp-it.act{background:var(--fg);color:var(--bg)}.kp-it.act small{color:#55524a}
+.kp-seg{display:grid;grid-template-columns:repeat(5,1fr);box-shadow:inset 0 0 0 1px var(--line)}
+.kp-seg span{display:grid;place-items:center;height:4.4cqw;font:800 1.5cqw var(--ft);font-variant-numeric:tabular-nums}
+.kp-seg span.act{background:var(--fg);color:var(--bg)}
+/* Générique : bouton seul ; fin d'épisode : carte de l'épisode suivant avec compte à rebours */
+.kp-btn{display:inline-flex;align-items:center;gap:.9cqw;height:5cqw;padding:0 2cqw;font:800 1.55cqw var(--ft);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.kp-btn svg{width:2.4cqw;height:2.4cqw;fill:currentColor}
+.kp-btn.pri{background:var(--ac);color:var(--on-ac)}
+.kp-btn.sec{box-shadow:inset 0 0 0 .25cqw var(--fg);background:rgba(7,7,8,.55)}
+.kp-skip{position:absolute;right:4cqw;bottom:6cqw}
+.kp-next{position:absolute;right:3cqw;bottom:3cqw;width:36%;background:rgba(18,18,20,.95);border:1px solid var(--line);display:flex;flex-direction:column}
+.kp-next-th{position:relative;aspect-ratio:16/9;max-width:100%;background:radial-gradient(circle at 30% 40%,#e76f51 0,transparent 50%),linear-gradient(160deg,#6a5acd,#241b52 60%,#0d0a22)}
+.kp-next-th i{position:absolute;left:0;bottom:0;height:.8cqw;width:62%;background:var(--ac)}
+.kp-next-b{display:flex;flex-direction:column;gap:.5cqw;padding:1.6cqw}
+.kp-next-b em{font:800 1.3cqw var(--ft);font-style:normal;letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.kp-next-b strong{font:800 2cqw/1.15 var(--ft);font-stretch:85%}
+.kp-next-b div{display:flex;gap:1cqw;margin-top:.8cqw}
+/* Direct : bandeau de la chaîne, pas de barre de lecture */
+.kp-live{position:absolute;inset:auto 0 0;padding:10cqw 3cqw 3cqw;background:linear-gradient(0deg,rgba(0,0,0,.92) 50%,transparent);display:flex;align-items:flex-end;gap:2.4cqw}
+.kp-logo{flex:none;width:12cqw;height:7cqw;display:grid;place-items:center;background:var(--s2);font:900 2.4cqw var(--ft);font-stretch:75%}
+.kp-prog{flex:1;display:flex;flex-direction:column;gap:.7cqw;min-width:0}
+.kp-prog em{font:800 1.4cqw var(--ft);font-style:normal;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.kp-prog strong{font:900 3cqw/1.05 var(--ft);font-stretch:75%}
+.kp-prog small{font:600 1.6cqw var(--ft);color:rgba(245,242,233,.75);font-variant-numeric:tabular-nums}
+.kp-keys{display:flex;flex-direction:column;align-items:flex-end;gap:.6cqw;font:600 1.4cqw var(--ft);color:rgba(245,242,233,.7);white-space:nowrap}
+.kp-keys kbd{font-size:1.3cqw;padding:.1cqw .7cqw;background:rgba(28,28,32,.9)}
+/* Commandes par support */
+.kp-tab-wrap{overflow-x:auto;border:1px solid var(--line)}
+.kp-tab{border-collapse:collapse;width:100%;min-width:680px;font-size:.86rem}
+.kp-tab th,.kp-tab td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.kp-tab tr:last-child td{border-bottom:0}
+.kp-tab thead th{font:800 .7rem var(--ft);letter-spacing:.12em;text-transform:uppercase;color:var(--mu);background:var(--s1)}
+.kp-tab tbody th{font:800 .8rem var(--ft);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.kp-tab td{color:var(--mu)}.kp-tab td b{color:var(--fg)}
+
 @media (max-width:820px){.duo{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
 @media (max-width:520px){.btn{height:46px;padding:0 18px}.chip.opt,.pb.opt{display:none}.syn{font-size:.95rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -295,6 +374,11 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
  <symbol id="i-list" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></symbol>
  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></symbol>
  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm1 16h-2v-2h2zm0-4h-2v-4h2z"/></symbol>
+ <symbol id="i-left" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></symbol>
+ <symbol id="i-subs" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM4 12h4v2H4zm10 6H4v-2h10zm6 0h-4v-2h4zm0-4H10v-2h10z"/></symbol>
+ <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zM16 6v12h2V6z"/></symbol>
+ <symbol id="i-pip" viewBox="0 0 24 24"><path d="M19 7h-8v6h8zm2-4H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18z"/></symbol>
+ <symbol id="i-airplay" viewBox="0 0 24 24"><path d="M6 22h12l-6-6zM21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4v-2H3V5h18v12h-4v2h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></symbol>
 </svg>
 
 <main class="wrap">
@@ -382,7 +466,102 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <div class="tabs"><div class="tab on"><svg><use href="#i-home"/></svg><span>Accueil</span></div><div class="tab"><svg><use href="#i-search"/></svg><span>Recherche</span></div><div class="tab"><svg><use href="#i-live"/></svg><span>Direct</span></div><div class="tab"><svg><use href="#i-list"/></svg><span>Ma liste</span></div></div>
    </div>
   </div>
-  <p class="note">Le lecteur natif (TV, iPhone, Android) reprend ce bandeau : titre et pastilles de qualité, barre vermillon sur ivoire. Sur un téléphone, il passe en paysage plein écran ; un toucher affiche les commandes, le geste Retour le ferme.</p>
+  <p class="note">Le lecteur natif (TV, iPhone, Android) reprend ce bandeau : titre et pastilles de qualité, barre vermillon sur ivoire. Sur un téléphone, il passe en paysage plein écran ; un toucher affiche les commandes, le geste Retour le ferme. Détail de chaque état : section « Lecteur Kinoria » ci-dessous.</p>
+ </section>
+
+ <section aria-labelledby="t-kp">
+  <div class="sec-h"><h2 id="t-kp">Lecteur Kinoria</h2><span class="eyebrow">un seul lecteur · web, TV, iPhone, Android</span></div>
+  <p class="note">Un seul lecteur, dessiné par Kinoria sur chaque support. Les moteurs restent ceux d'aujourd'hui (navigateur, Media3, AetherEngine) : les applications lisent toujours le fichier d'origine, seule l'interface devient commune. Les commandes se cachent après 4 s de lecture et reviennent au moindre geste ; ivoire pour les commandes, vermillon seulement en aplats (piste, compte à rebours, bouton Lire), focus blanc à la télécommande.</p>
+  <div class="kps">
+   <figure class="kp-fig">
+    <div class="kp" role="img" aria-label="Lecteur sur la TV, commandes affichées">
+     <div class="kp-top"><span class="kp-b"><svg><use href="#i-left"/></svg></span><div class="kp-t"><strong>Les Évadés</strong><span>1994 · 2 h 22</span></div><div class="qs"><span class="q q4k">4K</span><span class="q qdv">Dolby Vision</span><span class="q qat">TrueHD Atmos</span></div></div>
+     <div class="kp-bot">
+      <div class="kp-track"><u style="width:52%"></u><i style="width:38%"></i><b style="left:38%"></b></div>
+      <div class="kp-ctl"><span class="kp-b"><svg><use href="#i-back"/></svg></span><span class="kp-b main on"><svg><use href="#i-pause"/></svg></span><span class="kp-b"><svg><use href="#i-fwd"/></svg></span><span class="kp-time">54:12 <s>/ 2:22:04</s></span><span class="sp"></span><span class="kp-chip"><svg><use href="#i-subs"/></svg>Français · TrueHD 7.1</span></div>
+     </div>
+    </div>
+    <figcaption><b>TV · film</b>Retour et titre en haut, pastilles de la version jouée à droite. Piste vermillon, temps en chiffres alignés, langue et format du son en cours dans le bouton du menu.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp" role="img" aria-label="Lecteur sur la TV, menu audio, sous-titres et vitesse ouvert">
+     <div class="kp-top kp-dim"><span class="kp-b"><svg><use href="#i-left"/></svg></span><div class="kp-t"><strong>Les Évadés</strong><span>1994 · 2 h 22</span></div></div>
+     <div class="kp-panel">
+      <div class="kp-col"><span class="kp-h">Audio</span>
+       <span class="kp-it act">Français<small>TrueHD Atmos 7.1</small></span>
+       <span class="kp-it">Anglais<small>TrueHD Atmos 7.1</small></span>
+       <span class="kp-it">Français<small>AC3 5.1 · audiodescription</small></span>
+      </div>
+      <div class="kp-col"><span class="kp-h">Sous-titres</span>
+       <span class="kp-it">Désactivés</span>
+       <span class="kp-it act on">Français<small>forcés</small></span>
+       <span class="kp-it">Français<small>complets</small></span>
+       <span class="kp-it">Anglais<small>image (PGS)</small></span>
+      </div>
+      <div class="kp-col all"><span class="kp-h">Vitesse</span>
+       <div class="kp-seg"><span>0,75×</span><span class="act">1×</span><span>1,25×</span><span>1,5×</span><span>2×</span></div>
+      </div>
+     </div>
+    </div>
+    <figcaption><b>Menu</b>Un seul panneau pour l'audio, les sous-titres et la vitesse ; le choix en cours en bloc inversé. Les langues choisies sont retenues par profil. Sur le web, les sous-titres en image restent listés avec la mention « applications seulement ».</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp ep" role="img" aria-label="Début d'épisode, bouton Passer le générique">
+     <span class="kp-btn sec kp-skip on"><svg><use href="#i-next"/></svg>Passer le générique</span>
+    </div>
+    <figcaption><b>Série · générique</b>Pendant le générique de début, « Passer le générique » apparaît seul, sans les commandes, et prend le focus : OK le saute. Seulement quand le générique est repéré (chapitres du fichier ou détection) ; sinon rien ne s'affiche.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp ep" role="img" aria-label="Fin d'épisode, carte de l'épisode suivant">
+     <div class="kp-next">
+      <div class="kp-next-th"><i></i></div>
+      <div class="kp-next-b"><em>Épisode suivant · dans 8 s</em><strong>S01E04 · Les Cendres</strong><div><span class="kp-btn pri on"><svg><use href="#i-play"/></svg>Lire</span><span class="kp-btn sec">Voir le générique</span></div></div>
+     </div>
+    </div>
+    <figcaption><b>Série · fin</b>Au générique de fin, la carte de l'épisode suivant et son compte à rebours (filet vermillon qui avance). Sans action, l'épisode démarre ; « Voir le générique » ou Retour referme la carte. Le dernier épisode d'une saison propose le premier de la suivante.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp lv" role="img" aria-label="Direct sur la TV, bandeau de la chaîne">
+     <div class="kp-top"><span class="sp"></span><div class="qs"><span class="q q4k">FHD</span><span class="q qat">5.1</span></div><span class="onair">En direct</span></div>
+     <div class="kp-live">
+      <span class="kp-logo">TF1</span>
+      <div class="kp-prog"><em>1 · TF1 FHD</em><strong>Le journal de 20 h</strong><div class="kp-track"><i style="width:42%"></i></div><small>20:00 – 20:45 · À suivre : Météo, 20:45</small></div>
+      <div class="kp-keys"><span><kbd>CH+</kbd> <kbd>CH−</kbd> chaîne</span><span><kbd>OK</kbd> guide</span></div>
+     </div>
+    </div>
+    <figcaption><b>Direct</b>Pas de barre de lecture : le bandeau de la chaîne (logo, numéro, programme en cours et sa progression, programme suivant). Il s'affiche à chaque changement de chaîne, puis se cache. Le point « En direct » reste ivoire, jamais rouge.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp ep phl" role="img" aria-label="Lecteur sur un téléphone en paysage">
+     <div class="kp-top"><span class="kp-b"><svg><use href="#i-left"/></svg></span><div class="kp-t"><strong>Hélios</strong><span>S01E03 · La Forge</span></div><span class="kp-b"><svg><use href="#i-pip"/></svg></span><span class="kp-b"><svg><use href="#i-airplay"/></svg></span></div>
+     <div class="kp-mid"><span class="kp-b big"><svg><use href="#i-back"/></svg></span><span class="kp-b big main"><svg><use href="#i-pause"/></svg></span><span class="kp-b big"><svg><use href="#i-fwd"/></svg></span></div>
+     <div class="kp-bot">
+      <div class="kp-track"><u style="width:75%"></u><i style="width:61%"></i><b style="left:61%"></b></div>
+      <div class="kp-ctl"><span class="kp-time">31:40 <s>/ 52:10</s></span><span class="sp"></span><span class="kp-chip"><svg><use href="#i-subs"/></svg>Audio</span><span class="kp-chip"><svg><use href="#i-next"/></svg>Épisode suivant</span></div>
+     </div>
+    </div>
+    <figcaption><b>Téléphone · paysage</b>Les grandes commandes passent au centre, sous le pouce. Image dans l'image en haut ; AirPlay sur iPhone. Pendant un épisode, « Épisode suivant » est dans la barre, sur tous les supports.</figcaption>
+   </figure>
+  </div>
+
+  <div class="kp-tab-wrap">
+   <table class="kp-tab">
+    <thead><tr><th scope="col"></th><th scope="col">Web</th><th scope="col">TV (télécommande)</th><th scope="col">iPhone, iPad, Android</th></tr></thead>
+    <tbody>
+     <tr><th scope="row">Moteur</th><td>Navigateur : fichier tel quel ou conversion du serveur</td><td><b>Media3</b> : fichier d'origine, son vers l'ampli, fréquence d'image calée</td><td><b>AetherEngine</b> (iPhone), <b>Media3</b> (Android) : fichier d'origine</td></tr>
+     <tr><th scope="row">Commandes</th><td>Souris, toucher ou clavier</td><td>OK ou une flèche les affiche ; les flèches passent d'un bouton à l'autre</td><td>Un toucher les affiche ou les cache</td></tr>
+     <tr><th scope="row">± 10 s</th><td><kbd>←</kbd> <kbd>→</kbd> ou <kbd>J</kbd> <kbd>L</kbd></td><td><kbd>←</kbd> <kbd>→</kbd> commandes cachées ; maintenu, accélère</td><td>Double toucher à gauche ou à droite</td></tr>
+     <tr><th scope="row">Direct</th><td><kbd>Page ↑</kbd> <kbd>Page ↓</kbd></td><td><kbd>CH+</kbd> <kbd>CH−</kbd>, <kbd>↑</kbd> <kbd>↓</kbd></td><td>Glisser vers le haut ou le bas</td></tr>
+     <tr><th scope="row">Retour</th><td><kbd>Échap</kbd></td><td>Ferme le menu, puis cache les commandes, puis quitte</td><td>Geste Retour ou bouton ←</td></tr>
+     <tr><th scope="row">En plus</th><td>Plein écran, volume</td><td>—</td><td>Image dans l'image ; AirPlay sur iPhone</td></tr>
+    </tbody>
+   </table>
+  </div>
  </section>
 
  <section aria-labelledby="t-tv">
@@ -589,23 +768,6 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    <div class="btns"><span class="btn btn-more">Ajouter une source</span></div>
   </div>
   <p class="note">L'ordre est la préférence : un film ou une chaîne présents chez plusieurs sources se lisent chez la première qui a une connexion libre et répond ; sinon la lecture bascule sur la suivante. Chaque source garde son propre nombre de connexions. Un même film chez deux sources apparaît comme deux versions de la fiche. Une source en panne est signalée en rose, avec l'heure.</p>
- <section aria-labelledby="t-relay">
-  <div class="sec-h"><h2 id="t-relay">Relais du fournisseur</h2><span class="eyebrow">administration · une seule connexion</span></div>
-  <div class="relay">
-   <h3>Relais du fournisseur</h3>
-   <div class="relay-nums">
-    <div class="relay-num"><b>3</b><span>Reprises</span></div>
-    <div class="relay-num"><b>1</b><span>Bascules</span></div>
-    <div class="relay-num"><b>0</b><span>Abandons</span></div>
-   </div>
-   <ul class="relay-log">
-    <li><time>21:14</time><span>TF1 FHD : coupure du fournisseur, reprise en 2 s</span></li>
-    <li><time>20:52</time><span>France 2 FHD → France 2 HD : bascule, la version FHD ne répondait plus</span></li>
-    <li><time>20:31</time><span>Les Évadés : réponse coupée à 1,2 Go, reprise</span></li>
-    <li><time>19:05</time><span class="er">Canal Info : abandon après 45 s sans réponse</span></li>
-   </ul>
-   <p class="note">Depuis le démarrage du serveur. Les abandons en rose, comme toute erreur.</p>
-  </div>
  </section>
 
  <section aria-labelledby="t-about">

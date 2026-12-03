@@ -130,7 +130,7 @@ The reference is the "Feuille de route" (roadmap) tab of the study in Claude Doc
 https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (read it before choosing what to do).
 Phases are followed in order, one at a time; an idea outside the current phase goes to "Idées en attente" (pending
 ideas). Details are tracked in GitHub issues (Payou6994/kinoria): one milestone per phase ("Phase 1 — Server
-foundation" … "Phase 6 — Release"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
+foundation" … "Phase 7 — Kinoria player"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
 `playback`, `catalog`, `admin`, `tv`, `high-fidelity`). Everything postponed becomes an issue; commits that address
 one cite it (`Fixes #n`).
 
@@ -140,3 +140,5 @@ one cite it (`Fixes #n`).
 4. Plex-style multi-user: invitations, permissions, current activity, history, backup.
 5. Clients: PWA, hardware transcoding, Android TV, documented API.
 6. Release: identity, multi-architecture image, English, security and license.
+7. Kinoria player: one player interface drawn by Kinoria on every device (web, TV, iPhone, Android) on top of the
+   current engines: Android and iOS player UIs, web player aligned, next episode, playback speed, skip intro.
