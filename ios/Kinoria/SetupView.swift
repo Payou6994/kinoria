@@ -53,12 +53,12 @@ struct SetupView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let message = settings.error ?? (invalid ? "Adresse invalide (http://hôte:port)." : nil)
+        let message = settings.error ?? (invalid ? tr("Adresse invalide (http://hôte:port).", "Invalid address (http://host:port).") : nil)
         VStack(alignment: .leading, spacing: 10) {
             Style.brand
                 .font(.system(size: 40, weight: .black).width(.expanded))
                 .padding(.bottom, 8)
-            Style.label("Adresse du serveur")
+            Style.label(tr("Adresse du serveur", "Server address"))
             TextField("http://192.168.1.1:8085", text: $address)
                 .keyboardType(.URL)
                 .textContentType(.URL)
@@ -78,15 +78,15 @@ struct SetupView: View {
                     .foregroundColor(Style.error)
                     .accessibilityAddTraits(.isStaticText)
                 HStack(spacing: 10) {
-                    StyleButton(title: "Réessayer", action: connect)
-                    StyleButton(title: "Modifier l'adresse", primary: false) { focused = true }
+                    StyleButton(title: tr("Réessayer", "Retry"), action: connect)
+                    StyleButton(title: tr("Modifier l'adresse", "Change the address"), primary: false) { focused = true }
                 }
                 .padding(.top, 8)
             } else {
-                Text("Sur le réseau de la maison, ou l'adresse publique de votre serveur.")
+                Text(tr("Sur le réseau de la maison, ou l'adresse publique de votre serveur.", "On your home network, or your server's public address."))
                     .font(.footnote)
                     .foregroundColor(Style.muted)
-                StyleButton(title: "Se connecter", action: connect)
+                StyleButton(title: tr("Se connecter", "Connect"), action: connect)
                     .padding(.top, 8)
             }
         }
@@ -117,7 +117,7 @@ struct ConnectingView: View {
             Style.brand
                 .font(.system(size: 40, weight: .black).width(.expanded))
                 .padding(.bottom, 8)
-            Style.label("Adresse du serveur")
+            Style.label(tr("Adresse du serveur", "Server address"))
             Text(server.absoluteString)
                 .font(.system(size: 17, weight: .semibold).monospacedDigit())
                 .foregroundColor(Style.ivory)
@@ -127,7 +127,7 @@ struct ConnectingView: View {
                 .overlay(Rectangle().stroke(Style.line, lineWidth: 1))
             HStack(spacing: 10) {
                 ProgressView().tint(Style.ivory)
-                Text("Connexion à \(server.host ?? server.absoluteString)…")
+                Text(tr("Connexion à \(server.host ?? server.absoluteString)…", "Connecting to \(server.host ?? server.absoluteString)…"))
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(Style.ivory)
             }
