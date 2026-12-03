@@ -22,13 +22,14 @@ import (
 )
 
 type Server struct {
-	memos map[string]memoEntry // responses kept by memo (under mu)
-	st    *store.Store
-	app   *app.App
-	web   fs.FS
-	limit limiter
-	play  *play.Player
-	hw    atomic.Pointer[play.HW]
+	memos     map[string]memoEntry // responses kept by memo (under mu)
+	liveCache *liveSnapshot        // channel list and now/next (under mu), see liveSnap
+	st        *store.Store
+	app       *app.App
+	web       fs.FS
+	limit     limiter
+	play      *play.Player
+	hw        atomic.Pointer[play.HW]
 
 	streams  streamLeases // ongoing playbacks, for the simultaneous streams limit
 	hidden   hiddenCache  // titles hidden by denied categories (account rights)

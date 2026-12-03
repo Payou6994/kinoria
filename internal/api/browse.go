@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -44,7 +45,14 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	offset = max(offset, 0)
 	v := s.viewer(r)
 	f.MaxAge = v.maxAge // kids profile: filtered in the database, so that pagination stays correct
-	items, total, err := s.st.Page(r.Context(), f, sort, browsePage, offset)
+	// The count is kept until the next sync (ticket #158): scrolling a page no longer counts the catalogue again.
+	n, err := s.memo(fmt.Sprintf("count|%+v|%s", f, sort), func() (any, error) { return s.st.Count(r.Context(), f, sort) })
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	total := n.(int)
+	items, err := s.st.PageItems(r.Context(), f, sort, browsePage, offset)
 	if err != nil {
 		fail(w, err)
 		return

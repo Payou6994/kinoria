@@ -65,17 +65,12 @@ type channelGroup struct {
 
 // live: GET /api/live — channels grouped by provider category, in provider order.
 func (s *Server) live(w http.ResponseWriter, r *http.Request) {
-	chs, err := s.st.Channels(r.Context())
+	snap, err := s.liveSnap(r)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	at := time.Now()
-	guide, err := s.st.NowNext(r.Context(), at)
-	if err != nil {
-		fail(w, err)
-		return
-	}
+	chs, guide, at := snap.chs, snap.guide, time.Now()
 	v := s.viewer(r)
 	groups := []channelGroup{}
 	index := map[string]int{}
@@ -541,4 +536,38 @@ func versionOpener(src source.Source, candidates []store.Channel) func(ctx conte
 		}
 		return nil, first
 	}
+}
+
+// liveSnapshot: channels and now/next programmes, shared by every client for liveTTL (ticket #158: each client
+// reloads the list every 2 min, and the guide query reads the whole day).
+type liveSnapshot struct {
+	chs   []store.Channel
+	guide map[string][]store.Programme
+	at    time.Time
+}
+
+const liveTTL = 30 * time.Second
+
+func (s *Server) liveSnap(r *http.Request) (*liveSnapshot, error) {
+	s.mu.Lock()
+	snap := s.liveCache
+	s.mu.Unlock()
+	if snap != nil && time.Since(snap.at) < liveTTL {
+		return snap, nil
+	}
+	chs, err := s.st.Channels(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	at := time.Now()
+	// A programme ending within liveTTL may leave the « next » slot empty for those few seconds (nowNext).
+	guide, err := s.st.NowNext(r.Context(), at)
+	if err != nil {
+		return nil, err
+	}
+	snap = &liveSnapshot{chs: chs, guide: guide, at: at}
+	s.mu.Lock()
+	s.liveCache = snap
+	s.mu.Unlock()
+	return snap, nil
 }

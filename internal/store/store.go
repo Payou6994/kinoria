@@ -272,6 +272,11 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
 		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",
 		"CREATE INDEX IF NOT EXISTS programmes_channel ON programmes (epg_id, start)",
+		// Ticket #158: programmes still airing (channel list, purge), and the Browse sorts by name and by year walked
+		// in index order instead of sorting the whole catalogue.
+		"CREATE INDEX IF NOT EXISTS programmes_stop ON programmes (stop)",
+		"CREATE INDEX IF NOT EXISTS titles_name ON titles (kind, name COLLATE NOCASE, year)",
+		"CREATE INDEX IF NOT EXISTS titles_year ON titles (kind, year DESC, rating DESC)",
 	} {
 		if _, err := db.Exec(q); err != nil {
 			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
@@ -440,13 +445,26 @@ func listQuery(f Filter, order string) (where, orderBy string, args []any) {
 // Page returns a page of filtered titles and their total count ("Browse" pages). order: see List, plus
 // "name" (alphabetical order) and "popular" (TMDb popularity). Sorting by rating keeps only sufficiently rated titles.
 func (s *Store) Page(ctx context.Context, f Filter, order string, limit, offset int) ([]Title, int, error) {
-	w, ob, args := listQuery(f, order)
-	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w, args...).Scan(&total); err != nil {
+	total, err := s.Count(ctx, f, order)
+	if err != nil {
 		return nil, 0, err
 	}
-	ts, err := s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	ts, err := s.PageItems(ctx, f, order, limit, offset)
 	return ts, total, err
+}
+
+// Count returns the number of titles of a Browse page (see Page); the caller may keep it between pages.
+func (s *Store) Count(ctx context.Context, f Filter, order string) (int, error) {
+	w, _, args := listQuery(f, order)
+	var total int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM titles WHERE `+w, args...).Scan(&total)
+	return total, err
+}
+
+// PageItems returns a page of filtered titles, without their count (see Page).
+func (s *Store) PageItems(ctx context.Context, f Filter, order string, limit, offset int) ([]Title, error) {
+	w, ob, args := listQuery(f, order)
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+w+` ORDER BY `+ob+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 }
 
 // Count is a filter value and the number of matching titles.

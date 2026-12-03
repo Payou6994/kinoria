@@ -146,10 +146,13 @@ func (s *Store) Unwatch(ctx context.Context, profile, title int64, keys []string
 // WatchedTitles returns the titles watched by a profile: finished movies, series whose known episodes (cached)
 // are all finished.
 func (s *Store) WatchedTitles(ctx context.Context, profile int64) ([]int64, error) {
+	// Episode count read once per series, not once per watched episode (ticket #158).
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.title_id, t.kind, p.position_s, p.duration_s,
-			CASE WHEN json_valid(t.episodes) THEN json_array_length(t.episodes) ELSE 0 END
-		FROM progress p JOIN titles t ON t.id = p.title_id WHERE p.profile_id = ?`, profile)
+		WITH watched AS (SELECT DISTINCT title_id FROM progress WHERE profile_id = ?),
+		counts AS (SELECT t.id, t.kind, CASE WHEN t.kind = 'series' AND json_valid(t.episodes) THEN json_array_length(t.episodes) ELSE 0 END AS total
+			FROM titles t JOIN watched w ON w.title_id = t.id)
+		SELECT p.title_id, c.kind, p.position_s, p.duration_s, c.total
+		FROM progress p JOIN counts c ON c.id = p.title_id WHERE p.profile_id = ?`, profile, profile)
 	if err != nil {
 		return nil, err
 	}
