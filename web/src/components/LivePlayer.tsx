@@ -5,7 +5,7 @@ import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
-import { androidApp, nativePlayer, tvApp, type NativeResult } from "../device";
+import { androidApp, iosApp, nativePlayer, tvApp, type NativeResult } from "../device";
 import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
 import { currentLang, t } from "../i18n";
 
@@ -100,9 +100,9 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   );
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
-  // Kinoria TV and Android: the channel is played by the native player, as is (original 5.1 audio, deinterlacing
-  // by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
-  const native = tvApp || androidApp ? nativePlayer() : undefined;
+  // Kinoria TV, Android and iOS apps: the channel is played by the native player, as is (original 5.1 audio,
+  // deinterlacing by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
+  const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
   const nativeFor = useRef(0);
   const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
   nativeDone.current = (r) => {

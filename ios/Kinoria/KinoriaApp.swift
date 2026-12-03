@@ -4,8 +4,8 @@ import SwiftUI
 ///
 /// - On first launch, the server address is entered (then kept). It can be changed from the error screen
 ///   (server unreachable) or with « Changer de serveur » in the page's account menu.
-/// - The page detects the app (« KinoriaiOS » in the browser user agent) and plays conversions and live TV
-///   as HLS, which iOS video plays natively (full screen, picture in picture, AirPlay).
+/// - The page detects the app (« KinoriaiOS » in the browser user agent) and hands movies, episodes and live TV
+///   to the native player (NativePlayer.swift), which plays the original file.
 @main
 struct KinoriaApp: App {
     var body: some Scene {
