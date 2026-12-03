@@ -97,6 +97,7 @@ var messagesEN = map[string]string{
 	"La conversion s'est arrêtée avant le premier segment.":           "The conversion stopped before the first segment.",
 	"Cette lecture a été arrêtée par l'administrateur du serveur.":    "This playback was stopped by the server admin.",
 	"Cette installation de Kinoria ne contient pas l'application TV.": "This Kinoria installation doesn't include the TV app.",
+	"Le fournisseur refuse cette lecture : abonnement expiré ou suspendu, ou connexion déjà utilisée ailleurs.":                             "The provider refuses this playback: subscription expired or suspended, or connection already used elsewhere.",
 	"Les connexions de l'abonnement sont toutes utilisées (lecture ou TV en cours). Réessayez quand l'une d'elles se libère.":               "All subscription connections are in use (playback or live TV). Try again when one frees up.",
 	"Votre compte est limité à une lecture à la fois : arrêtez celle en cours pour lancer celle-ci.":                                        "Your account is limited to one stream at a time: stop the current one to start this one.",
 	"La connexion de l'abonnement est déjà utilisée par une autre lecture. Réessayez quand elle se libère.":                                 "The subscription connection is already used by another playback. Try again when it frees up.",

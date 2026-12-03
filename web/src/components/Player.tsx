@@ -408,8 +408,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      // A control button is selected (remote): arrows and OK belong to it (see nav.ts).
-      const onControl = !!(document.activeElement as HTMLElement | null)?.closest(".player-controls, .player-menu");
+      // A control button is selected (remote): arrows and OK belong to it (see nav.ts). The panel, the error box and the
+      // top bar too: OK there paused the film instead of choosing (audit of 3 December 2026).
+      const onControl = !!(document.activeElement as HTMLElement | null)?.closest(
+        ".player-controls, .player-panel, .player-error, .player-top, .player-start",
+      );
       switch (e.key) {
         case " ":
         case "Enter":
@@ -465,10 +468,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const menuWasOpen = useRef(false);
   useEffect(() => {
     if (menu) {
-      const el = document.querySelector<HTMLElement>(".player-menu .player-menu-item.active") ?? document.querySelector<HTMLElement>(".player-menu .player-menu-item");
+      const el =
+        document.querySelector<HTMLElement>(".player-panel .player-panel-item.active") ??
+        document.querySelector<HTMLElement>(".player-panel .player-panel-item");
       el?.focus();
     } else if (menuWasOpen.current && (!document.activeElement || document.activeElement === document.body)) {
-      document.querySelector<HTMLElement>(".player-menu-wrap > .player-btn")?.focus();
+      document.querySelector<HTMLElement>(".player-chip[aria-expanded]")?.focus();
     }
     menuWasOpen.current = menu;
   }, [menu]);
@@ -808,6 +813,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
 
       {menu && info && !error && !native && (
         <div className="player-panel" role="dialog" aria-label={t("Audio et sous-titres")} onClick={(e) => e.stopPropagation()}>
+          <button className="player-panel-close" data-nav-item onClick={() => setMenu(false)} aria-label={t("Fermer")}>
+            <Icon name="close" size={22} />
+          </button>
           <div className="player-panel-cols" data-nav-row>
             <div className="player-panel-col" role="menu" aria-label={t("Audio")}>
               <p className="player-panel-title">{t("Audio")}</p>

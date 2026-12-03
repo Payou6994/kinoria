@@ -15,6 +15,9 @@ import (
 
 const playTokenTTL = 12 * time.Hour
 
+// maxTokens: playback tokens kept per account (each playback of the iOS app asks for one).
+const maxTokens = 50
+
 type playToken struct {
 	uid  int64
 	path string
@@ -36,10 +39,23 @@ func (p *playTokens) issue(uid int64, path string) string {
 		p.m = map[string]playToken{}
 	}
 	now := time.Now()
-	for k, v := range p.m { // expired tokens: removed along the way
-		if now.After(v.exp) {
+	// Expired tokens removed along the way; an account keeps maxTokens at most, the oldest goes first (a looping client
+	// grew the map for 12 hours; audit of 3 December 2026).
+	var oldest string
+	n := 0
+	for k, v := range p.m {
+		switch {
+		case now.After(v.exp):
 			delete(p.m, k)
+		case v.uid == uid:
+			n++
+			if oldest == "" || v.exp.Before(p.m[oldest].exp) {
+				oldest = k
+			}
 		}
+	}
+	if n >= maxTokens {
+		delete(p.m, oldest)
 	}
 	p.m[tok] = playToken{uid: uid, path: path, exp: now.Add(playTokenTTL)}
 	return tok

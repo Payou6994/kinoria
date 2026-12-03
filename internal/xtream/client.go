@@ -57,7 +57,7 @@ func New(c Config) *Client {
 		pass:      c.Password,
 		userAgent: ua,
 		api:       &http.Client{Timeout: 90 * time.Second}, // the full movie list can weigh several tens of MB
-		stream:    &http.Client{},                          // no global timeout: a movie lasts hours
+		stream:    source.StreamClient(),                   // no global timeout (a movie lasts hours), bounded wait for headers
 		gate:      newGate(delay),
 	}
 }

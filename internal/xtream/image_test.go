@@ -3,6 +3,7 @@ package xtream
 import (
 	"context"
 	"errors"
+	"kinoria/internal/source"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +18,7 @@ func TestImageRefusesLocalElsewhere(t *testing.T) {
 	defer srv.Close()
 
 	other := New(Config{URL: "http://fournisseur.example:8080", Username: "u", Password: "p"})
-	if _, err := other.Image(context.Background(), srv.URL+"/logo.png"); !errors.Is(err, errLocalAddress) {
+	if _, err := other.Image(context.Background(), srv.URL+"/logo.png"); !errors.Is(err, source.ErrLocalAddress) {
 		t.Fatalf("local address of another site accepted: %v", err)
 	}
 

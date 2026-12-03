@@ -204,7 +204,9 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner") != null;
+      // OK on a button (banner, error, back) belongs to it; before the audit of 3 December 2026 « Réessayer » after an
+      // error moved the focus to the favourite button instead.
+      const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top") != null;
       switch (e.key) {
         case "ArrowUp":
         case "PageDown":

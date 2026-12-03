@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -196,9 +197,15 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
+		// Outside net/http's own recovery: a panic here stopped the whole server (every viewer cut).
+		defer func() {
+			if v := recover(); v != nil {
+				slog.Error("hls: playback panic", "panic", v, "stack", string(debug.Stack()))
+			}
+			rw.finish()
+			_ = pw.Close()
+		}()
 		h(rw, in)
-		rw.finish()
-		_ = pw.Close()
 	}()
 	go func() {
 		defer wg.Done()

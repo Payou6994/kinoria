@@ -148,6 +148,18 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private val resetRetry = Runnable { retried = false }
+
+    /**
+     * A file cut by the provider before its end also reaches STATE_ENDED: before 95 % of the known duration it is an
+     * interruption, not the end (the episode was marked watched and the next one started).
+     */
+    private fun cutShort(p: ExoPlayer): Boolean {
+        // The file's own duration (header) first: the catalogue's can differ from the file.
+        val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: args.optLong("durationMs", 0).takeIf { it > 0 } ?: return false
+        return p.currentPosition < dur * 95 / 100
+    }
+
     private val autoHide = Runnable {
         val p = player
         if (live) hideControls()
@@ -215,8 +227,23 @@ class PlayerActivity : Activity() {
                     scheduleHide()
                 }
                 if (state == Player.STATE_READY) matchFrameRate(p.videoFormat)
+                // Playing again after a reconnection: after 30 s of healthy playback, the next cut gets its own retry
+                // (before the audit of 3 December 2026, the second cut of a long film or evening ended playback).
+                if (state == Player.STATE_READY && retried) {
+                    handler.removeCallbacks(resetRetry)
+                    handler.postDelayed(resetRetry, 30_000)
+                }
                 if (state == Player.STATE_ENDED) {
-                    finishWith(if (live) JSONObject().put("error", t("La chaîne s'est interrompue.", "The channel stopped.")) else JSONObject().put("ended", true))
+                    finishWith(
+                        when {
+                            live -> JSONObject().put("error", t("La chaîne s'est interrompue.", "The channel stopped."))
+                            cutShort(p) -> JSONObject().put(
+                                "error",
+                                t("La lecture s'est arrêtée avant la fin : le fournisseur a coupé le fichier.", "Playback stopped before the end: the provider cut the file."),
+                            )
+                            else -> JSONObject().put("ended", true)
+                        },
+                    )
                 }
             }
 

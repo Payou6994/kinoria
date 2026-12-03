@@ -1051,3 +1051,9 @@ p.error::before, .player-error p::before {
 .player-speed button.active { background: var(--fg); color: var(--bg); }
 .player-speed button:hover:not(.active) { background: rgba(255, 255, 255, 0.08); }
 .player-speed button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+/* Panel close button (on a phone the panel covers the whole screen). */
+.player-panel-close { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
+.player-panel-close:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+.player-panel { padding-top: 3.6rem; }

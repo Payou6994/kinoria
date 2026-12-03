@@ -19,6 +19,8 @@ type accountCache struct {
 	key string
 	acc xtream.Account
 	err error
+	// lastMax: the account's connection limit at its last successful reading, kept while the account API is down.
+	lastMax int
 }
 
 // Account returns the account state when the source is Xtream (nil otherwise).
@@ -44,6 +46,9 @@ func (a *App) Account(ctx context.Context) (*xtream.Account, error) {
 	if err != nil {
 		return nil, err
 	}
+	if acc.MaxConnections > 0 {
+		a.acc.lastMax = acc.MaxConnections
+	}
 	return &acc, nil
 }
 
@@ -53,10 +58,21 @@ func (a *App) StreamLimit(ctx context.Context) int {
 	if n := a.Settings().MaxStreams; n > 0 {
 		return n
 	}
-	if acc, err := a.Account(ctx); err == nil && acc != nil {
-		return acc.MaxConnections
+	acc, err := a.Account(ctx)
+	if err == nil {
+		if acc != nil {
+			return acc.MaxConnections
+		}
+		return 0 // not an Xtream source: no limit known
 	}
-	return 0
+	// Account API down while streams may still work: the last known limit, otherwise one connection. Before the
+	// audit of 3 December 2026 there was no limit at all, and a second viewer opened a second provider connection.
+	a.acc.mu.Lock()
+	defer a.acc.mu.Unlock()
+	if a.acc.lastMax > 0 {
+		return a.acc.lastMax
+	}
+	return 1
 }
 
 // ErrPasswordForOtherHost: the saved password is only reused for the same server.

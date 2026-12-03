@@ -55,28 +55,57 @@ func TestBusyMessage(t *testing.T) {
 // A playback closed just now still counts at the provider: it is removed from its counter.
 func TestRecentlyClosed(t *testing.T) {
 	var l streamLeases
-	if !l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"}) {
-		t.Fatal("first playback refused")
+	play := func() {
+		if !l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"}) {
+			t.Fatal("playback refused")
+		}
 	}
+	// Refused at once by the provider (no connection ever held): not discounted (audit of 3 December 2026).
+	play()
+	l.release("1:film:1")
+	if l.recentlyClosed(0) != 0 {
+		t.Fatal("playback that lasted no time counted as a closed connection")
+	}
+	play()
 	if l.recentlyClosed(0) != 0 {
 		t.Fatal("ongoing playback counted as closed")
 	}
+	h := l.who["1:film:1"]
+	h.since = time.Now().Add(-time.Minute)
+	l.who["1:film:1"] = h
 	l.release("1:film:1")
 	if l.recentlyClosed(0) != 1 {
 		t.Fatal("playback closed just now not counted")
 	}
 	// The provider was seen counting a closed movie for 5 to 7 minutes (#144).
-	l.recent["1:film:1"] = time.Now().Add(-7 * time.Minute)
+	l.closed["1:film:1"] = time.Now().Add(-7 * time.Minute)
 	if l.recentlyClosed(0) != 1 {
 		t.Fatal("playback closed 7 minutes ago no longer counted")
 	}
-	l.recent["1:film:1"] = time.Now().Add(-accountLag - time.Second)
+	l.closed["1:film:1"] = time.Now().Add(-accountLag - time.Second)
 	if l.recentlyClosed(0) != 0 {
 		t.Fatal("playback closed long ago still counted")
 	}
-	l.recent["1:film:1"] = time.Now()
-	l.acquire("1:film:1", 1, holder{uid: 1, user: "a", what: "le film « A »"})
+	l.closed["1:film:1"] = time.Now()
+	play()
 	if l.recentlyClosed(0) != 0 {
 		t.Fatal("resumed playback counted as closed")
+	}
+}
+
+// Login lockout: failures older than failForget no longer count (audit of 3 December 2026).
+func TestLimiterForgetsOldFailures(t *testing.T) {
+	l := limiter{fail: map[string]*attempts{}}
+	for range 50 {
+		l.failedN("user:a", 50)
+	}
+	if l.blocked("user:a") <= 0 {
+		t.Fatal("50 failures do not lock")
+	}
+	l.fail["user:a"].last = time.Now().Add(-2 * failForget)
+	l.fail["user:a"].until = time.Time{}
+	l.failedN("user:a", 50)
+	if l.fail["user:a"].n != 1 || l.blocked("user:a") > 0 {
+		t.Fatalf("old failures still counted: n=%d", l.fail["user:a"].n)
 	}
 }

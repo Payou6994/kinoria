@@ -121,3 +121,29 @@ func TestResilientCloseStops(t *testing.T) {
 		t.Fatalf("%d opens after Close", opens.Load())
 	}
 }
+
+// A channel that answers then closes at once is not reopened forever: the give-up deadline runs from the first cut
+// until the stream really flows again (audit of 3 December 2026).
+func TestResilientGivesUpOnFlappingChannel(t *testing.T) {
+	fastBackoff(t)
+	var opens atomic.Int32
+	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
+		opens.Add(1)
+		return &cutReader{r: bytes.NewReader([]byte("x"))}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.retry = 50 * time.Millisecond
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.ReadAll(r)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("still reopening after 5 s (%d opens)", opens.Load())
+	}
+	_ = r.Close()
+}
