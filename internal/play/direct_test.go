@@ -92,3 +92,51 @@ func TestServeDirectRanges(t *testing.T) {
 		}
 	}
 }
+
+// unsizedDirect answers without any size; its first response breaks after 3 bytes (read error).
+type unsizedDirect struct {
+	source.Source
+	data  string
+	broke bool
+}
+
+type unsizedStream struct{ f *unsizedDirect }
+
+func (f *unsizedDirect) Stream(source.Ref) source.Stream { return unsizedStream{f} }
+
+type brokenReader struct{ r io.Reader }
+
+func (b brokenReader) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err == io.EOF {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func (s unsizedStream) Open(_ context.Context, rng string) (*http.Response, error) {
+	from, _, ok := parseRange(rng)
+	if !ok {
+		var body io.Reader = strings.NewReader(s.f.data)
+		if !s.f.broke {
+			s.f.broke = true
+			body = brokenReader{io.LimitReader(body, 3)}
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(body)}, nil
+	}
+	h := http.Header{"Content-Range": {fmt.Sprintf("bytes %d-%d/*", from, len(s.f.data)-1)}}
+	return &http.Response{StatusCode: 206, Header: h, Body: io.NopCloser(strings.NewReader(s.f.data[from:]))}, nil
+}
+
+// A response of unknown size broken midway is resumed from the byte reached (ticket #156).
+func TestServeDirectUnknownSizeResume(t *testing.T) {
+	fastResume(t)
+	src := &unsizedDirect{data: "0123456789"}
+	rec := httptest.NewRecorder()
+	if err := ServeDirect(rec, httptest.NewRequest("GET", "/", nil), src, source.Ref{}); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Body.String() != "0123456789" {
+		t.Fatalf("body %q", rec.Body.String())
+	}
+}
