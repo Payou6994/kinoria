@@ -91,12 +91,16 @@ func TestRemuxArgs(t *testing.T) {
 	if j := slices.Index(args, "-seekable"); j < 0 || args[j+1] != "1" || j > slices.Index(args, "-i") {
 		t.Fatalf("-seekable 1 must come before -i: %s", joined)
 	}
+	// Copied video starts on a keyframe: the audio must start there too, or it runs ahead of the picture (#147).
+	if j := slices.Index(args, "-noaccurate_seek"); j < 0 || j > i {
+		t.Fatalf("-noaccurate_seek must come before -ss: %s", joined)
+	}
 	for _, want := range []string{"-map 0:a:1?", "-nostats", "-c:v copy", "-c:a aac", "frag_keyframe+empty_moov", "pipe:1"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("missing argument %q: %s", want, joined)
 		}
 	}
-	if a := RemuxArgs("u", 0, 0, AudioAAC); slices.Contains(a, "-ss") {
+	if a := RemuxArgs("u", 0, 0, AudioAAC); slices.Contains(a, "-ss") || slices.Contains(a, "-noaccurate_seek") {
 		t.Fatal("no -ss at the start of the movie")
 	}
 }
