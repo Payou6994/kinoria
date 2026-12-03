@@ -659,7 +659,7 @@ class PlayerActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { isFillViewport = true }
         panelBody = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             if (tv) setPadding(dp(28), dp(32), dp(28), dp(32)) else setPadding(dp(16), dp(16), dp(16), dp(16))
         }
         scroll.addView(panelBody)
@@ -771,9 +771,39 @@ class PlayerActivity : Activity() {
             }
         }
 
-        panelBody.addView(audio, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        panelBody.addView(View(this), LinearLayout.LayoutParams(dp(20), 1))
-        panelBody.addView(subs, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        cols.addView(audio, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        cols.addView(View(this), LinearLayout.LayoutParams(dp(20), 1))
+        cols.addView(subs, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        panelBody.addView(cols)
+
+        // Speed (#141): segmented row under the columns, the speed in use in a reversed block.
+        val speed = column(t("Vitesse", "Speed")).apply { setPadding(0, dp(22), 0, 0) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val fmt = java.text.NumberFormat.getInstance(uiLocale)
+        for (r in SPEEDS) {
+            val on = abs(p.playbackParameters.speed - r) < 0.01f
+            val b = TextView(this).apply {
+                text = fmt.format(r.toDouble()) + "×"
+                textSize = 15f
+                typeface = Ui.condensed
+                gravity = Gravity.CENTER
+                setTextColor(if (on) Ui.bg else Ui.ivory)
+                background = Ui.button(this@PlayerActivity, if (on) Ui.ivory else Color.TRANSPARENT, Color.argb(36, 245, 242, 233), 1)
+                setPadding(0, dp(12), 0, dp(12))
+                isFocusable = true
+                isClickable = true
+                setOnClickListener {
+                    panelFocusType = SPEED
+                    p.setPlaybackSpeed(r)
+                    fillPanel()
+                }
+            }
+            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (on && panelFocusType == SPEED) focus = b
+        }
+        speed.addView(row)
+        panelBody.addView(speed)
         if (tv) (focus ?: audio.getChildAt(1) ?: off).requestFocus()
     }
 
@@ -1371,6 +1401,10 @@ class PlayerActivity : Activity() {
     companion object {
         const val EXTRA_JSON = "json"
         const val EXTRA_RESULT = "result"
+        /** Playback speeds of the panel (mockup « Lecteur Kinoria »). */
+        private val SPEEDS = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        /** Panel row focused again after a speed choice. */
+        private const val SPEED = -1
         private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
     }
 }

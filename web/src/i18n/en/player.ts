@@ -38,6 +38,7 @@ export const player: Record<string, string> = {
   "Activer le son": "Unmute",
   "Couper le son": "Mute",
   "Audio et sous-titres": "Audio and subtitles",
+  "Vitesse": "Speed",
   "Audio": "Audio",
   "Désactivés": "Off",
   "image · applications seulement": "image · apps only",

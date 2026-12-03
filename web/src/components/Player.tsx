@@ -24,6 +24,9 @@ import {
 } from "../tracks";
 import { useTech } from "./TechInfo";
 
+/** Playback speeds of the panel (mockup « Lecteur Kinoria »). */
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
 interface PlayInfo {
   mode: "direct" | "remux" | "transcode";
   container: string;
@@ -97,6 +100,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [suspended, setSuspended] = useState(false);
   const [reload, setReload] = useState(0);
   const [menu, setMenu] = useState(false);
+  // Playback speed: kept for this playback (a new stream, after a seek or a track change, starts at it again).
+  const [rate, setRate] = useState(1);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
   const techState = useTech(id, !episode, [source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&"));
@@ -639,6 +644,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
+            v.defaultPlaybackRate = rate;
+            v.playbackRate = rate;
             v.play().catch((err: unknown) => {
               if (err instanceof DOMException && err.name === "NotAllowedError") {
                 setBlocked(true);
@@ -769,19 +776,17 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             <button className="player-btn push" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
               <Icon name={muted ? "mute" : "sound"} size={28} />
             </button>
-            {(audioTracks.length > 1 || hasSubs || imageSubs.length > 0) && (
-              <button
-                className="player-chip"
-                data-nav-item
-                onClick={() => setMenu((m) => !m)}
-                aria-label={t("Audio et sous-titres")}
-                aria-expanded={menu}
-                title={t("Audio et sous-titres")}
-              >
-                <Icon name="audio" size={22} />
-                <span>{audioLabel}</span>
-              </button>
-            )}
+            <button
+              className="player-chip"
+              data-nav-item
+              onClick={() => setMenu((m) => !m)}
+              aria-label={t("Audio et sous-titres")}
+              aria-expanded={menu}
+              title={t("Audio et sous-titres")}
+            >
+              <Icon name="audio" size={22} />
+              <span>{audioLabel}</span>
+            </button>
             {next && (
               <button
                 className="player-chip"
@@ -843,6 +848,30 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
                   {t("Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.")}
                 </p>
               )}
+            </div>
+          </div>
+          <div className="player-panel-speed" role="radiogroup" aria-label={t("Vitesse")}>
+            <p className="player-panel-title">{t("Vitesse")}</p>
+            <div className="player-speed" data-nav-row>
+              {SPEEDS.map((r) => (
+                <button
+                  key={r}
+                  role="radio"
+                  aria-checked={r === rate}
+                  data-nav-item
+                  className={r === rate ? "active" : ""}
+                  onClick={() => {
+                    setRate(r);
+                    const v = video.current;
+                    if (v) {
+                      v.defaultPlaybackRate = r;
+                      v.playbackRate = r;
+                    }
+                  }}
+                >
+                  {new Intl.NumberFormat(currentLang()).format(r)}×
+                </button>
+              ))}
             </div>
           </div>
         </div>
