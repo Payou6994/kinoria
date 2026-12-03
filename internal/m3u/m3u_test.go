@@ -30,7 +30,7 @@ func TestParse(t *testing.T) {
 	if tf1.Name != "TF1 HD" || tf1.EPGID != "tf1.fr" || tf1.Group != "FRANCE, HD" || tf1.Key != 12345 || tf1.Logo == "" {
 		t.Errorf("TF1: %+v", tf1)
 	}
-	if !es[1].IsMovie || es[1].Key != 777 || es[1].Name != "Heat (1995)" {
+	if !es[1].IsMovie || es[1].Key != 777|vodKeyBit || es[1].Name != "Heat (1995)" { // movies in their own key range
 		t.Errorf("movie: %+v", es[1])
 	}
 	if !es[2].IsSeries {

@@ -91,6 +91,9 @@ func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movi
 	return info, nil
 }
 
+// rwTimeout: longest wait for data from the relay, in microseconds (ffmpeg's unit).
+const rwTimeout = "60000000"
+
 // RemuxArgs builds the ffmpeg command: start at start seconds, video copied, audio according to out (stereo AAC by
 // default), fragmented MP4 on standard output.
 // A copied video can only start on a keyframe, up to a few seconds before start: the audio starts on that same
@@ -103,7 +106,10 @@ func (p *Player) Probe(ctx context.Context, src source.Source, uuid string, movi
 // the file's tracks at startup (see tracks.go), without a progress bar (-nostats).
 func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
-		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
+		// No data for a minute (provider silent): ffmpeg gives up, the viewer gets an error and the connection is
+		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
+		"-rw_timeout", rwTimeout}
 	if start > 0 {
 		args = append(args, "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
@@ -223,7 +229,10 @@ func (o TranscodeOpts) target() (int, int) {
 func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
-		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start)}
+		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
+		// No data for a minute (provider silent): ffmpeg gives up, the viewer gets an error and the connection is
+		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
+		"-rw_timeout", rwTimeout}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}

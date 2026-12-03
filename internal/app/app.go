@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -364,18 +365,29 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 	return tmdb.New(key, "fr-FR").Test(ctx)
 }
 
+// guarded runs a background task and logs a panic instead of stopping the server: a panic on unexpected provider or
+// TMDb data, repeated at each start (enrichment wakes at startup), crash-looped the container (audit of 3 December 2026).
+func guarded(name string, fn func()) {
+	defer func() {
+		if v := recover(); v != nil {
+			slog.Error("background task stopped by a panic", "task", name, "panic", v, "stack", string(debug.Stack()))
+		}
+	}()
+	fn()
+}
+
 // Run syncs at a regular interval (earlier retry after a failure) and refreshes trending every day.
 // At startup, the sync is not rerun if the last successful one is less than one interval old:
 // a mere container restart no longer rereads the provider's whole catalog.
 func (a *App) Run(ctx context.Context) {
-	go a.trendingLoop(ctx)
-	go a.enrichLoop(ctx)
+	go guarded("trending", func() { a.trendingLoop(ctx) })
+	go guarded("enrichment", func() { a.enrichLoop(ctx) })
 	// Catalog qualities (badges, filter): recomputed at startup, then after each sync.
-	go func() {
+	go guarded("qualities", func() {
 		if err := a.st.RefreshQuality(ctx, 0, catalog.StreamQuality); err != nil {
 			slog.Warn("qualities not recomputed", "err", err)
 		}
-	}()
+	})
 	retry := time.Minute
 	startup := true
 	for {

@@ -199,3 +199,54 @@ func TestSlowStartViewerKept(t *testing.T) {
 		t.Fatal("viewer kept beyond hubMaxPending")
 	}
 }
+
+// Two viewers opening the same channel at the same moment: one provider connection, both watch it (audit of
+// 3 December 2026; the second used to be refused).
+func TestHubSimultaneousOpensShareOneConnection(t *testing.T) {
+	var h Hub
+	up := newUpstream()
+	var opens atomic.Int32
+	open := func() (io.ReadCloser, func(), error) {
+		opens.Add(1)
+		time.Sleep(100 * time.Millisecond) // the provider takes a moment to answer
+		return up, nil, nil
+	}
+	var wg sync.WaitGroup
+	subs := make([]*Sub, 2)
+	for i := range subs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			s, err := h.Join("ch", open)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			subs[i] = s
+		}(i)
+	}
+	wg.Wait()
+	if opens.Load() != 1 {
+		t.Fatalf("%d provider connections, expected 1", opens.Load())
+	}
+	go func() { _, _ = up.pw.Write([]byte("abc")) }()
+	for _, s := range subs {
+		if got := readN(t, s, 3); string(got) != "abc" {
+			t.Fatalf("viewer got %q", got)
+		}
+		s.Close()
+	}
+}
+
+// The kept stream starts on a TS packet even when a resumed stream was appended in the middle of one.
+func TestTSSync(t *testing.T) {
+	pkt := func() []byte { p := make([]byte, tsPacket); p[0] = 0x47; return p }
+	var b []byte
+	b = append(b, pkt()[:100]...) // half packet (cut)
+	for range 4 {
+		b = append(b, pkt()...)
+	}
+	if got := tsSync(b, 0); got != 100 {
+		t.Fatalf("sync at %d, expected 100", got)
+	}
+}

@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"path"
 	"regexp"
@@ -109,12 +111,20 @@ func Parse(r io.Reader) ([]Entry, error) {
 			cur.IsMovie = strings.Contains(line, "/movie/")
 			cur.IsSeries = strings.Contains(line, "/series/")
 			cur.Key = keyOf(line)
+			if cur.IsMovie || cur.IsSeries {
+				// Movies and series in their own key range: in an Xtream-style playlist, /movie/…/123.mkv and
+				// /live/…/123.ts carry the same number and overwrote each other (audit of 3 December 2026).
+				cur.Key |= vodKeyBit
+			}
 			out = append(out, *cur)
 			cur = nil
 		}
 	}
 	return out, sc.Err()
 }
+
+// vodKeyBit: added to the keys of movies and series (keyOf stays under 39 bits, store.SourceShift leaves 40).
+const vodKeyBit = 1 << 39
 
 // keyOf: stable id of an entry. Xtream playlists: the stream number at the end of the address; otherwise a hash
 // of the address (39 bits, see store.SourceShift).
@@ -154,8 +164,16 @@ func (c *Client) fetch(ctx context.Context) ([]Entry, error) {
 		return nil, errors.New("liste M3U vide ou illisible")
 	}
 	m := make(map[int64]Entry, len(entries))
+	collisions := 0
 	for _, e := range entries {
+		if old, ok := m[e.Key]; ok && old.URL != e.URL {
+			collisions++ // two addresses, same key: the first one is kept (the second could not be told apart)
+			continue
+		}
 		m[e.Key] = e
+	}
+	if collisions > 0 {
+		slog.Warn("m3u: entries with the same key ignored", "playlist", maskedHost(c.url), "count", collisions)
 	}
 	c.mu.Lock()
 	c.entries, c.at = m, time.Now()
@@ -399,4 +417,12 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 		l.n -= k
 	}
 	return len(p), nil
+}
+
+// maskedHost: the playlist's host only (its address may hold credentials).
+func maskedHost(u string) string {
+	if p, err := url.Parse(u); err == nil {
+		return p.Host
+	}
+	return "?"
 }
