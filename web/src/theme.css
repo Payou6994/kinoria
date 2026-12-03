@@ -1043,3 +1043,11 @@ p.error::before, .player-error p::before {
 }
 .player:has(.player-panel) .player-bottom, .player:has(.player-panel) .player-top { opacity: 0.35; }
 .player-panel-item.active small { color: #55524a; }
+
+/* Playback speed in the player panel: segmented row, the speed in use in a reversed block. */
+.player-panel-speed { margin-top: 1.6rem; }
+.player-speed { display: grid; grid-template-columns: repeat(5, 1fr); box-shadow: inset 0 0 0 1px var(--line); }
+.player-speed button { height: 44px; border: 0; background: transparent; color: var(--fg); font: 800 0.9rem var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; }
+.player-speed button.active { background: var(--fg); color: var(--bg); }
+.player-speed button:hover:not(.active) { background: rgba(255, 255, 255, 0.08); }
+.player-speed button:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }

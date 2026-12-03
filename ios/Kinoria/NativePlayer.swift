@@ -108,6 +108,11 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private var pipButton: UIButton?
     private let panel = UIView()
     private let panelColumns = UIStackView()
+    private let panelStack = UIStackView()
+    private let speedRow = UIStackView()
+    /// Playback speed of this playback (#141).
+    private var rate: Float = 1
+    private static let speeds: [Float] = [0.75, 1, 1.25, 1.5, 2]
     private let spinner = UIActivityIndicatorView(style: .large)
     private let flash = UILabel()
     private var banner: LiveBannerView?
@@ -456,10 +461,20 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         panelColumns.alignment = .top
         panelColumns.distribution = .fillEqually
         panelColumns.spacing = 18
-        for v in [panel, scroll, panelColumns] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
+        speedRow.axis = .horizontal
+        speedRow.distribution = .fillEqually
+        speedRow.layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
+        speedRow.layer.borderWidth = 1
+        let speedBox = column(t("Vitesse", "Speed"))
+        speedBox.addArrangedSubview(speedRow)
+        panelStack.axis = .vertical
+        panelStack.spacing = 24
+        panelStack.addArrangedSubview(panelColumns)
+        panelStack.addArrangedSubview(speedBox)
+        for v in [panel, scroll, panelStack] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
         view.addSubview(panel)
         panel.addSubview(scroll)
-        scroll.addSubview(panelColumns)
+        scroll.addSubview(panelStack)
         NSLayoutConstraint.activate([
             panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             panel.topAnchor.constraint(equalTo: view.topAnchor),
@@ -469,11 +484,11 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             scroll.trailingAnchor.constraint(equalTo: panel.safeAreaLayoutGuide.trailingAnchor),
             scroll.topAnchor.constraint(equalTo: panel.safeAreaLayoutGuide.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: panel.safeAreaLayoutGuide.bottomAnchor),
-            panelColumns.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 18),
-            panelColumns.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -18),
-            panelColumns.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 22),
-            panelColumns.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -22),
-            panelColumns.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36),
+            panelStack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 18),
+            panelStack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -18),
+            panelStack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 22),
+            panelStack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -22),
+            panelStack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36),
         ])
     }
 
@@ -711,6 +726,30 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         }
         panelColumns.addArrangedSubview(audio)
         panelColumns.addArrangedSubview(subs)
+        // Speed: segmented row under the columns, the speed in use in a reversed block.
+        speedRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let fmt = NumberFormatter()
+        fmt.locale = uiLocale
+        fmt.minimumFractionDigits = 0
+        fmt.maximumFractionDigits = 2
+        for r in Self.speeds {
+            let on = abs(rate - r) < 0.01
+            var config = UIButton.Configuration.plain()
+            var title = AttributedString((fmt.string(from: NSNumber(value: r)) ?? "\(r)") + "×")
+            title.font = K.condensed(15, .heavy)
+            config.attributedTitle = title
+            config.baseForegroundColor = on ? K.bg : K.ivory
+            config.background.backgroundColor = on ? K.ivory : .clear
+            config.background.cornerRadius = 0
+            config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 4, bottom: 12, trailing: 4)
+            let b = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                self?.rate = r
+                engine.setRate(r)
+                self?.fillPanel()
+            })
+            b.accessibilityTraits = on ? [.button, .selected] : .button
+            speedRow.addArrangedSubview(b)
+        }
     }
 
     /// Language in the profile language, capitalised (« Français », « English »); nil if unknown.
