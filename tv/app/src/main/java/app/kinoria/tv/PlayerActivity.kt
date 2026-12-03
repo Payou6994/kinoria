@@ -256,13 +256,17 @@ class PlayerActivity : Activity() {
                 if (panelOpen) fillPanel()
                 // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                // It stays on screen while the film is silent (it used to vanish after 6 s, ticket #159).
                 if (audio.isNotEmpty() && audio.none { it.isSupported }) {
                     showStatus(
                         t(
                             "Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.",
                             "No audio track of this file can be played on this ${if (tv) "TV" else "device"}.",
                         ),
+                        sticky = true,
                     )
+                } else if (statusSticky) {
+                    hideStatus.run()
                 }
             }
 
@@ -1111,14 +1115,21 @@ class PlayerActivity : Activity() {
 
     // ---- Status, frame rate, errors -----------------------------------------------------------------------------
 
-    private fun showStatus(text: String) {
+    /** Message over the picture, hidden after 6 s; sticky: until the situation changes (hideStatus). */
+    private fun showStatus(text: String, sticky: Boolean = false) {
         status.text = text
         status.visibility = View.VISIBLE
+        statusSticky = sticky
         handler.removeCallbacks(hideStatus)
-        handler.postDelayed(hideStatus, 6000)
+        if (!sticky) handler.postDelayed(hideStatus, 6000)
     }
 
-    private val hideStatus = Runnable { status.visibility = View.GONE }
+    private var statusSticky = false
+
+    private val hideStatus = Runnable {
+        status.visibility = View.GONE
+        statusSticky = false
+    }
 
     /**
      * Display refresh rate matched to the film's frame rate (23.976 → 23.976 or 24 Hz, 25 → 50 Hz…), at the same

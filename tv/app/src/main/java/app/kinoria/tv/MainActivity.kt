@@ -38,7 +38,8 @@ import org.json.JSONObject
  * Kinoria for Android: the Kinoria server interface full screen, driven by the remote control on a TV set,
  * by touch on a phone or tablet (see isTelevision).
  *
- * - On first launch (or with the Menu ≡ key), the server address is entered, then kept.
+ * - On first launch (or with « Changer de serveur » in the account menu), the server address is entered, checked to
+ *   be a Kinoria server, then kept.
  * - Arrow keys go to the page (navigation between the interface tiles); OK activates; Back goes to the previous
  *   page, then quits from the home page.
  * - The remote's play/pause, fast forward and rewind keys are translated for the player (k, l, j).
@@ -105,13 +106,23 @@ class MainActivity : Activity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    // Page loaded: the setup screen (« Connexion… ») gives way to Kinoria.
+                    // Page loaded: the setup screen (« Connexion… ») gives way to Kinoria, once the page is checked to be
+                    // Kinoria's (any web page at that address used to be accepted, ticket #159).
                     if (connecting) {
                         connecting = false
-                        setup?.let { root.removeView(it) }
-                        setup = null
-                        view.visibility = View.VISIBLE
-                        view.requestFocus()
+                        view.evaluateJavascript("document.querySelector('meta[name=apple-mobile-web-app-title]')?.content || ''") { name ->
+                            if (name != "\"Kinoria\"") {
+                                // Not kept: Back must not reveal that page, nor the next launch open it.
+                                prefs.edit().remove("server").apply()
+                                view.loadUrl("about:blank")
+                                showSetup(tr("Cette adresse ne mène pas à un serveur Kinoria.", "This address does not lead to a Kinoria server."))
+                                return@evaluateJavascript
+                            }
+                            setup?.let { root.removeView(it) }
+                            setup = null
+                            view.visibility = View.VISIBLE
+                            view.requestFocus()
+                        }
                     }
                 }
             }
@@ -381,7 +392,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val w = web
-        // Setup screen opened from Kinoria (« Changer de serveur », Menu): Back returns to it without changing anything.
+        // Setup screen opened from Kinoria (« Changer de serveur »): Back returns to it without changing anything.
         if (setup != null && !connecting && event.keyCode == KeyEvent.KEYCODE_BACK && w != null && currentServer().isNotBlank()) {
             if (event.action == KeyEvent.ACTION_UP) {
                 setup?.let { root.removeView(it) }
@@ -393,10 +404,6 @@ class MainActivity : Activity() {
         }
         if (setup != null || w == null || w.visibility != View.VISIBLE) return super.dispatchKeyEvent(event)
         when (event.keyCode) {
-            KeyEvent.KEYCODE_MENU -> {
-                if (event.action == KeyEvent.ACTION_UP) showSetup(null)
-                return true
-            }
             KeyEvent.KEYCODE_BACK -> {
                 if (event.action == KeyEvent.ACTION_UP) {
                     if (customView != null) {
