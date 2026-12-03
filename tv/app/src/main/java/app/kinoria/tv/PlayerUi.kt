@@ -70,7 +70,12 @@ object Ui {
     /** Darkening gradient behind the top bar (downwards) or the bottom bar (upwards). */
     fun shade(top: Boolean): Drawable = GradientDrawable(
         if (top) GradientDrawable.Orientation.TOP_BOTTOM else GradientDrawable.Orientation.BOTTOM_TOP,
-        intArrayOf(Color.argb(if (top) 215 else 230, 0, 0, 0), Color.argb(if (top) 90 else 140, 0, 0, 0), Color.TRANSPARENT),
+        // Nearly opaque behind the text, then fading out: readable on a bright picture too (mockup: 92 % at mid-height).
+        if (top) {
+            intArrayOf(Color.argb(225, 0, 0, 0), Color.argb(170, 0, 0, 0), Color.argb(60, 0, 0, 0), Color.TRANSPARENT)
+        } else {
+            intArrayOf(Color.argb(240, 0, 0, 0), Color.argb(235, 0, 0, 0), Color.argb(150, 0, 0, 0), Color.TRANSPARENT)
+        },
     )
 
     /** Position or duration: « 54:12 », « 2:22:04 ». */
