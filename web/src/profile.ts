@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Profile } from "./api";
+import { api, type Profile } from "./api";
 import { setLang } from "./i18n";
 
 const KEY = "kinoria.profile";
@@ -16,7 +16,13 @@ function read(): Profile | null {
 
 let current = read();
 
-export function setProfile(p: Profile | null) {
+/**
+ * Chooses the profile. The server keeps it for the session and applies the kids limit itself (ticket #154): it is told
+ * first, so that the next pages already come with the right catalogue. sync: false when the server already knows it
+ * (session restored, kids profile left with the password).
+ */
+export async function setProfile(p: Profile | null, { sync = true } = {}) {
+  if (sync) await api.selectProfile(p?.id ?? 0).catch(() => {});
   current = p;
   try {
     if (p) localStorage.setItem(KEY, JSON.stringify(p));

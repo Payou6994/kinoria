@@ -24,6 +24,8 @@ type User struct {
 	CreatedAt int64  `json:"createdAt"`
 	Profiles  int    `json:"profiles"`
 	Rights    Rights `json:"rights"`
+	// Profile chosen in the current session (0: none yet). The kids limit follows it (ticket #154).
+	Profile int64 `json:"profile,omitempty"`
 }
 
 // Rights limits what an account sees and plays (no effect for an administrator).
@@ -352,13 +354,20 @@ func (s *Store) CreateSession(ctx context.Context, userID int64, ttl time.Durati
 func (s *Store) SessionUser(ctx context.Context, token string) (*User, error) {
 	var u User
 	var rights string
-	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.rights FROM sessions s JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &rights)
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.is_admin, u.created_at, u.rights, COALESCE(s.profile_id, 0)
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash(token), time.Now().Unix()).Scan(&u.ID, &u.Username, &u.IsAdmin, &u.CreatedAt, &rights, &u.Profile)
 	u.Rights = parseRights(rights)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	return &u, err
+}
+
+// SetSessionProfile records the profile chosen in a session (0: none, back to « Qui regarde ? »).
+func (s *Store) SetSessionProfile(ctx context.Context, token string, profileID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET profile_id = NULLIF(?, 0) WHERE token_hash = ?`, profileID, tokenHash(token))
+	return err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, token string) error {

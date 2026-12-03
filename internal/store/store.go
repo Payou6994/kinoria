@@ -257,6 +257,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
 		// Kids profile: maximum content age (0: adult profile), ticket #22.
 		`ALTER TABLE profiles ADD COLUMN max_age INTEGER NOT NULL DEFAULT 0`,
+		// Profile chosen in this session (ticket #154): the kids limit is applied by the server, not by a header.
+		`ALTER TABLE sessions ADD COLUMN profile_id INTEGER`,
 		pendingSchema,
 		sourcesSchema,
 		progressPendingSchema,

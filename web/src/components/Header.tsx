@@ -207,9 +207,10 @@ function KidsExit({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     setError(undefined);
     try {
-      await api.verifyPassword(password);
+      // The server leaves the kids profile only with the password (ticket #154).
+      await api.selectProfile(0, password);
       onDone();
-      setProfile(null);
+      void setProfile(null, { sync: false });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }

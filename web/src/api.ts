@@ -166,6 +166,8 @@ export interface User {
   createdAt: number;
   profiles?: number;
   rights?: Rights;
+  /** Profile chosen in this session, kept by the server (ticket #154). */
+  profile?: number;
 }
 
 /** Account permissions (no effect for an administrator). */
@@ -453,6 +455,8 @@ export const api = {
     (await send("PUT", `/api/profiles/${id}`, { name, lang, maxAge })).json() as Promise<Profile>,
   /** Account password, to leave a kids profile. */
   verifyPassword: (password: string) => send("POST", "/api/me/verify", { password }),
+  /** Profile of this session (0: none); leaving a kids profile needs the account password. */
+  selectProfile: (id: number, password?: string) => send("PUT", "/api/me/profile", { id, password }),
   deleteProfile: (id: number) => send("DELETE", `/api/profiles/${id}`),
   myList: (pid: number, signal?: AbortSignal) => get<Title[]>(`/api/profiles/${pid}/list`, {}, signal),
   myListIds: (pid: number) => get<number[]>(`/api/profiles/${pid}/list/ids`),

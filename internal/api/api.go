@@ -75,6 +75,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PUT /api/me/password", s.changeMyPassword)
 	mux.HandleFunc("POST /api/me/verify", s.verifyPassword)
+	mux.HandleFunc("PUT /api/me/profile", s.selectProfile)
 	mux.HandleFunc("GET /api/admin/status", s.adminStatus)
 	mux.HandleFunc("POST /api/admin/sync", s.adminSync)
 	mux.HandleFunc("GET /api/admin/settings", s.getSettings)

@@ -36,7 +36,7 @@ export function signedIn(user: User) {
 
 export async function signOut() {
   await auth.logout().catch(() => {});
-  setProfile(null);
+  void setProfile(null, { sync: false }); // the session is gone with the sign-out
   set({ state: "login" });
 }
 

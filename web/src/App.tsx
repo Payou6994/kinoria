@@ -48,6 +48,26 @@ function SignedIn({ user }: { user: User }) {
       .catch(() => {});
   }, [user.isAdmin]);
 
+  // The server keeps the profile of the session (ticket #154): at start, its choice wins over the browser's copy (a
+  // kids profile cannot be left by clearing the browser's data); a profile chosen before this version is handed to it.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    api
+      .profiles()
+      .then((ps) => {
+        const kept = user.profile ? ps.find((p) => p.id === user.profile) : undefined;
+        if (kept) {
+          if (kept.id !== profile?.id) void setProfile(kept, { sync: false });
+        } else if (profile) {
+          const fresh = ps.find((p) => p.id === profile.id);
+          void setProfile(fresh ?? null);
+        }
+      })
+      .catch(() => {});
+  }, [user.profile, profile]);
+
   // A profile deleted elsewhere must not stay selected; a renamed profile (or recoloured by the style) is
   // refreshed, since the browser keeps its own copy of the choice.
   useEffect(() => {
@@ -56,8 +76,8 @@ function SignedIn({ user }: { user: User }) {
       .profiles()
       .then((ps) => {
         const fresh = ps.find((p) => p.id === profile.id);
-        if (!fresh) setProfile(null);
-        else if (fresh.name !== profile.name || fresh.color !== profile.color) setProfile(fresh);
+        if (!fresh) void setProfile(null);
+        else if (fresh.name !== profile.name || fresh.color !== profile.color) void setProfile(fresh, { sync: false });
       })
       .catch(() => {});
   }, [profile]);
