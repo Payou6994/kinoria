@@ -113,11 +113,35 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 		return nil
 	}
 	if end < 0 {
-		_, err = io.Copy(w, body)
-		if errors.Is(err, context.Canceled) || r.Context().Err() != nil {
-			return nil
+		// Unknown size: a clean end of the body cannot be told from a cut, but a broken connection can (read
+		// error): resumed from the byte reached, as below (ticket #156).
+		// Only from a whole-file answer: the start of a partial one of unknown size is not reliable.
+		pos = 0
+		for tries := 0; ; tries++ {
+			n, err := io.Copy(w, body)
+			pos += n
+			if err == nil || errors.Is(err, context.Canceled) || r.Context().Err() != nil {
+				return nil
+			}
+			if tries == directRetries || status != http.StatusOK {
+				return err
+			}
+			slog.Warn("direct: provider response of unknown size cut, resuming", "byte", pos, "err", err)
+			RecordRelay(RelayEvent{Kind: EventVODCut})
+			body.Close()
+			if !resumeWait(r.Context(), tries) {
+				return nil
+			}
+			resp, err := stream.Open(r.Context(), fmt.Sprintf("bytes=%d-", pos))
+			if err != nil {
+				return err
+			}
+			if first, ok := contentRangeFirst(resp.Header.Get("Content-Range")); resp.StatusCode != http.StatusPartialContent || !ok || first != pos {
+				resp.Body.Close()
+				return fmt.Errorf("reprise refusée par le fournisseur (statut %d)", resp.StatusCode)
+			}
+			body = resp.Body
 		}
-		return err
 	}
 	// The provider sometimes cuts a response midway (a single connection, another request arrives):
 	// we resume where it stopped, so that the player does receive all the announced bytes.
@@ -199,6 +223,13 @@ func parseRange(h string) (from, to int64, ok bool) {
 		return 0, 0, false
 	}
 	return from, to, true
+}
+
+// contentRangeFirst reads the first byte of "bytes A-B/SIZE" (SIZE may be "*").
+func contentRangeFirst(cr string) (int64, bool) {
+	a, _, found := strings.Cut(strings.TrimPrefix(strings.TrimSpace(cr), "bytes "), "-")
+	v, err := strconv.ParseInt(strings.TrimSpace(a), 10, 64)
+	return v, found && err == nil
 }
 
 // responseSpan returns the range actually sent by the provider (first and last byte) and the total size
