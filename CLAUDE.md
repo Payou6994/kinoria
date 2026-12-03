@@ -1,6 +1,6 @@
 # Kinoria — notes for Claude Code
 
-Self-hosted "Netflix-like" streaming interface for the movies and series of an Xtream Codes account.
+Self-hosted streaming interface for the movies, series and live TV of an Xtream Codes account (or M3U playlists).
 
 **Overall goal: a high-fidelity IPTV media server, picture and sound.** 4K, HDR10, HLG, Dolby Vision; lossless
 original audio (TrueHD, DTS-HD MA, Atmos); and an interface to match, polished and consistent with the
@@ -52,7 +52,7 @@ the original file, conversion is reserved for the browser.
   without re-encoding; DELETE /api/hls/{sid} closes it).
 - Documented API: `internal/api/openapi.yaml` (served at /api/openapi.yaml); `TestOpenAPICoversRoutes` requires one
   entry per route declared in `api.go`.
-- `web/`: React 18 + TypeScript + Vite, embedded in the binary (`web/dist`). "Avant-première" style in
+- `web/`: React 19 + TypeScript + Vite, embedded in the binary (`web/dist`). "Avant-première" style in
   `src/theme.css` (neutral black, ivory, vermilion in flat areas only, Archivo, summaries in Source Serif 4, sharp
   corners, white "spotlight" focus); same colours in `tv/` and `ios/`.
 
