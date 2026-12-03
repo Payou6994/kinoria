@@ -337,6 +337,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tokens.revoke(id) // account modified: its current playback tokens are no longer valid
+	s.hls.stopUser(id, "")
 	if in.Rights != nil {
 		rt := *in.Rights
 		if rt.MaxStreams < 0 || rt.MaxStreams > 20 {
@@ -370,6 +371,8 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	if userError(w, s.st.DeleteUser(r.Context(), id)) {
 		return
 	}
+	s.tokens.revoke(id)
+	s.hls.stopUser(id, "")
 	w.WriteHeader(http.StatusNoContent)
 }
 

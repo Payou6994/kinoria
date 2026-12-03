@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+# Tools pinned to a version (audit of 3 December 2026): a compromised or broken « latest » no longer runs here unseen.
+# Dependabot keeps the actions (pinned by commit) up to date; the versions below are raised by hand.
+
 concurrency:
   group: securite-${{ github.ref }}
   cancel-in-progress: true
@@ -22,32 +25,32 @@ jobs:
     name: Go (govulncheck, gosec, staticcheck)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
       # The binary embeds web/dist: an empty folder is enough to compile.
       - run: mkdir -p web/dist && touch web/dist/index.html
       - name: Known vulnerabilities in code and dependencies (govulncheck)
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
           govulncheck ./...
       - name: Security static analysis (gosec)
         run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
           # G104 (unhandled error, low severity) excluded: these are response and request closes, harmless.
           gosec -quiet -exclude-generated -exclude-dir=web -exclude=G104 ./...
       - name: General static analysis (staticcheck)
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@latest
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
           staticcheck ./...
 
   web:
     name: Front (npm audit)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -60,12 +63,12 @@ jobs:
     name: Secrets (gitleaks)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # full history: a secret deleted since remains exposed
       - name: Search for secrets in code and history
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact --no-banner -v
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner -v
 
   image:
     name: Image Docker (Trivy)
@@ -73,9 +76,9 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Build the image (not published)
         run: docker build -t kinoria:scan .
       - name: Known fixed vulnerabilities in the image (high and critical)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kinoria:scan
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress kinoria:scan

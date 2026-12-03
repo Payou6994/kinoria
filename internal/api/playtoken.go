@@ -63,6 +63,13 @@ func (p *playTokens) issue(uid, pid int64, path string) string {
 }
 
 // revoke removes an account's tokens (sign-out, password change, account modified by the administrator).
+// revokeAll removes every token (backup restored).
+func (p *playTokens) revokeAll() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.m = nil
+}
+
 func (p *playTokens) revoke(uid int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

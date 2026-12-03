@@ -14,6 +14,9 @@ func TestClientIP(t *testing.T) {
 		{"172.17.0.1:5000", "198.51.100.7, 10.0.0.2", "198.51.100.7"}, // two proxies
 		{"172.17.0.1:5000", "192.168.1.20", "192.168.1.20"},           // device on the local network
 		{"172.17.0.1:5000", "n'importe quoi, 198.51.100.7", "198.51.100.7"},
+		{"127.0.0.1:5000", "198.51.100.7", "198.51.100.7"}, // proxy on the machine itself
+		{"192.168.1.30:5000", "6.6.6.6", "192.168.1.30"},   // device of the local network: not believed
+		{"10.0.0.8:5000", "198.51.100.7", "10.0.0.8"},      // idem
 	}
 	for _, c := range cases {
 		r := httptest.NewRequest("GET", "/", nil)

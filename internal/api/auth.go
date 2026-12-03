@@ -290,6 +290,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	if u := currentUser(r); u != nil {
 		s.tokens.revoke(u.ID) // native player playback tokens: they do not outlive the session
+		if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+			s.hls.stopUser(u.ID, c.Value) // Safari / iOS web playbacks of this sign-in
+		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode}) // #nosec G124 -- cookie deletion, same attributes
 	w.WriteHeader(http.StatusNoContent)
@@ -327,6 +330,7 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limit.reset(key)
 	s.tokens.revoke(u.ID)
+	s.hls.stopUser(u.ID, "")
 	if err := s.st.SetPassword(r.Context(), u.ID, in.New); err != nil {
 		if errors.Is(err, store.ErrWeakPassword) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
