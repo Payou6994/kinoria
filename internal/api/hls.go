@@ -28,6 +28,10 @@ const (
 	hlsIdleVOD  = 5 * time.Minute  // paused movie: the session (and the connection) stays open for a while
 	hlsIdleLive = 45 * time.Second // live TV: the player reloads the playlist every few seconds
 	hlsKeep     = 20               // segments kept behind the last one requested (movie)
+	// hlsAhead: segments of a movie converted ahead of the last one requested (4 s each: ten minutes). Beyond, the
+	// conversion waits (paused player, ticket #158): it used to fill the temporary folder with the rest of the film.
+	// The provider connection may close meanwhile; ffmpeg reopens it at the right offset (-reconnect).
+	hlsAhead    = 150
 	hlsStartMax = 45 * time.Second // maximum delay for the first segment
 )
 
@@ -40,6 +44,7 @@ type hlsSession struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	last    atomic.Int64 // last player request (Unix nano)
+	played  atomic.Int64 // number of the last segment requested by the player (movie)
 
 	mu       sync.Mutex
 	pruned   int    // segments deleted up to this number (excluded)
@@ -73,6 +78,30 @@ func (s *hlsSession) prune(current int) {
 	defer s.mu.Unlock()
 	for ; s.pruned < current-hlsKeep; s.pruned++ {
 		_ = os.Remove(filepath.Join(s.dir, segName(s.pruned)))
+	}
+}
+
+// newest returns the number of the newest segment written (-1: none yet).
+func (s *hlsSession) newest() int {
+	entries, _ := os.ReadDir(s.dir)
+	n := -1
+	for _, e := range entries {
+		if v, ok := play.HLSSegment(e.Name()); ok && v > n {
+			n = v
+		}
+	}
+	return n
+}
+
+// hold makes the conversion of a movie wait while it is hlsAhead segments ahead of the player (checked at most
+// once a second), until the player catches up or the session ends.
+func (s *hlsSession) hold(ctx context.Context) {
+	for s.newest()-int(s.played.Load()) > hlsAhead {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
 	}
 }
 
@@ -218,6 +247,9 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	var segErr error               // segmenting error, readable after segDone
 	pr, pw := io.Pipe()
 	rw := &pipeResponse{header: http.Header{}, pw: pw, ready: make(chan struct{})}
+	if !live {
+		rw.hold = func() { sess.hold(ctx) }
+	}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
@@ -346,6 +378,7 @@ func (s *Server) hlsFile(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.Header().Set("Content-Type", "video/iso.segment")
 		if n, ok := play.HLSSegment(name); ok && !sess.live {
+			sess.played.Store(int64(n))
 			sess.prune(n)
 		}
 	}
@@ -365,6 +398,8 @@ func (s *Server) hlsStop(w http.ResponseWriter, r *http.Request) {
 type pipeResponse struct {
 	header http.Header
 	pw     *io.PipeWriter
+	hold   func()    // waits while the conversion is far enough ahead of the player (movie), nil: never
+	held   time.Time // last call to hold: at most once a second
 
 	mu     sync.Mutex
 	status int
@@ -401,6 +436,10 @@ func (p *pipeResponse) Write(b []byte) (int, error) {
 		return len(b), nil
 	}
 	p.once.Do(func() { close(p.ready) })
+	if p.hold != nil && time.Since(p.held) >= time.Second {
+		p.hold()
+		p.held = time.Now()
+	}
 	return p.pw.Write(b)
 }
 
