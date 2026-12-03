@@ -103,7 +103,7 @@ Edge) or, on iPhone and iPad, Share › "Add to Home Screen". Kinoria then opens
 the sections become tabs at the bottom of the screen.
 
 **iOS app** (iPhone, iPad): the code is in `ios/` (SwiftUI, full-screen web view), built by
-`.github/workflows/ios.yml` on a GitHub Mac runner and published in the "ios" GitHub release (`kinoria-ios.ipa`).
+`.github/workflows/ios.yml` on a GitHub Mac runner and attached to each GitHub release (`kinoria-ios.ipa`).
 Without an Apple Developer account the app is not signed: install it with [Sideloadly](https://sideloadly.io) or
 AltStore and your Apple ID (signature valid for 7 days, to be renewed). On first launch, enter the server address; it
 can be changed later in the account menu › "Change server".

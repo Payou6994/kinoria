@@ -1,11 +1,13 @@
 name: image
 
+# Pull request: Go and front-end tests only. A merge into main publishes the "edge" image; the release workflow calls
+# this one on a vX.Y.Z tag, after attaching that version's APK, to publish "X.Y.Z", "X.Y" and "latest".
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -21,14 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Latest Kinoria TV app (GitHub release « tv »), embedded in the image and served at /kinoria-tv.apk.
-      # Pull request: Go and front-end tests only; the image (amd64 + arm64, emulated arm64 smoke test) is only built
-      # after the merge into main, to save GitHub Actions minutes.
+      # Android app embedded in the image and served at /kinoria-tv.apk: the APK of this version's release (tag), or of
+      # the latest release for an "edge" build.
       - name: TV app
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download tv -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::no Kinoria TV APK published, image without the TV app"
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then rel="$GITHUB_REF_NAME"; else rel=""; fi
+          gh release download $rel -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::no published APK, image without the Android app"
 
       - uses: actions/setup-go@v7
         with:

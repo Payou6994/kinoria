@@ -1,14 +1,15 @@
 name: ios
 
-# Kinoria app for iPhone and iPad: built on a GitHub Mac, on demand, then published in the GitHub release « ios ».
-# Without an Apple Developer account configured (secrets below), the app is not signed: it is installed with a
-# sideloading tool (Sideloadly, AltStore) and an Apple ID, which signs it for 7 days. macOS minutes count ten times in
-# the GitHub quota of a private repository: built only on demand (Actions › ios › Run workflow), never automatically.
+# Kinoria app for iPhone and iPad: built on a GitHub Mac, never published here. "Run workflow" gives a test IPA
+# (workflow artifact); the release workflow calls it on a vX.Y.Z tag and attaches the IPA to that version's GitHub
+# release. Without an Apple Developer account, the app is not signed: it is installed with a sideloading tool
+# (Sideloadly, AltStore) and an Apple ID, which signs it for 7 days.
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -50,16 +51,3 @@ jobs:
         with:
           name: kinoria-ios
           path: kinoria-ios.ipa
-
-      - name: Publish (release « ios »)
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          notes="Kinoria for iPhone and iPad, build ${{ github.run_number }} ($(git rev-parse --short HEAD)). Unsigned: install with Sideloadly or AltStore."
-          if gh release view ios >/dev/null 2>&1; then
-            gh release upload ios kinoria-ios.ipa --clobber
-            gh release edit ios --notes "$notes"
-          else
-            gh release create ios kinoria-ios.ipa --title "Kinoria iOS" --notes "$notes" --prerelease
-          fi
