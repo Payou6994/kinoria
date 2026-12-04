@@ -49,6 +49,7 @@ type Player struct {
 	hub    Hub // live TV broadcasts (one connection per channel, shared)
 
 	noTonemap sync.Map // files whose HDR could not be converted by the GPU (key: trackKey)
+	seeks     seekStarts
 
 	// OnFile, if set, receives the file description made by ffmpeg when a conversion starts
 	// (called separately, once per conversion): enough to correct the technical details of the version played.
@@ -111,7 +112,8 @@ func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
 		"-rw_timeout", rwTimeout}
 	if start > 0 {
-		args = append(args, "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+		// -debug_ts: timestamps of the first packets, for the real start of the conversion (seekstart.go).
+		args = append(args, "-debug_ts", "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	args = append(args,
 		"-i", input,
@@ -278,7 +280,11 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 	defer done()
 	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
 	defer end()
-	_, err = runFFmpeg(w, r, "remux", start, append(RemuxArgs(input, start, audio, out), extra...), p.remember(t))
+	var onMux func(float64)
+	if token := r.URL.Query().Get("seek"); start > 0 && ValidSeekToken(token) {
+		onMux = func(dts float64) { p.seeks.set(token, max(start+dts, 0)) }
+	}
+	_, err = runFFmpegInput(w, r, "remux", start, append(RemuxArgs(input, start, audio, out), extra...), p.remember(t), nil, onMux)
 	return err
 }
 
@@ -328,18 +334,19 @@ func (p *Player) TonemapFailed(t source.Ref) bool {
 // runFFmpeg starts ffmpeg and sends its output to the browser. wrote tells whether bytes were already sent
 // (after which a retry is no longer possible).
 func runFFmpeg(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string)) (wrote bool, err error) {
-	return runFFmpegInput(w, r, label, start, args, onHead, nil)
+	return runFFmpegInput(w, r, label, start, args, onHead, nil, nil)
 }
 
 // runFFmpegInput: like runFFmpeg, with an input read by ffmpeg on pipe:0 (shared live TV).
-func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string), stdin io.Reader) (wrote bool, err error) {
+// onMux, if set, receives the decoding time of the first muxed packets (RemuxArgs with -debug_ts, see seekstart.go).
+func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start float64, args []string, onHead func(string), stdin io.Reader, onMux func(float64)) (wrote bool, err error) {
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		return false, ErrNoFFmpeg
 	}
 	// Arguments built by Kinoria (RemuxArgs, TranscodeArgs), no shell; the input is the local relay address.
 	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg found in PATH, internal arguments
-	stderr := &stderrCapture{onHead: onHead}
+	stderr := &stderrCapture{onHead: onHead, mux: muxStart{report: onMux}}
 	cmd.Stderr = stderr
 	cmd.Stdin = stdin
 	// End of ffmpeg: do not wait forever for the input copy (live stream stuck at the provider).
@@ -360,6 +367,7 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 	}
 	n, copyErr := io.Copy(fw, out)
 	waitErr := cmd.Wait()
+	stderr.mux.flush()
 	slog.Info(label+" finished", "start", start, "duration", time.Since(began).Round(time.Second), "bytes", n)
 	if r.Context().Err() != nil {
 		return n > 0, nil

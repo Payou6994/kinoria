@@ -1618,6 +1618,39 @@ paths:
         "503":
           $ref: "#/components/responses/NoSource"
 
+  /api/seek-start:
+    get:
+      tags: [Playback]
+      operationId: seekStart
+      summary: Real start of a conversion after a seek
+      description: |
+        A conversion started at `start=` copies the video, so it begins on the keyframe before that position. The
+        stream request carries `seek=<token>` (16 to 32 hex characters); once ffmpeg has muxed its first packets this
+        returns where the conversion really begins, in seconds of the file. 404 before that.
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-f0-9]{16,32}$"
+      responses:
+        "200":
+          description: Real start.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  start:
+                    type: number
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/titles/{id}/subtitles:
     get:
       tags: [Playback]
