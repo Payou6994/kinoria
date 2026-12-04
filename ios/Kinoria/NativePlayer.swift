@@ -377,6 +377,11 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             onAir.font = K.condensed(12, .heavy)
             onAir.textColor = K.ivory
             pills.addArrangedSubview(onAir)
+            // Audio and subtitles of the channel (the movie bar's chip is not there for live TV).
+            pills.addArrangedSubview(K.iconButton("captions.bubble", size: 44, label: t("Audio et sous-titres", "Audio and subtitles")) { [weak self] in
+                self?.showControls()
+                self?.openPanel()
+            })
         }
         pills.isLayoutMarginsRelativeArrangement = true
         pills.layoutMargins = UIEdgeInsets(top: 10, left: 0, bottom: 0, right: 4)
@@ -509,6 +514,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         speedRow.layer.borderWidth = 1
         let speedBox = column(t("Vitesse", "Speed"))
         speedBox.addArrangedSubview(speedRow)
+        speedBox.isHidden = request.live // no playback speed for live TV
         panelStack.axis = .vertical
         panelStack.spacing = 24
         panelStack.addArrangedSubview(panelColumns)
@@ -604,6 +610,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     /// Live: a swipe up opens the next channel, down the previous one (the page opens it).
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
+        guard !panelOpen else { return } // the audio panel is open: no channel change under it
         finish(extra: ["zap": g.direction == .up ? 1 : -1])
     }
 
@@ -689,13 +696,14 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     // MARK: - Audio and subtitles panel
 
+    // Live TV too (ticket #159): some channels carry several languages or subtitles.
     private func openPanel() {
-        guard !request.live else { return }
         panelOpen = true
         fillPanel()
         panel.isHidden = false
         bottomBar.isHidden = true
         center.isHidden = true
+        banner?.isHidden = true
         topBar.alpha = 0.35
         hideTimer?.invalidate()
     }
@@ -705,6 +713,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         panel.isHidden = true
         bottomBar.isHidden = false
         center.isHidden = false
+        banner?.isHidden = false
         topBar.alpha = 1
         showControls()
     }
