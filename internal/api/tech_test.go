@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"kinoria/internal/app"
+	"kinoria/internal/play"
+	"kinoria/internal/source"
 	"kinoria/internal/store"
 )
 
@@ -56,5 +58,22 @@ func TestTechIsFetchedOnceThenCached(t *testing.T) {
 	}
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("the details must be requested from the provider only once, %d calls", n)
+	}
+}
+
+// AAC audio is copied in every browser instead of being encoded again (ticket #157); other audio keeps its rules.
+func TestAppleAudioCopiesAAC(t *testing.T) {
+	s := &Server{play: play.New()}
+	ref := source.Ref{Kind: "movie", ID: "1"}
+	r := httptest.NewRequest("GET", "/stream", nil)
+	if got := s.appleAudio(r, ref, 0, source.Tech{AudioCodec: "aac", Channels: 6}); got != play.AudioCopyAAC {
+		t.Fatalf("AAC 5.1 in Chrome: %v", got)
+	}
+	if got := s.appleAudio(r, ref, 0, source.Tech{AudioCodec: "ac3", Channels: 6}); got != play.AudioAAC51 {
+		t.Fatalf("AC3 5.1 in Chrome: %v", got)
+	}
+	hls := httptest.NewRequest("GET", "/stream?hlsaudio=1", nil)
+	if got := s.appleAudio(hls, ref, 0, source.Tech{AudioCodec: "dts", Channels: 6}); got != play.AudioSurround {
+		t.Fatalf("DTS on Safari: %v", got)
 	}
 }

@@ -26,13 +26,14 @@ export const hevcParam = () => [browserPlaysHEVC() ? "" : "hevc=0", browserPlays
 
 /**
  * Capabilities announced to the server to pick a movie's default version (?caps=4k,dv):
- * 4k when the browser plays HEVC on a screen of at least 2160 lines, dv when it decodes Dolby Vision.
+ * 4k when the browser plays HEVC on a screen of at least 1440 lines (2560 pixels wide), dv when it decodes Dolby Vision.
  * Without them, the server offers at most 1080p without Dolby Vision.
  */
 export function capsParam(): string {
   const caps: string[] = [];
   const long = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1);
-  if (browserPlaysHEVC() && long >= 3200) caps.push("4k");
+  // From 1440p screens on: a 4K picture brought down by the screen is sharper than a 1080p one (ticket #157).
+  if (browserPlaysHEVC() && long >= 2500) caps.push("4k");
   const v = document.createElement("video");
   if (v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== "") caps.push("dv");
   return caps.length ? `caps=${caps.join(",")}` : "";

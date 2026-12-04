@@ -393,6 +393,10 @@ func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc so
 	if codec == "" && index == 0 {
 		codec, multi = tc.AudioCodec, tc.Channels > 2
 	}
+	// AAC already: every browser plays it, copied as is rather than encoded a second time (ticket #157).
+	if codec == "aac" {
+		return play.AudioCopyAAC
+	}
 	if r.URL.Query().Get("hlsaudio") != "1" {
 		if multi {
 			return play.AudioAAC51

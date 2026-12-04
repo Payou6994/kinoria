@@ -169,12 +169,15 @@ const (
 	AudioSurround
 	// AudioAAC51: AAC 5.1, played by all browsers (Chrome, Firefox) when the original audio is multichannel.
 	AudioAAC51
+	// AudioCopyAAC: AAC track copied as is in every browser (ticket #157), its ADTS framing (TS streams) rewritten
+	// for MP4 (aac_adtstoasc refuses any other codec, hence a mode of its own).
+	AudioCopyAAC
 )
 
 // String names the audio processing (Kinoria-Audio header, player label): aac, copy or surround.
 func (a AudioOut) String() string {
 	switch a {
-	case AudioCopy:
+	case AudioCopy, AudioCopyAAC:
 		return "copy"
 	case AudioSurround:
 		return "surround"
@@ -187,7 +190,7 @@ func (a AudioOut) String() string {
 // movflags: fragmented MP4 playable as a stream. Copied audio (AC3, E-AC3): header written after the first
 // fragment (delay_moov), as ffmpeg has to read the first frames to describe the track.
 func (a AudioOut) movflags() string {
-	if a == AudioCopy {
+	if a == AudioCopy || a == AudioCopyAAC {
 		return "frag_keyframe+empty_moov+delay_moov+default_base_moof"
 	}
 	return "frag_keyframe+empty_moov+default_base_moof"
@@ -197,6 +200,8 @@ func (a AudioOut) args() []string {
 	switch a {
 	case AudioCopy:
 		return []string{"-c:a", "copy"}
+	case AudioCopyAAC:
+		return []string{"-c:a", "copy", "-bsf:a", "aac_adtstoasc"}
 	case AudioSurround:
 		return []string{"-c:a", "eac3", "-ac", "6", "-b:a", "640k"}
 	case AudioAAC51:
