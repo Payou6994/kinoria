@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { admin, type ProviderSource, type ProviderSourceInput, type TestResult } from "../api";
 import { errorText, locale, t, tn } from "../i18n";
 import { useBackClose } from "../useBackClose";
+import { useFocusTrap } from "../useFocusTrap";
 
 /**
  * Sources (several providers, ticket #28; mock-up, "Sources"): the order is the preference; a movie or a
@@ -13,6 +14,8 @@ export function SourcesPanel() {
   const [editing, setEditing] = useState<ProviderSource | "new" | null>(null);
   const [confirm, setConfirm] = useState<ProviderSource | null>(null);
   useBackClose(confirm !== null, () => setConfirm(null));
+  const confirmBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(confirmBox, confirm !== null);
   const [error, setError] = useState<string>();
 
   const reload = () =>
@@ -106,7 +109,7 @@ export function SourcesPanel() {
         />
       )}
       {confirm && (
-        <div className="confirm" role="alertdialog" aria-label={t("Retirer la source")}>
+        <div ref={confirmBox} className="confirm" role="alertdialog" aria-modal="true" aria-label={t("Retirer la source")}>
           <p>{t("Retirer la source {name} ? Ses films et chaînes disparaissent du catalogue (sauf ceux qu'une autre source propose aussi).", { name: confirm.name })}</p>
           <div className="gate-actions">
             <button

@@ -44,7 +44,7 @@ export function Browse({ query }: { query: HomeQuery }) {
 
   return (
     <>
-      {error && <p className="error pad">{error}</p>}
+      {error && <p className="error pad" role="alert">{error}</p>}
       {!home && !error && (
         <>
           <div className="hero hero-skeleton" />

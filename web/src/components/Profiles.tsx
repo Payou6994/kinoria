@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Profile } from "../api";
 import { deviceLang, errorText, type Lang, LANGS, t } from "../i18n";
 import { Icon } from "../icons";
 import { setProfile, useProfile } from "../profile";
 import { useBackClose } from "../useBackClose";
+import { useFocusTrap } from "../useFocusTrap";
 
 export function Avatar({ profile, size = 32 }: { profile: Profile; size?: number }) {
   return (
@@ -75,6 +76,8 @@ export function ProfileGate() {
   const [editing, setEditing] = useState<Profile | null>(null);
   const [confirm, setConfirm] = useState(false);
   useBackClose(confirm, () => setConfirm(false));
+  const confirmBox = useRef<HTMLDivElement>(null);
+  useFocusTrap(confirmBox, confirm);
   const [name, setName] = useState("");
   const [lang, setLangChoice] = useState<Lang>(deviceLang());
   const [maxAge, setMaxAge] = useState(0);
@@ -198,7 +201,7 @@ export function ProfileGate() {
           </div>
         </form>
         {confirm && (
-          <div className="confirm" role="alertdialog" aria-label={t("Confirmer la suppression")}>
+          <div ref={confirmBox} className="confirm" role="alertdialog" aria-modal="true" aria-label={t("Confirmer la suppression")}>
             <p>{t("Supprimer le profil {name} ? Sa liste et son historique seront perdus.", { name: editing.name })}</p>
             <div className="gate-actions">
               <button className="btn btn-danger" onClick={() => remove(editing)}>

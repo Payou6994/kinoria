@@ -237,4 +237,5 @@ export const admin: Record<string, string> = {
   "Reality, Talk, News": "Reality, Talk, News",
   "Si le fournisseur a vraiment retiré ces titres, la prochaine synchronisation peut les supprimer.": "If the provider really removed these titles, the next sync can delete them.",
   "Supprimer quand même": "Delete anyway",
+  "Sauvegarde à restaurer": "Backup to restore",
 };
