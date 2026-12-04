@@ -49,6 +49,30 @@ type Group struct {
 
 // UpsertGroups saves titles grouped by identity key and their streams, and marks their presence (seen_at).
 func (s *Store) UpsertGroups(ctx context.Context, groups []Group, seen time.Time) error {
+	// Stored titles, read once before writing: an unchanged one is not rewritten (ticket #158: every title was
+	// rewritten at every sync, its large columns, episodes, sources and details, with it). Presence is tracked by the
+	// streams.
+	stored := map[string]Title{}
+	if len(groups) > 0 {
+		rows, err := s.db.QueryContext(ctx, `SELECT id, ident, source_id, name, year, description, genres, rating, poster, duration, tmdb_id
+FROM titles WHERE kind = ? AND ident <> ''`, groups[0].Title.Kind)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var t Title
+			if err := rows.Scan(&t.ID, &t.Ident, &t.SourceID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating, &t.Poster,
+				&t.Duration, &t.TMDBID); err != nil {
+				rows.Close()
+				return err
+			}
+			stored[t.Ident] = t
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -103,10 +127,14 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 		if added == 0 {
 			added = ts
 		}
-		var id int64
-		if err := title.QueryRowContext(ctx, t.Kind, t.SourceID, t.Ident, t.Name, t.Year, t.Description, t.Genres, t.Rating,
-			t.Poster, t.TMDBID, t.Duration, added, ts, searchFold(t.Name)).Scan(&id); err != nil {
-			return fmt.Errorf("titre %s %q : %w", t.Kind, t.Ident, err)
+		old, known := stored[t.Ident]
+		known = known && t.Kind == groups[0].Title.Kind // stored titles were read for the first group's type
+		id := old.ID
+		if !known || titleChanged(old, t) {
+			if err := title.QueryRowContext(ctx, t.Kind, t.SourceID, t.Ident, t.Name, t.Year, t.Description, t.Genres, t.Rating,
+				t.Poster, t.TMDBID, t.Duration, added, ts, searchFold(t.Name)).Scan(&id); err != nil {
+				return fmt.Errorf("titre %s %q : %w", t.Kind, t.Ident, err)
+			}
 		}
 		for _, st := range g.Streams {
 			if _, err := stream.ExecContext(ctx, t.Kind, st.Key, id, st.Name, st.Category, st.Container, st.Tags,
@@ -116,6 +144,15 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 		}
 	}
 	return tx.Commit()
+}
+
+// titleChanged tells whether the sync brings something new to a stored title, with the upsert's own rules (empty
+// or zero values from the source keep the stored ones).
+func titleChanged(old, t Title) bool {
+	return old.SourceID != t.SourceID || old.Name != t.Name || old.TMDBID != t.TMDBID ||
+		(t.Year > 0 && old.Year != t.Year) || (t.Description != "" && old.Description != t.Description) ||
+		(t.Genres != "" && old.Genres != t.Genres) || (t.Rating > 0 && old.Rating != t.Rating) ||
+		(t.Poster != "" && old.Poster != t.Poster) || (t.Duration > 0 && old.Duration != t.Duration)
 }
 
 // PurgeStreams deletes the streams of a type missing from the last full sync.
