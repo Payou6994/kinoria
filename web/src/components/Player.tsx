@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
 import { iosApp, nativePlayer, type NativeResult } from "../device";
 import { currentLang, errorText, t } from "../i18n";
@@ -394,8 +394,6 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     setUi(true);
     clearTimeout(hideTimer.current);
     // Controls stay visible while the audio menu is open.
-    // A button selected with the remote leaves more time before hiding the controls.
-    const onControl = !!(document.activeElement as HTMLElement | null)?.closest(".player-controls");
     hideTimer.current = window.setTimeout(
       () => {
         if (video.current?.paused || menuOpen.current) return;
@@ -403,9 +401,36 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         // Controls hidden: no button selected any more, arrows go back to seeking forward and back.
         if ((document.activeElement as HTMLElement | null)?.closest(".player-controls")) (document.activeElement as HTMLElement).blur();
       },
-      onControl ? 6000 : 3000,
+      4000, // mockup: the controls hide after 4 s of playback (ticket #160)
     );
   }, []);
+
+  // Touch screens (mockup, « Lecteur Kinoria »): a tap shows or hides the controls instead of pausing, a double tap on
+  // either side moves 10 s back or forward, like the native players (ticket #159).
+  const coarse = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
+  const tapTimer = useRef<number | undefined>(undefined);
+  const onVideoTap = (e: React.MouseEvent<HTMLVideoElement>) => {
+    if (!coarse) {
+      toggle();
+      return;
+    }
+    e.stopPropagation(); // the player's own click shows the controls
+    const x = e.clientX / window.innerWidth;
+    if (tapTimer.current !== undefined) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = undefined;
+      if (x < 0.4) seek(current - 10);
+      else if (x > 0.6) seek(current + 10);
+      poke();
+      return;
+    }
+    tapTimer.current = window.setTimeout(() => {
+      tapTimer.current = undefined;
+      if (ui && !video.current?.paused) setUi(false);
+      else poke();
+    }, 280);
+  };
+  useEffect(() => () => window.clearTimeout(tapTimer.current), []);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -632,8 +657,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           src={hls.url}
           autoPlay
           playsInline
-          onClick={toggle}
-          onDoubleClick={fullscreen}
+          onClick={onVideoTap}
+          onDoubleClick={coarse ? undefined : fullscreen}
           onPlay={() => {
             setPlaying(true);
             setBlocked(false);
