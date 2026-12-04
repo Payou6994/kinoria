@@ -63,6 +63,12 @@ export function Header({ user }: { user: User }) {
     navigate(to, { replace: path === "/recherche", keepScroll: path === "/recherche" });
   };
 
+  // Back (remote) or Escape closes the empty search field instead of leaving the page (seen on the TV, ticket #159).
+  useBackClose(open && q === "", () => {
+    setOpen(false);
+    input.current?.blur();
+  });
+
   return (
     // The whole bar forms one remote-navigation row: links, magnifier, search field, account.
     <header className={`topbar${solid ? " solid" : ""}`} data-nav-row>
