@@ -341,7 +341,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         titles.spacing = 2
         let title = UILabel()
         title.text = request.title.uppercased(with: uiLocale)
-        title.font = K.condensed(phone ? 20 : 26)
+        title.font = K.condensed(phone ? 20 : 26, .black)
         title.textColor = K.ivory
         title.lineBreakMode = .byTruncatingTail
         titles.addArrangedSubview(title)

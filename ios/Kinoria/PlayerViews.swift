@@ -14,9 +14,12 @@ enum K {
     static let dv = UIColor(red: 0xA9 / 255, green: 0x8B / 255, blue: 1, alpha: 1)
     static let audio = UIColor(red: 0x5F / 255, green: 0xD4 / 255, blue: 1, alpha: 1)
 
-    /// Condensed heavy capitals (rubrics, buttons, titles), like Archivo narrow in the mockup.
+    /// Condensed heavy capitals (rubrics, buttons, titles) in Archivo, the mockup's typeface, bundled (Kinoria/Fonts,
+    /// ticket #159): black at 70 % width for titles, extra bold at 75 % otherwise. The system's condensed font if it is
+    /// missing.
     static func condensed(_ size: CGFloat, _ weight: UIFont.Weight = .heavy) -> UIFont {
-        UIFont.systemFont(ofSize: size, weight: weight, width: .condensed)
+        let name = weight >= .black ? "Archivo-CondensedBlack" : "Archivo-CondensedExtraBold"
+        return UIFont(name: name, size: size) ?? UIFont.systemFont(ofSize: size, weight: weight, width: .condensed)
     }
 
     /// Colour of a quality pill (4K ivory, HDR yellow, Dolby Vision purple, immersive audio cyan).

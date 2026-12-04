@@ -204,6 +204,7 @@ class PlayerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.fonts(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         args = JSONObject(intent.getStringExtra(EXTRA_JSON) ?: "{}")
         val url = args.optString("url")
@@ -451,7 +452,7 @@ class PlayerActivity : Activity() {
         if (!live) {
             titles.addView(TextView(this).apply {
                 text = args.optString("title").uppercase(uiLocale)
-                typeface = Ui.condensed
+                typeface = Ui.condensedBlack
                 textSize = if (tv) 26f else 22f
                 setTextColor(Ui.ivory)
                 maxLines = 1
@@ -1016,7 +1017,7 @@ class PlayerActivity : Activity() {
                 maxLines = 1
             })
             programme = TextView(this@PlayerActivity).apply {
-                typeface = Ui.condensed
+                typeface = Ui.condensedBlack
                 textSize = if (tv) 26f else 20f
                 setTextColor(Ui.ivory)
                 maxLines = 1

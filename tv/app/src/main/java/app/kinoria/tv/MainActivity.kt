@@ -197,7 +197,7 @@ class MainActivity : Activity() {
     private val onVermillon = Color.parseColor("#140603")
     private val errorPink = Color.parseColor("#ff8fa3")
     private val line = Color.parseColor("#3df5f2e9")
-    private val narrow by lazy { Typeface.create("sans-serif-condensed", Typeface.BOLD) }
+    private val narrow by lazy { Ui.fonts(this); Ui.condensed }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

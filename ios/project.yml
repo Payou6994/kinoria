@@ -64,6 +64,10 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
         CFBundleDevelopmentRegion: fr
+        # Archivo (SIL Open Font License, Kinoria/Fonts): the mockup's condensed capitals in the native player.
+        UIAppFonts:
+          - Archivo-CondensedExtraBold.ttf
+          - Archivo-CondensedBlack.ttf
         CFBundleAllowMixedLocalizations: true
         # French default; English (and French) in Kinoria/<lang>.lproj/InfoPlist.strings.
         NSLocalNetworkUsageDescription: Kinoria se connecte à votre serveur Kinoria sur le réseau local.
