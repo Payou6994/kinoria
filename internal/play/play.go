@@ -134,6 +134,10 @@ type TranscodeOpts struct {
 	Audio         int      // index of the audio track (0: the first)
 	AudioOut      AudioOut // audio processing (stereo AAC by default)
 	FPS           float64  // frames per second of the movie (0: unknown), for a keyframe every 2 s
+	// SoftwareDecode: the source codec is decoded by ffmpeg (MPEG-2, VC-1, MPEG-4 Part 2…, ticket #157), then the
+	// pictures are uploaded to the GPU for scaling and encoding: the GPU decoder may not know these codecs, and its
+	// silent fallback to software would hand scale_vaapi pictures it cannot take.
+	SoftwareDecode bool
 }
 
 // rates: target bitrate, maximum bitrate and buffer of the H.264 encoder depending on the picture height. Generous: the
@@ -234,16 +238,23 @@ func (o TranscodeOpts) target() (int, int) {
 // TranscodeArgs builds the hardware transcoding ffmpeg command (VAAPI): HEVC decoding by the GPU,
 // conversion to 8-bit SDR, reduction to 1080p at most, H.264 encoding, stereo AAC audio, fragmented MP4.
 func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []string {
-	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
-		"-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi",
-		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
+	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin"}
+	if o.SoftwareDecode {
+		args = append(args, "-init_hw_device", "vaapi=va:"+device, "-filter_hw_device", "va")
+	} else {
+		args = append(args, "-hwaccel", "vaapi", "-hwaccel_device", device, "-hwaccel_output_format", "vaapi")
+	}
+	args = append(args, "-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
 		// No data for a minute (provider silent): ffmpeg gives up, the viewer gets an error and the connection is
 		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
-		"-rw_timeout", rwTimeout}
+		"-rw_timeout", rwTimeout)
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	var filters []string
+	if o.SoftwareDecode {
+		filters = append(filters, "format=nv12", "hwupload")
+	}
 	if o.HDR && o.Tonemap {
 		filters = append(filters, "tonemap_vaapi=format=nv12:t=bt709:m=bt709:p=bt709")
 	}

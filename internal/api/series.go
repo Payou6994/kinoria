@@ -360,11 +360,11 @@ func (s *Server) episodePlan(r *http.Request, ep *source.Episode) (play.Mode, er
 	if mode == play.Direct && r.URL.Query().Get("ac3") == "0" && tc.AudioCodec != "" && !browserAudio[tc.AudioCodec] {
 		mode = play.Remux
 	}
-	if r.URL.Query().Get("hevc") == "0" && tc.VideoCodec == "hevc" {
-		hw := s.hardware()
-		if !hw.Available {
-			return mode, errNoTranscode{hw.Message, hevcAdvice(r.UserAgent())}
-		}
+	transcode, err := s.videoPlan(r, tc.VideoCodec)
+	if err != nil {
+		return mode, err
+	}
+	if transcode {
 		mode = play.Transcode
 	}
 	return mode, nil
@@ -455,7 +455,8 @@ func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.T
 	w.Header().Set("Kinoria-Audio", out.String())
 	if mode == play.Transcode {
 		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, max(start, 0),
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, subsParam(r, t.ID, ep.ID))
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate),
+				SoftwareDecode: legacyVideo[tc.VideoCodec] != ""}, subsParam(r, t.ID, ep.ID))
 	}
 	setBitrate(w, tc.Bitrate)
 	return s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
