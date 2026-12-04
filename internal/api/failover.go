@@ -89,39 +89,66 @@ func started(w http.ResponseWriter) bool {
 // function that plays it, or the error to show.
 func (s *Server) failover(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, what, label string,
 	prepare func(r *http.Request) (source.Ref, func() error, error)) {
+	refused, err := runFailover(failoverSteps{
+		prepare: func() (int64, func() error, error) {
+			target, serve, err := prepare(r)
+			return refSource(target), serve, err
+		},
+		lease: func(sid int64) (func(), string, bool) { return s.tryLease(r, what, label, sid) },
+		next: func(tried map[int64]bool) bool {
+			alt, ok := s.alternative(r, t, src, tried)
+			if ok {
+				r = withSource(r, alt)
+			}
+			return ok
+		},
+		started: func() bool { return started(w) },
+	})
+	switch {
+	case refused != "":
+		http.Error(w, refused, http.StatusConflict)
+	case err != nil:
+		playError(w, err)
+	}
+}
+
+// failoverSteps: what the failover loop needs, separated from HTTP so it can be tested on its own.
+type failoverSteps struct {
+	prepare func() (sid int64, serve func() error, err error) // the stream at the source currently chosen
+	lease   func(sid int64) (release func(), msg string, busy bool)
+	next    func(tried map[int64]bool) bool // moves to another source not tried yet; false if there is none
+	started func() bool                     // the response has begun: no failover any more
+}
+
+// runFailover reserves and plays, moving to another source when the current one is busy (no free connection) or
+// refuses the stream before anything was sent. refused: the message of a reservation refused everywhere (HTTP 409);
+// err: the playback error otherwise.
+func runFailover(f failoverSteps) (refused string, err error) {
 	tried := map[int64]bool{}
 	for {
-		target, serve, err := prepare(r)
+		sid, serve, err := f.prepare()
 		if err != nil {
-			playError(w, err)
-			return
+			return "", err
 		}
-		sid := refSource(target)
-		release, msg, busy := s.tryLease(r, what, label, sid)
+		release, msg, busy := f.lease(sid)
 		if release == nil {
 			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
-				r = withSource(r, alt)
+			if busy && f.next(tried) {
 				continue
 			}
-			http.Error(w, msg, http.StatusConflict)
-			return
+			return msg, nil
 		}
 		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
 		err = func() error {
 			defer release()
 			return serve()
 		}()
-		if errors.Is(err, source.ErrBusy) && !started(w) {
+		if errors.Is(err, source.ErrBusy) && !f.started() {
 			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); ok {
-				r = withSource(r, alt)
+			if f.next(tried) {
 				continue
 			}
 		}
-		if err != nil {
-			playError(w, err)
-		}
-		return
+		return "", err
 	}
 }
