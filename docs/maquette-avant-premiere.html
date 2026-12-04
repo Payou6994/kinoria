@@ -92,9 +92,10 @@ body.tv .syn{font:500 1.12rem/1.5 var(--ft)}
 .row-h{margin:4px clamp(16px,3vw,36px) 0;font:800 1.05rem var(--ft);font-stretch:75%;text-transform:uppercase;letter-spacing:.02em;border-top:2px solid var(--fg);padding-top:10px}
 .row{display:flex;gap:clamp(8px,1.2vw,14px);padding:22px clamp(16px,3vw,36px) 30px;overflow-x:auto;scrollbar-width:none}
 .row{position:relative}
-.card{position:relative;flex:0 0 clamp(104px,14vw,164px);aspect-ratio:2/3;max-width:100%;border:0;padding:9px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;cursor:pointer;color:#fff;text-align:left;transition:transform .18s ease-out,box-shadow .18s ease-out}
-/* Titres en casse normale : les titres longs restent lisibles. */
-.card span{position:relative;font:800 .86rem/1.1 var(--ft);font-stretch:85%;text-shadow:0 1px 6px rgba(0,0,0,.85)}
+/* Vignettes 16:9 : image de fond du titre et son logo (TMDb), comme l'application (décision du 4 décembre 2026). */
+.card{position:relative;flex:0 0 clamp(168px,24vw,264px);aspect-ratio:16/9;max-width:100%;border:0;padding:9px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;cursor:pointer;color:#fff;text-align:left;transition:transform .18s ease-out,box-shadow .18s ease-out}
+/* Logo du titre en bas à gauche (ici simulé en capitales serrées) ; sans logo, le titre en casse normale. */
+.card span{position:relative;max-width:80%;font:900 1.05rem/1 var(--ft);font-stretch:70%;text-transform:uppercase;letter-spacing:-.01em;text-shadow:0 2px 10px rgba(0,0,0,.9)}
 .card::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.75))}
 /* Pastille discrète sur les vignettes (les couleurs par format restent sur la fiche et dans le lecteur). */
 .card em{position:relative;font:800 .62rem var(--ft);font-style:normal;letter-spacing:.08em;padding:2px 6px;background:rgba(7,7,8,.72);color:var(--fg);visibility:hidden}
@@ -138,7 +139,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .ph-th::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:55%;background:var(--ac)}
 .ph-t{font:800 .95rem/1.2 var(--ft);font-stretch:75%;text-transform:uppercase}
 .ph-s{font:500 .74rem var(--ft);color:var(--mu)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--s1);border-top:1px solid var(--line);padding:6px 4px 10px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);background:var(--s1);border-top:1px solid var(--line);padding:6px 4px 10px}
 .tab{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;font:700 .7rem var(--ft);letter-spacing:.04em;color:var(--mu)}
 .tab svg{width:22px;height:22px;fill:currentColor;position:relative}
 .tab span{position:relative}
@@ -371,7 +372,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
  <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6v-6h6v6h6V10.5z"/></symbol>
  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.05l4.25 4.24-1.42 1.42-4.24-4.25A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z"/></symbol>
  <symbol id="i-live" viewBox="0 0 24 24"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm4 14h8v2H8zM10 9v6l5-3z"/></symbol>
- <symbol id="i-list" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></symbol>
+ <symbol id="i-series" viewBox="0 0 24 24"><path d="M4 7h16v12H4V7ZM9 3l3 4 3-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><path d="M4 5h16v14H4V5ZM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4" fill="none" stroke="currentColor" stroke-width="2"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></symbol>
  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></symbol>
  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm1 16h-2v-2h2zm0-4h-2v-4h2z"/></symbol>
  <symbol id="i-left" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></symbol>
@@ -449,7 +450,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <button class="card c7" type="button" role="option"><em class="has">DV</em><span>Orage</span></button>
    </div>
    <p class="cap">Sous « Reprendre », une rangée par titre récemment regardé : « Parce que vous avez regardé Heat », même style que les autres rangées (recommandations TMDb limitées au catalogue, sans ce que le profil a déjà commencé).</p>
-   <p class="cap">Focus : cadre blanc 4 px, agrandissement de 10 %, voisines éteintes par une seule couche sombre, filet vermillon. Cliquez une vignette ou utilisez <kbd>←</kbd> <kbd>→</kbd>.</p>
+   <p class="cap">Vignettes 16:9 : image de fond du titre et son logo, pastille de qualité en haut à gauche ; « Reprendre » ajoute la barre de progression. Focus : cadre blanc 4 px, agrandissement de 10 %, voisines éteintes par une seule couche sombre, filet vermillon. Cliquez une vignette ou utilisez <kbd>←</kbd> <kbd>→</kbd>.</p>
   </div>
  </section>
 
@@ -463,10 +464,10 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    </div></div>
    <div class="phone">
     <div class="ph-row"><div class="ph-th"></div><div><div class="ph-t">Hélios</div><div class="ph-s">Reste 48 min</div></div></div>
-    <div class="tabs"><div class="tab on"><svg><use href="#i-home"/></svg><span>Accueil</span></div><div class="tab"><svg><use href="#i-search"/></svg><span>Recherche</span></div><div class="tab"><svg><use href="#i-live"/></svg><span>Direct</span></div><div class="tab"><svg><use href="#i-list"/></svg><span>Ma liste</span></div></div>
+    <div class="tabs"><div class="tab on"><svg><use href="#i-home"/></svg><span>Accueil</span></div><div class="tab"><svg><use href="#i-series"/></svg><span>Séries</span></div><div class="tab"><svg><use href="#i-film"/></svg><span>Films</span></div><div class="tab"><svg><use href="#i-live"/></svg><span>Direct</span></div><div class="tab"><svg><use href="#i-list"/></svg><span>Ma liste</span></div></div>
    </div>
   </div>
-  <p class="note">Le lecteur natif (TV, iPhone, Android) reprend ce bandeau : titre et pastilles de qualité, barre vermillon sur ivoire. Sur un téléphone, il passe en paysage plein écran ; un toucher affiche les commandes, le geste Retour le ferme. Détail de chaque état : section « Lecteur Kinoria » ci-dessous.</p>
+  <p class="note">Le lecteur natif (TV, iPhone, Android) reprend ce bandeau : titre et pastilles de qualité, barre vermillon sur ivoire. Sur un téléphone, il passe en paysage plein écran ; un toucher affiche les commandes, le geste Retour le ferme. Onglets du téléphone : Accueil, Séries, Films, Direct, Ma liste (comme la navigation du web et de la TV), l'onglet actif en bloc ivoire ; la recherche reste la loupe en haut à droite. Détail de chaque état : section « Lecteur Kinoria » ci-dessous.</p>
  </section>
 
  <section aria-labelledby="t-kp">
