@@ -33,7 +33,21 @@ object Ui {
     val qDv = Color.parseColor("#a98bff")
     val qAudio = Color.parseColor("#5fd4ff")
 
-    val condensed: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+    /**
+     * Condensed capitals in Archivo, the mockup's typeface (assets/fonts, SIL Open Font License, ticket #159): extra
+     * bold at 75 % width, black at 70 % for titles. The system's condensed font until fonts() has run, or if missing.
+     */
+    var condensed: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        private set
+    var condensedBlack: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        private set
+
+    /** Loads the bundled fonts once (activities' onCreate). */
+    fun fonts(context: Context) {
+        val assets = context.assets
+        runCatching { condensed = Typeface.createFromAsset(assets, "fonts/Archivo-CondensedExtraBold.ttf") }
+        runCatching { condensedBlack = Typeface.createFromAsset(assets, "fonts/Archivo-CondensedBlack.ttf") }
+    }
 
     /** Colour of a quality pill (4K ivory, HDR yellow, Dolby Vision purple, immersive audio cyan). */
     fun pillColor(q: String): Int = when {
