@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -31,7 +30,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -41,7 +39,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -49,14 +46,11 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -88,6 +82,9 @@ import kotlin.math.roundToInt
  * Parameters (JSON sent by the page): url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
  * audioLang, subtitleLang, lang; live: number, logoUrl, guideUrl. The position is saved every 15 s and on exit; the
  * result (end, error) goes back to the page, which offers « Réessayer » and the next episode.
+ *
+ * Files (ticket #161): TrackPanel (audio, subtitles, speed), TrackLabels (track names), LiveBanner (channel banner),
+ * PlaybackSetup (audio preference, buffer, error messages), PlayerUi (colours, fonts, track bar).
  */
 @OptIn(markerClass = [UnstableApi::class])
 class PlayerActivity : Activity() {
@@ -98,7 +95,6 @@ class PlayerActivity : Activity() {
     private lateinit var track: TrackBar
     private lateinit var time: TextView
     private lateinit var panel: FrameLayout
-    private lateinit var panelBody: LinearLayout
     private lateinit var spinner: ProgressBar
     private lateinit var status: TextView
     private lateinit var flash: TextView
@@ -156,8 +152,6 @@ class PlayerActivity : Activity() {
         }
         bump()
     }
-    /** Column focused again after a choice in the panel (C.TRACK_TYPE_AUDIO or C.TRACK_TYPE_TEXT). */
-    private var panelFocusType = C.TRACK_TYPE_AUDIO
 
     private val live by lazy { args.optBoolean("live") }
     /** Profile language sent by the page ("fr", "en"); the device language without it. */
@@ -165,6 +159,8 @@ class PlayerActivity : Activity() {
     private val uiLocale by lazy { if (french(lang)) Locale.FRENCH else Locale.ENGLISH }
 
     private fun t(fr: String, en: String) = tr(fr, en, lang)
+    private val labels by lazy { TrackLabels(uiLocale, lang) }
+    private val trackPanel by lazy { TrackPanel(this, tv, live, lang, uiLocale, labels) { player } }
     private val tv by lazy { isTelevision() }
     private val canPip by lazy {
         !tv && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -251,7 +247,7 @@ class PlayerActivity : Activity() {
             .build()
         // Preferred languages from the page (audio, subtitles), then the most faithful audio for the same language.
         val params = p.trackSelectionParameters.buildUpon()
-            .setPreferredAudioMimeTypes(*audioPreference(movie))
+            .setPreferredAudioMimeTypes(*audioPreference(this, movie))
         args.optString("audioLang").takeIf { it.isNotBlank() }?.let { params.setPreferredAudioLanguage(it) }
         args.optString("subtitleLang").takeIf { it.isNotBlank() && it != "off" }?.let { params.setPreferredTextLanguage(it) }
         p.trackSelectionParameters = params.build()
@@ -293,7 +289,7 @@ class PlayerActivity : Activity() {
 
             override fun onTracksChanged(tracks: Tracks) {
                 refreshChip()
-                if (panelOpen) fillPanel()
+                if (panelOpen) trackPanel.fill()
                 // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 // It stays on screen while the film is silent (it used to vanish after 6 s, ticket #159).
@@ -327,7 +323,7 @@ class PlayerActivity : Activity() {
                     }, 1500)
                     return
                 }
-                finishWith(JSONObject().put("error", describe(error)))
+                finishWith(JSONObject().put("error", describePlaybackError(error, tv, lang)))
             }
         })
         view.player = p
@@ -373,7 +369,7 @@ class PlayerActivity : Activity() {
         top = topBar()
         controls.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         if (live) {
-            val b = LiveBanner()
+            val b = LiveBanner(this, args, tv, lang, uiLocale, ::requestHeaders, handler) { done }
             banner = b
             controls.addView(b.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         } else {
@@ -384,7 +380,7 @@ class PlayerActivity : Activity() {
         }
         root.addView(controls, match())
 
-        panel = buildPanel()
+        panel = trackPanel.view
         root.addView(panel, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * if (tv) 0.56 else 0.7).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
 
         spinner = ProgressBar(this).apply {
@@ -664,7 +660,7 @@ class PlayerActivity : Activity() {
         c.text = if (f == null) {
             t("AUDIO ET SOUS-TITRES", "AUDIO AND SUBTITLES")
         } else {
-            listOfNotNull(langName(f.language), codecAndChannels(f).takeIf { it.isNotBlank() }).joinToString(" · ").uppercase(uiLocale)
+            listOfNotNull(labels.langName(f.language), labels.codecAndChannels(f).takeIf { it.isNotBlank() }).joinToString(" · ").uppercase(uiLocale)
         }
     }
 
@@ -735,29 +731,13 @@ class PlayerActivity : Activity() {
 
     private val hideFlash = Runnable { flash.visibility = View.GONE }
 
-    // ---- Audio and subtitles panel ------------------------------------------------------------------------------
-
-    private fun buildPanel(): FrameLayout {
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(247, 18, 18, 20))
-            visibility = View.GONE
-            isClickable = true // touches on the panel do not reach the picture
-        }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        panelBody = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            if (tv) setPadding(dp(28), dp(32), dp(28), dp(32)) else setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        scroll.addView(panelBody)
-        frame.addView(scroll, match())
-        return frame
-    }
+    // ---- Audio and subtitles panel (TrackPanel.kt) ---------------------------------------------------------------
 
     private fun openPanel() {
         if (live || player == null) return
         panelOpen = true
-        panelFocusType = C.TRACK_TYPE_AUDIO
-        fillPanel()
+        trackPanel.focusType = C.TRACK_TYPE_AUDIO
+        trackPanel.fill()
         panel.visibility = View.VISIBLE
         bottom?.visibility = View.GONE
         top.alpha = 0.35f
@@ -773,405 +753,6 @@ class PlayerActivity : Activity() {
         top.alpha = 1f
         top.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         showControls(focus = chip)
-    }
-
-    private fun column(title: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(TextView(this@PlayerActivity).apply {
-            text = title.uppercase(uiLocale)
-            textSize = 12f
-            letterSpacing = 0.16f
-            typeface = Ui.condensed
-            setTextColor(Ui.muted)
-            setPadding(dp(8), 0, 0, dp(6))
-        })
-    }
-
-    private fun panelItem(title: String, detail: String, active: Boolean, onClick: () -> Unit) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = Ui.button(this@PlayerActivity, if (active) Ui.ivory else Color.TRANSPARENT)
-        setPadding(dp(18), dp(12), dp(18), dp(12))
-        isFocusable = true
-        isClickable = true
-        isSelected = active
-        setOnClickListener { onClick() }
-        addView(TextView(this@PlayerActivity).apply {
-            text = title
-            textSize = 17f
-            typeface = Ui.condensed
-            setTextColor(if (active) Ui.bg else Ui.ivory)
-        })
-        if (detail.isNotBlank()) {
-            addView(TextView(this@PlayerActivity).apply {
-                text = detail
-                textSize = 13f
-                setTextColor(if (active) Color.parseColor("#55524a") else Ui.muted)
-            })
-        }
-    }
-
-    /** Fills the panel from the file's tracks: the choice in progress in a reversed block. */
-    private fun fillPanel() {
-        val p = player ?: return
-        panelBody.removeAllViews()
-        val groups = p.currentTracks.groups
-        var focus: View? = null
-
-        val audio = column(t("Audio", "Audio"))
-        var n = 0
-        for (g in groups.filter { it.type == C.TRACK_TYPE_AUDIO }) {
-            for (i in 0 until g.length) {
-                if (!g.isTrackSupported(i)) continue
-                n++
-                val f = g.getTrackFormat(i)
-                val on = g.isTrackSelected(i)
-                val item = panelItem(langName(f.language) ?: t("Piste $n", "Track $n"), audioDetail(f), on) {
-                    panelFocusType = C.TRACK_TYPE_AUDIO
-                    choose(g, i)
-                }
-                audio.addView(item)
-                if (on && panelFocusType == C.TRACK_TYPE_AUDIO) focus = item
-            }
-        }
-
-        val subs = column(t("Sous-titres", "Subtitles"))
-        val texts = groups.filter { it.type == C.TRACK_TYPE_TEXT }
-        val anyOn = texts.any { it.isSelected }
-        val off = panelItem(t("Désactivés", "Off"), "", !anyOn) {
-            panelFocusType = C.TRACK_TYPE_TEXT
-            subtitlesOff()
-        }
-        subs.addView(off)
-        if (!anyOn && panelFocusType == C.TRACK_TYPE_TEXT) focus = off
-        for (g in texts) {
-            for (i in 0 until g.length) {
-                if (!g.isTrackSupported(i)) continue
-                val f = g.getTrackFormat(i)
-                val on = g.isTrackSelected(i)
-                val item = panelItem(langName(f.language) ?: t("Sous-titres", "Subtitles"), subtitleDetail(f), on) {
-                    panelFocusType = C.TRACK_TYPE_TEXT
-                    choose(g, i)
-                }
-                subs.addView(item)
-                if (on && panelFocusType == C.TRACK_TYPE_TEXT) focus = item
-            }
-        }
-
-        val cols = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        cols.addView(audio, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        cols.addView(View(this), LinearLayout.LayoutParams(dp(20), 1))
-        cols.addView(subs, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        panelBody.addView(cols)
-
-        // Speed (#141): segmented row under the columns, the speed in use in a reversed block. Not for live TV.
-        if (live) {
-            if (tv) (focus ?: audio.getChildAt(1) ?: off).requestFocus()
-            return
-        }
-        val speed = column(t("Vitesse", "Speed")).apply { setPadding(0, dp(22), 0, 0) }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val fmt = java.text.NumberFormat.getInstance(uiLocale)
-        for (r in SPEEDS) {
-            val on = abs(p.playbackParameters.speed - r) < 0.01f
-            val b = TextView(this).apply {
-                text = fmt.format(r.toDouble()) + "×"
-                textSize = 15f
-                typeface = Ui.condensed
-                gravity = Gravity.CENTER
-                setTextColor(if (on) Ui.bg else Ui.ivory)
-                background = Ui.button(this@PlayerActivity, if (on) Ui.ivory else Color.TRANSPARENT, Color.argb(36, 245, 242, 233), 1)
-                setPadding(0, dp(12), 0, dp(12))
-                isFocusable = true
-                isClickable = true
-                setOnClickListener {
-                    panelFocusType = SPEED
-                    p.setPlaybackSpeed(r)
-                    fillPanel()
-                }
-            }
-            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (on && panelFocusType == SPEED) focus = b
-        }
-        speed.addView(row)
-        panelBody.addView(speed)
-        if (tv) (focus ?: audio.getChildAt(1) ?: off).requestFocus()
-    }
-
-    private fun choose(g: Tracks.Group, i: Int) {
-        val p = player ?: return
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(g.type, false)
-            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
-            .build()
-    }
-
-    private fun subtitlesOff() {
-        val p = player ?: return
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            .build()
-    }
-
-    /** Language in the profile language, capitalised (« Français », « English »); null if unknown. */
-    private fun langName(code: String?): String? {
-        if (code.isNullOrBlank() || code == "und" || code == "zxx") return null
-        val name = Locale.forLanguageTag(code).getDisplayLanguage(uiLocale)
-        return if (name.isBlank() || name.equals(code, ignoreCase = true)) code.uppercase(uiLocale)
-        else name.replaceFirstChar { it.titlecase(uiLocale) }
-    }
-
-    /** « TrueHD 7.1 », « E-AC3 Atmos 5.1 », « AAC Stéréo ». */
-    private fun codecAndChannels(f: Format): String {
-        val codec = when (f.sampleMimeType) {
-            MimeTypes.AUDIO_TRUEHD -> "TrueHD"
-            MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3 Atmos"
-            MimeTypes.AUDIO_E_AC3 -> "E-AC3"
-            MimeTypes.AUDIO_AC3 -> "AC3"
-            MimeTypes.AUDIO_DTS -> "DTS"
-            MimeTypes.AUDIO_DTS_HD -> "DTS-HD"
-            MimeTypes.AUDIO_DTS_EXPRESS -> "DTS Express"
-            MimeTypes.AUDIO_AAC -> "AAC"
-            MimeTypes.AUDIO_OPUS -> "Opus"
-            MimeTypes.AUDIO_FLAC -> "FLAC"
-            MimeTypes.AUDIO_MPEG -> "MP3"
-            MimeTypes.AUDIO_VORBIS -> "Vorbis"
-            MimeTypes.AUDIO_RAW -> "PCM"
-            else -> f.sampleMimeType?.substringAfter('/')?.uppercase(Locale.ROOT) ?: ""
-        }
-        val channels = when (f.channelCount) {
-            Format.NO_VALUE -> ""
-            1 -> "Mono"
-            2 -> t("Stéréo", "Stereo")
-            6 -> "5.1"
-            8 -> "7.1"
-            else -> "${f.channelCount} ch"
-        }
-        return listOf(codec, channels).filter { it.isNotBlank() }.joinToString(" ")
-    }
-
-    /** Codec and channels, and the track's own label (audio description…). */
-    private fun audioDetail(f: Format): String =
-        listOfNotNull(codecAndChannels(f).takeIf { it.isNotBlank() }, extraLabel(f)).joinToString(" · ")
-
-    /**
-     * What the track's label adds to its language (« SDH », « Commentaire »…): files often label their tracks with the
-     * language itself (« French [Forced] »), which the panel already shows.
-     */
-    private fun extraLabel(f: Format): String? {
-        var s = f.label ?: return null
-        val code = f.language
-        val names = mutableListOf("forced", "forcés", "forcé", "forces", "default")
-        if (!code.isNullOrBlank()) {
-            val loc = Locale.forLanguageTag(code)
-            names += listOf(loc.getDisplayLanguage(Locale.ENGLISH), loc.getDisplayLanguage(Locale.FRENCH), loc.getDisplayLanguage(loc), code)
-        }
-        for (n in names.filter { it.isNotBlank() }) s = s.replace(Regex("\\b" + Regex.escape(n) + "\\b", RegexOption.IGNORE_CASE), " ")
-        s = s.replace(Regex("[\\[\\]()|,;:·-]"), " ").replace(Regex("\\s+"), " ").trim()
-        return s.takeIf { it.isNotBlank() }
-    }
-
-    /** « forcés », « image (PGS) », and the track's own label. */
-    private fun subtitleDetail(f: Format): String {
-        val kind = listOfNotNull(f.sampleMimeType, f.codecs).joinToString(" ").lowercase(Locale.ROOT)
-        val image = when {
-            kind.contains("pgs") -> "image (PGS)"
-            kind.contains("vobsub") -> "image (VobSub)"
-            kind.contains("dvbsub") -> "image (DVB)"
-            else -> null
-        }
-        val forced = if ((f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0) t("forcés", "forced") else null
-        return listOfNotNull(extraLabel(f), forced, image).joinToString(" · ")
-    }
-
-    // ---- Live TV banner -----------------------------------------------------------------------------------------
-
-    /** Channel banner: logo, number and name, current programme and its progress, next one; refreshed every minute. */
-    private inner class LiveBanner {
-        val view: LinearLayout
-        private val logo: ImageView
-        private val initials: TextView
-        private val programme: TextView
-        private val bar: FrameLayout
-        private val barFill: View
-        private val times: TextView
-        private var nowStart = 0L
-        private var nowStop = 0L
-        private var nowTitle = args.optString("subtitle")
-        private var nextTitle = ""
-        private var nextStart = 0L
-        private val hm = SimpleDateFormat("HH:mm", Locale.ROOT)
-
-        init {
-            view = LinearLayout(this@PlayerActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.BOTTOM
-                background = Ui.shade(false)
-                if (tv) setPadding(dp(40), dp(80), dp(40), dp(32)) else setPadding(dp(16), dp(56), dp(16), dp(14))
-            }
-            val logoBox = FrameLayout(this@PlayerActivity).apply { setBackgroundColor(Ui.surface2) }
-            initials = TextView(this@PlayerActivity).apply {
-                text = initialsOf(args.optString("title"))
-                typeface = Ui.condensed
-                textSize = 20f
-                setTextColor(Ui.ivory)
-                gravity = Gravity.CENTER
-            }
-            logo = ImageView(this@PlayerActivity).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(8), dp(6), dp(8), dp(6))
-                visibility = View.GONE
-            }
-            logoBox.addView(initials, match())
-            logoBox.addView(logo, match())
-            view.addView(logoBox, LinearLayout.LayoutParams(dp(112), dp(64)))
-
-            val col = LinearLayout(this@PlayerActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(20), 0, dp(16), 0)
-            }
-            val number = args.optInt("number", 0)
-            col.addView(TextView(this@PlayerActivity).apply {
-                text = (if (number > 0) "$number · " else "") + args.optString("title").uppercase(uiLocale)
-                textSize = 12f
-                letterSpacing = 0.14f
-                typeface = Ui.condensed
-                setTextColor(Ui.muted)
-                maxLines = 1
-            })
-            programme = TextView(this@PlayerActivity).apply {
-                typeface = Ui.condensedBlack
-                textSize = if (tv) 26f else 20f
-                setTextColor(Ui.ivory)
-                maxLines = 1
-            }
-            col.addView(programme)
-            bar = FrameLayout(this@PlayerActivity).apply { setBackgroundColor(Color.argb(56, 255, 255, 255)) }
-            barFill = View(this@PlayerActivity).apply { setBackgroundColor(Ui.vermillon) }
-            bar.addView(barFill, FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
-            col.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(6)
-            })
-            times = TextView(this@PlayerActivity).apply {
-                textSize = 14f
-                setTextColor(Color.argb(191, 245, 242, 233))
-                maxLines = 1
-            }
-            col.addView(times)
-            view.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (tv) {
-                view.addView(TextView(this@PlayerActivity).apply {
-                    text = t("CH+ / CH−  chaîne\nOK  infos", "CH+ / CH−  channel\nOK  info")
-                    textSize = 12f
-                    gravity = Gravity.END
-                    setTextColor(Color.argb(179, 245, 242, 233))
-                })
-            }
-            refresh()
-        }
-
-        fun load() {
-            val logoUrl = args.optString("logoUrl")
-            val guideUrl = args.optString("guideUrl")
-            val headers = requestHeaders()
-            if (logoUrl.isNotBlank()) {
-                thread {
-                    try {
-                        val conn = URL(logoUrl).openConnection() as HttpURLConnection
-                        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
-                        conn.disconnect()
-                        if (bmp != null) {
-                            runOnUiThread {
-                                logo.setImageBitmap(bmp)
-                                logo.visibility = View.VISIBLE
-                                initials.visibility = View.GONE
-                            }
-                        }
-                    } catch (_: Exception) {
-                        // the initials stay
-                    }
-                }
-            }
-            if (guideUrl.isNotBlank()) fetchGuide(guideUrl, headers)
-        }
-
-        private fun fetchGuide(url: String, headers: Map<String, String>) {
-            thread {
-                try {
-                    val conn = URL(url).openConnection() as HttpURLConnection
-                    headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-                    conn.connectTimeout = 8000
-                    conn.readTimeout = 8000
-                    val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-                    conn.disconnect()
-                    val g = JSONObject(body)
-                    val now = g.optJSONObject("now")
-                    val next = g.optJSONObject("next")
-                    runOnUiThread {
-                        if (now != null) {
-                            nowTitle = now.optString("title")
-                            nowStart = parseTime(now.optString("start"))
-                            nowStop = parseTime(now.optString("stop"))
-                        }
-                        nextTitle = next?.optString("title") ?: ""
-                        nextStart = parseTime(next?.optString("start"))
-                        refresh()
-                    }
-                } catch (_: Exception) {
-                    // no guide: the channel name is enough
-                }
-                handler.postDelayed({ if (!done) fetchGuide(url, headers) }, 60_000)
-            }
-        }
-
-        fun refresh() {
-            programme.text = nowTitle.ifBlank { args.optString("title") }
-            val nowMs = System.currentTimeMillis()
-            if (nowStart > 0 && nowStop > nowStart) {
-                val f = ((nowMs - nowStart).toFloat() / (nowStop - nowStart)).coerceIn(0f, 1f)
-                bar.visibility = View.VISIBLE
-                bar.post {
-                    barFill.layoutParams = barFill.layoutParams.apply { width = (bar.width * f).toInt() }
-                }
-            } else {
-                bar.visibility = View.GONE
-            }
-            val parts = mutableListOf<String>()
-            if (nowStart > 0 && nowStop > 0) parts += "${hm.format(Date(nowStart))} – ${hm.format(Date(nowStop))}"
-            if (nextTitle.isNotBlank()) {
-                parts += if (nextStart > 0) {
-                    t("À suivre : $nextTitle, ${hm.format(Date(nextStart))}", "Up next: $nextTitle, ${hm.format(Date(nextStart))}")
-                } else {
-                    t("À suivre : $nextTitle", "Up next: $nextTitle")
-                }
-            }
-            times.text = parts.joinToString(" · ")
-            times.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
-        }
-    }
-
-    /** Channel initials when it has no logo (« TF1 FHD » → « TF1 »). */
-    private fun initialsOf(name: String): String {
-        val quality = Regex("^(HD|FHD|UHD|SD|4K|HEVC|H265)$", RegexOption.IGNORE_CASE)
-        val words = name.split(Regex("\\s+")).filter { w -> w.isNotBlank() && w.first().isLetterOrDigit() && !quality.matches(w) }
-        val s = words.take(3).joinToString("") { w -> if (w.all { it.isDigit() }) w else w.first().toString() }
-        return s.take(4).uppercase(Locale.ROOT).ifBlank { "TV" }
-    }
-
-    /** RFC 3339 date of the guide (« 2026-12-03T20:00:00+01:00 ») in milliseconds; 0 if absent. */
-    private fun parseTime(s: String?): Long {
-        if (s.isNullOrBlank()) return 0
-        var v = s.replace(Regex("\\.\\d+"), "")
-        v = if (v.endsWith("Z")) v.dropLast(1) + "+0000" else v.replace(Regex("([+-]\\d{2}):(\\d{2})$"), "$1$2")
-        return try {
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.ROOT).parse(v)?.time ?: 0
-        } catch (_: Exception) {
-            0
-        }
     }
 
     // ---- Status, frame rate, errors -----------------------------------------------------------------------------
@@ -1218,68 +799,9 @@ class PlayerActivity : Activity() {
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
     }
 
-    /**
-     * Preferred audio formats, most faithful first, built from what the output takes as is (ticket #157): a format the
-     * amplifier receives untouched (TrueHD, DTS-HD, E-AC3 Atmos…) comes first; formats that would be decoded and
-     * downmixed come after the lossy Dolby ones (E-AC3 Atmos to the soundbar beats TrueHD decoded to stereo).
-     */
-    @OptIn(UnstableApi::class)
-    private fun audioPreference(attributes: AudioAttributes): Array<String> {
-        val order = listOf(
-            MimeTypes.AUDIO_TRUEHD to C.ENCODING_DOLBY_TRUEHD, MimeTypes.AUDIO_DTS_HD to C.ENCODING_DTS_HD,
-            MimeTypes.AUDIO_E_AC3_JOC to C.ENCODING_E_AC3_JOC, MimeTypes.AUDIO_E_AC3 to C.ENCODING_E_AC3,
-            MimeTypes.AUDIO_DTS to C.ENCODING_DTS, MimeTypes.AUDIO_AC3 to C.ENCODING_AC3,
-        )
-        val caps = runCatching { AudioCapabilities.getCapabilities(this, attributes, null) }.getOrNull()
-        val passthrough = order.filter { caps?.supportsEncoding(it.second) == true }.map { it.first }
-        val decoded = listOf(
-            MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_DTS,
-            MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD,
-        ).filter { it !in passthrough }
-        return (passthrough + decoded).toTypedArray()
-    }
-
-    /** Buffer cap: 160 MB, or what the heap limit leaves after ~96 MB for the page and the player (at least 32 MB). */
-    private fun bufferBytes(): Int {
-        val room = Runtime.getRuntime().maxMemory() - 96L * 1024 * 1024
-        return room.coerceIn(32L * 1024 * 1024, 160L * 1024 * 1024).toInt()
-    }
-
     private fun restoreDisplayMode() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && modeSet) {
             window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
-        }
-    }
-
-    /** Readable message in the profile language: text returned by Kinoria (connection busy…), otherwise the player's cause. */
-    private fun describe(e: PlaybackException): String {
-        val cause = e.cause
-        if (cause is HttpDataSource.InvalidResponseCodeException) {
-            val body = String(cause.responseBody).trim()
-            return body.ifBlank { t("Erreur du serveur (HTTP ${cause.responseCode}).", "Server error (HTTP ${cause.responseCode}).") }
-        }
-        if (cause is HttpDataSource.HttpDataSourceException) return t("Le serveur Kinoria ne répond pas.", "The Kinoria server is not responding.")
-        return when (e.errorCode) {
-            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-                t(
-                    "${if (tv) "Cette TV" else "Cet appareil"} ne sait pas décoder l'image de ce fichier. Essayez une autre version du film.",
-                    "This ${if (tv) "TV" else "device"} cannot decode this file's picture. Try another version of the movie.",
-                )
-            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ->
-                t(
-                    "Le décodeur ${if (tv) "de la TV" else "de l'appareil"} n'a pas pu démarrer. Réessayez, ou choisissez une autre version.",
-                    "The ${if (tv) "TV" else "device"}'s decoder could not start. Try again, or choose another version.",
-                )
-            PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-                t("Le fichier du fournisseur est illisible ou incomplet.", "The provider's file is unreadable or incomplete.")
-            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                t("La connexion au serveur Kinoria a été perdue.", "The connection to the Kinoria server was lost.")
-            PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ->
-                t(
-                    "La sortie son ${if (tv) "de la TV" else "de l'appareil"} a refusé ce format. Essayez une autre piste son.",
-                    "The ${if (tv) "TV" else "device"}'s audio output refused this format. Try another audio track.",
-                )
-            else -> t("La lecture s'est arrêtée (${e.errorCodeName}).", "Playback stopped (${e.errorCodeName}).")
         }
     }
 
@@ -1552,10 +1074,6 @@ class PlayerActivity : Activity() {
     companion object {
         const val EXTRA_JSON = "json"
         const val EXTRA_RESULT = "result"
-        /** Playback speeds of the panel (mockup « Lecteur Kinoria »). */
-        private val SPEEDS = floatArrayOf(0.75f, 1f, 1.25f, 1.5f, 2f)
-        /** Panel row focused again after a speed choice. */
-        private const val SPEED = -1
         private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
     }
 }
