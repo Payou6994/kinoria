@@ -206,7 +206,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                 // load superseded by another one: nothing to report
             } catch {
                 guard let self else { return }
-                self.finish(error: self.t("Lecture impossible : \(error.localizedDescription)", "Cannot play: \(error.localizedDescription)"))
+                self.finish(error: self.describe(error))
             }
         }
         if !request.live {
@@ -224,6 +224,22 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         if !lang.isEmpty { out.append(lang) }
         for l in ["fr", "fre", "fra"] where !out.contains(l) { out.append(l) }
         return out
+    }
+
+    /// Readable reason for a failed start (ticket #159: the engine's raw message was shown as is), detail kept after it.
+    private func describe(_ error: Error) -> String {
+        if let u = error as? URLError {
+            switch u.code {
+            case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .timedOut:
+                return t("Le serveur Kinoria ne répond pas. Vérifiez le réseau, puis réessayez.",
+                         "The Kinoria server is not responding. Check the network, then try again.")
+            default:
+                break
+            }
+        }
+        let detail = error.localizedDescription
+        return t("Cet iPhone n'a pas pu lire ce fichier. Essayez une autre version. Détail : \(detail)",
+                 "This iPhone could not play this file. Try another version. Detail: \(detail)")
     }
 
     private func bind(_ engine: AetherEngine) {
@@ -245,7 +261,10 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                         self.finish(ended: true)
                     }
                 case .error(let message):
-                    self.finish(error: message.isEmpty ? self.t("La lecture s'est interrompue.", "Playback stopped.") : message)
+                    // The engine's own text is technical: a sentence first, its detail after (ticket #159).
+                    self.finish(error: message.isEmpty
+                        ? self.t("La lecture s'est interrompue.", "Playback stopped.")
+                        : self.t("La lecture s'est interrompue. Détail : \(message)", "Playback stopped. Detail: \(message)"))
                 case .paused:
                     if self.started, !self.request.live { self.showControls() }
                 case .playing:
@@ -259,8 +278,13 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in
                 switch phase {
-                case .loading, .rebuffering, .seeking, .stalled: self?.spinner.startAnimating()
-                default: self?.spinner.stopAnimating()
+                // The spinner takes the play button's place: both ivory at the centre, it was hidden behind it (ticket #159).
+                case .loading, .rebuffering, .seeking, .stalled:
+                    self?.spinner.startAnimating()
+                    self?.playButton?.alpha = 0
+                default:
+                    self?.spinner.stopAnimating()
+                    self?.playButton?.alpha = 1
                 }
             }
             .store(in: &bag)
