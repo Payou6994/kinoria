@@ -617,6 +617,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     /// Controls hidden after 4 s of playback (live banner: 5 s); they stay while paused.
     private func scheduleHide() {
         hideTimer?.invalidate()
+        // VoiceOver: the controls stay on screen, a hidden control could not be reached again (ticket #160).
+        if UIAccessibility.isVoiceOverRunning { return }
         hideTimer = Timer.scheduledTimer(withTimeInterval: request.live ? 5 : 4, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.started else { return }
