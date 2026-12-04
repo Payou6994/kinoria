@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { admin, type AdminStatus, type TestResult } from "../api";
 import { errorText, locale, t, tn } from "../i18n";
 import { navigate } from "../router";
-import { CategoriesPanel } from "./Admin";
+import { CategoriesPanel } from "./admin/Categories";
 
 /**
  * First-run wizard: provider (Xtream account), TMDb, categories, then first sync.
