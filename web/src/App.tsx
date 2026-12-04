@@ -24,6 +24,15 @@ const LivePlayer = lazy(() => import("./components/LivePlayer").then((m) => ({ d
 
 export default function App() {
   const session = useSession();
+  // Remote and keyboard navigation from the very first screen: sign-in, invitation and first run included (they
+  // were only reachable with a mouse before, ticket #159).
+  useEffect(
+    () =>
+      installKeyboardNav(() => {
+        if (location.pathname !== "/") history.back();
+      }),
+    [],
+  );
   if (session.state === "loading") return <div className="auth" />;
   if (session.state === "error") return <p className="error pad" role="alert">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
   if (session.state === "setup") return <SetupPage />;
@@ -81,14 +90,6 @@ function SignedIn({ user }: { user: User }) {
       })
       .catch(() => {});
   }, [profile]);
-
-  useEffect(
-    () =>
-      installKeyboardNav(() => {
-        if (location.pathname !== "/") history.back();
-      }),
-    [],
-  );
 
   if (user.isAdmin && (path === "/bienvenue" || (needsSetup && !path.startsWith("/admin")))) {
     return (
