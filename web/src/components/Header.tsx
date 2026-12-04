@@ -8,6 +8,7 @@ import { signOut } from "../session";
 import { Avatar } from "./Profiles";
 import { errorText, t } from "../i18n";
 import { useBackClose } from "../useBackClose";
+import { useFocusTrap } from "../useFocusTrap";
 
 /** Top bar links, labelled in the current language (called at render time). */
 const links = () =>
@@ -108,6 +109,7 @@ export function Header({ user }: { user: User }) {
             data-nav-item
             type="search"
             placeholder={t("Titres, genres…")}
+            aria-label={t("Rechercher")}
             value={q}
             onChange={(e) => onSearch(e.target.value)}
             onBlur={() => q === "" && setOpen(false)}
@@ -205,6 +207,8 @@ function AccountMenu({ user }: { user: User }) {
 /** Leaving a kids profile: account password (mock-up, "Profile and language"). */
 function KidsExit({ onDone }: { onDone: () => void }) {
   useBackClose(true, onDone);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const submit = async (e: React.FormEvent) => {
@@ -220,7 +224,7 @@ function KidsExit({ onDone }: { onDone: () => void }) {
     }
   };
   return (
-    <div className="confirm" role="dialog" aria-label={t("Quitter le profil enfant")}>
+    <div ref={box} className="confirm" role="dialog" aria-modal="true" aria-label={t("Quitter le profil enfant")}>
       <form className="gate-form" onSubmit={submit}>
         <span className="lab">{t("Quitter le profil enfant")}</span>
         <input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label={t("Mot de passe")} />

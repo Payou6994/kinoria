@@ -342,7 +342,7 @@ function Dashboard() {
     }
   };
 
-  if (!s) return <p className="muted">{t("Chargement…")}</p>;
+  if (!s) return <p className="muted" role="status">{t("Chargement…")}</p>;
   const phase = t("Lecture du catalogue du fournisseur");
   const enriched = s.enrich.total - s.enrich.pending;
   const [tvBefore, tvAfter] = around(
@@ -524,7 +524,7 @@ const languages = () =>
 function TestLine({ result }: { result?: TestResult | "pending" }) {
   if (!result) return null;
   if (result === "pending") return <p className="muted">{t("Test en cours…")}</p>;
-  return <p className={result.ok ? "success" : "error"}>{result.ok ? "✓ " : "✗ "}{result.message}</p>;
+  return <p className={result.ok ? "success" : "error"} role={result.ok ? "status" : "alert"}>{result.ok ? "✓ " : ""}{result.message}</p>;
 }
 
 function ServerSettingsPage() {
@@ -614,7 +614,7 @@ function ServerSettingsPage() {
     setTTest(await admin.testTmdb(tmdbKey).catch((e) => ({ ok: false, message: errorText(e) })));
   };
 
-  if (!saved) return <p className="muted">{t("Chargement…")}</p>;
+  if (!saved) return <p className="muted" role="status">{t("Chargement…")}</p>;
   const [tmdbBefore, tmdbAfter] = around(
     t("Résumés, genres, logos, distribution, bandes-annonces et Top 10. Clé gratuite sur {site}."),
     "site",
@@ -816,7 +816,7 @@ function BackupPanel() {
         )}
       </p>
       <div className="backup-restore">
-        <input type="file" accept=".db,application/octet-stream" onChange={(e) => (setFile(e.target.files?.[0] ?? null), setConfirm(false))} />
+        <input type="file" accept=".db,application/octet-stream" aria-label={t("Sauvegarde à restaurer")} onChange={(e) => (setFile(e.target.files?.[0] ?? null), setConfirm(false))} />
         {file && !confirm && (
           <button type="button" className="btn btn-more" onClick={() => setConfirm(true)}>
             {t("Restaurer {name}", { name: file.name })}

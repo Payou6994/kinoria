@@ -395,7 +395,8 @@ body { font-family: var(--ui); }
   border: 1px solid rgba(245, 242, 233, 0.16); border-radius: 0; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
 }
 .field input:focus, .field select:focus { border-color: var(--fg); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.18); }
-.field input::placeholder { color: #7d6f6e; }
+/* Placeholders in the muted ivory: #7d6f6e on the panels fell under the 4.5:1 contrast (ticket #160). */
+::placeholder { color: var(--muted); opacity: 1; }
 .btn-block { justify-content: center; width: 100%; padding: 0.85rem; margin-top: 0.4rem; }
 .success { color: var(--ok); }
 .error { color: var(--error); }
@@ -1073,3 +1074,10 @@ p.error::before, .player-error p::before {
 .state.er { color: var(--error); }
 .state button { margin-left: 6px; min-height: 30px; padding: 0 12px; border: 0; background: var(--fg); color: var(--bg); font: 800 0.72rem var(--ui); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 .state button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* Error messages keep their icon next to the pink (mockup, « États »: an error is never told by colour alone, ticket #160). */
+p.error::before, span.error::before, small.error::before {
+  content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 0.4em; vertical-align: -0.15em; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}

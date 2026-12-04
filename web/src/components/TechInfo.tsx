@@ -6,6 +6,7 @@ import { Icon } from "../icons";
 import { audioName, languageName, premiumAudio } from "../tracks";
 import { locale, t } from "../i18n";
 import { useBackClose } from "../useBackClose";
+import { useFocusTrap } from "../useFocusTrap";
 
 const codecNames: Record<string, string> = {
   h264: "H.264 (AVC)",
@@ -111,6 +112,8 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
     return () => document.removeEventListener("mousedown", outside);
   }, [open]);
   useBackClose(open, () => setOpen(false));
+  const panel = useRef<HTMLDivElement>(null);
+  useFocusTrap(panel, open);
 
   const rows: [string, string | undefined][] = tech
     ? [
@@ -147,12 +150,12 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
         <Icon name="more" size={22} />
       </button>
       {open && (
-        <div className="tech-panel" role="dialog" aria-label={t("Informations techniques")}>
+        <div ref={panel} className="tech-panel" role="dialog" aria-label={t("Informations techniques")}>
           <h3>{t("Informations techniques")}</h3>
           {state === "error" ? (
             <p className="muted">{t("Informations techniques indisponibles pour ce film.")}</p>
           ) : !tech ? (
-            <p className="muted">{t("Chargement…")}</p>
+            <p className="muted" role="status">{t("Chargement…")}</p>
           ) : (
             <dl className="facts">
               {rows

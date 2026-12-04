@@ -176,7 +176,7 @@ export function SetupWizard({ onDone }: { onDone: () => void }) {
 function SetupTest({ result }: { result?: TestResult | "pending" }) {
   if (!result) return null;
   if (result === "pending") return <p className="muted">{t("Vérification…")}</p>;
-  return <p className={result.ok ? "success" : "error"}>{result.ok ? "✓ " : "✗ "}{result.message}</p>;
+  return <p className={result.ok ? "success" : "error"} role={result.ok ? "status" : "alert"}>{result.ok ? "✓ " : ""}{result.message}</p>;
 }
 
 /** Last screen: the first sync, followed live. */

@@ -25,7 +25,7 @@ const LivePlayer = lazy(() => import("./components/LivePlayer").then((m) => ({ d
 export default function App() {
   const session = useSession();
   if (session.state === "loading") return <div className="auth" />;
-  if (session.state === "error") return <p className="error pad">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
+  if (session.state === "error") return <p className="error pad" role="alert">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
   if (session.state === "setup") return <SetupPage />;
   if (session.state === "login") {
     // Invitation link: account creation (no session).
