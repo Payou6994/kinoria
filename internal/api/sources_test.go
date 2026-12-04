@@ -192,3 +192,19 @@ func TestNoDolbyVisionScreen(t *testing.T) {
 		t.Fatalf("capsOf: %+v", c)
 	}
 }
+
+// At the same resolution and HDR, lossless audio goes before a slightly heavier version with lossy audio (#157).
+func TestLosslessBeforeBitrate(t *testing.T) {
+	remux := sourceView{ID: 1, res: 40, hdr: 2, Bitrate: 60000, sound: 8, lossless: true}
+	encode := sourceView{ID: 2, res: 40, hdr: 2, Bitrate: 70000, sound: 7}
+	if !better(remux, encode) || better(encode, remux) {
+		t.Fatal("lossless audio should rank first")
+	}
+	if !losslessAudio("dts", "DTS-HD MA") || losslessAudio("dts", "DTS") || losslessAudio("eac3", "Dolby Digital Plus + Dolby Atmos") {
+		t.Fatal("losslessAudio")
+	}
+	// Resolution and HDR still come first.
+	if better(sourceView{res: 25, lossless: true}, sourceView{res: 40}) {
+		t.Fatal("1080p lossless before 4K")
+	}
+}

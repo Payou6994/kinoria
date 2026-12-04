@@ -43,6 +43,7 @@ type sourceView struct {
 	codec                     string // video codec from the details ("hevc", "h264"), empty if unknown
 	dvProfile                 int    // Dolby Vision profile read from the file, 0 if unknown
 	off                       bool   // duration very different from the movie's: probably another movie or a cut version
+	lossless                  bool   // lossless audio (TrueHD, DTS-HD MA, DTS:X, PCM, FLAC)
 }
 
 // loadSources returns the versions of a movie with their technical details.
@@ -120,6 +121,18 @@ func audioName(codec, profile string) (string, int) {
 	return name, rank
 }
 
+// losslessAudio tells whether the audio keeps the studio master bit for bit.
+func losslessAudio(codec, profile string) bool {
+	p := strings.ToLower(profile)
+	switch codec {
+	case "truehd", "flac", "alac", "pcm_s16le", "pcm_s24le", "pcm_bluray":
+		return true
+	case "dts":
+		return strings.Contains(p, "ma") || strings.Contains(p, "dts:x") || strings.Contains(p, "dts-x")
+	}
+	return false
+}
+
 // channelsName: "7.1", "5.1", "stéréo"…
 func channelsName(n int) string {
 	switch {
@@ -180,6 +193,7 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	v.hdr = hdrRank(v.HDR)
 	var name string
 	name, v.sound = audioName(tc.AudioCodec, tc.AudioProfile)
+	v.lossless = losslessAudio(tc.AudioCodec, tc.AudioProfile)
 	v.channels = tc.Channels
 	v.Audio = strings.TrimSpace(name + " " + channelsName(tc.Channels))
 	v.Label = v.baseLabel()
@@ -224,8 +238,8 @@ func same(a, b sourceView) bool {
 	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.Bitrate, b.Bitrate)
 }
 
-// better tells whether a is more faithful than b: resolution, then HDR, then bitrate (gap over 5%), then audio.
-// A version whose duration does not match the movie goes after the others.
+// better tells whether a is more faithful than b: resolution, then HDR, then lossless audio, then bitrate (gap over
+// 5%), then audio. A version whose duration does not match the movie goes after the others.
 func better(a, b sourceView) bool {
 	if a.off != b.off {
 		return b.off
@@ -235,6 +249,11 @@ func better(a, b sourceView) bool {
 	}
 	if a.hdr != b.hdr {
 		return a.hdr > b.hdr
+	}
+	// Lossless audio before bitrate (ticket #157): a remux with TrueHD or DTS-HD MA beat by a slightly heavier
+	// encode with lossy audio lost the studio sound for a gain the picture rarely shows.
+	if a.lossless != b.lossless {
+		return a.lossless
 	}
 	if !closeBitrate(a.Bitrate, b.Bitrate) {
 		return a.Bitrate > b.Bitrate
