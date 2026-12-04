@@ -624,7 +624,7 @@ function ServerSettingsPage() {
         <div className="form-grid">
           <label className="field">
             <span>{t("Adresse du serveur")}</span>
-            <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder={"http://fournisseur.example:8080"} />
+            <input value={xUrl} onChange={(e) => setXUrl(e.target.value)} placeholder={t("http://fournisseur.example:8080")} />
           </label>
           <label className="field">
             <span>{t("Identifiant")}</span>
@@ -712,7 +712,7 @@ function ServerSettingsPage() {
         <div className="form-grid">
           <label className="field wide">
             <span>{t("Adresse d'un guide XMLTV (facultatif)")}</span>
-            <input value={guideUrl} onChange={(e) => setGuideUrl(e.target.value)} placeholder={"https://exemple.org/guide.xml.gz"} spellCheck={false} />
+            <input value={guideUrl} onChange={(e) => setGuideUrl(e.target.value)} placeholder={t("https://exemple.org/guide.xml.gz")} spellCheck={false} />
             <small className="muted">{t("Vide : guide du fournisseur. Un changement relit le guide à la synchronisation suivante.")}</small>
           </label>
         </div>
@@ -734,7 +734,7 @@ function ServerSettingsPage() {
           </label>
           <label className="field wide">
             <span>{t("Genres exclus (séparés par des virgules)")}</span>
-            <input value={genres} onChange={(e) => setGenres(e.target.value)} placeholder={"Reality, Talk, News"} />
+            <input value={genres} onChange={(e) => setGenres(e.target.value)} placeholder={t("Reality, Talk, News")} />
           </label>
           <label className="field wide">
             <span>{t("Étiquettes de version (une règle « motif=ÉTIQUETTE » par ligne)")}</span>
