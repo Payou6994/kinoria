@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Source } from "../api";
-import { nativePlayer } from "../device";
+import { nativeBest, nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
 import { locale, t } from "../i18n";
 
@@ -14,7 +14,7 @@ export function useSources(id: number, enabled: boolean): Source[] | null {
     api
       // Native player (TV, iOS): it plays everything, the most faithful version is offered first; a browser
       // announces what it can play.
-      .sources(id, nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"), ac.signal)
+      .sources(id, nativePlayer() ? nativeBest() : [capsParam(), hevcParam()].filter(Boolean).join("&"), ac.signal)
       .then((r) => setSources(r.sources))
       .catch(() => !ac.signal.aborted && setSources([]));
     return () => ac.abort();

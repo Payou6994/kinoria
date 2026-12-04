@@ -7,14 +7,17 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.media.MediaCodecList
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -34,6 +37,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.media3.common.MimeTypes
 import org.json.JSONObject
 
 /**
@@ -361,6 +365,21 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         /** « Changer de serveur » (the page's account menu): back to the setup screen. */
+        /**
+         * Can this device show Dolby Vision (ticket #157)? The screen must declare it and a Dolby Vision decoder must
+         * exist; otherwise the page asks for a version with an HDR10 base rather than Dolby Vision profile 5.
+         */
+        @JavascriptInterface
+        fun dolbyVision(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+            @Suppress("DEPRECATION")
+            val types = windowManager.defaultDisplay?.hdrCapabilities?.supportedHdrTypes ?: return false
+            if (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in types) return false
+            return MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.any { info ->
+                !info.isEncoder && info.supportedTypes.any { it.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true) }
+            }
+        }
+
         @JavascriptInterface
         fun changeServer() {
             runOnUiThread { showSetup(null) }

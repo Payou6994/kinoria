@@ -63,7 +63,7 @@ func mergeFileTech(tc source.Tech, f play.FileInfo, container string) source.Tec
 	if tc.Container == "" {
 		tc.Container = container
 	}
-	tc.VideoCodec, tc.HDR = f.VideoCodec, f.HDR
+	tc.VideoCodec, tc.HDR, tc.DVProfile = f.VideoCodec, f.HDR, f.DVProfile
 	if f.Width > 0 && f.Height > 0 {
 		tc.Width, tc.Height = f.Width, f.Height
 	}

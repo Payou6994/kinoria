@@ -141,6 +141,9 @@ type Tech struct {
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
 	HDR        string `json:"hdr,omitempty"`
+	// DVProfile: Dolby Vision profile read from the file (5: Dolby Vision only; 7, 8: HDR10 or HLG base layer that
+	// any HDR screen shows). 0 if unknown.
+	DVProfile  int    `json:"dvProfile,omitempty"`
 	FrameRate  string `json:"frameRate,omitempty"`
 	AudioCodec string `json:"audioCodec,omitempty"`
 	// AudioProfile: audio profile reported by the source ("DTS-HD MA", "Dolby TrueHD + Dolby Atmos"…).

@@ -47,6 +47,17 @@ export function nativePlayer(): NativeBridge | undefined {
 }
 
 /**
+ * Version query of the native players (ticket #157): the best version (best=1), except Dolby Vision profile 5 when the
+ * application says its screen cannot show Dolby Vision (dv=0). Applications too old to tell keep best=1 alone.
+ */
+export function nativeBest(): string {
+  const w = window as unknown as { KinoriaTV?: { dolbyVision?: unknown }; KinoriaApp?: { dolbyVision?: unknown } };
+  const b = tvApp ? w.KinoriaTV : phoneApp ? w.KinoriaApp : undefined;
+  const dv = typeof b?.dolbyVision === "function" ? (b.dolbyVision as () => unknown).call(b) : b?.dolbyVision;
+  return dv === false ? "best=1&dv=0" : "best=1";
+}
+
+/**
  * Trailer in the Kinoria TV application: opened in the TV's YouTube application (application versions
  * that support it). undefined outside the application, or if it is too old.
  */

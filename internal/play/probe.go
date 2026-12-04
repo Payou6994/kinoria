@@ -14,6 +14,7 @@ type FileInfo struct {
 	Width      int
 	Height     int
 	HDR        string // "Dolby Vision", "HDR10", "HLG" or empty (SDR)
+	DVProfile  int    // Dolby Vision profile (5, 7, 8…), 0 without Dolby Vision or if unknown
 	Duration   int    // seconds
 	Tracks     []Track
 }
@@ -21,6 +22,7 @@ type FileInfo struct {
 var (
 	videoStream = regexp.MustCompile(`^\s*Stream #0:\d+(?:\[[^\]]*\])?(?:\([a-zA-Z]{2,3}\))?(?:\[[^\]]*\])?: Video: ([^,\s]+)(.*)$`)
 	videoDims   = regexp.MustCompile(`, (\d{3,5})x(\d{3,5})`)
+	dvProfileRe = regexp.MustCompile(`profile: (\d+)`)
 )
 
 // parseFile reads ffmpeg's description of the inputs ("info" level): first video that is not a cover art,
@@ -53,6 +55,9 @@ func parseFile(stderr string) FileInfo {
 		}
 		if inVideo && strings.Contains(line, "DOVI configuration record") {
 			f.HDR = "Dolby Vision"
+			if m := dvProfileRe.FindStringSubmatch(line); m != nil {
+				f.DVProfile, _ = strconv.Atoi(m[1])
+			}
 		}
 	}
 	return f
