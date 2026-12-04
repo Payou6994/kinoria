@@ -101,6 +101,16 @@ func TestRefreshQualityAndFilter(t *testing.T) {
 	if err != nil || len(q) != 3 || q[0] != (Count{"4k", 1}) {
 		t.Fatalf("qualities: %+v %v", q, err)
 	}
+	// A title that lost its qualities is cleared by the next full refresh (only it is rewritten, ticket #158).
+	if err := st.SetTech(ctx, 1, "sd"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RefreshQuality(ctx, 0, fn); err != nil {
+		t.Fatal(err)
+	}
+	if _, total, _ := st.Page(ctx, Filter{Kind: "movie", Quality: "dv"}, "name", 10, 0); total != 0 {
+		t.Fatalf("lost quality still filtered: %d", total)
+	}
 }
 
 // Provider poster: never its address in the JSON, Kinoria's relay instead; TMDb poster as is.

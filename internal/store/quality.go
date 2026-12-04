@@ -64,13 +64,37 @@ func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFun
 		return err
 	}
 
+	// Full refresh: titles that lost every quality are cleared one by one. Clearing them all first rewrote every
+	// title twice after each sync (ticket #158); only real changes are written now.
+	var cleared []int64
+	if titleID == 0 {
+		rows, err := s.db.QueryContext(ctx, `SELECT id FROM titles WHERE quality <> ''`)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			if len(found[id]) == 0 {
+				cleared = append(cleared, id)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // no effect after Commit
-	if titleID == 0 {
-		if _, err := tx.ExecContext(ctx, `UPDATE titles SET quality = '' WHERE quality <> ''`); err != nil {
+	for _, id := range cleared {
+		if _, err := tx.ExecContext(ctx, `UPDATE titles SET quality = '' WHERE id = ?`, id); err != nil {
 			return err
 		}
 	}
