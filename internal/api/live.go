@@ -142,12 +142,13 @@ func (s *Server) channelLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.relayImage(w, r, src, c.Logo)
+	s.relayImage(w, r, src, c.Logo, logoWidth)
 }
 
 // relayImage serves an image from the provider or a third-party site (channel logo, poster) without giving its
-// address to the browser: kept in memory, refused if it is not an image or if it is too large.
-func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.Source, u string) {
+// address to the browser: kept in memory, refused if it is not an image or if it is too large. width > 0: reduced
+// to that width once, before being kept (shrinkImage).
+func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.Source, u string, width int) {
 	if e, ok := s.logos.get(u); ok {
 		if e.data == nil {
 			http.Error(w, "image indisponible", http.StatusBadGateway)
@@ -173,6 +174,9 @@ func (s *Server) relayImage(w http.ResponseWriter, r *http.Request, src source.S
 		http.Error(w, "image indisponible", http.StatusBadGateway)
 		return
 	}
+	if width > 0 {
+		data, ct = shrinkImage(data, ct, width)
+	}
 	s.logos.put(u, logoEntry{ct: ct, data: data})
 	imageHeaders(w, ct)
 	_, _ = w.Write(data)
@@ -189,7 +193,7 @@ func (s *Server) poster(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.relayImage(w, r, src, t.ProviderPoster)
+	s.relayImage(w, r, src, t.ProviderPoster, 0)
 }
 
 // Channel logos kept in memory: they come from third-party sites, and each device requests hundreds of them.
