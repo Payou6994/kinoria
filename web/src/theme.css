@@ -1086,3 +1086,9 @@ p.error::before, span.error::before, small.error::before {
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+
+/* Focus: the white « spotlight » everywhere (mockup), the vermilion being reserved for flat areas (ticket #159). */
+.icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
+.live-cat:focus-visible, .live-fav:focus-visible, .guide-bar .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.season-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.episode:focus-visible { background: rgba(245, 242, 233, 0.08); outline: 3px solid var(--focus); outline-offset: -3px; box-shadow: none; }
