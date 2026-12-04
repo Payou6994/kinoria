@@ -152,6 +152,20 @@ func TestGroupedSyncAndSafeguards(t *testing.T) {
 	if again := findTitle(t, st, "Film 1"); again.ID != first.ID {
 		t.Fatalf("title id changed: %d → %d", first.ID, again.ID)
 	}
+
+	// Mass disappearance confirmed by the administrator (ticket #156): suspended, then deleted by the next sync only.
+	time.Sleep(1100 * time.Millisecond)
+	src.movies = saved[:51]
+	sy.Run(ctx)
+	if n := countTitles(t, st); n != 140 || !sy.Status().PurgeHeld {
+		t.Fatalf("before confirmation: %d titles, held %v", n, sy.Status().PurgeHeld)
+	}
+	sy.ConfirmPurge()
+	time.Sleep(1100 * time.Millisecond)
+	sy.Run(ctx)
+	if n := countTitles(t, st); n != 51 || sy.Status().PurgeHeld {
+		t.Fatalf("after confirmation: %d titles, held %v", n, sy.Status().PurgeHeld)
+	}
 }
 
 func countTitles(t *testing.T, st *store.Store) int {

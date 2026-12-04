@@ -341,6 +341,13 @@ paths:
       tags: [Administration]
       operationId: adminSync
       summary: Start a sync
+      parameters:
+        - name: purge
+          in: query
+          description: "1: confirm the deletion the previous sync suspended (more than a fifth of a source's catalogue gone at once)."
+          schema:
+            type: string
+            enum: ["1"]
       responses:
         "202":
           description: Sync requested.
