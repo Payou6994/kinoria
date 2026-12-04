@@ -6,6 +6,8 @@ options:
   deploymentTarget:
     iOS: "18.0" # AetherEngine (native player) requires iOS 18
   createIntermediateGroups: true
+  # Interface languages: system texts (permission prompts) translated in Kinoria/<lang>.lproj/InfoPlist.strings.
+  developmentLanguage: fr
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -61,4 +63,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
+        CFBundleDevelopmentRegion: fr
+        CFBundleAllowMixedLocalizations: true
+        # French default; English (and French) in Kinoria/<lang>.lproj/InfoPlist.strings.
         NSLocalNetworkUsageDescription: Kinoria se connecte à votre serveur Kinoria sur le réseau local.

@@ -1,0 +1,2 @@
+/* Local network permission prompt (ticket #160). */
+"NSLocalNetworkUsageDescription" = "Kinoria connects to your Kinoria server on the local network.";
