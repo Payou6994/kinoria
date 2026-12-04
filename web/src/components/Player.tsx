@@ -673,7 +673,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             started.current = true;
             setWaiting(false);
           }}
-          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+          // Re-rendered once per displayed second instead of four times a second (ticket #158: the whole player was
+          // redrawn on every timeupdate); the position used by seeks and saves lags by less than a second.
+          onTimeUpdate={(e) => {
+            const t = e.currentTarget.currentTime;
+            setTime((prev) => (Math.floor(prev) === Math.floor(t) ? prev : t));
+          }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             v.defaultPlaybackRate = rate;
