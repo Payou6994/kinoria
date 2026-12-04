@@ -958,7 +958,7 @@ export function CategoriesPanel({
                   <span className="muted">
                     {t("{kept} / {total} catégories", { kept, total: list.length })}
                     {showCounts && " · "}
-                    {showCounts && (tab === "live" ? t("{n} chaînes", { n: num(titles) }) : t("{n} titres", { n: num(titles) }))}
+                    {showCounts && (tab === "live" ? tn(titles, "{n} chaîne", "{n} chaînes") : tn(titles, "{n} titre", "{n} titres"))}
                   </span>
                 </button>
                 <button
