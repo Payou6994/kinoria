@@ -272,6 +272,8 @@ export interface AdminStatus {
     excluded: number;
     error?: string;
     warnings?: string[];
+    /** A deletion was suspended (provider outage suspected): the administrator may confirm it. */
+    purgeHeld?: boolean;
   };
   trending: { at?: string; error?: string };
   enrich: { running: boolean; total: number; pending: number };
@@ -399,7 +401,8 @@ export const auth = {
 
 export const admin = {
   status: () => get<AdminStatus>("/api/admin/status"),
-  sync: () => send("POST", "/api/admin/sync"),
+  /** purge: confirm the deletion the previous sync suspended. */
+  sync: (purge = false) => send("POST", purge ? "/api/admin/sync?purge=1" : "/api/admin/sync"),
   settings: () => get<ServerSettings>("/api/admin/settings"),
   saveSettings: (s: SettingsInput) => json<ServerSettings>(send("PUT", "/api/admin/settings", s)),
   testTmdb: (key: string) => json<TestResult>(send("POST", "/api/admin/test/tmdb", { key })),

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kinoria/internal/source"
@@ -41,6 +42,27 @@ type Syncer struct {
 	mu      sync.Mutex
 	running bool
 	last    Status
+	// confirmed: the administrator confirmed the deletion that the previous sync suspended; it applies to the next
+	// sync only (forced, during that sync).
+	confirmed atomic.Bool
+	forced    bool
+}
+
+// ConfirmPurge lets the next sync delete what disappeared at the provider, even beyond maxPurgeShare (the
+// administrator's « Supprimer quand même », ticket #156).
+func (s *Syncer) ConfirmPurge() { s.confirmed.Store(true) }
+
+// holdPurge tells whether the deletion of stale out of total is suspended (provider outage suspected).
+func (s *Syncer) holdPurge(total, stale int, res *Status) bool {
+	if total < 100 || float64(stale) <= maxPurgeShare*float64(total) {
+		return false
+	}
+	if s.forced {
+		slog.Warn("sync: large deletion confirmed by the administrator", "missing", stale, "total", total)
+		return false
+	}
+	res.PurgeHeld = true
+	return true
 }
 
 type Status struct {
@@ -54,7 +76,8 @@ type Status struct {
 	Programmes int       `json:"programmes"`
 	Excluded   int       `json:"excluded"`
 	Error      string    `json:"error,omitempty"`
-	Warnings   []string  `json:"warnings,omitempty"` // sync finished with caution (nothing deleted…)
+	Warnings   []string  `json:"warnings,omitempty"`  // sync finished with caution (nothing deleted…)
+	PurgeHeld  bool      `json:"purgeHeld,omitempty"` // a deletion was suspended: the administrator may confirm it
 }
 
 func NewSyncer(st *store.Store, source Source) *Syncer {
@@ -89,6 +112,7 @@ func (s *Syncer) Run(ctx context.Context) bool {
 	s.last = Status{Started: time.Now()}
 	s.mu.Unlock()
 
+	s.forced = s.confirmed.Swap(false)
 	res := s.last
 	err := s.run(ctx, &res)
 	res.Finished = time.Now()
@@ -223,7 +247,7 @@ func (s *Syncer) purge(ctx context.Context, kind string, sid int64, start time.T
 	if err != nil {
 		return err
 	}
-	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
+	if s.holdPurge(total, stale, res) {
 		slog.Warn("sync: too many titles disappeared at once, deletion suspended", "source", sid, "type", kind, "missing", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d %s sur %d ont disparu chez le fournisseur : suppression suspendue par prudence",
 			stale, kindLabel(kind), total))
@@ -491,7 +515,7 @@ func (s *Syncer) syncChannels(ctx context.Context, sid int64, src source.Live, o
 	if err != nil {
 		return err
 	}
-	if total >= 100 && float64(stale) > maxPurgeShare*float64(total) {
+	if s.holdPurge(total, stale, res) {
 		slog.Warn("sync: too many channels disappeared at once, deletion suspended", "missing", stale, "total", total)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("%d chaînes sur %d ont disparu chez le fournisseur : suppression suspendue par prudence", stale, total))
 	} else if _, err := s.st.PurgeSourceChannels(ctx, lo, hi, start); err != nil {

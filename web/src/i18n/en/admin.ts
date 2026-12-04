@@ -235,4 +235,6 @@ export const admin: Record<string, string> = {
   "Aucune coupure du fournisseur depuis le démarrage du serveur.": "No provider cut since the server started.",
   "https://exemple.org/guide.xml.gz": "https://example.org/guide.xml.gz",
   "Reality, Talk, News": "Reality, Talk, News",
+  "Si le fournisseur a vraiment retiré ces titres, la prochaine synchronisation peut les supprimer.": "If the provider really removed these titles, the next sync can delete them.",
+  "Supprimer quand même": "Delete anyway",
 };

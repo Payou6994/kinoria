@@ -331,10 +331,10 @@ function Dashboard() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const sync = async () => {
+  const sync = async (purge = false) => {
     setMsg(undefined);
     try {
-      await admin.sync();
+      await admin.sync(purge);
       setMsg(t("Synchronisation lancée."));
       setTimeout(load, 800);
     } catch (e) {
@@ -452,7 +452,7 @@ function Dashboard() {
       <div className="panel">
         <div className="panel-head">
           <h3>{t("Synchronisation")}</h3>
-          <button className="btn btn-play" onClick={sync} disabled={s.sync.running || !s.sourceReady}>
+          <button className="btn btn-play" onClick={() => void sync()} disabled={s.sync.running || !s.sourceReady}>
             {t("Synchroniser maintenant")}
           </button>
         </div>
@@ -492,6 +492,17 @@ function Dashboard() {
             {w}
           </p>
         ))}
+        {s.sync.purgeHeld && !s.sync.running && (
+          <div className="state er" role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z" />
+            </svg>
+            {t("Si le fournisseur a vraiment retiré ces titres, la prochaine synchronisation peut les supprimer.")}
+            <button type="button" onClick={() => void sync(true)}>
+              {t("Supprimer quand même")}
+            </button>
+          </div>
+        )}
         {msg && <p className="muted">{msg}</p>}
       </div>
     </>

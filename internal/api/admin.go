@@ -287,6 +287,10 @@ func (s *Server) adminSync(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "une synchronisation est déjà en cours", http.StatusConflict)
 		return
 	}
+	// ?purge=1: « Supprimer quand même », the deletion the previous sync suspended is confirmed for the next one.
+	if r.URL.Query().Get("purge") == "1" {
+		s.app.Syncer.ConfirmPurge()
+	}
 	s.app.WakeSync()
 	w.WriteHeader(http.StatusAccepted)
 }
