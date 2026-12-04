@@ -15,16 +15,25 @@ export const PreviewContext = createContext<PreviewApi>({ show: () => {} });
 
 const HOVER_DELAY = 450;
 
-/** Tile visual: backdrop (or poster), logo or title, "New" badge. */
-export function CardArt({ title }: { title: Title }) {
+/** Width of a tile on screen (six to two per row, see .grid in theme.css), for the browser's choice of image size. */
+const TILE_SIZES = "(max-width: 600px) 48vw, (max-width: 1099px) 25vw, 17vw";
+
+/**
+ * Tile visual: backdrop (or poster), logo or title, "New" badge. The backdrop comes in two sizes (ticket #158): small
+ * tiles and 1x screens take the 300 px image instead of the 780 px one. sizes: width of the visual on screen.
+ */
+export function CardArt({ title, sizes = TILE_SIZES }: { title: Title; sizes?: string }) {
   const [broken, setBroken] = useState(false);
   const [logoBroken, setLogoBroken] = useState(false);
   const src = img(title.backdrop, "w780") ?? img(title.poster, "w500");
+  const srcSet = title.backdrop ? `${img(title.backdrop, "w300")} 300w, ${src} 780w` : undefined;
   return (
     <>
       {src && !broken ? (
         <img
           src={src}
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           alt=""
           loading="lazy"
           className={`fade${title.backdrop ? "" : " is-poster"}`}

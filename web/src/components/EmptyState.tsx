@@ -1,3 +1,4 @@
+import { errorText, t } from "../i18n";
 import { Icon } from "../icons";
 
 /** Empty-state action: a button, selectable with the remote. */
@@ -42,5 +43,21 @@ export function EmptyState({
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * A page that could not load (server unreachable, slow network…, ticket #159): the error state of the mockup with
+ * « Réessayer », instead of a blank page, a raw message or an endless « Chargement… ». back: second action.
+ */
+export function LoadError({ kicker, error, onRetry, back }: { kicker: string; error: unknown; onRetry: () => void; back?: EmptyAction }) {
+  return (
+    <EmptyState
+      error
+      kicker={kicker}
+      title={t("Le chargement n'a pas abouti")}
+      text={errorText(error)}
+      actions={[{ label: t("Réessayer"), onClick: onRetry, primary: true }, ...(back ? [back] : [])]}
+    />
   );
 }

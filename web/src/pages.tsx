@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type BrowseQuery, type Facet, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
 import { languageName } from "./tracks";
 import { Card, ResumeCard } from "./components/Card";
-import { EmptyState } from "./components/EmptyState";
+import { EmptyState, LoadError } from "./components/EmptyState";
 import { appVersion, nativePlayer } from "./device";
 import { Hero } from "./components/Hero";
 import { Row, RowSkeleton } from "./components/Row";
@@ -10,7 +10,7 @@ import { useMyList } from "./mylist";
 import { useProfile } from "./profile";
 import { useWatched } from "./watched";
 import { navigate } from "./router";
-import { errorText, locale, t, tn } from "./i18n";
+import { locale, t, tn } from "./i18n";
 
 // Pages already loaded: shown immediately on return, refreshed after 10 min.
 const homeCache = new Map<string, { home: Home; at: number }>();
@@ -20,7 +20,8 @@ export function Browse({ query }: { query: HomeQuery }) {
   const { kind, genre, view } = query;
   const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
   const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0); // « Réessayer » after a failed load
   useWatched(true); // "Watched" markers up to date when coming back from the player
 
   useEffect(() => {
@@ -38,14 +39,18 @@ export function Browse({ query }: { query: HomeQuery }) {
         homeCache.set(key, { home: h, at: Date.now() });
         setHome(h);
       })
-      .catch((e) => !ac.signal.aborted && setError(errorText(e)));
+      .catch((e) => !ac.signal.aborted && setError(e ?? new Error()));
     return () => ac.abort();
-  }, [key, kind, genre, view]);
+  }, [key, kind, genre, view, attempt]);
 
   return (
     <>
-      {error && <p className="error pad" role="alert">{error}</p>}
-      {!home && !error && (
+      {error !== undefined && (
+        <div className="pad">
+          <LoadError kicker={t("Accueil")} error={error} onRetry={() => setAttempt((n) => n + 1)} />
+        </div>
+      )}
+      {!home && error === undefined && (
         <>
           <div className="hero hero-skeleton" />
           <div className="rows over-hero">

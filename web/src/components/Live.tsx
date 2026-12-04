@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LoadError } from "./EmptyState";
 import { api, type Channel, type ChannelGroup, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
@@ -104,7 +105,8 @@ function ChannelTile({ channel, favorite, onPlay }: { channel: Channel; favorite
 
 export function LivePage() {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0); // « Réessayer » after a failed load
   const favorites = useChannelFavorites();
   // Chosen category and view, kept in the address: they are restored when coming back from the player.
   const { params } = useLocation();
@@ -118,8 +120,11 @@ export function LivePage() {
     const load = () =>
       api
         .live(ac.signal)
-        .then((r) => setGroups(r.categories))
-        .catch(() => !ac.signal.aborted && setError(true));
+        .then((r) => {
+          setGroups(r.categories);
+          setError(undefined);
+        })
+        .catch((e) => !ac.signal.aborted && setError(e ?? new Error()));
     void load();
     // The guide moves on: "now" is re-read every two minutes.
     const t = window.setInterval(() => void load(), 120_000);
@@ -127,7 +132,7 @@ export function LivePage() {
       window.clearInterval(t);
       ac.abort();
     };
-  }, []);
+  }, [attempt]);
 
   const byId = useMemo(() => {
     const m = new Map<number, Channel>();
@@ -137,7 +142,12 @@ export function LivePage() {
   const favChannels = favorites.ids.map((id) => byId.get(id)).filter((c): c is Channel => !!c);
   const prefix = useMemo(() => commonPrefix(groups ?? []), [groups]);
 
-  if (error) return <section className="page"><p className="muted">{t("Impossible de charger les chaînes.")}</p></section>;
+  if (error !== undefined && !groups)
+    return (
+      <section className="pad">
+        <LoadError kicker={t("TV en direct")} error={error} onRetry={() => setAttempt((n) => n + 1)} />
+      </section>
+    );
   if (!groups) return <section className="page" />;
   if (groups.length === 0) {
     return (

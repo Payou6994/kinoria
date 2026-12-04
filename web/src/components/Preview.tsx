@@ -55,7 +55,7 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
       onMouseLeave={onClose}
     >
       <button className="preview-media" onClick={open} aria-label={title.name}>
-        <CardArt title={title} />
+        <CardArt title={title} sizes="(max-width: 600px) 90vw, 30vw" />
         {title.trailer && !tvApp && <Trailer id={title.trailer} delay={1000} maxMs={60_000} />}
       </button>
       <div className="preview-body">
