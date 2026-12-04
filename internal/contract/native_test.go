@@ -26,6 +26,25 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
+// readAll: the files matching pattern, one after the other.
+func readAll(t *testing.T, pattern string) string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(pattern)))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("%s: no file (%v)", pattern, err)
+	}
+	var b strings.Builder
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(src)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
 // pageFields: keys of the objects passed to JSON.stringify in native.play(…).
 func pageFields(t *testing.T, path string) []string {
 	src := read(t, path)
@@ -48,8 +67,9 @@ func pageFields(t *testing.T, path string) []string {
 }
 
 func TestNativePlayerContract(t *testing.T) {
-	kotlin := read(t, "tv/app/src/main/java/app/kinoria/tv/PlayerActivity.kt")
-	swift := read(t, "ios/Kinoria/NativePlayer.swift")
+	// Each player is split into several files (ticket #161): its whole source is read.
+	kotlin := readAll(t, "tv/app/src/main/java/app/kinoria/tv/*.kt")
+	swift := readAll(t, "ios/Kinoria/*.swift")
 	keys := regexp.MustCompile(`case ([^\n]+(?:\n\s+[^\n]+)?)\n\s+}`).FindStringSubmatch(swift[strings.Index(swift, "enum CodingKeys"):])
 	if keys == nil {
 		t.Fatal("iOS CodingKeys not found")

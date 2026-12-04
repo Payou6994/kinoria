@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
+import { api, episodeCode, img, saveProgress } from "../api";
 import { iosApp, nativeBest, nativePlayer, type NativeResult } from "../device";
 import { currentLang, errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
@@ -18,55 +18,12 @@ import {
   pickSubtitle,
   setPreferredAudioLang,
   setPreferredSubtitle,
-  subtitleLabel,
   trackLabel,
   type Track,
 } from "../tracks";
+import { explain, fmt, type PlayInfo } from "./playerInfo";
+import { PlayerPanel } from "./PlayerPanel";
 import { useTech } from "./TechInfo";
-
-/** Playback speeds of the panel (mockup « Lecteur Kinoria »). */
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-
-interface PlayInfo {
-  mode: "direct" | "remux" | "transcode";
-  container: string;
-  duration: number;
-  title: Title;
-  episode?: Episode;
-  next?: Episode | null;
-  tracks?: Track[];
-  resolution?: string;
-  hdr?: string;
-  /** HDR the GPU failed to convert during a previous conversion: washed-out colours. */
-  tonemapOff?: boolean;
-  /** Frame rate from the technical details (0: unknown), for the native players' display rate matching. */
-  frameRate?: number;
-}
-
-const fmt = (s: number) => {
-  if (!isFinite(s) || s < 0) s = 0;
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = Math.floor(s % 60);
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
-};
-
-/** Explains a playback error: briefly requests the stream again to read the server's message. */
-async function explain(url: string, mediaError: MediaError | null): Promise<string> {
-  const ac = new AbortController();
-  try {
-    const r = await fetch(url, { signal: ac.signal, headers: { Range: "bytes=0-0" } });
-    if (!r.ok) return (await r.text()).trim() || t("Erreur du serveur (HTTP {status}).", { status: r.status });
-  } catch {
-    return t("Le serveur ne répond pas.");
-  } finally {
-    ac.abort();
-  }
-  if (mediaError?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || mediaError?.code === MediaError.MEDIA_ERR_DECODE) {
-    return t("Ce navigateur ne sait pas lire la vidéo de ce fichier (souvent du HEVC/H.265). Essayez Safari, Edge ou Chrome sous Windows.");
-  }
-  return t("La lecture s'est interrompue.");
-}
 
 /** Full-screen player for a movie, or for a series episode when episode (id at the source) is given. */
 export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
@@ -877,89 +834,27 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       )}
 
       {menu && info && !error && !native && (
-        <div className="player-panel" role="dialog" aria-label={t("Audio et sous-titres")} onClick={(e) => e.stopPropagation()}>
-          <button className="player-panel-close" data-nav-item onClick={() => setMenu(false)} aria-label={t("Fermer")}>
-            <Icon name="close" size={22} />
-          </button>
-          <div className="player-panel-cols" data-nav-row>
-            <div className="player-panel-col" role="menu" aria-label={t("Audio")}>
-              <p className="player-panel-title">{t("Audio")}</p>
-              {audioTracks.map((tr) => (
-                <button
-                  key={tr.index}
-                  role="menuitemradio"
-                  aria-checked={tr.index === audio}
-                  data-nav-item
-                  className={`player-panel-item${tr.index === audio ? " active" : ""}`}
-                  onClick={() => changeAudio(tr.index)}
-                >
-                  <PanelLabel label={trackLabel(tr)} />
-                </button>
-              ))}
-            </div>
-            <div className="player-panel-col" role="menu" aria-label={t("Sous-titres")}>
-              <p className="player-panel-title">{t("Sous-titres")}</p>
-              {[-1, ...textSubs.map((tk) => tk.index)].map((i) => (
-                <button
-                  key={i}
-                  role="menuitemradio"
-                  aria-checked={i === sub}
-                  data-nav-item
-                  className={`player-panel-item${i === sub ? " active" : ""}`}
-                  onClick={() => changeSub(i)}
-                >
-                  <PanelLabel label={i < 0 ? t("Désactivés") : subtitleLabel(textSubs.find((tk) => tk.index === i)!)} />
-                </button>
-              ))}
-              {imageSubs.map((tk) => (
-                <p key={tk.index} className="player-panel-item is-unavailable" aria-disabled="true">
-                  <PanelLabel label={`${subtitleLabel(tk)} · ${t("image · applications seulement")}`} />
-                </p>
-              ))}
-              {imageSubs.length > 0 && (
-                <p className="player-panel-note">
-                  {t("Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.")}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="player-panel-speed" role="radiogroup" aria-label={t("Vitesse")}>
-            <p className="player-panel-title">{t("Vitesse")}</p>
-            <div className="player-speed" data-nav-row>
-              {SPEEDS.map((r) => (
-                <button
-                  key={r}
-                  role="radio"
-                  aria-checked={r === rate}
-                  data-nav-item
-                  className={r === rate ? "active" : ""}
-                  onClick={() => {
-                    setRate(r);
-                    const v = video.current;
-                    if (v) {
-                      v.defaultPlaybackRate = r;
-                      v.playbackRate = r;
-                    }
-                  }}
-                >
-                  {new Intl.NumberFormat(currentLang()).format(r)}×
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <PlayerPanel
+          audioTracks={audioTracks}
+          audio={audio}
+          onAudio={changeAudio}
+          textSubs={textSubs}
+          imageSubs={imageSubs}
+          sub={sub}
+          onSub={changeSub}
+          rate={rate}
+          onRate={(r) => {
+            setRate(r);
+            const v = video.current;
+            if (v) {
+              v.defaultPlaybackRate = r;
+              v.playbackRate = r;
+            }
+          }}
+          onClose={() => setMenu(false)}
+        />
       )}
     </div>
   );
 }
 
-/** Panel entry: the language in large type, the rest (format, forced…) below it, as in the mockup. */
-function PanelLabel({ label }: { label: string }) {
-  const [head, ...rest] = label.split(" · ");
-  return (
-    <>
-      <span>{head}</span>
-      {rest.length > 0 && <small>{rest.join(" · ")}</small>}
-    </>
-  );
-}

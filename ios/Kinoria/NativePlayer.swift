@@ -16,77 +16,9 @@ import UIKit
 /// A tap shows or hides the controls, a double tap on the left or right third goes back or forward 10 s.
 /// Live TV (live: true): channel banner (logo, number, current programme and its progress, next one); a swipe up or
 /// down sends { zap: ±1 } back to the page, which opens the neighbouring channel.
-
-/// What the page sends (see web/src/components/Player.tsx and LivePlayer.tsx); every field is optional but url.
-struct PlayRequest: Decodable {
-    let url: String
-    var title = ""
-    var subtitle = ""
-    var quality = "" // « 4K · Dolby Vision »: version actually played
-    var startMs: Double = 0
-    var durationMs: Double = 0
-    var progressUrl = ""
-    var episode = 0
-    var audioLang = ""
-    var subtitleLang = ""
-    /// Profile language ("fr", "en") for the player's texts; the device language without it.
-    var lang: String?
-    var live = false
-    var number = 0
-    var logoUrl = ""
-    var guideUrl = ""
-    /// Next episode (« S1 · É4 · Les Cendres »): « Épisode suivant » button in the bar.
-    var nextTitle = ""
-
-    private enum CodingKeys: String, CodingKey {
-        case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
-             number, logoUrl, guideUrl, nextTitle
-    }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        url = try c.decode(String.self, forKey: .url)
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
-        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
-        quality = try c.decodeIfPresent(String.self, forKey: .quality) ?? ""
-        startMs = try c.decodeIfPresent(Double.self, forKey: .startMs) ?? 0
-        durationMs = try c.decodeIfPresent(Double.self, forKey: .durationMs) ?? 0
-        progressUrl = try c.decodeIfPresent(String.self, forKey: .progressUrl) ?? ""
-        episode = try c.decodeIfPresent(Int.self, forKey: .episode) ?? 0
-        audioLang = try c.decodeIfPresent(String.self, forKey: .audioLang) ?? ""
-        subtitleLang = try c.decodeIfPresent(String.self, forKey: .subtitleLang) ?? ""
-        lang = try c.decodeIfPresent(String.self, forKey: .lang)
-        live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? false
-        number = try c.decodeIfPresent(Int.self, forKey: .number) ?? 0
-        logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl) ?? ""
-        guideUrl = try c.decodeIfPresent(String.self, forKey: .guideUrl) ?? ""
-        nextTitle = try c.decodeIfPresent(String.self, forKey: .nextTitle) ?? ""
-    }
-}
-
-/// A single engine for the whole app lifetime (AetherEngine recommendation).
-@MainActor
-enum Playback {
-    static let engine: AetherEngine? = {
-        guard let engine = try? AetherEngine() else { return nil }
-        // Our own controls, no AVPlayerViewController: the engine activates the audio session itself and owns
-        // « Now Playing » (lock screen, Control Center) and its remote commands.
-        engine.nativeAudioSessionActivationEnabled = true
-        engine.ownsVideoNowPlayingSession = true
-        engine.ownsVideoNowPlayingCommands = true
-        engine.ownsSoftwareNowPlaying = true
-        engine.backgroundPlaybackEnabled = true
-        return engine
-    }()
-}
-
-/// A view that lets touches through where it has no control of its own (to the gestures on the picture).
-final class PassthroughView: UIView {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
-    }
-}
+///
+/// Files (ticket #161): PlayRequest.swift (what the page sends, the shared engine), TrackLabels.swift (track names),
+/// LiveBannerView.swift (channel banner), PlayerViews.swift (colours, fonts, track bar).
 
 @MainActor
 final class NativePlayerController: UIViewController, AVPictureInPictureControllerDelegate {
@@ -126,6 +58,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     private func t(_ fr: String, _ en: String) -> String { tr(fr, en, lang: request.lang) }
     private var uiLocale: Locale { Locale(identifier: isFrench(request.lang) ? "fr" : "en") }
+    private var labels: TrackLabels { TrackLabels(locale: uiLocale, lang: request.lang) }
     private var phone: Bool { traitCollection.userInterfaceIdiom == .phone }
 
     init(request: PlayRequest, cookie: String?, onDone: @escaping (String) -> Void) {
@@ -688,7 +621,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private func refreshChip() {
         guard let chip = audioChip, let engine = Playback.engine else { return }
         let current = engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }
-        var attr = AttributedString((current.flatMap { languageName($0.language) } ?? t("Audio", "Audio")).uppercased(with: uiLocale))
+        var attr = AttributedString((current.flatMap { labels.languageName($0.language) } ?? t("Audio", "Audio")).uppercased(with: uiLocale))
         attr.font = K.condensed(13, .bold)
         attr.kern = 0.8
         chip.configuration?.attributedTitle = attr
@@ -758,8 +691,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         panelColumns.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let audio = column(t("Audio", "Audio"))
         for (n, track) in engine.audioTracks.enumerated() {
-            let name = languageName(track.language) ?? t("Piste \(n + 1)", "Track \(n + 1)")
-            audio.addArrangedSubview(item(name, audioDetail(track), active: track.id == engine.activeAudioTrackIndex) {
+            let name = labels.languageName(track.language) ?? t("Piste \(n + 1)", "Track \(n + 1)")
+            audio.addArrangedSubview(item(name, labels.audioDetail(track), active: track.id == engine.activeAudioTrackIndex) {
                 engine.selectAudioTrack(index: track.id)
             })
         }
@@ -771,8 +704,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             self?.fillPanel()
         })
         for track in engine.subtitleTracks {
-            let name = languageName(track.language) ?? (track.name.isEmpty ? t("Sous-titres", "Subtitles") : track.name)
-            subs.addArrangedSubview(item(name, subtitleDetail(track), active: track.id == engine.activeSubtitleTrackIndex) { [weak self] in
+            let name = labels.languageName(track.language) ?? (track.name.isEmpty ? t("Sous-titres", "Subtitles") : track.name)
+            subs.addArrangedSubview(item(name, labels.subtitleDetail(track), active: track.id == engine.activeSubtitleTrackIndex) { [weak self] in
                 engine.selectSubtitleTrack(index: track.id)
                 self?.fillPanel()
             })
@@ -803,46 +736,6 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             b.accessibilityTraits = on ? [.button, .selected] : .button
             speedRow.addArrangedSubview(b)
         }
-    }
-
-    /// Language in the profile language, capitalised (« Français », « English »); nil if unknown.
-    private func languageName(_ code: String?) -> String? {
-        guard let code, !code.isEmpty, code != "und", code != "zxx" else { return nil }
-        guard let name = uiLocale.localizedString(forLanguageCode: code), !name.isEmpty else { return code.uppercased() }
-        return name.prefix(1).uppercased(with: uiLocale) + name.dropFirst()
-    }
-
-    /// « TrueHD 7.1 », « E-AC3 Atmos », « AAC Stéréo », audio description, commentary.
-    private func audioDetail(_ track: TrackInfo) -> String {
-        let codecs = ["truehd": "TrueHD", "eac3": "E-AC3", "ac3": "AC3", "dts": "DTS", "aac": "AAC", "flac": "FLAC",
-                      "opus": "Opus", "mp3": "MP3", "vorbis": "Vorbis", "pcm_s16le": "PCM", "pcm_s24le": "PCM"]
-        var codec = codecs[track.codec] ?? track.codec.uppercased()
-        if track.isDTSX { codec = "DTS:X" }
-        if track.isAtmos { codec += " Atmos" }
-        let channels: String
-        switch track.channels {
-        case 1: channels = "Mono"
-        case 2: channels = t("Stéréo", "Stereo")
-        case 6: channels = "5.1"
-        case 8: channels = "7.1"
-        case 0: channels = ""
-        default: channels = "\(track.channels) ch"
-        }
-        var parts = [[codec, channels].filter { !$0.isEmpty }.joined(separator: " ")]
-        if track.isVisualImpaired { parts.append(t("audiodescription", "audio description")) }
-        if track.isCommentary { parts.append(t("commentaire", "commentary")) }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    /// « forcés », « SDH », « image (PGS) ».
-    private func subtitleDetail(_ track: TrackInfo) -> String {
-        var parts: [String] = []
-        if track.isForced { parts.append(t("forcés", "forced")) }
-        if track.isHearingImpaired { parts.append("SDH") }
-        if track.codec.contains("pgs") { parts.append("image (PGS)") }
-        if track.codec.contains("dvb_sub") { parts.append("image (DVB)") }
-        if track.codec.contains("dvd_sub") { parts.append("image (VobSub)") }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: - Picture in picture
@@ -943,187 +836,3 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         }
     }
 }
-
-/// Live TV channel banner: logo (or initials), number and name, current programme and its progress, next one;
-/// the guide is re-read every minute.
-@MainActor
-final class LiveBannerView: UIView {
-    private let request: PlayRequest
-    private let headers: [String: String]
-    private let french: Bool
-    private let locale: Locale
-    private let logo = UIImageView()
-    private let initials = UILabel()
-    private let programme = UILabel()
-    private let bar = UIView()
-    private let fill = UIView()
-    private let times = UILabel()
-    private var fillWidth: NSLayoutConstraint?
-    private var nowTitle: String
-    private var nowStart: Date?
-    private var nowStop: Date?
-    private var nextTitle = ""
-    private var nextStart: Date?
-    private var timer: Timer?
-
-    init(request: PlayRequest, headers: [String: String], french: Bool, locale: Locale) {
-        self.request = request
-        self.headers = headers
-        self.french = french
-        self.locale = locale
-        nowTitle = request.subtitle
-        super.init(frame: .zero)
-        let shade = ShadeView(top: false)
-        let logoBox = UIView()
-        logoBox.backgroundColor = K.surface2
-        initials.text = Self.initialsOf(request.title)
-        initials.font = K.condensed(20)
-        initials.textColor = K.ivory
-        initials.textAlignment = .center
-        logo.contentMode = .scaleAspectFit
-        logo.isHidden = true
-        let eyebrow = UILabel()
-        eyebrow.text = (request.number > 0 ? "\(request.number) · " : "") + request.title.uppercased(with: locale)
-        eyebrow.font = K.condensed(12, .heavy)
-        eyebrow.textColor = K.muted
-        programme.font = K.condensed(22)
-        programme.textColor = K.ivory
-        bar.backgroundColor = UIColor(white: 1, alpha: 0.22)
-        fill.backgroundColor = K.vermilion
-        times.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        times.textColor = K.ivory.withAlphaComponent(0.75)
-        let col = UIStackView(arrangedSubviews: [eyebrow, programme, bar, times])
-        col.axis = .vertical
-        col.spacing = 5
-        col.setCustomSpacing(8, after: programme)
-        col.setCustomSpacing(6, after: bar)
-        for v in [shade, logoBox, logo, initials, col, fill] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
-        addSubview(shade)
-        addSubview(logoBox)
-        logoBox.addSubview(initials)
-        logoBox.addSubview(logo)
-        addSubview(col)
-        bar.addSubview(fill)
-        let g = safeAreaLayoutGuide
-        fillWidth = fill.widthAnchor.constraint(equalToConstant: 0)
-        NSLayoutConstraint.activate([
-            shade.leadingAnchor.constraint(equalTo: leadingAnchor),
-            shade.trailingAnchor.constraint(equalTo: trailingAnchor),
-            shade.topAnchor.constraint(equalTo: topAnchor),
-            shade.bottomAnchor.constraint(equalTo: bottomAnchor),
-            logoBox.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16),
-            logoBox.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -12),
-            logoBox.widthAnchor.constraint(equalToConstant: 104),
-            logoBox.heightAnchor.constraint(equalToConstant: 60),
-            initials.leadingAnchor.constraint(equalTo: logoBox.leadingAnchor),
-            initials.trailingAnchor.constraint(equalTo: logoBox.trailingAnchor),
-            initials.topAnchor.constraint(equalTo: logoBox.topAnchor),
-            initials.bottomAnchor.constraint(equalTo: logoBox.bottomAnchor),
-            logo.leadingAnchor.constraint(equalTo: logoBox.leadingAnchor, constant: 8),
-            logo.trailingAnchor.constraint(equalTo: logoBox.trailingAnchor, constant: -8),
-            logo.topAnchor.constraint(equalTo: logoBox.topAnchor, constant: 6),
-            logo.bottomAnchor.constraint(equalTo: logoBox.bottomAnchor, constant: -6),
-            col.leadingAnchor.constraint(equalTo: logoBox.trailingAnchor, constant: 18),
-            col.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16),
-            col.bottomAnchor.constraint(equalTo: logoBox.bottomAnchor),
-            col.topAnchor.constraint(equalTo: topAnchor, constant: 64),
-            bar.heightAnchor.constraint(equalToConstant: 5),
-            fill.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
-            fill.topAnchor.constraint(equalTo: bar.topAnchor),
-            fill.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
-            fillWidth!,
-        ])
-        refresh()
-    }
-
-    required init?(coder: NSCoder) { fatalError("unused") }
-
-    private func t(_ fr: String, _ en: String) -> String { french ? fr : en }
-
-    /// Channel initials when it has no logo (« TF1 FHD » → « TF1 »).
-    private static func initialsOf(_ name: String) -> String {
-        let quality: Set<String> = ["HD", "FHD", "UHD", "SD", "4K", "HEVC", "H265"]
-        let words = name.split(separator: " ").map(String.init)
-            .filter { w in w.first.map { $0.isLetter || $0.isNumber } == true && !quality.contains(w.uppercased()) }
-        let s = words.prefix(3).map { w in w.allSatisfy(\.isNumber) ? w : String(w.prefix(1)) }.joined()
-        return s.isEmpty ? "TV" : String(s.prefix(4)).uppercased()
-    }
-
-    private func get(_ url: String) async -> Data? {
-        guard let u = URL(string: url) else { return nil }
-        var req = URLRequest(url: u, timeoutInterval: 8)
-        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        guard let result = try? await URLSession.shared.data(for: req),
-              (result.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return result.0
-    }
-
-    func load() {
-        if !request.logoUrl.isEmpty {
-            Task { [weak self] in
-                guard let self, let data = await self.get(self.request.logoUrl), let img = UIImage(data: data) else { return }
-                self.logo.image = img
-                self.logo.isHidden = false
-                self.initials.isHidden = true
-            }
-        }
-        guard !request.guideUrl.isEmpty else { return }
-        fetchGuide()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.fetchGuide() }
-        }
-    }
-
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-    }
-
-    private func fetchGuide() {
-        Task { [weak self] in
-            guard let self, let data = await self.get(self.request.guideUrl),
-                  let g = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            let iso = ISO8601DateFormatter()
-            func date(_ v: Any?) -> Date? {
-                guard let s = v as? String else { return nil }
-                iso.formatOptions = s.contains(".") ? [.withInternetDateTime, .withFractionalSeconds] : [.withInternetDateTime]
-                return iso.date(from: s)
-            }
-            if let now = g["now"] as? [String: Any] {
-                self.nowTitle = now["title"] as? String ?? self.nowTitle
-                self.nowStart = date(now["start"])
-                self.nowStop = date(now["stop"])
-            }
-            let next = g["next"] as? [String: Any]
-            self.nextTitle = next?["title"] as? String ?? ""
-            self.nextStart = date(next?["start"])
-            self.refresh()
-        }
-    }
-
-    func refresh() {
-        programme.text = nowTitle.isEmpty ? request.title : nowTitle
-        let hm = DateFormatter()
-        hm.dateFormat = "HH:mm"
-        if let start = nowStart, let stop = nowStop, stop > start {
-            let f = min(max(Date().timeIntervalSince(start) / stop.timeIntervalSince(start), 0), 1)
-            bar.isHidden = false
-            layoutIfNeeded()
-            fillWidth?.constant = bar.bounds.width * f
-        } else {
-            bar.isHidden = true
-        }
-        var parts: [String] = []
-        if let start = nowStart, let stop = nowStop { parts.append("\(hm.string(from: start)) – \(hm.string(from: stop))") }
-        if !nextTitle.isEmpty {
-            if let s = nextStart {
-                parts.append(t("À suivre : \(nextTitle), \(hm.string(from: s))", "Up next: \(nextTitle), \(hm.string(from: s))"))
-            } else {
-                parts.append(t("À suivre : \(nextTitle)", "Up next: \(nextTitle)"))
-            }
-        }
-        times.text = parts.joined(separator: " · ")
-        times.isHidden = parts.isEmpty
-    }
-}
-
