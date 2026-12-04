@@ -18,6 +18,10 @@ import (
 // details are often missing (some 4K ones have none) or guessed from the category name; version ranking, badges
 // and the Quality filter then rely on the file itself.
 func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
+	if t.Kind == "episode" {
+		s.episodeFileSeen(t, f)
+		return
+	}
 	if t.Kind != "movie" {
 		return
 	}
@@ -87,4 +91,65 @@ func mergeFileTech(tc source.Tech, f play.FileInfo, container string) source.Tec
 		tc.AudioCodec, tc.AudioProfile, tc.Channels = audio[0].Codec, audio[0].Profile, audio[0].Channels
 	}
 	return tc
+}
+
+// episodeList: the cached episode list holding a stream: the series' main publication (key 0) or another one.
+type episodeList struct {
+	titleID int64
+	key     int64
+}
+
+// episodeFileSeen corrects an episode's technical details in its cached list, like fileSeen for a movie (ticket
+// #157): provider details of episodes are often missing; version ranking (cachedEpisodeTech), the conversion plan
+// and the native players' frame rate then rely on the file. The correction lasts until the list is fetched again.
+func (s *Server) episodeFileSeen(t source.Ref, f play.FileInfo) {
+	v, ok := s.episodeLists.LoadAndDelete(t.ID)
+	if !ok {
+		return
+	}
+	at := v.(episodeList)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var raw string
+	var when time.Time
+	if at.key == 0 {
+		raw, when, _ = s.st.Episodes(ctx, at.titleID)
+	} else {
+		raw, when, _ = s.st.StreamEpisodes(ctx, at.key)
+	}
+	var eps []source.Episode
+	if raw == "" || json.Unmarshal([]byte(raw), &eps) != nil {
+		return
+	}
+	for i := range eps {
+		if eps[i].UUID != t.ID {
+			continue
+		}
+		var old source.Tech
+		if eps[i].Tech != nil {
+			old = *eps[i].Tech
+		}
+		tc := mergeFileTech(old, f, t.Container)
+		if reflect.DeepEqual(tc, old) {
+			return
+		}
+		eps[i].Tech = &tc
+		b, err := json.Marshal(eps)
+		if err != nil {
+			return
+		}
+		if at.key == 0 {
+			err = s.st.SetEpisodes(ctx, at.titleID, string(b), when)
+		} else {
+			err = s.st.SetStreamEpisodes(ctx, at.key, string(b), when)
+		}
+		if err != nil {
+			slog.Warn("episode technical details not corrected", "err", err)
+			return
+		}
+		if old.HDR != tc.HDR || old.Width != tc.Width {
+			slog.Info("episode technical details corrected from the file", "title", at.titleID, "resolution", resolution(tc.Width, tc.Height), "hdr", tc.HDR)
+		}
+		return
+	}
 }

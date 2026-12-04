@@ -316,16 +316,17 @@ func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title
 
 // useVersion plays the episode in the chosen version: same season and same number in the other publication.
 // The episode keeps its id (progress, "watched"); only the stream, the format and the details change. Without
-// a match, the main publication is played.
-func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) {
+// a match, the main publication is played. Returns the publication whose episode list holds the stream played
+// (0: the main one).
+func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) int64 {
 	key := s.seriesVersion(r, t, src)
 	if key == 0 || key == t.SourceID || ep.Season <= 0 || ep.Number <= 0 {
-		return
+		return 0
 	}
 	eps, err := s.versionEpisodes(r.Context(), key, src)
 	if err != nil {
 		slog.Warn("series: version unavailable", "title", t.Name, "err", err)
-		return
+		return 0
 	}
 	for _, v := range eps {
 		if v.Season == ep.Season && v.Number == ep.Number {
@@ -333,9 +334,10 @@ func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, 
 			if v.Duration > 0 {
 				ep.Duration = v.Duration
 			}
-			return
+			return key
 		}
 	}
+	return 0
 }
 
 func episodeMode(ep *source.Episode) play.Mode {
@@ -429,7 +431,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.failover(w, r, t, src, fmt.Sprintf("series:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
-		s.useVersion(r, t, src, &ep)
+		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: s.useVersion(r, t, src, &ep)})
 		return episodeTarget(&ep), func() error { return s.serveEpisode(w, r, t, src, &ep) }, nil
 	})
 }
