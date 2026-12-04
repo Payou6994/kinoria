@@ -116,6 +116,8 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
 .row-arrow.left { left: 0; border-radius: 0; }
 .row-arrow.right { right: 0; border-radius: 0; }
 .row-body:hover .row-arrow { opacity: 1; }
+/* Tablets (touch, no hover, wider than phones whose rows scroll natively): the arrows stay visible (ticket #159). */
+@media (hover: none) { .row-arrow { opacity: 1; } }
 .row-arrow:hover { background: rgba(14, 14, 18, 0.8); }
 .row-arrow svg { transition: transform 0.15s; }
 .row-arrow:hover svg { transform: scale(1.25); }
