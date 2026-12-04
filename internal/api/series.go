@@ -413,40 +413,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// Source busy or refusing the stream: same episode at another source (failover.go).
-	tried := map[int64]bool{}
-	for {
+	s.failover(w, r, t, src, fmt.Sprintf("series:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
 		s.useVersion(r, t, src, &ep)
-		target := episodeTarget(&ep)
-		sid := refSource(target)
-		release, msg, busy := s.tryLease(r, fmt.Sprintf("series:%d", t.ID), label, sid)
-		if release == nil {
-			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
-				r = withSource(r, alt)
-				continue
-			}
-			http.Error(w, msg, http.StatusConflict)
-			return
-		}
-		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
-		err := func() error {
-			defer release()
-			return s.serveEpisode(w, r, t, src, &ep)
-		}()
-		if errors.Is(err, source.ErrBusy) && !started(w) {
-			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); ok {
-				r = withSource(r, alt)
-				continue
-			}
-		}
-		if err != nil {
-			playError(w, err)
-		}
-		return
-	}
+		return episodeTarget(&ep), func() error { return s.serveEpisode(w, r, t, src, &ep) }, nil
+	})
 }
 
 // serveEpisode plays an episode: original file (native player, MP4), otherwise conversion.

@@ -221,42 +221,10 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	// A source that is busy or refuses the stream: fail over to the same movie at another source (failover.go).
-	tried := map[int64]bool{}
-	for {
+	s.failover(w, r, t, src, fmt.Sprintf("movie:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		info, tc, target, err := s.plan(r, t, src)
-		if err != nil {
-			playError(w, err)
-			return
-		}
-		sid := refSource(target)
-		release, msg, busy := s.tryLease(r, fmt.Sprintf("movie:%d", t.ID), label, sid)
-		if release == nil {
-			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
-				r = withSource(r, alt)
-				continue
-			}
-			http.Error(w, msg, http.StatusConflict)
-			return
-		}
-		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
-		err = func() error {
-			defer release()
-			return s.serveMovie(w, r, t, src, info, tc, target)
-		}()
-		if errors.Is(err, source.ErrBusy) && !started(w) {
-			tried[sid] = true
-			if alt, ok := s.alternative(r, t, src, tried); ok {
-				r = withSource(r, alt)
-				continue
-			}
-		}
-		if err != nil {
-			playError(w, err)
-		}
-		return
-	}
+		return target, func() error { return s.serveMovie(w, r, t, src, info, tc, target) }, err
+	})
 }
 
 // serveMovie plays a movie in the chosen mode (direct, conversion, transcoding).
