@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -80,4 +81,47 @@ func (s *Server) alternative(r *http.Request, t *store.Title, src source.Source,
 func started(w http.ResponseWriter) bool {
 	sw, ok := w.(*sentWriter)
 	return ok && sw.sent
+}
+
+// failover reserves a connection for a movie or a series (what: "movie:<id>", "series:<id>") and plays it; a
+// source that is busy or refuses the stream before anything was sent hands over to the same work at another source.
+// prepare is called for each source tried (the request then carries ?source=): it gives the stream to play and the
+// function that plays it, or the error to show.
+func (s *Server) failover(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, what, label string,
+	prepare func(r *http.Request) (source.Ref, func() error, error)) {
+	tried := map[int64]bool{}
+	for {
+		target, serve, err := prepare(r)
+		if err != nil {
+			playError(w, err)
+			return
+		}
+		sid := refSource(target)
+		release, msg, busy := s.tryLease(r, what, label, sid)
+		if release == nil {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); busy && ok {
+				r = withSource(r, alt)
+				continue
+			}
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
+		// Released even on a panic (recovered by net/http): a lost reservation blocked the connection until restart.
+		err = func() error {
+			defer release()
+			return serve()
+		}()
+		if errors.Is(err, source.ErrBusy) && !started(w) {
+			tried[sid] = true
+			if alt, ok := s.alternative(r, t, src, tried); ok {
+				r = withSource(r, alt)
+				continue
+			}
+		}
+		if err != nil {
+			playError(w, err)
+		}
+		return
+	}
 }
