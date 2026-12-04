@@ -362,9 +362,18 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         pills.alignment = .center
         for q in request.quality.components(separatedBy: " · ") where !q.isEmpty { pills.addArrangedSubview(K.pill(q)) }
         if request.live {
-            // « En direct » badge of the mockup: ivory dot, capitals (never red).
+            // « En direct » badge of the mockup: ivory dot that pulses (it was still, ticket #159), capitals, never red.
+            // Still when the system asks for reduced motion.
+            let dot = UILabel()
+            dot.text = "●"
+            dot.font = K.condensed(12, .heavy)
+            dot.textColor = K.ivory
+            pills.addArrangedSubview(dot)
+            if !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(withDuration: 0.8, delay: 0, options: [.repeat, .autoreverse, .allowUserInteraction]) { dot.alpha = 0.3 }
+            }
             let onAir = UILabel()
-            onAir.text = t("●  EN DIRECT", "●  LIVE")
+            onAir.text = t("EN DIRECT", "LIVE")
             onAir.font = K.condensed(12, .heavy)
             onAir.textColor = K.ivory
             pills.addArrangedSubview(onAir)

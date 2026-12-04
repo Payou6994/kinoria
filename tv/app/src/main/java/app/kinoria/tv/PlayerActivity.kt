@@ -1,5 +1,7 @@
 package app.kinoria.tv
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Intent
@@ -444,7 +446,8 @@ class PlayerActivity : Activity() {
             background = Ui.shade(true)
             if (tv) setPadding(dp(40), dp(24), dp(40), dp(56)) else setPadding(dp(16), dp(12), dp(16), dp(40))
         }
-        if (!live) bar.addView(iconButton(R.drawable.k_back, 48) { finishWith(JSONObject()) }.apply { contentDescription = t("Retour", "Back") })
+        // Back button: always on a phone (live too: there was no way out but the system gesture, ticket #159).
+        if (!live || !tv) bar.addView(iconButton(R.drawable.k_back, 48) { finishWith(JSONObject()) }.apply { contentDescription = t("Retour", "Back") })
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(if (live) 0 else 8), dp(6), dp(12), 0)
@@ -476,14 +479,30 @@ class PlayerActivity : Activity() {
             pills.addView(pill(q), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         }
         if (live) {
-            // « En direct » badge of the mockup: ivory dot, capitals (never red).
+            // « En direct » badge of the mockup: ivory dot that pulses (it was still, ticket #159), capitals, never red.
+            // The animator follows the system's animation scale (off when animations are turned off).
+            val dot = TextView(this).apply {
+                text = "●"
+                textSize = 12f
+                setTextColor(Ui.ivory)
+            }
+            ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f).apply {
+                duration = 800
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                start()
+            }
+            pills.addView(dot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(14) })
             pills.addView(TextView(this).apply {
-                text = t("●  EN DIRECT", "●  LIVE")
+                text = t("EN DIRECT", "LIVE")
                 textSize = 12f
                 letterSpacing = 0.12f
                 typeface = Ui.condensed
                 setTextColor(Ui.ivory)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(14) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+            // Audio and subtitles of the channel (several languages on some channels, ticket #159).
+            pills.addView(iconButton(R.drawable.k_subs, 48) { openPanel() }.apply { contentDescription = t("Audio et sous-titres", "Audio and subtitles") },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
         bar.addView(pills)
         if (canPip) bar.addView(iconButton(R.drawable.k_pip, 48) { enterPip() }.apply { contentDescription = t("Image dans l'image", "Picture in picture") })
@@ -844,7 +863,11 @@ class PlayerActivity : Activity() {
         cols.addView(subs, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         panelBody.addView(cols)
 
-        // Speed (#141): segmented row under the columns, the speed in use in a reversed block.
+        // Speed (#141): segmented row under the columns, the speed in use in a reversed block. Not for live TV.
+        if (live) {
+            if (tv) (focus ?: audio.getChildAt(1) ?: off).requestFocus()
+            return
+        }
         val speed = column(t("Vitesse", "Speed")).apply { setPadding(0, dp(22), 0, 0) }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val fmt = java.text.NumberFormat.getInstance(uiLocale)
@@ -1396,12 +1419,21 @@ class PlayerActivity : Activity() {
                 return true
             }
             KeyEvent.KEYCODE_CAPTIONS -> {
-                if (down && !live) {
+                if (down) {
                     showControls()
                     openPanel()
                 }
                 return true
             }
+        }
+        // The audio panel keeps its arrows (live too).
+        if (panelOpen) return super.dispatchKeyEvent(event)
+        if (live && code == KeyEvent.KEYCODE_MENU) {
+            if (down) {
+                showControls()
+                openPanel()
+            }
+            return true
         }
         if (live) {
             // Live: channel + / − or ↑ / ↓ change channel (the page opens the neighbouring one); OK and ← / → show the
