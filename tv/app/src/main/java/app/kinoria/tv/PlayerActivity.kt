@@ -195,10 +195,12 @@ class PlayerActivity : Activity() {
         val renderers = DefaultRenderersFactory(this)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        // Buffer: 30 s to 2 min of film ahead, capped at 160 MB (a 4K remux exceeds 60 Mb/s).
+        // Buffer: 30 s to 2 min of film ahead, capped at 160 MB (a 4K remux exceeds 60 Mb/s). The buffer lives in the
+        // Java heap with the page: measured on the Fire TV (192 MB limit, ~70 MB already used), a full 160 MB buffer
+        // would not fit. largeHeap (manifest) raises the limit; the cap also follows the limit actually granted.
         val load = DefaultLoadControl.Builder()
             .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
-            .setTargetBufferBytes(160 * 1024 * 1024)
+            .setTargetBufferBytes(bufferBytes())
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         val movie = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
@@ -1176,6 +1178,12 @@ class PlayerActivity : Activity() {
             MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_HD,
         ).filter { it !in passthrough }
         return (passthrough + decoded).toTypedArray()
+    }
+
+    /** Buffer cap: 160 MB, or what the heap limit leaves after ~96 MB for the page and the player (at least 32 MB). */
+    private fun bufferBytes(): Int {
+        val room = Runtime.getRuntime().maxMemory() - 96L * 1024 * 1024
+        return room.coerceIn(32L * 1024 * 1024, 160L * 1024 * 1024).toInt()
     }
 
     private fun restoreDisplayMode() {
