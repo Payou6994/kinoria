@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -40,7 +41,10 @@ type Title struct {
 	ProviderPoster string `json:"-"`
 }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	bg sync.WaitGroup // background statistics at startup: Close waits for them
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS titles (
@@ -120,7 +124,11 @@ func Open(path string) (*Store, error) {
 	}
 	st := &Store{db: db}
 	// Index statistics at startup (in the background: a few seconds on a large catalog).
-	go func() { _ = st.Optimize(context.Background()) }()
+	st.bg.Add(1)
+	go func() {
+		defer st.bg.Done()
+		_ = st.Optimize(context.Background())
+	}()
 	return st, nil
 }
 
@@ -135,7 +143,11 @@ func (s *Store) Optimize(ctx context.Context) error {
 	return err
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// Close waits for the background statistics (a database closed under them left files behind), then closes.
+func (s *Store) Close() error {
+	s.bg.Wait()
+	return s.db.Close()
+}
 
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
