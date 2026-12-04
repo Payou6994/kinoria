@@ -166,3 +166,29 @@ func TestPickPrefersH264WithoutHEVC(t *testing.T) {
 		t.Fatal("hevc=0 not read")
 	}
 }
+
+// A native player on a screen without Dolby Vision (ticket #157): profile 5 (no HDR10 base) is avoided when another
+// version exists, profiles 7 and 8 stay allowed, and a Dolby Vision screen keeps the best version.
+func TestNoDolbyVisionScreen(t *testing.T) {
+	dv5 := sourceView{ID: 1, Resolution: "4K", HDR: "Dolby Vision", dvProfile: 5}
+	dvUnknown := sourceView{ID: 2, Resolution: "4K", HDR: "Dolby Vision"}
+	dv8 := sourceView{ID: 3, Resolution: "4K", HDR: "Dolby Vision", dvProfile: 8}
+	hdr10 := sourceView{ID: 4, Resolution: "4K", HDR: "HDR10"}
+	noDV := deviceCaps{all: true, noDV: true}
+	if i := noDV.pick([]sourceView{dv5, dvUnknown, hdr10}); i != 2 {
+		t.Fatalf("no Dolby Vision: picked %d, want the HDR10 version", i)
+	}
+	if i := noDV.pick([]sourceView{dv5, dv8, hdr10}); i != 1 {
+		t.Fatalf("profile 8 shows its HDR10 base: picked %d", i)
+	}
+	if i := (deviceCaps{all: true}).pick([]sourceView{dv5, hdr10}); i != 0 {
+		t.Fatalf("Dolby Vision screen: picked %d", i)
+	}
+	if i := noDV.pick([]sourceView{dv5}); i != 0 {
+		t.Fatalf("only version: picked %d", i)
+	}
+	r := httptest.NewRequest("GET", "/?best=1&dv=0", nil)
+	if c := capsOf(r); !c.all || !c.noDV {
+		t.Fatalf("capsOf: %+v", c)
+	}
+}

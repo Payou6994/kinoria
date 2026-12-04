@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { api, episodeCode, genresOf, heroSize, img, type Title } from "../api";
-import { tvTrailer } from "../device";
+import { nativeBest, tvTrailer } from "../device";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
 import { personPath, playPath, startAt } from "../paths";
@@ -108,7 +108,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
   // Info for the chosen version; without a choice, the one the device plays by default.
-  const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? "best=1" : [capsParam(), hevcParam()].filter(Boolean).join("&"));
+  const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? nativeBest() : [capsParam(), hevcParam()].filter(Boolean).join("&"));
 
   return (
     <article className="title-page">

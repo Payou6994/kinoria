@@ -41,6 +41,7 @@ type sourceView struct {
 	res, hdr, sound, channels int    // ranking ranks (higher = more faithful)
 	duration                  int    // seconds, from the details (0 if unknown)
 	codec                     string // video codec from the details ("hevc", "h264"), empty if unknown
+	dvProfile                 int    // Dolby Vision profile read from the file, 0 if unknown
 	off                       bool   // duration very different from the movie's: probably another movie or a cut version
 }
 
@@ -138,7 +139,8 @@ func channelsName(n int) string {
 
 // describe deduces a source's quality: technical details first, then category and name at the provider.
 func describe(ver movieSource, rules []catalog.Rule) sourceView {
-	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration, codec: ver.Tech.Clean().VideoCodec}
+	v := sourceView{ID: ver.ID, Container: ver.Container, Category: ver.Category, Bitrate: ver.Tech.Bitrate, duration: ver.Tech.Duration,
+		codec: ver.Tech.Clean().VideoCodec, dvProfile: ver.Tech.DVProfile}
 	tc := ver.Tech.Clean()
 	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
 	v.Resolution = resolution(tc.Width, tc.Height)
@@ -331,17 +333,18 @@ func distinguish(views []sourceView) {
 }
 
 // deviceCaps: what the device can play. Without hints, a browser: 1080p at most, without Dolby Vision (wrong
-// colors outside compatible devices). Kinoria's native players play everything (?best=1); a browser announces
-// the rest through ?caps=4k,dv.
+// colors outside compatible devices). Kinoria's native players play everything (?best=1), except Dolby Vision when
+// their screen lacks it (?best=1&dv=0, ticket #157); a browser announces the rest through ?caps=4k,dv.
 type deviceCaps struct {
 	all, uhd, dv bool
 	noHEVC       bool // the browser cannot play HEVC (?hevc=0): an H.264 version avoids transcoding
+	noDV         bool // native player on a screen without Dolby Vision: profile 5 (no HDR10 base) is avoided
 }
 
 func capsOf(r *http.Request) deviceCaps {
 	q := r.URL.Query()
 	if q.Get("best") == "1" {
-		return deviceCaps{all: true}
+		return deviceCaps{all: true, noDV: q.Get("dv") == "0"}
 	}
 	c := deviceCaps{noHEVC: q.Get("hevc") == "0"}
 	for _, k := range strings.Split(q.Get("caps"), ",") {
@@ -355,9 +358,14 @@ func capsOf(r *http.Request) deviceCaps {
 	return c
 }
 
-// allows tells whether the device plays this version.
+// allows tells whether the device plays this version. A screen without Dolby Vision shows profiles 7 and 8 through
+// their HDR10 / HLG base layer, but profile 5 has none (green and purple picture): a Dolby Vision version whose
+// profile is not known to be 7 or 8 is avoided there whenever another version exists.
 func (c deviceCaps) allows(v sourceView) bool {
-	return c.all || (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
+	if c.all {
+		return !c.noDV || v.HDR != "Dolby Vision" || v.dvProfile == 7 || v.dvProfile == 8
+	}
+	return (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
 }
 
 // pick returns the index of the default version among already ranked versions: the first one the device plays,

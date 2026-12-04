@@ -1,4 +1,6 @@
+import AVFoundation
 import SwiftUI
+import VideoToolbox
 import WebKit
 
 /// The Kinoria server page in a web view: videos played in the page (and in native full screen), session cookies
@@ -25,8 +27,12 @@ struct WebView: UIViewRepresentable {
         config.applicationNameForUserAgent = "KinoriaiOS/\(version) Mobile/15E148 Safari/604.1"
         // Native player: the page calls window.KinoriaApp.play(json), like the TV's KinoriaTV bridge;
         // changeServer() (account menu) goes back to the setup screen.
+        // dolbyVision: the device decodes Dolby Vision in hardware and its screen shows HDR (ticket #157); otherwise the
+        // page asks for a version with an HDR10 base rather than Dolby Vision profile 5.
+        let dolbyVision = VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC) && AVPlayer.eligibleForHDRPlayback
         let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
-            "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); } };"
+            "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); }, " +
+            "dolbyVision: \(dolbyVision ? "true" : "false") };"
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "kinoriaPlay")
         config.userContentController.add(context.coordinator, name: "kinoriaServer")

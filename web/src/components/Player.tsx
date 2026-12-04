@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress, type Episode, type Title } from "../api";
-import { iosApp, nativePlayer, type NativeResult } from "../device";
+import { iosApp, nativeBest, nativePlayer, type NativeResult } from "../device";
 import { currentLang, errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
 import { capsParam, hevcParam } from "../hevc";
@@ -77,7 +77,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Native player: default version = the best (4K, Dolby Vision), which the TV decodes itself.
   const best = !source && !!nativePlayer();
   const caps = !source && !best ? capsParam() : "";
-  const hevc = [hevcParam(), source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&");
+  const hevc = [hevcParam(), source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
@@ -105,7 +105,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [rate, setRate] = useState(1);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
-  const techState = useTech(id, !episode, [source ? `source=${source}` : "", best ? "best=1" : "", caps].filter(Boolean).join("&"));
+  const techState = useTech(id, !episode, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
   const tech = techState === "error" ? null : techState;
   const pid = useProfile()?.id ?? 0;
   // Start position: forced ?t= ("Start over": t=0), otherwise the profile's saved position.
@@ -190,7 +190,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   useEffect(() => {
     if (!native || !info || resume === undefined || nativeStarted.current) return;
     nativeStarted.current = true;
-    const q = [source ? `source=${source}` : "", best ? "best=1" : "", "direct=1"].filter(Boolean).join("&");
+    const q = [source ? `source=${source}` : "", best ? nativeBest() : "", "direct=1"].filter(Boolean).join("&");
     // iOS application: its player (VLC) doesn't send the session cookie, it gets a playback token.
     const token = iosApp
       ? fetch(`/api/play-token?path=${encodeURIComponent(`${base}/stream`)}`)
