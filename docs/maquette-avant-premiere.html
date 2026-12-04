@@ -359,6 +359,97 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 @media (max-width:820px){.duo{grid-template-columns:minmax(0,1fr)}.nav{display:none}}
 @media (max-width:520px){.btn{height:46px;padding:0 18px}.chip.opt,.pb.opt{display:none}.syn{font-size:.95rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ===== Écrans ajoutés le 4 décembre 2026 (ticket #160) : ce que l'application montre déjà, dessiné dans le style. ===== */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
+.card-box{background:var(--s1);border:1px solid var(--line);padding:22px;display:flex;flex-direction:column;gap:12px}
+.card-box h3{font:800 1.05rem var(--ft);font-stretch:75%;text-transform:uppercase;letter-spacing:.02em}
+.mbtn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 20px;font:800 .82rem var(--ft);letter-spacing:.08em;text-transform:uppercase}
+.mbtn.play{background:var(--ac);color:var(--on-ac)}.mbtn.more{box-shadow:inset 0 0 0 2px var(--fg)}
+.sq{display:inline-grid;place-items:center;width:44px;height:44px;box-shadow:inset 0 0 0 2px var(--line);font:800 1rem var(--ft)}
+.ok-line{color:var(--ok);font:600 .88rem var(--ft)}
+.steps{display:flex;flex-wrap:wrap;gap:6px 18px;font:700 .78rem var(--ft);color:var(--mu)}
+.steps b{color:var(--fg);box-shadow:inset 0 -3px 0 var(--ac);padding-bottom:3px}
+/* Fiche d'un titre */
+.title-page{position:relative;padding:26px clamp(16px,3vw,32px) 22px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:22px;background:radial-gradient(ellipse at 80% 20%,#4b3a24 0,transparent 55%),linear-gradient(100deg,var(--bg) 35%,#1b140c)}
+.title-page .h-title{font-family:var(--fs);font-style:italic;font-weight:600;font-stretch:normal}
+.versions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font:700 .74rem var(--ft);text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
+.versions span{height:30px;display:inline-flex;align-items:center;padding:0 10px;box-shadow:inset 0 0 0 1px var(--line);color:var(--fg)}
+.versions span.on{background:var(--fg);color:var(--bg);box-shadow:none}
+.remain{display:flex;align-items:center;gap:10px;font:600 .82rem var(--ft);color:var(--mu)}
+.remain i{display:block;width:140px;height:4px;background:rgba(245,242,233,.2)}
+.remain i::before{content:"";display:block;width:20%;height:100%;background:var(--ac)}
+.tech{background:rgba(18,18,20,.94);border:1px solid var(--line);padding:16px 18px;align-self:start}
+.tech h3{font:800 .95rem var(--ft);font-stretch:75%;text-transform:uppercase;margin-bottom:8px}
+.tech dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font:500 .82rem var(--ft)}
+.tech dt{color:var(--mu)}.tech dd{margin:0}
+.cast{font:500 .84rem var(--ft);color:var(--mu)}.cast b{color:var(--fg);font-weight:600}
+@media(max-width:760px){.title-page{grid-template-columns:minmax(0,1fr)}}
+/* Épisodes */
+.seasons{display:flex;flex-wrap:wrap;gap:6px}
+.seasons span{height:34px;display:inline-flex;align-items:center;padding:0 14px;box-shadow:inset 0 0 0 1px var(--line);font:700 .8rem var(--ft)}
+.seasons span.on{background:var(--fg);color:var(--bg);box-shadow:none}
+.ep{display:grid;grid-template-columns:28px 150px minmax(0,1fr) 32px;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.ep-n{font:800 1.4rem var(--ft);font-stretch:75%;color:var(--mu);text-align:center}
+.ep-th{position:relative;aspect-ratio:16/9;background:linear-gradient(150deg,#2c4459,#0b1520)}
+.ep-th i{position:absolute;left:0;bottom:0;height:3px;background:var(--ac)}
+.ep b{display:block;font:700 .92rem var(--ft)}.ep small{display:block;color:var(--mu);font:500 .8rem/1.4 var(--ft)}
+.ep-eye{width:28px;height:28px;display:grid;place-items:center;box-shadow:inset 0 0 0 1px var(--line);color:var(--mu);font-size:.8rem}
+.ep-eye.seen{background:var(--fg);color:var(--bg);box-shadow:none}
+@media(max-width:600px){.ep{grid-template-columns:110px minmax(0,1fr) 28px}.ep-n{display:none}}
+/* Parcourir */
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.filters span{height:38px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;background:rgba(7,7,8,.8);box-shadow:inset 0 0 0 1px var(--line);font:600 .82rem var(--ft)}
+.filters span::after{content:"▾";color:var(--mu);font-size:.7rem}
+.filters span.on{box-shadow:inset 0 0 0 1px var(--fg)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 6px}
+.tile{position:relative;aspect-ratio:16/9;padding:8px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;background:linear-gradient(150deg,var(--a,#30465c),var(--b,#0c1218))}
+.tile span{font:900 .9rem/1 var(--ft);font-stretch:70%;text-transform:uppercase;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.tile em{font:800 .58rem var(--ft);font-style:normal;letter-spacing:.08em;padding:2px 5px;background:rgba(7,7,8,.72)}
+.tile em.new{background:var(--ac);color:var(--on-ac)}
+.tile em:empty{visibility:hidden}
+.top10{display:flex;gap:6px;overflow:hidden}
+.top10 .rk{display:flex;align-items:flex-end;flex:0 0 auto}
+.top10 .rk b{font:900 5.2rem/.8 var(--ft);font-stretch:80%;color:var(--bg);-webkit-text-stroke:2px rgba(245,242,233,.45);margin-right:-10px}
+.top10 .tile{width:150px}
+.preview{width:min(100%,320px);background:var(--s1);box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px var(--line)}
+.preview .tile{width:100%}
+.preview-body{padding:12px;display:flex;flex-direction:column;gap:8px}
+.preview-act{display:flex;gap:6px}
+.preview-act i{width:34px;height:34px;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--line);font-style:normal;font:800 .8rem var(--ft)}
+.preview-act i.play{background:var(--fg);color:var(--bg);box-shadow:none}
+/* Catégories et guide */
+.cats{display:flex;flex-wrap:wrap;gap:6px}
+.cats span{height:34px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;box-shadow:inset 0 0 0 1px var(--line);font:700 .8rem var(--ft);text-transform:uppercase;letter-spacing:.04em}
+.cats span small{color:var(--mu);font-weight:600}
+.cats span.on{background:var(--fg);color:var(--bg);box-shadow:none}.cats span.on small{color:#55524a}
+.guide{border:1px solid var(--line);overflow-x:auto}
+.g-row{display:grid;grid-template-columns:150px minmax(560px,1fr);border-top:1px solid var(--line);min-width:710px}
+.g-row:first-child{border-top:0}
+.g-ch{display:flex;align-items:center;gap:8px;padding:8px 10px;font:700 .78rem var(--ft);background:var(--s1)}
+.g-ch i{width:34px;height:20px;display:grid;place-items:center;background:var(--s2);font:800 .58rem var(--ft);font-style:normal}
+.g-line{position:relative;display:flex}
+.g-p{flex:var(--w) 0 0;padding:6px 8px;border-left:1px solid var(--line);font:600 .76rem/1.3 var(--ft);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.g-p small{display:block;color:var(--mu);font-weight:500}
+.g-p.past{color:var(--mu)}
+.g-p.live{background:var(--s2);box-shadow:inset 0 3px 0 var(--fg)}
+.g-ticks{display:grid;grid-template-columns:150px repeat(5,1fr);min-width:710px;font:700 .72rem var(--ft);color:var(--mu);font-variant-numeric:tabular-nums;padding:6px 0}
+.g-now{position:absolute;top:0;bottom:0;left:38%;width:2px;background:var(--ac)}
+/* Administration */
+.adm{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px}
+.adm-nav{display:flex;flex-direction:column;gap:2px;font:600 .86rem var(--ft);color:var(--mu)}
+.adm-nav span{padding:9px 12px}.adm-nav span.on{background:var(--fg);color:var(--bg);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.stat{background:var(--s1);border:1px solid var(--line);padding:12px}
+.stat small{display:block;color:var(--mu);font:600 .74rem var(--ft);text-transform:uppercase;letter-spacing:.08em}
+.stat b{display:block;font:800 1.6rem var(--ft);font-stretch:85%;font-variant-numeric:tabular-nums}
+.stat i{display:block;height:4px;margin-top:6px;background:rgba(245,242,233,.15)}.stat i::before{content:"";display:block;height:100%;width:var(--p);background:var(--ac)}
+.mtable{width:100%;border-collapse:collapse;font:500 .82rem var(--ft)}
+.mtable th{text-align:left;font:700 .7rem var(--ft);letter-spacing:.1em;text-transform:uppercase;color:var(--mu);padding:8px;border-bottom:1px solid var(--line)}
+.mtable td{padding:8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.mtable .role{font:700 .66rem var(--ft);letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;background:var(--s2)}
+.tblwrap{overflow-x:auto}
+@media(max-width:760px){.adm{grid-template-columns:minmax(0,1fr)}.adm-nav{flex-direction:row;overflow-x:auto}}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -632,11 +723,155 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
   </div>
  </section>
 
+ <section aria-labelledby="t-auth">
+  <div class="sec-h"><h2 id="t-auth">Connexion, invitation et compte</h2><span class="eyebrow">avant le choix du profil</span></div>
+  <div class="grid2">
+   <div class="card-box">
+    <span class="brand">kinoria</span>
+    <h3>Connexion</h3>
+    <label class="lab">Identifiant</label><div class="field">payou</div>
+    <label class="lab">Mot de passe</label><div class="field">••••••••••</div>
+    <div class="state er" role="alert"><svg><use href="#i-warn"/></svg>Identifiant ou mot de passe incorrect.</div>
+    <div class="btns"><span class="mbtn play">Se connecter</span></div>
+   </div>
+   <div class="card-box">
+    <span class="brand">kinoria</span>
+    <h3>Rejoindre Kinoria</h3>
+    <p class="help">Invitation de payou pour « Maman ». Le lien ne sert qu'une fois et expire le 11 décembre.</p>
+    <label class="lab">Identifiant</label><div class="field focus">maman</div>
+    <label class="lab">Mot de passe (8 caractères minimum)</label><div class="field">••••••••</div>
+    <div class="btns"><span class="mbtn play">Créer mon compte</span></div>
+   </div>
+   <div class="card-box">
+    <h3>Mon compte</h3>
+    <p class="help">Connecté en tant que payou.</p>
+    <label class="lab">Mot de passe actuel</label><div class="field">••••••••••</div>
+    <label class="lab">Nouveau mot de passe (8 caractères minimum)</label><div class="field">••••••••</div>
+    <div class="btns"><span class="mbtn play">Enregistrer</span></div>
+    <span class="ok-line">✓ Mot de passe changé.</span>
+   </div>
+  </div>
+  <p class="note">Mêmes champs que le réglage du serveur : libellé au-dessus, focus ivoire. L'erreur reste rose avec son icône, la réussite verte avec ✓. Le lien d'invitation se crée dans Administration › Comptes.</p>
+ </section>
+
+ <section aria-labelledby="t-wizard">
+  <div class="sec-h"><h2 id="t-wizard">Premier démarrage</h2><span class="eyebrow">administrateur · quatre étapes</span></div>
+  <div class="card-box" style="max-width:560px">
+   <span class="brand">kinoria</span>
+   <div class="steps"><b>1. Fournisseur</b><span>2. TMDb</span><span>3. Catégories</span><span>4. Synchronisation</span></div>
+   <h3>Votre fournisseur</h3>
+   <p class="help">Le compte Xtream Codes de votre abonnement. Kinoria le garde sur le serveur : les appareils qui regardent ne voient jamais ces identifiants.</p>
+   <label class="lab">Adresse du serveur</label><div class="field focus">http://fournisseur.example:8080</div>
+   <label class="lab">Identifiant</label><div class="field">abonne</div>
+   <label class="lab">Mot de passe</label><div class="field">••••••••</div>
+   <span class="ok-line">✓ Compte actif · expire le 29/09/2027 · 1 connexion</span>
+   <div class="btns"><span class="mbtn play">Tester et continuer</span></div>
+  </div>
+  <p class="note">Le compte administrateur se crée d'abord (même carte que la connexion). Chaque étape se teste avant de passer à la suivante ; TMDb (clé), puis les catégories à garder (cases, comptes de titres), puis la première synchronisation avec sa progression.</p>
+ </section>
+
+ <section aria-labelledby="t-title">
+  <div class="sec-h"><h2 id="t-title">Fiche d'un titre</h2><span class="eyebrow">versions et informations techniques</span></div>
+  <div class="screen">
+   <div class="title-page">
+    <div style="display:flex;flex-direction:column;gap:12px">
+     <div class="h-title">Les Évadés</div>
+     <div class="meta">★ 8,7 · 1994 · Film <span class="q q4k" style="margin-left:6px">1080p</span></div>
+     <p class="syn">En 1947, Andy Dufresne, un jeune banquier, est condamné à la prison à vie pour le meurtre de sa femme et de son amant.</p>
+     <div class="btns"><span class="mbtn play">▶ Reprendre</span><span class="sq" title="Recommencer">↺</span><span class="sq" title="Ma liste">+</span><span class="sq" title="Marquer comme vu">◉</span><span class="sq" title="Informations techniques">⋯</span></div>
+     <div class="remain"><i></i>Il reste 116 min</div>
+     <div class="versions">Version <span>4K · HDR10</span><span class="on">HD 1080p</span><span>HD 1080p · 4,2 Mb/s</span><span>HD 1080p · 1 h 30</span></div>
+     <div class="cast"><b>Distribution :</b> Tim Robbins, Morgan Freeman, Bob Gunton · <b>Réalisation :</b> Frank Darabont · <b>Genres :</b> Drame, Crime</div>
+    </div>
+    <div class="tech" role="dialog" aria-label="Informations techniques">
+     <h3>Informations techniques</h3>
+     <dl><dt>Format</dt><dd>MKV</dd><dt>Lecture</dt><dd>Vidéo d'origine, son converti</dd><dt>Vidéo</dt><dd>H.264 · 1920×1080 · 1080p</dd><dt>Images/s</dt><dd>24</dd><dt>Audio 1</dt><dd>Anglais [VO] · Dolby Digital 5.1</dd><dt>Audio 2</dt><dd>Français · Dolby Digital 5.1</dd><dt>Débit</dt><dd>4,2 Mb/s</dd><dt>Durée</dt><dd>2 h 23</dd></dl>
+    </div>
+   </div>
+  </div>
+  <p class="note">Plusieurs publications du même film : une puce par version, la version jouée en bloc ivoire (la meilleure par défaut, selon l'appareil). Boutons secondaires carrés, contour fin. Le panneau ⋯ dit ce qui sera lu et comment (copié ou converti), Échap ou Retour le ferme.</p>
+ </section>
+
+ <section aria-labelledby="t-eps">
+  <div class="sec-h"><h2 id="t-eps">Épisodes</h2><span class="eyebrow">saisons, progression, vu</span></div>
+  <div class="card-box">
+   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center"><div class="seasons"><span class="on">Saison 1</span><span>Saison 2</span><span>Saison 3</span></div><span class="mbtn more" style="height:34px;font-size:.72rem">Marquer la saison comme vue</span></div>
+   <div class="ep"><span class="ep-n">1</span><div class="ep-th"><i style="width:100%"></i></div><div><b>Un nouveau départ</b><small>52 min · Diffusé le 2 septembre 2022</small><small>Galadriel poursuit sa quête vers le Nord.</small></div><span class="ep-eye seen" title="Vu">◉</span></div>
+   <div class="ep"><span class="ep-n">2</span><div class="ep-th"><i style="width:35%"></i></div><div><b>Le Pacte</b><small>52 min · reste 34 min</small><small>Elrond se rend à Khazad-dûm.</small></div><span class="ep-eye" title="Marquer comme vu">◉</span></div>
+   <div class="ep"><span class="ep-n">3</span><div class="ep-th"></div><div><b>Adar</b><small>52 min</small><small>Galadriel et Halbrand découvrent un royaume légendaire.</small></div><span class="ep-eye" title="Marquer comme vu">◉</span></div>
+  </div>
+  <p class="note">Une ligne par épisode : numéro, vignette 16:9 avec sa barre vermillon, titre, durée ou reste, résumé. L'œil marque vu (bloc ivoire) ou non vu. Sans détails du fournisseur, les titres et images viennent de TMDb.</p>
+ </section>
+
+ <section aria-labelledby="t-browse">
+  <div class="sec-h"><h2 id="t-browse">Parcourir, Top 10 et aperçu</h2><span class="eyebrow">films et séries</span></div>
+  <div class="card-box">
+   <div class="filters"><span class="on">Drame</span><span>Toutes les langues</span><span>Années 1990</span><span>Toutes les qualités</span><span>Mieux notés</span></div>
+   <p class="help">412 titres</p>
+   <div class="tiles">
+    <div class="tile" style="--a:#5a4a2c;--b:#140f08"><em>4K · HDR</em><span>Les Évadés</span></div>
+    <div class="tile" style="--a:#2d4a3c;--b:#08130e"><em class="new">Nouveau</em><span>La Ligne verte</span></div>
+    <div class="tile" style="--a:#4a2c3a;--b:#12080d"><em>DV</em><span>Fight Club</span></div>
+    <div class="tile" style="--a:#2c3a5a;--b:#080c14"><em></em><span>Heat</span></div>
+    <div class="tile" style="--a:#5a2c2c;--b:#140808"><em>4K</em><span>Le Parrain</span></div>
+   </div>
+   <div class="row-h" style="margin:8px 0 0">Top 10 des films</div>
+   <div class="top10">
+    <div class="rk"><b>1</b><div class="tile" style="--a:#3a4a5a"><em>4K</em><span>Dune</span></div></div>
+    <div class="rk"><b>2</b><div class="tile" style="--a:#5a4a3a"><em></em><span>Oppenheimer</span></div></div>
+    <div class="rk"><b>3</b><div class="tile" style="--a:#2c5a4a"><em>DV</em><span>Wicked</span></div></div>
+   </div>
+   <div class="preview">
+    <div class="tile" style="--a:#5a4a2c;--b:#140f08"><em>4K · HDR</em><span>Les Évadés</span></div>
+    <div class="preview-body">
+     <div class="preview-act"><i class="play">▶</i><i>+</i><i>◉</i><i>⌄</i></div>
+     <div class="meta">★ 8,7 · 1994 · 2 h 22</div>
+     <div class="meta">Drame · Crime</div>
+    </div>
+   </div>
+  </div>
+  <p class="note">Filtres en listes déroulantes (genre, langue d'origine, décennie, qualité, tri) ; la grille reprend les vignettes 16:9 des rangées, « Afficher plus » en bas. Pastilles : qualité en ivoire discret, « Nouveau » en aplat vermillon. Top 10 : grands chiffres en creux. Au survol (souris), l'aperçu agrandit la vignette avec ses actions ; jamais sur la TV ni au toucher.</p>
+ </section>
+
+ <section aria-labelledby="t-guide">
+  <div class="sec-h"><h2 id="t-guide">Catégories et guide des programmes</h2><span class="eyebrow">en direct</span></div>
+  <div class="card-box">
+   <div class="seasons"><span class="on">Chaînes</span><span>Guide des programmes</span></div>
+   <div class="cats"><span class="on">Toutes <small>816</small></span><span>★ Favoris (3)</span><span>France FHD <small>48</small></span><span>Show Kids <small>123</small></span><span>Sports <small>262</small></span><span>France HD <small>112</small></span></div>
+   <div class="guide">
+    <div class="g-ticks"><span></span><span>11:30</span><span>12:00</span><span>12:30</span><span>13:00</span><span>13:30</span></div>
+    <div class="g-row"><div class="g-ch"><i>TF1</i>2 TF1 FHD</div><div class="g-line"><span class="g-p past" style="--w:2">Les Feux de l'amour<small>10:55</small></span><span class="g-p live" style="--w:3">Les douze coups de midi<small>11:50</small></span><span class="g-p" style="--w:2">JT 13h<small>13:00</small></span><span class="g-p" style="--w:2">Météo<small>13:55</small></span><span class="g-now"></span></div></div>
+    <div class="g-row"><div class="g-ch"><i>F2</i>4 France 2 FHD</div><div class="g-line"><span class="g-p past" style="--w:3">Tout le monde veut prendre sa place<small>11:10</small></span><span class="g-p live" style="--w:2">13 h 15 le samedi<small>12:05</small></span><span class="g-p" style="--w:4">Journal 13h<small>13:00</small></span><span class="g-now"></span></div></div>
+    <div class="g-row"><div class="g-ch"><i>6T</i>11 6ter</div><div class="g-line"><span class="g-p" style="--w:9;color:var(--mu)">Pas de programme</span></div></div>
+   </div>
+  </div>
+  <p class="note">Catégories du fournisseur en puces (préfixe commun retiré), la choisie en bloc ivoire avec son nombre de chaînes. Guide : bandeau horaire fixe, l'émission en cours sur fond gris avec un filet ivoire, la ligne « maintenant » en vermillon ; une émission sélectionnée montre son résumé, OK lance la chaîne.</p>
+ </section>
+
+ <section aria-labelledby="t-admin">
+  <div class="sec-h"><h2 id="t-admin">Administration</h2><span class="eyebrow">tableau de bord, serveur, comptes, historique</span></div>
+  <div class="adm">
+   <div class="adm-nav"><span class="on">Tableau de bord</span><span>Serveur</span><span>Comptes</span><span>Historique</span></div>
+   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <div class="stats">
+     <div class="stat"><small>Films</small><b>27 837</b></div>
+     <div class="stat"><small>Séries</small><b>10 799</b></div>
+     <div class="stat"><small>Lectures en cours</small><b>0 / 1</b></div>
+     <div class="stat"><small>Fiches TMDb</small><b>100 %</b><i style="--p:100%"></i></div>
+    </div>
+    <div class="tblwrap"><table class="mtable"><thead><tr><th>Identifiant</th><th>Rôle</th><th>Profils</th><th>Créé le</th></tr></thead><tbody><tr><td>payou</td><td><span class="role">Administrateur</span></td><td>3</td><td>20/11/2026</td></tr><tr><td>maman</td><td><span class="role">Compte</span></td><td>1</td><td>01/12/2026</td></tr></tbody></table></div>
+    <div class="tblwrap"><table class="mtable"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Appareil</th><th>Durée</th></tr></thead><tbody><tr><td>4 déc., 10:33</td><td>payou</td><td>Les Évadés · Film</td><td>Kinoria TV</td><td>23 min</td></tr><tr><td>4 déc., 09:30</td><td>maman</td><td>TF1 FHD · TV</td><td>iPhone</td><td>6 min</td></tr></tbody></table></div>
+   </div>
+  </div>
+  <p class="note">Menu latéral en blocs (le choisi en ivoire), en onglets défilants sur un téléphone. Chiffres en grand, barres vermillon pour les progressions. Tableaux à filets fins ; sur un téléphone ils défilent sans masquer de colonne. Serveur : mêmes champs que le premier démarrage ; Relais du fournisseur et Sources : sections dédiées plus bas.</p>
+ </section>
+
  <section aria-labelledby="t-states">
   <div class="sec-h"><h2 id="t-states">États</h2><span class="eyebrow">l'erreur n'est jamais vermillon</span></div>
   <div class="states">
    <div class="state ok" role="status"><svg><use href="#i-ok"/></svg>Synchronisation terminée</div>
    <div class="state er" role="alert"><svg><use href="#i-warn"/></svg>La connexion de l'abonnement est déjà utilisée sur la TV du salon.<button type="button">Réessayer</button></div>
+   <div class="state wait" role="status"><span class="spin"></span>Mise en mémoire… (lecteur : l'indicateur remplace le bouton Lecture au centre)</div>
    <div class="state er" role="alert"><svg><use href="#i-warn"/></svg>2 340 films sur 9 120 ont disparu chez le fournisseur : suppression suspendue par prudence.<button type="button">Supprimer quand même</button></div>
   </div>
   <p class="note">Suppression suspendue (administration, synchronisation) : plus d'un cinquième du catalogue d'une source disparaît d'un coup, panne probable du fournisseur, rien n'est supprimé. Si le fournisseur a vraiment retiré ces titres, « Supprimer quand même » relance une synchronisation qui les supprime, une seule fois.</p>
