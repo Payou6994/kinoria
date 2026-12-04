@@ -69,8 +69,13 @@ func boxScale(src *image.RGBA, w, h int) *image.RGBA {
 				}
 			}
 			o := y*dst.Stride + x*4
-			dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = uint8(r/n), uint8(g/n), uint8(bl/n), uint8(a/n)
+			dst.Pix[o], dst.Pix[o+1], dst.Pix[o+2], dst.Pix[o+3] = mean(r, n), mean(g, n), mean(bl, n), mean(a, n)
 		}
 	}
 	return dst
+}
+
+// mean of n byte values summed in sum, as a byte.
+func mean(sum, n uint32) uint8 {
+	return uint8(min(sum/n, 255)) // #nosec G115 -- clamped to 255
 }
