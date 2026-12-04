@@ -119,6 +119,41 @@ class PlayerActivity : Activity() {
     private var panelOpen = false
     /** Key whose release is swallowed (its press was used to show the controls). */
     private var swallowUp = 0
+
+    /**
+     * ← / → (or rewind / fast forward) held down (mockup: held, it speeds up; ticket #159): the target moves 10 s per
+     * repeat, then 30 s, then 60 s, and the player follows it at most every 300 ms, then once more on release. Before,
+     * the first press sought 10 s and the repeats moved the focus among the controls.
+     */
+    private var holdCode = 0
+    private var holdTarget = 0L
+    private var holdPending = false
+    private val holdSeek = Runnable {
+        holdPending = false
+        player?.seekTo(holdTarget)
+    }
+
+    private fun holdStep(repeat: Int): Long = when {
+        repeat < 6 -> 10_000L
+        repeat < 16 -> 30_000L
+        else -> 60_000L
+    }
+
+    private fun holdRepeat(code: Int, repeat: Int) {
+        val p = player ?: return
+        val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
+        val back = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_MEDIA_REWIND
+        holdTarget = (holdTarget + if (back) -holdStep(repeat) else holdStep(repeat)).coerceIn(0, dur)
+        if (bottom != null) {
+            track.update(holdTarget, p.bufferedPosition, dur)
+            showTime(holdTarget, dur)
+        }
+        if (!holdPending) {
+            holdPending = true
+            handler.postDelayed(holdSeek, 300)
+        }
+        bump()
+    }
     /** Column focused again after a choice in the panel (C.TRACK_TYPE_AUDIO or C.TRACK_TYPE_TEXT). */
     private var panelFocusType = C.TRACK_TYPE_AUDIO
 
@@ -1318,8 +1353,19 @@ class PlayerActivity : Activity() {
         val p = player ?: return super.dispatchKeyEvent(event)
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
+        if (!down && code == holdCode) {
+            // Key released after holding it: the last target, at once.
+            holdCode = 0
+            handler.removeCallbacks(holdSeek)
+            holdPending = false
+            player?.seekTo(holdTarget)
+        }
         if (!down && code == swallowUp) {
             swallowUp = 0
+            return true
+        }
+        if (down && code == holdCode && event.repeatCount > 0 && !live) {
+            holdRepeat(code, event.repeatCount)
             return true
         }
         when (code) {
@@ -1340,9 +1386,11 @@ class PlayerActivity : Activity() {
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                if (down && !live) {
+                if (down && !live && event.repeatCount == 0) {
                     seekBy(if (code == KeyEvent.KEYCODE_MEDIA_REWIND) -10_000 else 10_000)
                     showControls(keepFocus = true)
+                    holdCode = code
+                    holdTarget = p.currentPosition
                 }
                 return true
             }
@@ -1379,6 +1427,8 @@ class PlayerActivity : Activity() {
                     seekBy(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -10_000 else 10_000)
                     showControls()
                     swallowUp = code
+                    holdCode = code
+                    holdTarget = p.currentPosition
                     return true
                 }
                 in OK_KEYS -> {
