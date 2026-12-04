@@ -381,7 +381,9 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 			// Native player (Kinoria TV): the original channel, without conversion (5.1 audio, deinterlacing by the TV).
 			err = s.play.ServeLiveDirect(w, r, strconv.FormatInt(ch.Key, 10), open)
 		} else {
-			err = s.play.ServeLive(w, r, strconv.FormatInt(ch.Key, 10), open)
+			hw := s.hardware()
+			err = s.play.ServeLive(w, r, strconv.FormatInt(ch.Key, 10), open,
+				play.LiveOpts{GPU: hw.Available, Device: hw.Device, NoHEVC: r.URL.Query().Get("hevc") == "0"})
 		}
 		var refused errLiveRefused
 		busy := errors.As(err, &refused) || errors.Is(err, source.ErrBusy)

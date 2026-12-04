@@ -110,7 +110,7 @@ func hevcAdvice(ua string) string {
 
 func (e errNoTranscode) Error() string {
 	msg := "Ce navigateur ne lit pas la vidéo HEVC de ce film et le transcodage matériel n'est pas disponible sur le serveur."
-	if name := legacyVideo[e.codec]; name != "" {
+	if name := play.LegacyVideo(e.codec); name != "" {
 		msg = "Les navigateurs ne lisent pas la vidéo " + name + " de ce film et le transcodage matériel n'est pas disponible sur le serveur."
 	}
 	if e.reason != "" {
@@ -119,17 +119,10 @@ func (e errNoTranscode) Error() string {
 	return msg + " " + e.advice
 }
 
-// legacyVideo: video codecs no browser plays (ffmpeg name → displayed name), converted to H.264 by the GPU (ticket
-// #157); copied as is, they gave a black picture.
-var legacyVideo = map[string]string{
-	"mpeg1video": "MPEG-1", "mpeg2video": "MPEG-2", "vc1": "VC-1", "wmv3": "WMV", "mpeg4": "MPEG-4 Part 2",
-	"msmpeg4v3": "MPEG-4 Part 2", "msmpeg4v2": "MPEG-4 Part 2",
-}
-
 // videoPlan decides whether the browser's video must be transcoded: HEVC it cannot decode (?hevc=0), or an old codec
 // no browser plays. Without GPU hardware, the error explains what to do instead.
 func (s *Server) videoPlan(r *http.Request, codec string) (transcode bool, err error) {
-	legacy := legacyVideo[codec] != ""
+	legacy := play.LegacyVideo(codec) != ""
 	if !legacy && (codec != "hevc" || r.URL.Query().Get("hevc") != "0") {
 		return false, nil
 	}
@@ -265,7 +258,7 @@ func (s *Server) serveMovie(w http.ResponseWriter, r *http.Request, t *store.Tit
 		w.Header().Set("Kinoria-Audio", out.String())
 		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
 			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate),
-				SoftwareDecode: legacyVideo[tc.VideoCodec] != ""}, subsParam(r, t.ID, 0))
+				SoftwareDecode: play.LegacyVideo(tc.VideoCodec) != ""}, subsParam(r, t.ID, 0))
 	default:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)

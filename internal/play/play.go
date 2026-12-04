@@ -49,6 +49,7 @@ type Player struct {
 	hub    Hub // live TV broadcasts (one connection per channel, shared)
 
 	noTonemap sync.Map // files whose HDR could not be converted by the GPU (key: trackKey)
+	formats   sync.Map // video seen by ffmpeg (FileInfo): files by trackKey, live channels by "live:" + key
 	seeks     seekStarts
 
 	// OnFile, if set, receives the file description made by ffmpeg when a conversion starts
@@ -311,8 +312,11 @@ func (p *Player) remember(t source.Ref) func(string) {
 		if len(f.Tracks) > 0 || f.Duration > 0 {
 			p.tracks.set(trackKey(t), f.Tracks, f.Duration)
 		}
-		if p.OnFile != nil && f.VideoCodec != "" {
-			go p.OnFile(t, f)
+		if f.VideoCodec != "" {
+			p.formats.Store(trackKey(t), f)
+			if p.OnFile != nil {
+				go p.OnFile(t, f)
+			}
 		}
 	}
 }
@@ -327,18 +331,43 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 	defer done()
 	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
 	defer end()
+	if f, ok := p.Format(t); ok {
+		// Tone mapping decided from the file ffmpeg already described (ticket #157), not from the declared details:
+		// an HDR file listed as SDR no longer plays washed out, an SDR one listed as HDR no longer fails tonemap_vaapi.
+		o.HDR = f.HDR != ""
+	}
 	o.Tonemap = o.HDR
 	wrote, err := runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
 		slog.Warn("transcode: retrying without tone mapping", "err", err)
 		o.Tonemap = false
 		_, err = runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
-		if err == nil {
+		if f, ok := p.Format(t); err == nil && (!ok || f.HDR != "") {
 			p.noTonemap.Store(trackKey(t), true) // HDR passed without conversion: washed-out colours, reported to the player
 		}
 	}
 	return err
 }
+
+// Format returns the video ffmpeg described during a previous conversion of this file (resolution, HDR, field
+// order), if any.
+func (p *Player) Format(t source.Ref) (FileInfo, bool) {
+	v, ok := p.formats.Load(trackKey(t))
+	if !ok {
+		return FileInfo{}, false
+	}
+	return v.(FileInfo), true
+}
+
+// legacyVideo: video codecs no browser plays (ffmpeg name → displayed name). Converted to H.264 by the GPU, decoded
+// by ffmpeg itself (TranscodeOpts.SoftwareDecode); copied as is, they gave a black picture (ticket #157).
+var legacyVideo = map[string]string{
+	"mpeg1video": "MPEG-1", "mpeg2video": "MPEG-2", "vc1": "VC-1", "wmv3": "WMV", "mpeg4": "MPEG-4 Part 2",
+	"msmpeg4v3": "MPEG-4 Part 2", "msmpeg4v2": "MPEG-4 Part 2",
+}
+
+// LegacyVideo returns the displayed name of a video codec no browser plays, "" for the others.
+func LegacyVideo(codec string) string { return legacyVideo[codec] }
 
 // TonemapFailed tells that the GPU could not convert this file's HDR to SDR during a previous
 // conversion: the transcoded picture plays with washed-out colours.

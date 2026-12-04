@@ -20,3 +20,14 @@ func TestMergeFileTech(t *testing.T) {
 		t.Fatalf("audio: %+v", tc)
 	}
 }
+
+// HDR10+ is not shown by ffmpeg's stream description: the declared HDR10+ survives a correction from the file.
+func TestMergeFileTechKeepsHDR10Plus(t *testing.T) {
+	f := play.FileInfo{VideoCodec: "hevc", Width: 3840, Height: 2160, HDR: "HDR10"}
+	if tc := mergeFileTech(source.Tech{HDR: "HDR10+"}, f, "mkv"); tc.HDR != "HDR10+" {
+		t.Fatalf("HDR10+ lost: %q", tc.HDR)
+	}
+	if tc := mergeFileTech(source.Tech{HDR: "HDR10+"}, play.FileInfo{VideoCodec: "h264"}, "mkv"); tc.HDR != "" {
+		t.Fatalf("SDR file still HDR10+: %q", tc.HDR)
+	}
+}

@@ -456,7 +456,7 @@ func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.T
 	if mode == play.Transcode {
 		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, max(start, 0),
 			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate),
-				SoftwareDecode: legacyVideo[tc.VideoCodec] != ""}, subsParam(r, t.ID, ep.ID))
+				SoftwareDecode: play.LegacyVideo(tc.VideoCodec) != ""}, subsParam(r, t.ID, ep.ID))
 	}
 	setBitrate(w, tc.Bitrate)
 	return s.play.ServeRemux(w, r, src, target, max(start, 0), audio, out, subsParam(r, t.ID, ep.ID))
