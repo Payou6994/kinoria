@@ -170,30 +170,44 @@ func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.
 	if _, done := tmdbTried.LoadOrStore(t.ID, true); done && bareEpisodes(eps) {
 		return false
 	}
+	// Seasons asked of TMDb together, four at a time (ticket #158: one after the other, a long series made the first
+	// opening of its page wait for every season in turn). At most 40 seasons.
 	seasons := map[int]map[int]tmdb.SeasonEpisode{}
-	changed := false
-	for i := range eps {
-		e := &eps[i]
-		if e.Season <= 0 || e.Number <= 0 {
-			continue
+	var wanted []int
+	for _, e := range eps {
+		if _, seen := seasons[e.Season]; e.Season > 0 && e.Number > 0 && !seen && len(wanted) < 40 {
+			seasons[e.Season] = nil
+			wanted = append(wanted, e.Season)
 		}
-		byNum, ok := seasons[e.Season]
-		if !ok {
-			if len(seasons) >= 40 {
-				break
-			}
-			byNum = map[int]tmdb.SeasonEpisode{}
-			list, err := tm.Season(ctx, t.TMDBID, e.Season)
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for _, n := range wanted {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			list, err := tm.Season(ctx, t.TMDBID, n)
 			if err != nil && !errors.Is(err, tmdb.ErrNotFound) {
-				slog.Warn("tmdb: episodes", "title", t.Name, "season", e.Season, "err", err)
+				slog.Warn("tmdb: episodes", "title", t.Name, "season", n, "err", err)
 			}
+			byNum := make(map[int]tmdb.SeasonEpisode, len(list))
 			for _, te := range list {
 				byNum[te.Number] = te
 			}
-			seasons[e.Season] = byNum
-		}
-		te, ok := byNum[e.Number]
-		if !ok {
+			mu.Lock()
+			seasons[n] = byNum
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	changed := false
+	for i := range eps {
+		e := &eps[i]
+		te, ok := seasons[e.Season][e.Number]
+		if e.Season <= 0 || e.Number <= 0 || !ok {
 			continue
 		}
 		if (e.Name == "" || episodeCode.MatchString(e.Name)) && te.Name != "" {
