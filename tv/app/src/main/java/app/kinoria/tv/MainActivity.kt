@@ -112,12 +112,16 @@ class MainActivity : Activity() {
                         connecting = false
                         view.evaluateJavascript("document.querySelector('meta[name=apple-mobile-web-app-title]')?.content || ''") { name ->
                             if (name != "\"Kinoria\"") {
-                                // Not kept: Back must not reveal that page, nor the next launch open it.
+                                // Not kept: Back must not reveal that page, nor the next launch open it. The address
+                                // stays in the field, to be corrected.
+                                val tried = currentServer()
                                 prefs.edit().remove("server").apply()
                                 view.loadUrl("about:blank")
-                                showSetup(tr("Cette adresse ne mène pas à un serveur Kinoria.", "This address does not lead to a Kinoria server."))
+                                showSetup(tr("Cette adresse ne mène pas à un serveur Kinoria.", "This address does not lead to a Kinoria server."), address = tried)
                                 return@evaluateJavascript
                             }
+                            // Pages of the previous server or of a refused address (about:blank): not reachable with Back.
+                            view.clearHistory()
                             setup?.let { root.removeView(it) }
                             setup = null
                             view.visibility = View.VISIBLE
@@ -201,9 +205,10 @@ class MainActivity : Activity() {
 
     /**
      * Setup screen: Kinoria server address (e.g. http://192.168.1.1:8085), in the « Avant-première » style.
-     * message: error to show (server unreachable); connectingTo: connection in progress to this address.
+     * message: error to show (server unreachable); connectingTo: connection in progress to this address; address: the
+     * address to show in the field (refused one), otherwise the saved one.
      */
-    private fun showSetup(message: String?, connectingTo: String? = null) {
+    private fun showSetup(message: String?, connectingTo: String? = null, address: String? = null) {
         if (connectingTo == null) web?.visibility = View.GONE
         setup?.let { root.removeView(it) }
         val box = LinearLayout(this).apply {
@@ -231,7 +236,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(6))
         })
         val input = EditText(this).apply {
-            setText(connectingTo ?: currentServer().ifBlank { "http://" })
+            setText(connectingTo ?: address ?: currentServer().ifBlank { "http://" })
             setSelection(text.length)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_DONE
