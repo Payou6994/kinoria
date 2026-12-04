@@ -857,6 +857,8 @@ body { font-family: var(--ui); }
 .row-track:focus-within { position: relative; }
 .row-track:has(.card:focus-visible)::after { content: ""; position: absolute; inset: 0; z-index: 2; background: rgba(7, 7, 8, 0.5); pointer-events: none; }
 .row-item:has(.card:focus-visible) { position: relative; z-index: 3; }
+/* Mockup: a vermilion rule under the selected tile (on the row item: the tile itself clips its overflow). */
+.row-item:has(.card:focus-visible)::after { content: ""; position: absolute; left: 14%; right: 14%; bottom: -16px; height: 3px; background: var(--accent); }
 .top-card:focus-visible .top-poster, .top-card:hover .top-poster { outline: 4px solid var(--focus); outline-offset: 2px; }
 .channel:hover .channel-art, .channel:focus-visible .channel-art, .guide-channel:focus-visible, .guide-channel:hover,
 .guide-prog:focus-visible, .guide-prog:hover { border-color: var(--focus); }
