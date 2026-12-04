@@ -13,6 +13,7 @@ import android.graphics.drawable.StateListDrawable
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
 
 /**
@@ -208,5 +209,42 @@ class TrackBar(ctx: Context) : View(ctx) {
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         invalidate()
+    }
+
+    // TalkBack (ticket #160): announced as a seek bar with its position, moved 10 s by the scroll actions.
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.SeekBar"
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (duration <= 0) return
+        info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
+            AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, 0f, (duration / 1000).toFloat(), (position / 1000).toFloat(),
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            info.stateDescription = "${clock(position)} / ${clock(duration)}"
+        } else {
+            info.contentDescription = "${clock(position)} / ${clock(duration)}"
+        }
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        val step = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 10_000L
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -10_000L
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        if (duration <= 0) return false
+        position = (position + step).coerceIn(0, duration)
+        onSeek?.invoke(position)
+        onInteract?.invoke()
+        invalidate()
+        return true
+    }
+
+    private fun clock(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
     }
 }
