@@ -388,6 +388,13 @@ func (s *Server) invalidateRows() {
 func (s *Server) storeRows(key string, rows []row) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Expired rows dropped: during an enrichment the key changes every 2,000 titles, and the old ones stayed in
+	// memory until restart (ticket #158).
+	for k, c := range s.cache {
+		if time.Since(c.at) > cacheTTL {
+			delete(s.cache, k)
+		}
+	}
 	s.cache[key] = cached{rows: rows, at: time.Now()}
 }
 
