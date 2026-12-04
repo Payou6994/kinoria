@@ -18,6 +18,17 @@ function items(row: Element): HTMLElement[] {
   );
 }
 
+/** A row laid out as a CSS grid whose every item is a visible tile (no measuring needed, see gridOf). */
+const GRID = "data-nav-grid";
+
+/** Tiles of a grid row and its number of columns, read from grid-template-columns (one value per column). */
+function gridOf(row: Element): { list: HTMLElement[]; cols: number } | undefined {
+  const list = Array.from(row.querySelectorAll<HTMLElement>(ITEM));
+  if (list.length === 0) return undefined;
+  const cols = getComputedStyle(row).gridTemplateColumns.split(" ").filter(Boolean).length;
+  return { list, cols: Math.max(1, cols) };
+}
+
 /**
  * Rows of the page, without measuring them: only the ones needed are measured afterwards (the programme guide has
  * ~1,000 of them, measuring them all on every key press forced a full layout).
@@ -29,7 +40,8 @@ function rows(): Element[] {
 /** Next usable row (with a selectable element) from index i, in direction step. */
 function nextRow(all: Element[], i: number, step: number): Element | undefined {
   for (; i >= 0 && i < all.length; i += step) {
-    if (items(all[i]).length > 0) return all[i];
+    const usable = all[i].hasAttribute(GRID) ? all[i].querySelector(ITEM) !== null : items(all[i]).length > 0;
+    if (usable) return all[i];
   }
   return undefined;
 }
@@ -138,7 +150,22 @@ function move(key: string) {
     return;
   }
 
-  if (key === "ArrowLeft" || key === "ArrowRight") {
+  // CSS grid marked data-nav-grid (channels, Browse): moves by index, columns read from the grid itself. Measuring every
+  // tile on each key press (1,000 channels) took 16 ms on a PC and far more on the TV (ticket #158).
+  const grid = row!.hasAttribute(GRID) ? gridOf(row!) : undefined;
+  if (grid) {
+    const i = grid.list.indexOf(active);
+    const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : key === "ArrowDown" ? grid.cols : -grid.cols;
+    const lastLine = Math.floor((grid.list.length - 1) / grid.cols);
+    let j = i + step;
+    // Down onto the last, shorter line: its last tile.
+    if (key === "ArrowDown" && j >= grid.list.length && Math.floor(i / grid.cols) < lastLine) j = grid.list.length - 1;
+    if (j >= 0 && j < grid.list.length) {
+      focus(grid.list[j], row!);
+      return;
+    }
+    if (key === "ArrowLeft" || key === "ArrowRight") return;
+  } else if (key === "ArrowLeft" || key === "ArrowRight") {
     const list = items(row!);
     const i = list.indexOf(active) + (key === "ArrowRight" ? 1 : -1);
     if (i >= 0 && i < list.length) focus(list[i], row!);
@@ -148,12 +175,14 @@ function move(key: string) {
   const x = centerX(active);
   const down = key === "ArrowDown";
 
-  // Multi-line grid: first move to another line within the same row.
+  // Multi-line row without data-nav-grid: first move to another line within the same row.
   const cur = active.getBoundingClientRect();
-  const sameRow = items(row!).filter((el) => {
-    const r = el.getBoundingClientRect();
-    return down ? r.top > cur.bottom - 4 : r.bottom < cur.top + 4;
-  });
+  const sameRow = grid
+    ? []
+    : items(row!).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return down ? r.top > cur.bottom - 4 : r.bottom < cur.top + 4;
+      });
   if (sameRow.length) {
     const lineTop = (el: HTMLElement) => el.getBoundingClientRect().top;
     const nearest = sameRow.reduce((a, b) => (down ? (lineTop(b) < lineTop(a) ? b : a) : lineTop(b) > lineTop(a) ? b : a));
@@ -167,7 +196,13 @@ function move(key: string) {
     spatial(key); // no more rows in this direction: lone button below or above
     return;
   }
-  const candidates = items(target);
+  // Entering a grid: only its first line (going down) or its last one (going up) are candidates.
+  const tg = target.hasAttribute(GRID) ? gridOf(target) : undefined;
+  const candidates = tg
+    ? down
+      ? tg.list.slice(0, tg.cols)
+      : tg.list.slice(Math.floor((tg.list.length - 1) / tg.cols) * tg.cols)
+    : items(target);
   const onScreen = candidates.filter((el) => {
     const r = el.getBoundingClientRect();
     return r.right > 0 && r.left < window.innerWidth;

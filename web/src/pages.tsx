@@ -268,7 +268,7 @@ function BrowseGrid({ query }: { query: BrowseQuery }) {
 
 function Grid({ items }: { items: Title[] }) {
   return (
-    <div className="grid" data-nav-row>
+    <div className="grid" data-nav-row data-nav-grid>
       {items.map((t) => (
         <Card key={t.id} title={t} variant="grid" />
       ))}

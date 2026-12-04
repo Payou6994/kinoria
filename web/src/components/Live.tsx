@@ -214,7 +214,7 @@ export function LivePage() {
       ) : shown.length === 0 ? (
         <p className="muted">{t("Aucune chaîne favorite : pendant la lecture d'une chaîne, appuyez sur OK puis « Ajouter aux favoris ».")}</p>
       ) : (
-        <div className="channel-grid" data-nav-row role="tabpanel">
+        <div className="channel-grid" data-nav-row data-nav-grid role="tabpanel">
           {shown.map((c) => (
             <ChannelTile
               key={c.id}
