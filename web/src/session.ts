@@ -7,7 +7,7 @@ export type Session =
   | { state: "setup" }
   | { state: "login" }
   | { state: "ready"; user: User }
-  | { state: "error"; message: string };
+  | { state: "error"; error: unknown };
 
 const listeners = new Set<() => void>();
 let current: Session = { state: "loading" };
@@ -25,7 +25,7 @@ export async function refreshSession() {
       const { needed } = await auth.setupNeeded();
       set({ state: needed ? "setup" : "login" });
     } catch (e) {
-      set({ state: "error", message: String(e) });
+      set({ state: "error", error: e });
     }
   }
 }

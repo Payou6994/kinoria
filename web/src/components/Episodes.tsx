@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { LoadError } from "./EmptyState";
 import { api, img, type Episode, type Progress, type Title } from "../api";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
@@ -6,9 +7,10 @@ import { watched } from "../progress";
 import { navigate } from "../router";
 import { t } from "../i18n";
 
-/** Loads the episodes of a series (cached by the server). */
-export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "error" {
+/** Loads the episodes of a series (cached by the server); retry loads them again after a failure. */
+export function useEpisodes(id: number, enabled: boolean): [Episode[] | null | "error", () => void] {
   const [eps, setEps] = useState<Episode[] | null | "error">(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const ac = new AbortController();
@@ -18,8 +20,8 @@ export function useEpisodes(id: number, enabled: boolean): Episode[] | null | "e
       .then((r) => setEps(r.episodes))
       .catch(() => !ac.signal.aborted && setEps("error"));
     return () => ac.abort();
-  }, [id, enabled]);
-  return eps;
+  }, [id, enabled, attempt]);
+  return [eps, () => setAttempt((n) => n + 1)];
 }
 
 const minutes = (s?: number) => (s ? t("{n} min", { n: Math.max(1, Math.round(s / 60)) }) : "");
@@ -31,6 +33,7 @@ export function Episodes({
   progress = [],
   onWatched,
   source,
+  onRetry,
 }: {
   title: Title;
   episodes: Episode[] | null | "error";
@@ -38,6 +41,8 @@ export function Episodes({
   /** Version of the series chosen on the details page (otherwise the device's default version). */
   source?: number;
   onWatched?: (on: boolean, part: { episode?: number; season?: number }) => void;
+  /** Loads the episodes again after a failure (« Réessayer »). */
+  onRetry?: () => void;
 }) {
   const seasons = useMemo(
     () => (Array.isArray(episodes) ? [...new Set(episodes.map((e) => e.season))].sort((a, b) => a - b) : []),
@@ -46,7 +51,12 @@ export function Episodes({
   const [season, setSeason] = useState<number>();
   const current = season ?? seasons[0];
 
-  if (episodes === "error") return <p className="episodes-note muted">{t("Impossible de charger les épisodes pour le moment.")}</p>;
+  if (episodes === "error")
+    return (
+      <section className="episodes">
+        <LoadError kicker={t("Épisodes")} error={new Error(t("Impossible de charger les épisodes pour le moment."))} onRetry={() => onRetry?.()} />
+      </section>
+    );
   if (!episodes) return <p className="episodes-note muted">{t("Chargement des épisodes…")}</p>;
   if (!episodes.length) return <p className="episodes-note muted">{t("Aucun épisode disponible pour cette série.")}</p>;
 

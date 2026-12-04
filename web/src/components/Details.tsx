@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, episodeCode, genresOf, heroSize, img, type Title } from "../api";
+import { api, episodeCode, genresOf, heroSize, HttpError, img, type Title } from "../api";
 import { nativeBest, tvTrailer } from "../device";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
@@ -8,7 +8,7 @@ import { useProfile } from "../profile";
 import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
 import { reloadWatched, useWatched } from "../watched";
 import { navigate } from "../router";
-import { EmptyState } from "./EmptyState";
+import { EmptyState, LoadError } from "./EmptyState";
 import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
@@ -39,28 +39,36 @@ function People({ label, names }: { label: string; names?: string[] }) {
 export function TitlePage({ id }: { id: number }) {
   const [title, setTitle] = useState<Title | null>(null);
   const [similar, setSimilar] = useState<Title[]>([]);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [attempt, setAttempt] = useState(0); // « Réessayer » after a failed load
 
   useEffect(() => {
     const ac = new AbortController();
     setTitle(null);
     setSimilar([]);
-    setError(false);
+    setError(undefined);
     api
       .title(id, ac.signal)
       .then((t) => {
         setTitle(t);
         document.title = `${t.name} – Kinoria`;
       })
-      .catch(() => !ac.signal.aborted && setError(true));
+      .catch((e) => !ac.signal.aborted && setError(e ?? new Error()));
     api.similar(id, ac.signal).then(setSimilar).catch(() => {});
     return () => {
       ac.abort();
       document.title = "Kinoria";
     };
-  }, [id]);
+  }, [id, attempt]);
 
-  if (error)
+  // Missing title (404): the « Introuvable » state; anything else (network, server) is not « no longer available ».
+  if (error !== undefined && !(error instanceof HttpError && error.status === 404))
+    return (
+      <div className="pad">
+        <LoadError kicker={t("Fiche")} error={error} onRetry={() => setAttempt((n) => n + 1)} back={{ label: t("Retour à l'accueil"), onClick: () => navigate("/") }} />
+      </div>
+    );
+  if (error !== undefined)
     return (
       <div className="pad">
         <EmptyState
@@ -80,7 +88,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const { ref, trailer, soundButton } = useHeroTrailer(title);
   const genres = genresOf(title);
   const series = title.kind === "series";
-  const episodes = useEpisodes(title.id, series);
+  const [episodes, retryEpisodes] = useEpisodes(title.id, series);
   const [progressRows, reloadProgress] = useProgress(title.id);
   const progress = progressRows ?? [];
   const pid = useProfile()?.id ?? 0;
@@ -216,7 +224,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
         <div className="hero-side">{soundButton}</div>
       </section>
       <div className="rows over-hero">
-        {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} source={sourceId} />}
+        {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} source={sourceId} onRetry={retryEpisodes} />}
         {similar.length > 0 && <Row row={{ id: "similar", title: t("Titres similaires"), items: similar }} />}
       </div>
     </article>

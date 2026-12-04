@@ -172,3 +172,63 @@ func TestSearchIgnoresCaseAndAccents(t *testing.T) {
 		t.Fatalf("searchFold: %q", searchFold("L'Été  meurtrier !"))
 	}
 }
+
+// The trigram index (ticket #158) follows titles: renamed, removed, and the person pages through it too.
+func TestSearchIndexFollowsTitles(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "Interstellar", Year: 2014, Poster: "p"},
+		{Kind: "movie", SourceID: 2, Name: "Le Prestige", Year: 2006, Poster: "p"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	names := func(q string) []string {
+		res, err := st.Search(ctx, q, 10)
+		if err != nil {
+			t.Fatalf("%q: %v", q, err)
+		}
+		var out []string
+		for _, r := range res {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	if got := names("stell"); len(got) != 1 || got[0] != "Interstellar" {
+		t.Fatalf("stell: %v", got)
+	}
+	if got := names("pr"); len(got) != 1 { // under three characters: LIKE
+		t.Fatalf("pr: %v", got)
+	}
+	in[1].Name = "The Prestige"
+	if err := st.Upsert(ctx, in[1:], time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := names("le prestige"); len(got) != 0 {
+		t.Fatalf("old name still found: %v", got)
+	}
+	if got := names("the prest"); len(got) != 1 {
+		t.Fatalf("new name: %v", got)
+	}
+	// The cast comes from enrichment (an UPDATE): the index follows it.
+	if _, err := st.db.ExecContext(ctx, `UPDATE titles SET cast_names = 'Matthew McConaughey|Anne Hathaway' WHERE source_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := st.Person(ctx, "Anne Hathaway", 10); err != nil || len(res) != 1 {
+		t.Fatalf("person: %+v %v", res, err)
+	}
+	if res, _ := st.Person(ctx, "Anne Hath", 10); len(res) != 0 {
+		t.Fatalf("partial name matched a person: %+v", res)
+	}
+	if _, err := st.db.ExecContext(ctx, `DELETE FROM titles WHERE source_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if got := names("stell"); len(got) != 0 {
+		t.Fatalf("deleted title still found: %v", got)
+	}
+}
