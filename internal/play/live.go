@@ -44,7 +44,7 @@ func (p *Player) ServeLive(w http.ResponseWriter, r *http.Request, key string, o
 		return err
 	}
 	defer sub.Close()
-	_, err = runFFmpegInput(w, r, "live", 0, LiveArgs(sub.Joined()), nil, sub)
+	_, err = runFFmpegInput(w, r, "live", 0, LiveArgs(sub.Joined()), nil, sub, nil)
 	return err
 }
 

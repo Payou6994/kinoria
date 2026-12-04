@@ -173,7 +173,17 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const hasSubs = remux && textSubs.length > 0;
   // Image subtitles (PGS, VobSub): the browser can't display them; flagged in the menu rather than hidden.
   const imageSubs = tracks.filter((t) => t.kind === "subtitle" && !isTextSubtitle(t));
-  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
+  // A conversion started past 0 begins on the keyframe before that position (video copied): the server tells where,
+  // under this token, and the displayed position is corrected (ticket #157: it was ahead by up to one GOP).
+  const seekToken = useMemo(
+    () => (remux && offset > 0 ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("") : ""),
+    // A new token for every new stream: position, track, subtitles session or reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [remux, offset, audio, sid, reload],
+  );
+  const [startFix, setStartFix] = useState(0);
+  useEffect(() => setStartFix(0), [seekToken]);
+  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", seekToken ? `seek=${seekToken}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
     .filter(Boolean)
     .join("&");
   // TV application: playback is handed to the native player (original file), the page plays nothing itself.
@@ -241,7 +251,29 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       delete w.kinoriaPlayerDone;
     };
   }, [native]);
-  const current = remux ? offset + time : time;
+  const current = remux ? offset + startFix + time : time;
+
+  // Real start of the conversion (see seekToken): asked once playback begins, ffmpeg has muxed its first packets by
+  // then. A few tries, the answer can lag slightly behind the first bytes.
+  const fixedFor = useRef("");
+  const fixStart = () => {
+    const token = seekToken;
+    if (!token || fixedFor.current === token) return;
+    fixedFor.current = token;
+    const want = offset;
+    let tries = 0;
+    const ask = () =>
+      void fetch(`/api/seek-start?token=${token}`)
+        .then((r) => (r.ok ? (r.json() as Promise<{ start: number }>) : Promise.reject(new Error(String(r.status)))))
+        .then((r) => {
+          const fix = r.start - want;
+          if (fix <= 0 && fix > -60) setStartFix(fix);
+        })
+        .catch(() => {
+          if (++tries < 5) window.setTimeout(ask, 600);
+        });
+    ask();
+  };
 
   const seek = useCallback(
     (t: number) => {
@@ -671,6 +703,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           onWaiting={() => setWaiting(true)}
           onPlaying={() => {
             started.current = true;
+            fixStart();
             setWaiting(false);
           }}
           // Re-rendered once per displayed second instead of four times a second (ticket #158: the whole player was

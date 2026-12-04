@@ -93,6 +93,7 @@ type stderrCapture struct {
 	done   bool
 	onHead func(string)
 	gpu    []string // lines about GPU decoding or encoding (hwaccel, VAAPI), wherever they are
+	mux    muxStart // real start after a seek (seekstart.go)
 }
 
 // gpuLine recognises an ffmpeg line about hardware acceleration (reason for a fallback to software decoding).
@@ -107,6 +108,7 @@ const (
 )
 
 func (c *stderrCapture) Write(p []byte) (int, error) {
+	c.mux.write(p)
 	if len(c.gpu) < 6 {
 		for _, l := range strings.Split(string(p), "\n") {
 			if l = strings.TrimSpace(l); l != "" && len(l) < 300 && gpuLine(l) && !strings.Contains(l, "http://") {
