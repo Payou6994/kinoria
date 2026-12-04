@@ -12,6 +12,8 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
@@ -51,6 +53,19 @@ class MainActivity : Activity() {
     private var customView: View? = null
     /** Page loading after « Se connecter »: the setup screen stays shown until it finishes. */
     private var connecting = false
+    private val handler = Handler(Looper.getMainLooper())
+
+    /**
+     * A connection that never answers (wrong port, address of a silent machine) left « Connexion… » on screen with no
+     * way out: after connectTimeout, the setup screen comes back with the error and the address to correct.
+     */
+    private val connectTimeout = Runnable {
+        if (connecting) {
+            connecting = false
+            web?.stopLoading()
+            showSetup(tr("Serveur injoignable : vérifiez l'adresse et le port.", "Server unreachable: check the address and port."), address = currentServer())
+        }
+    }
 
     private val prefs by lazy { getSharedPreferences("kinoria", MODE_PRIVATE) }
 
@@ -75,6 +90,11 @@ class MainActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open(server: String) {
+        // An address saved by an older version without checks (port out of range): back to the setup screen.
+        if (normalize(server) == null) {
+            showSetup(tr("Adresse invalide (http://hôte:port)", "Invalid address (http://host:port)"), address = server)
+            return
+        }
         val w = web ?: WebView(this).also { w ->
             w.setBackgroundColor(Color.parseColor("#070708"))
             w.isFocusable = true
@@ -101,7 +121,8 @@ class MainActivity : Activity() {
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
                         connecting = false
-                        showSetup(tr("Serveur injoignable : vérifiez l'adresse et le port.", "Server unreachable: check the address and port."))
+                        handler.removeCallbacks(connectTimeout)
+                        showSetup(tr("Serveur injoignable : vérifiez l'adresse et le port.", "Server unreachable: check the address and port."), address = currentServer())
                     }
                 }
 
@@ -110,6 +131,7 @@ class MainActivity : Activity() {
                     // Kinoria's (any web page at that address used to be accepted, ticket #159).
                     if (connecting) {
                         connecting = false
+                        handler.removeCallbacks(connectTimeout)
                         view.evaluateJavascript("document.querySelector('meta[name=apple-mobile-web-app-title]')?.content || ''") { name ->
                             if (name != "\"Kinoria\"") {
                                 // Not kept: Back must not reveal that page, nor the next launch open it. The address
@@ -151,6 +173,8 @@ class MainActivity : Activity() {
         } else {
             connecting = true
             setup?.bringToFront()
+            handler.removeCallbacks(connectTimeout)
+            handler.postDelayed(connectTimeout, 20_000)
         }
         w.loadUrl(server)
     }
@@ -326,6 +350,8 @@ class MainActivity : Activity() {
         if (s.isEmpty() || s == "http:" || s == "https:") return null
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
         val uri = Uri.parse(s)
+        // Port out of range (« :80856 »): the WebView would neither load nor report an error.
+        if (uri.port != -1 && uri.port !in 1..65535) return null
         return if (uri.host.isNullOrBlank()) null else s
     }
 
