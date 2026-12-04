@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { browserPlaysHEVC } from "../hevc";
 import { needsHLS, useHLS } from "../hls";
 import { api, type Channel, type ChannelGroup, type Programme } from "../api";
 import { useChannelFavorites } from "../favorites";
@@ -153,7 +154,8 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
 
   // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
   // keep its request open for a while, and with it the provider connection).
-  const src = native ? undefined : `/api/live/${playingId}/stream`;
+  // hevc=0: an HEVC channel is converted by the server's GPU (ticket #157), like interlaced or MPEG-2 channels.
+  const src = native ? undefined : `/api/live/${playingId}/stream${browserPlaysHEVC() ? "" : "?hevc=0"}`;
   // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
   const hls = useHLS(src, needsHLS());
   useEffect(() => {

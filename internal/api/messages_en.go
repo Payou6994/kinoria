@@ -111,6 +111,7 @@ var messagesEN = map[string]string{
 	"Essayez l'application Kinoria TV, ou un navigateur récent (Chrome à jour).":                                  "Try the Kinoria TV app, or a recent browser (up-to-date Chrome).",
 	"Les navigateurs sous Linux lisent rarement le HEVC : essayez l'application Kinoria TV ou un appareil Apple.": "Browsers on Linux rarely play HEVC: try the Kinoria TV app or an Apple device.",
 	"Essayez Edge, ou Chrome à jour (avec le décodage matériel du HEVC).":                                         "Try Edge, or up-to-date Chrome (with hardware HEVC decoding).",
+	"Lisez-le avec l'application Kinoria TV ou iPhone, ou choisissez une autre version.":                          "Play it with the Kinoria TV or iPhone app, or choose another version.",
 	"Essayez Safari, Edge ou Chrome à jour.":                                                                      "Try Safari, Edge or up-to-date Chrome.",
 
 	// Rows of the home page and of the Movies / Series pages
@@ -155,6 +156,10 @@ var patternsEN = []patternEN{
 		"This browser can't play this movie's HEVC video and hardware transcoding isn't available on the server. ($1) $2"),
 	pattern(`Ce navigateur ne lit pas la vidéo HEVC de ce film et le transcodage matériel n'est pas disponible sur le serveur\. (.+)`,
 		"This browser can't play this movie's HEVC video and hardware transcoding isn't available on the server. $1"),
+	pattern(`Les navigateurs ne lisent pas la vidéo (.+?) de ce film et le transcodage matériel n'est pas disponible sur le serveur\. \((.+)\) (.+)`,
+		"Browsers can't play this movie's $1 video and hardware transcoding isn't available on the server. ($2) $3"),
+	pattern(`Les navigateurs ne lisent pas la vidéo (.+?) de ce film et le transcodage matériel n'est pas disponible sur le serveur\. (.+)`,
+		"Browsers can't play this movie's $1 video and hardware transcoding isn't available on the server. $2"),
 	pattern(`Votre compte est limité à (\d+) lectures simultanées : arrêtez-en une pour lancer celle-ci\.`,
 		"Your account is limited to $1 simultaneous streams: stop one to start this one."),
 	pattern(`La connexion de l'abonnement est utilisée : (.+)\. Arrêtez une lecture pour lancer celle-ci\.`,

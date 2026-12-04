@@ -223,3 +223,16 @@ func TestTranscodeRates(t *testing.T) {
 		t.Fatalf("720p 50 fps: %s", b)
 	}
 }
+
+// Old codecs are decoded by ffmpeg, then uploaded to the GPU for scaling and encoding (ticket #157).
+func TestTranscodeArgsSoftwareDecode(t *testing.T) {
+	joined := strings.Join(TranscodeArgs("http://127.0.0.1:1/k", "/dev/dri/renderD128", 0, TranscodeOpts{Width: 720, Height: 576, SoftwareDecode: true}), " ")
+	for _, want := range []string{"-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va", "-vf format=nv12,hwupload,scale_vaapi=format=nv12", "-c:v h264_vaapi"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "-hwaccel ") {
+		t.Errorf("GPU decoding asked for an old codec: %s", joined)
+	}
+}

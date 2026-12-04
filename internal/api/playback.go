@@ -90,8 +90,8 @@ func playError(w http.ResponseWriter, err error) {
 // refusedByProvider: the provider refuses the stream itself (HTTP 401 / 403).
 const refusedByProvider = "Le fournisseur refuse cette lecture : abonnement expiré ou suspendu, ou connexion déjà utilisée ailleurs."
 
-// errNoTranscode: the browser cannot play HEVC and the server cannot transcode it.
-type errNoTranscode struct{ reason, advice string }
+// errNoTranscode: the browser cannot play the video (HEVC, or an old codec) and the server cannot transcode it.
+type errNoTranscode struct{ reason, advice, codec string }
 
 // hevcAdvice: what to do when this browser cannot play HEVC, depending on the device (browser identifier).
 func hevcAdvice(ua string) string {
@@ -110,10 +110,30 @@ func hevcAdvice(ua string) string {
 
 func (e errNoTranscode) Error() string {
 	msg := "Ce navigateur ne lit pas la vidéo HEVC de ce film et le transcodage matériel n'est pas disponible sur le serveur."
+	if name := play.LegacyVideo(e.codec); name != "" {
+		msg = "Les navigateurs ne lisent pas la vidéo " + name + " de ce film et le transcodage matériel n'est pas disponible sur le serveur."
+	}
 	if e.reason != "" {
 		msg += " (" + e.reason + ")"
 	}
 	return msg + " " + e.advice
+}
+
+// videoPlan decides whether the browser's video must be transcoded: HEVC it cannot decode (?hevc=0), or an old codec
+// no browser plays. Without GPU hardware, the error explains what to do instead.
+func (s *Server) videoPlan(r *http.Request, codec string) (transcode bool, err error) {
+	legacy := play.LegacyVideo(codec) != ""
+	if !legacy && (codec != "hevc" || r.URL.Query().Get("hevc") != "0") {
+		return false, nil
+	}
+	if hw := s.hardware(); !hw.Available {
+		advice := hevcAdvice(r.UserAgent())
+		if legacy {
+			advice = "Lisez-le avec l'application Kinoria TV ou iPhone, ou choisissez une autre version."
+		}
+		return false, errNoTranscode{hw.Message, advice, codec}
+	}
+	return true, nil
 }
 
 // browserAudio: audio formats every browser plays in an MP4.
@@ -164,18 +184,16 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 			info.Mode = play.Remux
 		}
 	}
-	if r.URL.Query().Get("hevc") == "0" {
-		if tc.VideoCodec == "" {
-			// Details not cached yet: request them (playback started by the user).
-			tc, _ = s.loadTech(r.Context(), t, src, true)
-		}
-		if tc.VideoCodec == "hevc" {
-			hw := s.hardware()
-			if !hw.Available {
-				return info, tc, target, errNoTranscode{hw.Message, hevcAdvice(r.UserAgent())}
-			}
-			info.Mode = play.Transcode
-		}
+	if r.URL.Query().Get("hevc") == "0" && tc.VideoCodec == "" {
+		// Details not cached yet: request them (playback started by the user).
+		tc, _ = s.loadTech(r.Context(), t, src, true)
+	}
+	transcode, err := s.videoPlan(r, tc.VideoCodec)
+	if err != nil {
+		return info, tc, target, err
+	}
+	if transcode {
+		info.Mode = play.Transcode
 	}
 	return info, tc, target, nil
 }
@@ -239,7 +257,8 @@ func (s *Server) serveMovie(w http.ResponseWriter, r *http.Request, t *store.Tit
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
 		return s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
-			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, subsParam(r, t.ID, 0))
+			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate),
+				SoftwareDecode: play.LegacyVideo(tc.VideoCodec) != ""}, subsParam(r, t.ID, 0))
 	default:
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)

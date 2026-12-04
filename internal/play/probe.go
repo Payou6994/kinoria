@@ -15,6 +15,7 @@ type FileInfo struct {
 	Height     int
 	HDR        string // "Dolby Vision", "HDR10", "HLG" or empty (SDR)
 	DVProfile  int    // Dolby Vision profile (5, 7, 8…), 0 without Dolby Vision or if unknown
+	Interlaced bool   // interlaced picture (field order "top first", "bottom first"): broadcast TV
 	Duration   int    // seconds
 	Tracks     []Track
 }
@@ -41,6 +42,8 @@ func parseFile(stderr string) FileInfo {
 				f.Width, _ = strconv.Atoi(s[1])
 				f.Height, _ = strconv.Atoi(s[2])
 			}
+			f.Interlaced = strings.Contains(m[2], "top first") || strings.Contains(m[2], "bottom first") ||
+				strings.Contains(m[2], "top coded first") || strings.Contains(m[2], "bottom coded first")
 			switch {
 			case strings.Contains(m[2], "smpte2084"):
 				f.HDR = "HDR10"
