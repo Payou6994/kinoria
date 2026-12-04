@@ -410,7 +410,7 @@ body { font-family: var(--ui); }
 .panel h2, .panel h3 { font-family: var(--display); margin: 0 0 0.6rem; font-size: 1.15rem; }
 .panel > .muted { margin: 0 0 1rem; font-size: 0.9rem; }
 .panel a { color: var(--fg); }
-.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.8rem; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.8rem; }
 .panel-head h3 { margin: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .form-grid .wide { grid-column: 1 / -1; }
@@ -442,9 +442,16 @@ body { font-family: var(--ui); }
 .page.narrow { max-width: 640px; }
 .avatar-empty { background: rgba(245, 242, 233, 0.12); color: var(--fg); border-radius: 50%; }
 @media (max-width: 799px) {
-  .admin { grid-template-columns: 1fr; padding-top: 80px; }
+  /* minmax(0, 1fr): the scrolling tab row no longer widens the page past the phone screen (ticket #159). */
+  .admin { grid-template-columns: minmax(0, 1fr); padding-top: 80px; }
   .admin-nav nav { flex-direction: row; overflow-x: auto; }
-  .table th:nth-child(3), .table td:nth-child(3), .table th:nth-child(4), .table td:nth-child(4) { display: none; }
+  /* Tables keep every column and scroll sideways instead of hiding two of them (ticket #159). */
+  .table { display: block; overflow-x: auto; white-space: nowrap; }
+}
+/* Touch screens: every control at least 44 px (ticket #159). */
+@media (pointer: coarse) {
+  .btn, .field input, .field select, .inline-form input, .inline-form select { min-height: 44px; }
+  .icon-btn, .profile-btn { min-width: 44px; min-height: 44px; }
 }
 .gate-form input { border-radius: 0; background: rgba(7, 7, 8, 0.8); border-color: rgba(245, 242, 233, 0.16); }
 .gate-form input:focus { outline: none; border-color: var(--fg); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.18); }
