@@ -23,8 +23,8 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 
 // Restore replaces all data with that of the backup at path.
 func (s *Store) Restore(ctx context.Context, path string) error {
-	// A Kinoria database has neither triggers nor views: a file containing some could run SQL during the
-	// migrations or the copy. It is rejected before any opening in write mode.
+	// A Kinoria database has no views and only the search index's triggers (ftsTriggers): a file containing others
+	// could run SQL during the migrations or the copy. It is rejected before any opening in write mode.
 	if err := plainBackup(ctx, path); err != nil {
 		return err
 	}
@@ -73,6 +73,9 @@ func (s *Store) Restore(ctx context.Context, path string) error {
 	}
 	defer tx.Rollback()
 	for _, t := range tables {
+		if ftsTable(t) {
+			continue // the search index is rebuilt from the restored titles below
+		}
 		// Table names read from the database's own sqlite_master, quoted.
 		q := `"` + strings.ReplaceAll(t, `"`, `""`) + `"`
 		if _, err := tx.ExecContext(ctx, `DELETE FROM main.`+q); err != nil { // #nosec G202 -- internal table name
@@ -93,6 +96,9 @@ func (s *Store) Restore(ctx context.Context, path string) error {
 			return fmt.Errorf("copie de %s : %w", t, err)
 		}
 	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO main.titles_fts (titles_fts) VALUES ('rebuild')`); err != nil {
+		return fmt.Errorf("index de recherche : %w", err)
+	}
 	return tx.Commit()
 }
 
@@ -104,8 +110,22 @@ func plainBackup(ctx context.Context, path string) error {
 		return ErrBadBackup
 	}
 	defer db.Close()
-	var n int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')`).Scan(&n); err != nil || n > 0 {
+	known := map[string]bool{}
+	for _, t := range ftsTriggers {
+		known[strings.Replace(t, "IF NOT EXISTS ", "", 1)] = true
+	}
+	rows, err := db.QueryContext(ctx, `SELECT type, coalesce(sql, '') FROM sqlite_master WHERE type IN ('trigger', 'view')`)
+	if err != nil {
+		return ErrBadBackup
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, def string
+		if err := rows.Scan(&kind, &def); err != nil || kind != "trigger" || !known[def] {
+			return ErrBadBackup // a view, or a trigger that is not exactly one of the search index's
+		}
+	}
+	if rows.Err() != nil {
 		return ErrBadBackup
 	}
 	return nil

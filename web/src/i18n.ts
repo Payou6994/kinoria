@@ -82,7 +82,9 @@ export function tn(n: number, one: string, many: string, vars?: Record<string, s
  * interface language rather than the browser's « TypeError: Failed to fetch ».
  */
 export function errorText(e: unknown): string {
-  if (e instanceof TypeError) return t("Le serveur Kinoria ne répond pas. Vérifiez la connexion et réessayez.");
+  // Network failure, or a proxy / gateway answering for a stopped server (« HTTP 502 » without a message of Kinoria).
+  if (e instanceof TypeError || (e instanceof Error && /^HTTP 50[234]$/.test(e.message)))
+    return t("Le serveur Kinoria ne répond pas. Vérifiez la connexion et réessayez.");
   if (e instanceof Error && e.message) return e.message;
   return t("Une erreur est survenue.");
 }

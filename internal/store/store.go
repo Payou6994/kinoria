@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
@@ -299,6 +300,11 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS programmes_stop ON programmes (stop)",
 		"CREATE INDEX IF NOT EXISTS titles_name ON titles (kind, name COLLATE NOCASE, year)",
 		"CREATE INDEX IF NOT EXISTS titles_year ON titles (kind, year DESC, rating DESC)",
+		// Ticket #158: search and person pages through a trigram full-text index (substring matches, as LIKE '%…%')
+		// instead of reading the whole catalogue. External content: the index follows titles through triggers.
+		`CREATE VIRTUAL TABLE IF NOT EXISTS titles_fts USING fts5(search_name, cast_names, directors, content='titles', content_rowid='id', tokenize='trigram')`,
+		ftsTriggers[0], ftsTriggers[1], ftsTriggers[2],
+		`INSERT INTO titles_fts (titles_fts) VALUES ('rebuild')`,
 	}
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
@@ -630,11 +636,45 @@ func (s *Store) Similar(ctx context.Context, t *Title, limit int) ([]Title, erro
 	return out, nil
 }
 
+// ftsTriggers keep the search index (titles_fts) in step with titles: the only triggers of a Kinoria database, a
+// backup is accepted with exactly these (see plainBackup).
+var ftsTriggers = []string{
+	`CREATE TRIGGER IF NOT EXISTS titles_fts_insert AFTER INSERT ON titles BEGIN
+	INSERT INTO titles_fts (rowid, search_name, cast_names, directors) VALUES (new.id, new.search_name, new.cast_names, new.directors);
+END`,
+	`CREATE TRIGGER IF NOT EXISTS titles_fts_delete AFTER DELETE ON titles BEGIN
+	INSERT INTO titles_fts (titles_fts, rowid, search_name, cast_names, directors) VALUES ('delete', old.id, old.search_name, old.cast_names, old.directors);
+END`,
+	`CREATE TRIGGER IF NOT EXISTS titles_fts_update AFTER UPDATE OF search_name, cast_names, directors ON titles BEGIN
+	INSERT INTO titles_fts (titles_fts, rowid, search_name, cast_names, directors) VALUES ('delete', old.id, old.search_name, old.cast_names, old.directors);
+	INSERT INTO titles_fts (rowid, search_name, cast_names, directors) VALUES (new.id, new.search_name, new.cast_names, new.directors);
+END`,
+}
+
+// ftsTable: the search index and its internal tables, rebuilt rather than copied on restore.
+func ftsTable(name string) bool {
+	return name == "titles_fts" || strings.HasPrefix(name, "titles_fts_")
+}
+
+// ftsPhrase: text as an FTS5 phrase restricted to columns ("search_name", "{cast_names directors}"); the trigram
+// index finds it anywhere in them, like LIKE '%…%'. Under three characters there is no trigram: ok is false.
+func ftsPhrase(columns, text string) (match string, ok bool) {
+	if utf8.RuneCountInString(text) < 3 {
+		return "", false
+	}
+	return columns + ` : "` + strings.ReplaceAll(text, `"`, `""`) + `"`, true
+}
+
 // Person returns the titles a person acts in or directs.
 func (s *Store) Person(ctx context.Context, name string, limit int) ([]Title, error) {
 	p := "%|" + name + "|%"
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE ('|' || cast_names || '|') LIKE ? OR ('|' || directors || '|') LIKE ?
-ORDER BY year DESC, rating DESC LIMIT ?`, p, p, limit)
+	where := `(('|' || cast_names || '|') LIKE ? OR ('|' || directors || '|') LIKE ?)`
+	args := []any{p, p}
+	if m, ok := ftsPhrase("{cast_names directors}", name); ok {
+		where = `id IN (SELECT rowid FROM titles_fts WHERE titles_fts MATCH ?) AND ` + where
+		args = append([]any{m}, args...)
+	}
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+where+` ORDER BY year DESC, rating DESC LIMIT ?`, append(args, limit)...)
 }
 
 func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error) {
@@ -648,9 +688,13 @@ func (s *Store) Search(ctx context.Context, q string, limit int) ([]Title, error
 		return []Title{}, nil
 	}
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(f)
-	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE search_name LIKE ? ESCAPE '\'
+	where, first := `search_name LIKE ? ESCAPE '\'`, any("%"+esc+"%")
+	if m, ok := ftsPhrase("search_name", f); ok {
+		where, first = `id IN (SELECT rowid FROM titles_fts WHERE titles_fts MATCH ?)`, m
+	}
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE `+where+`
 ORDER BY (search_name LIKE ? ESCAPE '\') DESC, (' ' || search_name LIKE ? ESCAPE '\') DESC, rating DESC LIMIT ?`,
-		"%"+esc+"%", esc+"%", "% "+esc+"%", limit)
+		first, esc+"%", "% "+esc+"%", limit)
 }
 
 // CatalogStart returns the date of the first import: titles of that batch are not "new".

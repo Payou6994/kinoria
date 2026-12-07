@@ -3,6 +3,7 @@ import { admin, api, type Title, type User } from "./api";
 import { AccountPage, InvitePage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
+import { LoadError } from "./components/EmptyState";
 import { Header } from "./components/Header";
 import { LivePage } from "./components/Live";
 import { Preview, type PreviewState } from "./components/Preview";
@@ -12,7 +13,7 @@ import { AboutPage, Browse, CatalogPage, MyListPage, PersonPage, SearchPage } fr
 import { setProfile, useProfile } from "./profile";
 import { livePagePath } from "./paths";
 import { navigate, useLocation } from "./router";
-import { useSession } from "./session";
+import { refreshSession, useSession } from "./session";
 import { t } from "./i18n";
 
 // Heavy pages, loaded on demand: administration, the first-run wizard and the players don't
@@ -34,7 +35,12 @@ export default function App() {
     [],
   );
   if (session.state === "loading") return <div className="auth" />;
-  if (session.state === "error") return <p className="error pad" role="alert">{t("Serveur injoignable : {message}", { message: session.message })}</p>;
+  if (session.state === "error")
+    return (
+      <div className="auth">
+        <LoadError kicker="Kinoria" error={session.error} onRetry={() => void refreshSession()} />
+      </div>
+    );
   if (session.state === "setup") return <SetupPage />;
   if (session.state === "login") {
     // Invitation link: account creation (no session).

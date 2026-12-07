@@ -1,7 +1,6 @@
 /** Browsing: home, pages, details, episodes, header. */
 export const browse: Record<string, string> = {
   // Application, loading
-  "Serveur injoignable : {message}": "Server unreachable: {message}",
   "Chargement": "Loading",
   "Chargement…": "Loading…",
 
@@ -93,6 +92,8 @@ export const browse: Record<string, string> = {
   // Title details
   "{label} :": "{label}:",
   "Introuvable": "Not found",
+  "Fiche": "Title",
+  "Le chargement n'a pas abouti": "Loading did not finish",
   "Ce titre n'est plus disponible": "This title is no longer available",
   "Le fournisseur l'a retiré du catalogue, ou votre compte n'y a pas accès.":
     "The provider removed it from the catalogue, or your account doesn't have access to it.",
