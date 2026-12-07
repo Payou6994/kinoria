@@ -27,6 +27,9 @@ jobs:
         run: |
           v=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || echo v0.0.0)
           echo "KINORIA_VERSION=${v#v}" >> "$GITHUB_ENV"
+          # Android version code: minutes since 2026-01-01 UTC, always growing whichever workflow builds the APK. The run
+          # number restarts per workflow: release 1.1.0 (release.yml run 2) was refused over a test build (tv.yml run 81).
+          echo "KINORIA_TV_CODE=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
