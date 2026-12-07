@@ -33,8 +33,15 @@ struct WebView: UIViewRepresentable {
         // that do show Dolby Vision (7 December 2026 test), which sent them the SDR version.
         let dolbyVision = AVPlayer.eligibleForHDRPlayback &&
             (AVPlayer.availableHDRModes.contains(.dolbyVision) || VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC))
+        // features(): version and native features of the app (ticket #238), so that a newer server keeps working with an
+        // older app; names shared with web/src/device.ts (NATIVE_FEATURES).
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
+        let appFeatures = ["player", "dolbyVision", "nextEpisode", "speed", "livePanel", "credits"]
+        let featuresJSON = "{\"version\":\"\(version)-\(build)\",\"code\":\(Int(build) ?? 0),\"features\":[" +
+            appFeatures.map { "\"\($0)\"" }.joined(separator: ",") + "]}"
         let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
             "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); }, " +
+            "features: function () { return '\(featuresJSON)'; }, " +
             "dolbyVision: \(dolbyVision ? "true" : "false") };"
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(context.coordinator, name: "kinoriaPlay")

@@ -360,10 +360,26 @@ class MainActivity : Activity() {
     }
 
     /** Called by the page (JavaScript thread): opens the native player. */
+    /** Native features of this app (Bridge.features, ticket #238); keep in step with NATIVE_FEATURES in device.ts. */
+    private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits")
+
     /** YouTube apps of TV sets (Fire TV, Android TV), in order of preference. */
     private val YOUTUBE_APPS = listOf("com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube")
 
     inner class Bridge {
+        /**
+         * Version and native features of the app (ticket #238): the page only uses what the app says it knows, so that a
+         * newer server keeps working with an older app. Names shared with web/src/device.ts (NATIVE_FEATURES).
+         */
+        @JavascriptInterface
+        fun features(): String {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            @Suppress("DEPRECATION")
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+            return JSONObject(mapOf("version" to (info.versionName ?: ""), "code" to code, "features" to org.json.JSONArray(APP_FEATURES)))
+                .toString()
+        }
+
         /** « Changer de serveur » (the page's account menu): back to the setup screen. */
         /**
          * Can this device show Dolby Vision (ticket #157)? The screen must declare it and a Dolby Vision decoder must
