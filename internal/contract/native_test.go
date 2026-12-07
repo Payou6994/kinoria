@@ -108,4 +108,37 @@ func TestNativePlayerContract(t *testing.T) {
 			t.Errorf("the iOS player returns %q, unknown to the page", k)
 		}
 	}
+
+	// Native features (ticket #238): every name an app announces is one the page knows, and every name the page knows
+	// is announced by at least one app.
+	listed := func(src, marker, close string) []string {
+		i := strings.Index(src, marker)
+		if i < 0 {
+			t.Fatalf("feature list %q not found", marker)
+		}
+		end := strings.Index(src[i:], close)
+		var out []string
+		for _, m := range regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(src[i:i+end], -1) {
+			out = append(out, m[1])
+		}
+		return out
+	}
+	pageFeatures := map[string]bool{}
+	for _, f := range listed(device, "NATIVE_FEATURES = [", "]") {
+		pageFeatures[f] = true
+	}
+	announced := map[string]bool{}
+	for app, list := range map[string][]string{"Android": listed(kotlin, "APP_FEATURES = listOf(", ")"), "iOS": listed(swift, "appFeatures = [", "]")} {
+		for _, f := range list {
+			announced[f] = true
+			if !pageFeatures[f] {
+				t.Errorf("the %s app announces %q, unknown to the page (NATIVE_FEATURES)", app, f)
+			}
+		}
+	}
+	for f := range pageFeatures {
+		if !announced[f] {
+			t.Errorf("the page knows %q, announced by no app", f)
+		}
+	}
 }

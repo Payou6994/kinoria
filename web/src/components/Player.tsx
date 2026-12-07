@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, episodeCode, img, saveProgress } from "../api";
-import { iosApp, nativeBest, nativePlayer, type NativeResult } from "../device";
+import { iosApp, nativeBest, nativeHas, nativePlayer, type NativeResult } from "../device";
 import { currentLang, errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
 import { capsParam, hevcParam } from "../hevc";
@@ -166,6 +166,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           .then((r) => (r.token ? `&t=${r.token}` : ""))
           .catch(() => "")
       : Promise.resolve("");
+    const credits = nativeHas("credits");
     void token.then((t) =>
     native.play(
       JSON.stringify({
@@ -182,10 +183,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         lang: currentLang(),
         // Next episode: button in the native players' bar.
         frameRate: info.frameRate ?? 0,
-        // Opening and end credits, when known (tickets #142 and #150): -1 when unknown.
-        introStart: info.intro?.start ?? -1,
-        introEnd: info.intro?.end ?? -1,
-        creditsStart: info.credits ?? -1,
+        // Opening and end credits, when known (tickets #142 and #150) and when the app draws them (ticket #238): -1 when
+        // unknown.
+        introStart: credits ? (info.intro?.start ?? -1) : -1,
+        introEnd: credits ? (info.intro?.end ?? -1) : -1,
+        creditsStart: credits ? (info.credits ?? -1) : -1,
         nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
       }),
     ),

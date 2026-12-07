@@ -89,6 +89,33 @@ export function appVersion(): string | undefined {
   return undefined;
 }
 
+/**
+ * Native features an application may have (ticket #238), as the apps name them in their bridge's features(): the page
+ * only relies on those the app announces, so that a newer server keeps working with an older app.
+ * - player: plays the original file natively; dolbyVision: answers whether its screen shows Dolby Vision;
+ * - trailer: opens trailers in the TV's YouTube app; nextEpisode: « Épisode suivant » button in its player;
+ * - speed: playback speed; livePanel: audio and subtitles panel on live TV;
+ * - credits: « Passer le générique » and the next episode card (introStart, introEnd, creditsStart).
+ */
+export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits"] as const;
+export type NativeFeature = (typeof NATIVE_FEATURES)[number];
+
+/** The application's version, build number and features; apps from before 1.3.0 announce nothing (empty list). */
+export function nativeApp(): { version?: string; code?: number; features: Set<string> } {
+  const w = window as unknown as { KinoriaTV?: { features?: () => string }; KinoriaApp?: { features?: () => string } };
+  const b = tvApp ? w.KinoriaTV : phoneApp ? w.KinoriaApp : undefined;
+  if (typeof b?.features !== "function") return { features: new Set() };
+  try {
+    const f = JSON.parse(b.features.call(b)) as { version?: string; code?: number; features?: string[] };
+    return { version: f.version, code: f.code, features: new Set(f.features ?? []) };
+  } catch {
+    return { features: new Set() };
+  }
+}
+
+/** The application has this native feature (always false in a browser and in apps from before 1.3.0). */
+export const nativeHas = (feature: NativeFeature) => nativeApp().features.has(feature);
+
 /** What the native player returns when it closes. */
 export interface NativeResult {
   ended?: boolean;
