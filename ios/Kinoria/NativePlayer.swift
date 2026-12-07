@@ -82,7 +82,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     /// Cookie (the page's session) and language: Kinoria's refusals (connection busy…) come back in the profile language.
     private var headers: [String: String] {
-        var h = ["Accept-Language": isFrench(request.lang) ? "fr" : "en"]
+        // User-Agent: named in the server's activity and history (« Kinoria iOS (lecteur) » instead of « Appareil inconnu »).
+        var h = ["Accept-Language": isFrench(request.lang) ? "fr" : "en", "User-Agent": "KinoriaiOS player"]
         if let cookie { h["Cookie"] = cookie }
         return h
     }

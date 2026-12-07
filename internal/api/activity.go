@@ -206,6 +206,13 @@ func deviceName(ua string) string {
 	if strings.Contains(ua, "ExoPlayer") || strings.Contains(ua, "AndroidXMedia3") {
 		return "Kinoria TV (lecteur)"
 	}
+	// iPhone and iPad app: its page, and its native player (which sends « KinoriaiOS player »).
+	if strings.Contains(ua, "KinoriaiOS player") {
+		return "Kinoria iOS (lecteur)"
+	}
+	if strings.Contains(ua, "KinoriaiOS") {
+		return "Kinoria iOS"
+	}
 	browser := ""
 	switch {
 	case strings.Contains(ua, "Edg/"):

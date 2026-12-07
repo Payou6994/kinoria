@@ -29,7 +29,10 @@ struct WebView: UIViewRepresentable {
         // changeServer() (account menu) goes back to the setup screen.
         // dolbyVision: the device decodes Dolby Vision in hardware and its screen shows HDR (ticket #157); otherwise the
         // page asks for a version with an HDR10 base rather than Dolby Vision profile 5.
-        let dolbyVision = VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC) && AVPlayer.eligibleForHDRPlayback
+        // The screen's own HDR modes say it (iPhone 12 and later): the hardware decoder query alone answers no on iPhones
+        // that do show Dolby Vision (7 December 2026 test), which sent them the SDR version.
+        let dolbyVision = AVPlayer.eligibleForHDRPlayback &&
+            (AVPlayer.availableHDRModes.contains(.dolbyVision) || VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC))
         let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
             "changeServer: function () { window.webkit.messageHandlers.kinoriaServer.postMessage(''); }, " +
             "dolbyVision: \(dolbyVision ? "true" : "false") };"

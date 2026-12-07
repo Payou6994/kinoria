@@ -42,8 +42,11 @@ type sourceView struct {
 	duration                  int    // seconds, from the details (0 if unknown)
 	codec                     string // video codec from the details ("hevc", "h264"), empty if unknown
 	dvProfile                 int    // Dolby Vision profile read from the file, 0 if unknown
-	off                       bool   // duration very different from the movie's: probably another movie or a cut version
-	lossless                  bool   // lossless audio (TrueHD, DTS-HD MA, DTS:X, PCM, FLAC)
+	// pqBase: the stream itself signals HDR10 or HLG (colour transfer read by the provider or ffmpeg) while its name
+	// says Dolby Vision. Profile 5 signals no transfer: such a version has a base layer any HDR screen shows.
+	pqBase   bool
+	off      bool // duration very different from the movie's: probably another movie or a cut version
+	lossless bool // lossless audio (TrueHD, DTS-HD MA, DTS:X, PCM, FLAC)
 }
 
 // loadSources returns the versions of a movie with their technical details.
@@ -168,6 +171,7 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 		}
 	}
 	v.HDR = tc.HDR
+	v.pqBase = tc.HDR == "HDR10" || tc.HDR == "HDR10+" || tc.HDR == "HLG"
 	switch {
 	case v.HDR == "Dolby Vision":
 	case hasAny(text, []string{"DOLBY VISION", " DV ", "DOVI"}):
@@ -382,7 +386,7 @@ func capsOf(r *http.Request) deviceCaps {
 // profile is not known to be 7 or 8 is avoided there whenever another version exists.
 func (c deviceCaps) allows(v sourceView) bool {
 	if c.all {
-		return !c.noDV || v.HDR != "Dolby Vision" || v.dvProfile == 7 || v.dvProfile == 8
+		return !c.noDV || v.HDR != "Dolby Vision" || v.dvProfile == 7 || v.dvProfile == 8 || v.dvProfile == 0 && v.pqBase
 	}
 	return (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
 }
