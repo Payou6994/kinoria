@@ -18,7 +18,9 @@ android {
         applicationId = "app.kinoria.tv"
         minSdk = 23 // Android 6: required by the Media3 FFmpeg decoder (recent Fire TV and Android TV: well above)
         targetSdk = 34
-        versionCode = (System.getenv("KINORIA_TV_BUILD") ?: "1").toInt()
+        // Version code: minutes since 2026-01-01 (KINORIA_TV_CODE, tv.yml), so that every build installs over the previous
+        // one; the build number alone restarts in each workflow.
+        versionCode = (System.getenv("KINORIA_TV_CODE") ?: System.getenv("KINORIA_TV_BUILD") ?: "1").toInt()
         // Version name: latest published release (vX.Y.Z tag) and build number, e.g. « 1.0.0-57 ».
         versionName = (System.getenv("KINORIA_VERSION") ?: "0.0.0") + "-" + (System.getenv("KINORIA_TV_BUILD") ?: "1")
     }
