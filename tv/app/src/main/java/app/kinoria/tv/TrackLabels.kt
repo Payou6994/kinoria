@@ -64,7 +64,20 @@ class TrackLabels(private val uiLocale: Locale, private val lang: String) {
         }
         for (n in names.filter { it.isNotBlank() }) s = s.replace(Regex("\\b" + Regex.escape(n) + "\\b", RegexOption.IGNORE_CASE), " ")
         s = s.replace(Regex("[\\[\\]()|,;:·-]"), " ").replace(Regex("\\s+"), " ").trim()
+        // Codec, channels and subtitle format words, already shown next to it (« VFF DTS HD MA 5.1 » → « VFF »,
+        // ticket #224).
+        s = s.split(' ').filterNot { w ->
+            w.lowercase(Locale.ROOT) in FORMAT_WORDS || w.matches(Regex("\\d\\.\\d|\\d+ch", RegexOption.IGNORE_CASE))
+        }.joinToString(" ")
         return s.takeIf { it.isNotBlank() }
+    }
+
+    private companion object {
+        val FORMAT_WORDS = setOf(
+            "dts", "hd", "ma", "hra", "x", "truehd", "true", "atmos", "dolby", "digital", "plus", "dd", "dd+", "ddp", "ac3",
+            "eac3", "e", "aac", "flac", "opus", "mp3", "pcm", "lpcm", "mono", "stereo", "stéréo", "srt", "subrip", "ass",
+            "ssa", "pgs", "sup", "vobsub",
+        )
     }
 
     /** « forcés », « image (PGS) », and the track's own label. */

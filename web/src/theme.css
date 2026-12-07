@@ -1091,4 +1091,8 @@ p.error::before, span.error::before, small.error::before {
 .icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .live-cat:focus-visible, .live-fav:focus-visible, .guide-bar .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
 .season-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Account menu and header links (ticket #224): the white frame too. The grey band of the menu and the underline of the
+   links could not be told apart from hover, nor from the current page's own underline. */
+.profile-dropdown button:focus-visible { background: rgba(245, 242, 233, 0.08); color: #fff; outline: 3px solid var(--focus); outline-offset: -3px; }
+.nav a:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
 .episode:focus-visible { background: rgba(245, 242, 233, 0.08); outline: 3px solid var(--focus); outline-offset: -3px; box-shadow: none; }

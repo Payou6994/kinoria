@@ -212,6 +212,39 @@ function move(key: string) {
   focus(best, target);
 }
 
+/**
+ * Focus memory per page (ticket #224): coming back to a page (Back, end of a player) selects again the element that
+ * was selected there, by its rank among the page's items; the remote no longer starts from nothing. Pages come
+ * back from their cache in the same order; a page still loading is retried for a second.
+ */
+const lastFocus = new Map<string, number>();
+const pageKey = () => location.pathname + location.search;
+
+function rememberFocus(e: FocusEvent) {
+  const el = e.target as HTMLElement | null;
+  if (!el?.matches?.(ITEM)) return;
+  const i = Array.prototype.indexOf.call(document.querySelectorAll(ITEM), el);
+  if (i >= 0) lastFocus.set(pageKey(), i);
+}
+
+function restoreFocus() {
+  const key = pageKey();
+  const rank = lastFocus.get(key);
+  if (rank === undefined) return;
+  let tries = 0;
+  const attempt = () => {
+    if (pageKey() !== key) return; // left again meanwhile
+    const active = document.activeElement;
+    if (active && active !== document.body) return; // the page chose its own focus
+    const el = document.querySelectorAll<HTMLElement>(ITEM)[rank];
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else if (++tries < 10) window.setTimeout(attempt, 100);
+  };
+  window.setTimeout(attempt, 50);
+}
+
 export function installKeyboardNav(onBack: () => void) {
   const handler = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -238,8 +271,14 @@ export function installKeyboardNav(onBack: () => void) {
     }
   };
   window.addEventListener("keydown", handler);
+  document.addEventListener("focusin", rememberFocus);
+  window.addEventListener("popstate", restoreFocus);
   // Back key of the Kinoria TV application: the page can keep it for itself (close a menu) by cancelling
   // the "kinoria-back" event; otherwise the application goes back to the previous page.
   (window as unknown as { kinoriaBack?: () => boolean }).kinoriaBack = () => !window.dispatchEvent(new Event("kinoria-back", { cancelable: true }));
-  return () => window.removeEventListener("keydown", handler);
+  return () => {
+    window.removeEventListener("keydown", handler);
+    document.removeEventListener("focusin", rememberFocus);
+    window.removeEventListener("popstate", restoreFocus);
+  };
 }
