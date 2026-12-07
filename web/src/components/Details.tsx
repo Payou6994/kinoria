@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
-import { api, episodeCode, genresOf, heroSize, HttpError, img, type Title } from "../api";
+import { api, episodeCode, genresOf, heroSize, HttpError, img, type Collection, type Title } from "../api";
 import { nativeBest, tvTrailer } from "../device";
 import { Icon } from "../icons";
 import { useMyList } from "../mylist";
-import { personPath, playPath, startAt } from "../paths";
+import { personPath, playPath, sagaPath, startAt } from "../paths";
 import { useProfile } from "../profile";
 import { resumeAt, seriesTarget, useProgress, watched } from "../progress";
 import { reloadWatched, useWatched } from "../watched";
@@ -13,6 +13,7 @@ import { Episodes, useEpisodes } from "./Episodes";
 import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
+import { Card } from "./Card";
 import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
@@ -225,8 +226,33 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
       </section>
       <div className="rows over-hero">
         {series && <Episodes title={title} episodes={episodes} progress={progress} onWatched={markWatched} source={sourceId} onRetry={retryEpisodes} />}
+        <SagaRow title={title} />
         {similar.length > 0 && <Row row={{ id: "similar", title: t("Titres similaires"), items: similar }} />}
       </div>
     </article>
+  );
+}
+
+/** « Toute la saga » (ticket #235): the films of the movie's saga in release order, numbered, this one framed; the
+ * row's title opens the saga's page. Nothing for a film outside a saga, or alone in it in the catalogue. */
+function SagaRow({ title }: { title: Title }) {
+  const [saga, setSaga] = useState<Collection | null>(null);
+  useEffect(() => {
+    setSaga(null);
+    if (!title.collectionId) return;
+    const ac = new AbortController();
+    api
+      .collection(title.collectionId, ac.signal)
+      .then(setSaga)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [title.collectionId]);
+  if (!saga || saga.titles.length < 2) return null;
+  return (
+    <Row
+      row={{ id: "saga", title: t("Toute la saga · {name}", { name: saga.name }), items: saga.titles }}
+      renderItem={(it, i) => <Card title={it} order={i + 1} current={it.id === title.id} />}
+      onTitle={() => navigate(sagaPath(saga.id))}
+    />
   );
 }

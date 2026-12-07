@@ -129,11 +129,13 @@ Without a configured Xtream account, the administrator lands on the first-start 
 
 The reference is the "Feuille de route" (roadmap) tab of the study in Claude Docs:
 https://claude.ai/artifact/AmN8ptwjdHsrTLkJ5MKf3B#064216fb-a904 (read it before choosing what to do).
-Phases are followed in order, one at a time; an idea outside the current phase goes to "Idées en attente" (pending
-ideas). Details are tracked in GitHub issues (Payou6994/kinoria): one milestone per phase ("Phase 1 — Server
-foundation" … "Phase 7 — Kinoria player"), one issue per step, `idea` label for pending ideas, area labels (`server`, `ui`,
-`playback`, `catalog`, `admin`, `tv`, `high-fidelity`). Everything postponed becomes an issue; commits that address
-one cite it (`Fixes #n`).
+Phases 1 to 7 are done (their milestones are closed). Since 7 December 2026 the work is planned by version: one
+milestone per version ("1.2.0", "1.3.0", "1.4.0", see the "Prochaines versions" section of the roadmap), one issue per
+step, `idea` label (no milestone) for pending ideas until they are put in a version, area labels (`server`, `ui`,
+`playback`, `catalog`, `admin`, `tv`, `high-fidelity`). Movies and series come before live TV. Everything postponed
+becomes an issue; commits that address one cite it (`Fixes #n`).
+
+Phases, for history:
 
 1. Server foundation: category sorting, large-scale TMDb enrichment, first-start wizard, cleanup.
 2. Movies and series: resume playback, watched / unwatched, subtitles, pages and filters.

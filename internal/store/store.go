@@ -37,6 +37,9 @@ type Title struct {
 	New         bool     `json:"new,omitempty"`
 	Quality     []string `json:"quality,omitempty"` // "4k", "dv", "hdr", "atmos" (see catalog.StreamQuality)
 	CertAge     int      `json:"-"`                 // minimum age of the TMDb rating (-1: unknown)
+	// TMDb collection (saga) of a movie, ticket #235: id > 0 and name when it belongs to one.
+	CollectionID int64  `json:"collectionId,omitempty"`
+	Collection   string `json:"collection,omitempty"`
 	// ProviderPoster: the provider's poster, when TMDb gives none. Its address never goes to the browser:
 	// Poster is then Kinoria's relay (/api/titles/{id}/poster).
 	ProviderPoster string `json:"-"`
@@ -209,6 +212,9 @@ func migrate(db *sql.DB) error {
 		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // name without case or accents for search (searchFold)
 		{"cert_age", "INTEGER NOT NULL DEFAULT -1"}, // minimum age of the TMDb rating (-1: unknown), kids profiles
 		{"cert_at", "INTEGER NOT NULL DEFAULT 0"},   // date the rating was read (0: never)
+		// TMDb collection of a movie (ticket #235): -1 not read yet, 0 none.
+		{"collection_id", "INTEGER NOT NULL DEFAULT -1"},
+		{"collection", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if have[c.name] {
@@ -307,6 +313,8 @@ func migrate(db *sql.DB) error {
 		`INSERT INTO titles_fts (titles_fts) VALUES ('rebuild')`,
 		// Tickets #142 and #150: episodes' audio fingerprints and opening / end credits markers.
 		markersSchema,
+		// Ticket #235: films of a TMDb collection (saga).
+		"CREATE INDEX IF NOT EXISTS titles_collection ON titles (collection_id) WHERE collection_id > 0",
 	}
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
@@ -365,7 +373,7 @@ func (s *Store) Purge(ctx context.Context, kind string, before time.Time) (int64
 	return r.RowsAffected()
 }
 
-const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration, quality, cert_age`
+const cols = `id, kind, source_id, uuid, name, year, description, genres, rating, poster, backdrop, logo, cast_names, directors, trailer, tmdb_id, added_at, tmdb_poster, duration, quality, cert_age, collection_id, collection`
 
 func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
@@ -378,12 +386,13 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Title, erro
 		var t Title
 		var cast, dirs, tmdbPoster, quality string
 		if err := rows.Scan(&t.ID, &t.Kind, &t.SourceID, &t.UUID, &t.Name, &t.Year, &t.Description, &t.Genres, &t.Rating,
-			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration, &quality, &t.CertAge); err != nil {
+			&t.Poster, &t.Backdrop, &t.Logo, &cast, &dirs, &t.Trailer, &t.TMDBID, &t.AddedAt, &tmdbPoster, &t.Duration, &quality, &t.CertAge, &t.CollectionID, &t.Collection); err != nil {
 			return nil, err
 		}
 		if quality != "" {
 			t.Quality = strings.Split(quality, ",")
 		}
+		t.CollectionID = max(t.CollectionID, 0) // -1: not read from TMDb yet, nothing to show
 		// TMDb poster (without provider banner) first, the provider's as a fallback, relayed by Kinoria.
 		switch {
 		case tmdbPoster != "":

@@ -112,7 +112,8 @@ var messagesEN = map[string]string{
 	"Les navigateurs sous Linux lisent rarement le HEVC : essayez l'application Kinoria TV ou un appareil Apple.": "Browsers on Linux rarely play HEVC: try the Kinoria TV app or an Apple device.",
 	"Essayez Edge, ou Chrome à jour (avec le décodage matériel du HEVC).":                                         "Try Edge, or up-to-date Chrome (with hardware HEVC decoding).",
 	"Lisez-le avec l'application Kinoria TV ou iPhone, ou choisissez une autre version.":                          "Play it with the Kinoria TV or iPhone app, or choose another version.",
-	"Essayez Safari, Edge ou Chrome à jour.":                                                                      "Try Safari, Edge or up-to-date Chrome.",
+	"saga introuvable":                       "collection not found",
+	"Essayez Safari, Edge ou Chrome à jour.": "Try Safari, Edge or up-to-date Chrome.",
 
 	// Rows of the home page and of the Movies / Series pages
 	"Nouveaux films":              "New movies",

@@ -47,7 +47,16 @@ function TopCard({ title, rank }: { title: Title; rank: number }) {
 }
 
 /** Paginated row; renderItem replaces the standard tile ("Continue watching" row). */
-export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title, i: number) => React.ReactNode }) {
+export function Row({
+  row,
+  renderItem,
+  onTitle,
+}: {
+  row: RowData;
+  renderItem?: (t: Title, i: number) => React.ReactNode;
+  /** The row's title leads to a page (a saga's, ticket #235). */
+  onTitle?: () => void;
+}) {
   const top10 = row.type === "top10";
   const n = usePerPage(top10);
   const pages = Math.ceil(row.items.length / n);
@@ -76,7 +85,16 @@ export function Row({ row, renderItem }: { row: RowData; renderItem?: (t: Title,
   return (
     <section className={`row${top10 ? " row-top10" : ""}`} style={{ ["--per-page" as string]: n }} data-nav-row>
       <div className="row-head">
-        <h2>{row.title}</h2>
+        <h2>
+          {onTitle ? (
+            <button className="row-title-link" data-nav-item onClick={onTitle}>
+              {row.title}
+              <Icon name="right" size={20} />
+            </button>
+          ) : (
+            row.title
+          )}
+        </h2>
         {pages > 1 && (
           <ol className="row-dots" aria-hidden="true">
             {Array.from({ length: pages }, (_, i) => (

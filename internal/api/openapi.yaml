@@ -1781,6 +1781,47 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/collections/{id}:
+    get:
+      tags: [Catalog]
+      operationId: collection
+      summary: A movie collection (saga)
+      description: A TMDb collection with the films of it the catalogue holds, in release order (ticket #235).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: TMDb collection id.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The collection.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, titles]
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  overview:
+                    type: string
+                  poster:
+                    type: string
+                  backdrop:
+                    type: string
+                  titles:
+                    $ref: "#/components/schemas/TitleList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/profiles:
     get:
       tags: [Profiles]

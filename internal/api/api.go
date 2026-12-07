@@ -132,6 +132,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/titles/{id}/sources", s.sources)
 	mux.HandleFunc("GET /api/search", s.search)
 	mux.HandleFunc("GET /api/person", s.person)
+	mux.HandleFunc("GET /api/collections/{id}", s.collection)
 	mux.HandleFunc("GET /api/profiles", s.profiles)
 	mux.HandleFunc("POST /api/profiles", s.createProfile)
 	mux.HandleFunc("PUT /api/profiles/{pid}", s.updateProfile)

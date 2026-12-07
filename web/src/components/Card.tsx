@@ -68,7 +68,20 @@ function CardQuality({ quality }: { quality?: string[] }) {
   );
 }
 
-export function Card({ title, variant = "landscape" }: { title: Title; variant?: "landscape" | "grid" }) {
+/**
+ * order: number in a saga (ticket #235), shown on the tile; current: the film whose page shows the row (ivory frame).
+ */
+export function Card({
+  title,
+  variant = "landscape",
+  order,
+  current,
+}: {
+  title: Title;
+  variant?: "landscape" | "grid";
+  order?: number;
+  current?: boolean;
+}) {
   const preview = useContext(PreviewContext);
   const seen = useWatched().has(title.id);
   const timer = useRef<number>(undefined);
@@ -77,7 +90,7 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
   return (
     <button
       ref={ref}
-      className={`card card-${variant}`}
+      className={`card card-${variant}${current ? " card-current" : ""}`}
       data-nav-item
       onClick={() => navigate(titlePath(title.id))}
       onMouseEnter={() => {
@@ -88,6 +101,11 @@ export function Card({ title, variant = "landscape" }: { title: Title; variant?:
       aria-label={seen ? t("{name} (vu)", { name: title.name }) : title.name}
     >
       <CardArt title={title} />
+      {order !== undefined && (
+        <span className="card-order" aria-hidden="true">
+          {order}
+        </span>
+      )}
       {seen && (
         <span className="card-seen" title={t("Vu")}>
           <Icon name="check" size={14} /> {t("Vu")}
