@@ -15,6 +15,9 @@ function postponed(): number {
   }
 }
 
+/** Version with a non-breaking hyphen: « 1.3.0-12 » is not split over two lines. */
+const unbroken = (v: string) => v.replace(/-/g, "‑");
+
 /**
  * « Mise à jour disponible » (ticket #239): the Android app (TV, phone) is older than the APK this server carries; the
  * app downloads it from the server and opens the system installer. Shown once at start, hidden until the next version
@@ -33,7 +36,7 @@ export default function AppUpdate() {
     api
       .tvApp(ctl.signal)
       .then((s) => {
-        if (s.code > (app.code ?? 0) && s.code > postponed()) setOffer({ version: s.version, code: s.code, current: app.version });
+        if (s.code > (app.code ?? 0) && s.code > postponed()) setOffer({ version: unbroken(s.version), code: s.code, current: app.version && unbroken(app.version) });
       })
       .catch(() => {}); // no APK on this server: nothing to offer
     return () => ctl.abort();
@@ -92,7 +95,7 @@ export default function AppUpdate() {
         ) : (
           <p className="muted">
             {state.permission
-              ? t("Autorisez Kinoria à installer des applications dans l'écran qui vient de s'ouvrir, puis revenez et choisissez « Mettre à jour ».")
+              ? t("Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».")
               : t("La première fois, l'appareil demande d'autoriser Kinoria à installer des applications.")}
           </p>
         )}
