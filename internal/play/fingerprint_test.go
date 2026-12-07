@@ -40,7 +40,11 @@ func speech(seconds float64, seed int64) []int16 {
 func episode(parts ...[]int16) []uint32 {
 	f := newFingerprinter()
 	for _, p := range parts {
-		f.push(p)
+		v := make([]float64, len(p))
+		for i, x := range p {
+			v[i] = float64(x)
+		}
+		f.push(v)
 	}
 	return f.result().Head
 }

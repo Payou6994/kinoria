@@ -49,10 +49,8 @@ func newFingerprinter() *fingerprinter {
 	return f
 }
 
-func (f *fingerprinter) push(s []int16) {
-	for _, v := range s {
-		f.pending = append(f.pending, float64(v))
-	}
+func (f *fingerprinter) push(s []float64) {
+	f.pending = append(f.pending, s...)
 	for len(f.pending) >= fpWindow {
 		f.frame(f.pending[:fpWindow])
 		f.pending = f.pending[fpStep:]

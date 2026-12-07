@@ -213,13 +213,18 @@ func (tp *tap) listen() (EpisodeAudio, error) {
 	fp := newFingerprinter()
 	r := bufio.NewReaderSize(out, 64<<10)
 	buf := make([]byte, 32<<10)
-	samples := make([]int16, 0, len(buf)/2)
+	samples := make([]float64, 0, len(buf)/2)
 	for {
 		n, rerr := io.ReadFull(r, buf)
 		n -= n % 2
 		samples = samples[:0]
 		for i := 0; i < n; i += 2 {
-			samples = append(samples, int16(binary.LittleEndian.Uint16(buf[i:])))
+			// Signed 16-bit little-endian sample, read without an integer conversion.
+			v := float64(binary.LittleEndian.Uint16(buf[i:]))
+			if v >= 32768 {
+				v -= 65536
+			}
+			samples = append(samples, v)
 		}
 		fp.push(samples)
 		if rerr != nil {
