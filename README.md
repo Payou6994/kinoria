@@ -4,14 +4,23 @@ Self-hosted media server for the movies, series and live TV of an **Xtream Codes
 built for picture and sound fidelity: 4K, HDR10, HLG, Dolby Vision, lossless original audio (TrueHD, DTS-HD MA,
 Atmos).
 
+| | |
+|---|---|
+| ![Home on the TV](docs/screenshots/home.jpg) | ![A film page with its versions and quality badges](docs/screenshots/film.jpg) |
+| ![A movie saga](docs/screenshots/saga.jpg) | ![Episodes of a series](docs/screenshots/episodes.jpg) |
+
+*Kinoria TV on a 4K television (interface in French; English is one setting away).*
+
 - **Catalogue**: movies and series enriched by TMDb (summaries, posters, logos, cast, trailers, Top 10), several
-  versions of a title (4K / HD) grouped together, rows by genre, recommendations « because you watched… », search,
-  My list, resume playback across devices.
+  versions of a title (4K / HD) grouped together, rows by genre, recommendations « because you watched… », movie sagas
+  (TMDb collections, in order), search, My list, resume playback across devices.
 - **Live TV**: channels by category, favourites, programme guide, channel banner with the current and next programme.
 - **Players**: one Kinoria player on every device. The TV, Android and iOS apps play the **original file** with the
   device's own decoders (Dolby Vision, original audio to the amplifier, frame rate matched on TV); the browser gets a
   conversion only when it cannot play the file (audio converted, video copied, or GPU transcoding as a last resort).
-  Audio, subtitles and speed in one panel, next episode, picture in picture and AirPlay on iPhone.
+  Audio, subtitles and speed in one panel, « Skip intro » and a next episode card at the end credits (credits found
+  by comparing the episodes' audio while they play, no extra provider connection), picture in picture and AirPlay
+  on iPhone.
 - **Multi-user**: accounts and profiles, kids profiles (age rating), permissions, current activity, history, backup.
   Interface in French and English, per profile.
 - **One connection, shared**: Kinoria respects the subscription's number of simultaneous connections. Several
