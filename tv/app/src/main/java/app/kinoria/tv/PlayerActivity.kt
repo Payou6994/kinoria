@@ -734,7 +734,8 @@ class PlayerActivity : Activity() {
     // ---- Audio and subtitles panel (TrackPanel.kt) ---------------------------------------------------------------
 
     private fun openPanel() {
-        if (live || player == null) return
+        // Live too (audio and subtitles of the channel, ticket #159): only the speed row is left out (TrackPanel).
+        if (player == null) return
         panelOpen = true
         trackPanel.focusType = C.TRACK_TYPE_AUDIO
         trackPanel.fill()

@@ -55,7 +55,8 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   const shown = channels.find((c) => c.id === shownId);
 
   // Guide of the displayed channel (with synopses), re-read on each zap and every minute.
-  const [guide, setGuide] = useState<{ now?: Programme; next?: Programme }>({});
+  // channel: the channel this guide belongs to (a zap must not hand the previous channel's programme to the player).
+  const [guide, setGuide] = useState<{ now?: Programme; next?: Programme; channel?: number }>({});
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 60_000);
@@ -66,7 +67,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     setGuide({});
     api
       .channelGuide(shownId, ac.signal)
-      .then(setGuide)
+      .then((g) => setGuide({ ...g, channel: shownId }))
       .catch(() => {});
     return () => ac.abort();
   }, [shownId, tick]);
@@ -141,7 +142,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
       JSON.stringify({
         url: `${location.origin}/api/live/${playingId}/stream?direct=1`,
         title: playingChannel.name,
-        subtitle: guide.now?.title ?? "",
+        subtitle: guide.channel === playingId ? (guide.now?.title ?? "") : "",
         live: true,
         lang: currentLang(),
         // Channel banner of the native player: number, logo and guide (re-read by the player every minute).

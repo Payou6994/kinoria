@@ -109,7 +109,7 @@ internal class LiveBanner(
         view.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (tv) {
             view.addView(TextView(ctx).apply {
-                text = t("CH+ / CH−  chaîne\nOK  infos", "CH+ / CH−  channel\nOK  info")
+                text = t("CH+ / CH−  chaîne\nOK  infos\nMENU  audio", "CH+ / CH−  channel\nOK  info\nMENU  audio")
                 textSize = 12f
                 gravity = Gravity.END
                 setTextColor(Color.argb(179, 245, 242, 233))
