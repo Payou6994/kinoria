@@ -13,8 +13,8 @@ export const common: Record<string, string> = {
   "Kinoria {version} est prête sur votre serveur (vous avez la {current}).": "Kinoria {version} is ready on your server (you have {current}).",
   "Kinoria {version} est prête sur votre serveur.": "Kinoria {version} is ready on your server.",
   "La première fois, l'appareil demande d'autoriser Kinoria à installer des applications.": "The first time, the device asks you to allow Kinoria to install apps.",
-  "Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».": "Allow Kinoria to install apps (Fire TV: Developer options › Install unknown apps), then come back and choose “Retry”.",
+  "Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».": "Allow Kinoria to install apps (Fire TV: Developer options › Install unknown apps), then come back and choose “Retry”.",
   "Mettre à jour": "Update",
-  "Téléchargement depuis votre serveur… {pct} %": "Downloading from your server… {pct}%",
+  "Téléchargement depuis votre serveur… {pct} %": "Downloading from your server… {pct}%",
   "Ouverture de l'installateur…": "Opening the installer…",
 };

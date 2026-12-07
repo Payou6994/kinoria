@@ -1133,5 +1133,5 @@ p.error::before, span.error::before, small.error::before {
 .app-update { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1.5rem var(--gutter); background: rgba(0, 0, 0, 0.82); }
 .app-update .update-what { margin: 0; color: var(--fg); }
 .app-update .muted { margin: 0; }
-.app-update .state { margin: 0; }
-.state .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
+.app-update .state { margin: 0; flex-wrap: nowrap; }
+.state .spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }

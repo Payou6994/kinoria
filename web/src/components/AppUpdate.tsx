@@ -72,12 +72,17 @@ export default function AppUpdate() {
   };
 
   let body;
-  if (state.installing) body = <div className="state wait" role="status">{t("Ouverture de l'installateur…")}</div>;
+  if (state.installing) body = (
+      <div className="state wait" role="status">
+        <span className="spin" aria-hidden="true" />
+        {t("Ouverture de l'installateur…")}
+      </div>
+    );
   else if (state.progress !== undefined)
     body = (
       <div className="state wait" role="status">
         <span className="spin" aria-hidden="true" />
-        {t("Téléchargement depuis votre serveur… {pct} %", { pct: String(state.progress) })}
+        {t("Téléchargement depuis votre serveur… {pct} %", { pct: String(state.progress) })}
       </div>
     );
   else
@@ -95,7 +100,7 @@ export default function AppUpdate() {
         ) : (
           <p className="muted">
             {state.permission
-              ? t("Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».")
+              ? t("Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».")
               : t("La première fois, l'appareil demande d'autoriser Kinoria à installer des applications.")}
           </p>
         )}
