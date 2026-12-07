@@ -1,10 +1,12 @@
 name: release
 
 # Versioning: a vX.Y.Z tag on main publishes a version, and only versions are published.
-# 1. The Android APK (tv.yml) and the iOS IPA (ios.yml) are built for this version.
+# 1. The Android APK (tv.yml) and the iOS IPA (ios.yml) are built for this version, but only when the app changed
+#    since the previous version (tv/ or ios/, or its workflow): most of what the apps show comes from the server's
+#    pages (ticket #237). An app that did not change is taken from the previous release, and the notes say so.
 # 2. The GitHub release is created with notes generated in English from the merged pull request titles
 #    (.github/release.yml), with the APK and the IPA attached.
-# 3. The image (image.yml) is built for this version, embedding its APK: tags X.Y.Z, X.Y and latest.
+# 3. The image (image.yml) is built for this version, embedding the release's APK: tags X.Y.Z, X.Y and latest.
 on:
   push:
     tags: ["v[0-9]*"]
@@ -14,28 +16,80 @@ permissions:
   packages: write
 
 jobs:
+  # Which apps changed since the previous version tag (none before: both are built).
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      tv: ${{ steps.diff.outputs.tv }}
+      ios: ${{ steps.diff.outputs.ios }}
+      previous: ${{ steps.diff.outputs.previous }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # tags and history, to compare with the previous version
+      - id: diff
+        run: |
+          prev=$(git describe --tags --match 'v[0-9]*' --abbrev=0 "${GITHUB_SHA}^" 2>/dev/null || true)
+          echo "previous=$prev" >> "$GITHUB_OUTPUT"
+          changed() { [ -z "$prev" ] || ! git diff --quiet "$prev" "$GITHUB_SHA" -- "$@"; }
+          if changed tv .github/workflows/tv.yml; then echo "tv=true" >> "$GITHUB_OUTPUT"; else echo "tv=false" >> "$GITHUB_OUTPUT"; fi
+          if changed ios .github/workflows/ios.yml; then echo "ios=true" >> "$GITHUB_OUTPUT"; else echo "ios=false" >> "$GITHUB_OUTPUT"; fi
+          echo "previous version: ${prev:-none}"
+
   apk:
+    needs: changes
+    if: needs.changes.outputs.tv == 'true'
     uses: ./.github/workflows/tv.yml
     secrets: inherit
 
   ipa:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     uses: ./.github/workflows/ios.yml
 
   release:
-    needs: [apk, ipa]
+    needs: [changes, apk, ipa]
+    # Runs when an app was not rebuilt (its job skipped), never when a build failed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        continue-on-error: true # no artifact at all when neither app changed
         with:
           path: dist
           merge-multiple: true
+      - name: Apps that did not change, from the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV: ${{ needs.changes.outputs.previous }}
+          TV: ${{ needs.changes.outputs.tv }}
+          IOS: ${{ needs.changes.outputs.ios }}
+        run: |
+          mkdir -p dist
+          : > notes.md
+          if [ "$TV" != "true" ]; then
+            gh release download "$PREV" -p kinoria-tv.apk -D dist --clobber
+            echo "- Kinoria TV (APK): unchanged since ${PREV}, the same file is attached." >> notes.md
+          fi
+          if [ "$IOS" != "true" ]; then
+            gh release download "$PREV" -p kinoria-ios.ipa -D dist --clobber
+            echo "- Kinoria for iPhone and iPad (IPA): unchanged since ${PREV}, the same file is attached." >> notes.md
+          fi
+          ls -l dist
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --title "Kinoria ${TAG#v}" --generate-notes --verify-tag dist/kinoria-tv.apk dist/kinoria-ios.ipa
+        run: |
+          if [ -s notes.md ]; then
+            { echo "## Apps"; echo; cat notes.md; } > apps.md
+            gh release create "$TAG" --title "Kinoria ${TAG#v}" --notes-file apps.md --generate-notes --verify-tag dist/kinoria-tv.apk dist/kinoria-ios.ipa
+          else
+            gh release create "$TAG" --title "Kinoria ${TAG#v}" --generate-notes --verify-tag dist/kinoria-tv.apk dist/kinoria-ios.ipa
+          fi
 
   image:
     needs: release
+    if: ${{ !failure() && !cancelled() }}
     uses: ./.github/workflows/image.yml

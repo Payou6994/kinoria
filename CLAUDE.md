@@ -114,10 +114,11 @@ Without a configured Xtream account, the administrator lands on the first-start 
 - Semantic versions `MAJOR.MINOR.PATCH`, first public release 1.0.0. A release is a `vX.Y.Z` tag on `main`, created
   only when the user asks to publish a version.
 - `image.yml`: a merge on `main` publishes `ghcr.io/<owner>/kinoria:edge` (and `sha-…`); a `vX.Y.Z` tag publishes
-  `X.Y.Z`, `X.Y` and `latest` (amd64 + arm64). The NAS production container is pinned to a version tag (`kinoria:1.1.0` in its compose file): each release is
+  `X.Y.Z`, `X.Y` and `latest` (amd64 + arm64). The NAS production container is pinned to a version tag (`kinoria:X.Y.Z` in its compose file): each release is
   rolled out by changing that tag, with the user's approval.
 - Only versions are published. `release.yml` (on the tag) builds the APK (`tv.yml`) and the IPA (`ios.yml`) for the
-  version, creates the GitHub release with notes generated in English from merged pull request titles
+  version only when `tv/` or `ios/` changed since the previous tag (otherwise the previous release's file is attached
+  and the notes say so, ticket #237), creates the GitHub release with notes generated in English from merged pull request titles
   (`.github/release.yml`) and both files attached, then builds that version's image (`image.yml`), which embeds its
   APK. Between versions, `tv.yml` and `ios.yml` only build (pull request check, or "Run workflow" for a test build as
   a workflow artifact); the `edge` image embeds the APK of the latest release.
