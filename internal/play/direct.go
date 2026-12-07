@@ -112,13 +112,15 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	if r.Method == http.MethodHead {
 		return nil
 	}
+	// The episode's audio is heard on the way (tap.go): pos is the first byte sent (0 for a whole or unknown file).
+	out := tapWriter(t, pos, w)
 	if end < 0 {
 		// Unknown size: a clean end of the body cannot be told from a cut, but a broken connection can (read
 		// error): resumed from the byte reached, as below (ticket #156).
 		// Only from a whole-file answer: the start of a partial one of unknown size is not reliable.
 		pos = 0
 		for tries := 0; ; tries++ {
-			n, err := io.Copy(w, body)
+			n, err := io.Copy(out, body)
 			pos += n
 			if err == nil || errors.Is(err, context.Canceled) || r.Context().Err() != nil {
 				return nil
@@ -146,7 +148,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	// The provider sometimes cuts a response midway (a single connection, another request arrives):
 	// we resume where it stopped, so that the player does receive all the announced bytes.
 	for tries := 0; ; tries++ {
-		n, err := io.Copy(w, io.LimitReader(body, end-pos+1))
+		n, err := io.Copy(out, io.LimitReader(body, end-pos+1))
 		pos += n
 		if pos > end || r.Context().Err() != nil {
 			return nil

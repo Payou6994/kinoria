@@ -22,6 +22,7 @@ import {
   type Track,
 } from "../tracks";
 import { explain, fmt, type PlayInfo } from "./playerInfo";
+import { PlayerCredits } from "./PlayerCredits";
 import { PlayerPanel } from "./PlayerPanel";
 import { useTech } from "./TechInfo";
 
@@ -181,6 +182,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         lang: currentLang(),
         // Next episode: button in the native players' bar.
         frameRate: info.frameRate ?? 0,
+        // Opening and end credits, when known (tickets #142 and #150): -1 when unknown.
+        introStart: info.intro?.start ?? -1,
+        introEnd: info.intro?.end ?? -1,
+        creditsStart: info.credits ?? -1,
         nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
       }),
     ),
@@ -831,6 +836,18 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             </button>
           </div>
         </div>
+      )}
+
+      {info && !error && !native && !menu && (
+        <PlayerCredits
+          current={current}
+          intro={info.intro}
+          credits={info.credits}
+          next={next}
+          fallbackImage={movie?.backdrop}
+          onSkip={seek}
+          onNext={playNext}
+        />
       )}
 
       {menu && info && !error && !native && (

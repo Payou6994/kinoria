@@ -46,6 +46,10 @@ export const player: Record<string, string> = {
   "Le navigateur n'affiche pas ces sous-titres (images). Ils s'affichent dans les applications Kinoria TV et iPhone.":
     "The browser can't display these subtitles (images). They show in the Kinoria TV and iPhone apps.",
   "Épisode suivant": "Next episode",
+  "Passer le générique": "Skip intro",
+  "Épisode suivant · dans {n} s": "Next episode · in {n} s",
+  "Lire": "Play",
+  "Voir le générique": "Watch the credits",
   "Épisode suivant : {code}": "Next episode: {code}",
   "Plein écran": "Full screen",
 

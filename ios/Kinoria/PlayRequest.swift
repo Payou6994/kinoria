@@ -21,10 +21,14 @@ struct PlayRequest: Decodable {
     var guideUrl = ""
     /// Next episode (« S1 · É4 · Les Cendres »): « Épisode suivant » button in the bar.
     var nextTitle = ""
+    /// Opening and end credits of the episode in seconds, -1 when unknown (tickets #142 and #150).
+    var introStart: Double = -1
+    var introEnd: Double = -1
+    var creditsStart: Double = -1
 
     private enum CodingKeys: String, CodingKey {
         case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
-             number, logoUrl, guideUrl, nextTitle
+             number, logoUrl, guideUrl, nextTitle, introStart, introEnd, creditsStart
     }
 
     init(from decoder: Decoder) throws {
@@ -45,6 +49,9 @@ struct PlayRequest: Decodable {
         logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl) ?? ""
         guideUrl = try c.decodeIfPresent(String.self, forKey: .guideUrl) ?? ""
         nextTitle = try c.decodeIfPresent(String.self, forKey: .nextTitle) ?? ""
+        introStart = try c.decodeIfPresent(Double.self, forKey: .introStart) ?? -1
+        introEnd = try c.decodeIfPresent(Double.self, forKey: .introEnd) ?? -1
+        creditsStart = try c.decodeIfPresent(Double.self, forKey: .creditsStart) ?? -1
     }
 }
 
@@ -65,7 +72,7 @@ enum Playback {
 }
 
 /// A view that lets touches through where it has no control of its own (to the gestures on the picture).
-final class PassthroughView: UIView {
+class PassthroughView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit

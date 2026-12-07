@@ -103,7 +103,7 @@ type episodeList struct {
 // #157): provider details of episodes are often missing; version ranking (cachedEpisodeTech), the conversion plan
 // and the native players' frame rate then rely on the file. The correction lasts until the list is fetched again.
 func (s *Server) episodeFileSeen(t source.Ref, f play.FileInfo) {
-	v, ok := s.episodeLists.LoadAndDelete(t.ID)
+	v, ok := s.episodeLists.Load(t.ID) // kept: the episode's audio needs it too (intro.go)
 	if !ok {
 		return
 	}

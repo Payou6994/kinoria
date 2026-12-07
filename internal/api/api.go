@@ -64,7 +64,8 @@ const (
 
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
-	s.play.OnFile = s.fileSeen // technical details corrected from the converted file
+	s.play.OnFile = s.fileSeen    // technical details corrected from the converted file
+	play.OnAudio = s.episodeHeard // opening and end credits found in the episodes' audio (intro.go)
 	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()
