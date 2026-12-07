@@ -3,6 +3,7 @@ import { admin, api, type Title, type User } from "./api";
 import { AccountPage, InvitePage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
 import { TitlePage } from "./components/Details";
+import { SagaPage } from "./components/Saga";
 import { LoadError } from "./components/EmptyState";
 import { Header } from "./components/Header";
 import { LivePage } from "./components/Live";
@@ -209,7 +210,9 @@ function Shell({ user }: { user: User }) {
     }
     default: {
       const m = path.match(/^\/titre\/(\d+)$/);
+      const saga = path.match(/^\/saga\/(\d+)$/);
       if (m) page = <TitlePage id={Number(m[1])} />;
+      else if (saga) page = <SagaPage id={Number(saga[1])} />;
       else if (path.startsWith("/admin") && user.isAdmin) page = <AdminPage path={path} me={user} />;
       else page = <Browse query={{}} />;
     }

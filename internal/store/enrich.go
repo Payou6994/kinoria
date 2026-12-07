@@ -17,7 +17,7 @@ func (s *Store) PendingEnrich(ctx context.Context, limit int) ([]EnrichTarget, e
 	// A title left without an overview is retried after 7 days (TMDb fills in over time, especially for recent releases).
 	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
 	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, tmdb_id FROM titles WHERE tmdb_id <> ''
-AND (enriched_at = 0 OR (description = '' AND enriched_at < ?))
+AND (enriched_at = 0 OR (description = '' AND enriched_at < ?) OR (kind = 'movie' AND collection_id < 0))
 ORDER BY EXISTS (SELECT 1 FROM trending WHERE tr_kind = titles.kind AND tr_tmdb = titles.tmdb_id) DESC, added_at DESC, id DESC
 LIMIT ?`, retry, limit)
 	if err != nil {
@@ -50,6 +50,9 @@ type Enrichment struct {
 	Lang        string // original language (ISO 639-1: fr, en, ja…)
 	Runtime     int    // runtime in minutes (movies), 0 if unknown
 	CertAge     int    // minimum age of the rating (-1: none), kids profiles
+	// Collection (saga) the movie belongs to at TMDb (ticket #235): 0 and "" when none.
+	CollectionID int64
+	Collection   string
 	// People: cast and directors with their TMDb IDs (Latin names, ticket #23); not stored.
 	People []Person
 }
@@ -63,7 +66,7 @@ type Person struct {
 // EnrichCounts returns the number of titles with a TMDb id and the number left to enrich.
 func (s *Store) EnrichCounts(ctx context.Context) (total, pending int, err error) {
 	retry := time.Now().Add(-7 * 24 * time.Hour).Unix()
-	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(enriched_at = 0 OR (description = '' AND enriched_at < ?)), 0)
+	err = s.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(enriched_at = 0 OR (description = '' AND enriched_at < ?) OR (kind = 'movie' AND collection_id < 0)), 0)
 FROM titles WHERE tmdb_id <> ''`, retry).Scan(&total, &pending)
 	return total, pending, err
 }
@@ -72,7 +75,7 @@ FROM titles WHERE tmdb_id <> ''`, retry).Scan(&total, &pending)
 func (s *Store) SetEnriched(ctx context.Context, id int64, e *Enrichment) error {
 	now := time.Now().Unix()
 	if e == nil {
-		_, err := s.db.ExecContext(ctx, `UPDATE titles SET enriched_at = ? WHERE id = ?`, now, id)
+		_, err := s.db.ExecContext(ctx, `UPDATE titles SET enriched_at = ?, collection_id = 0 WHERE id = ?`, now, id)
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `
@@ -87,10 +90,11 @@ UPDATE titles SET
 	orig_lang   = CASE WHEN ? <> '' THEN ? ELSE orig_lang END,
 	runtime     = CASE WHEN ? > 0 THEN ? ELSE runtime END,
 	cert_age = ?, cert_at = ?,
+	collection_id = ?, collection = ?,
 	enriched_at = ?
 WHERE id = ?`,
 		e.Description, e.Description, e.Genres, e.Genres, e.Votes, e.Rating, e.Votes, e.Rating, e.Poster, e.Backdrop, e.Backdrop,
-		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, e.Runtime, e.Runtime, e.CertAge, now, now, id)
+		e.Logo, JoinNames(e.Cast), JoinNames(e.Directors), e.Trailer, e.Popularity, e.Poster, e.Lang, e.Lang, e.Runtime, e.Runtime, e.CertAge, now, e.CollectionID, e.Collection, now, id)
 	return err
 }
 
@@ -180,4 +184,12 @@ func (s *Store) SetEpisodes(ctx context.Context, id int64, episodes string, at t
 		return err
 	}
 	return nil
+}
+
+// CollectionTitles returns the movies of a TMDb collection (saga) in the catalogue, in release order, one per TMDb
+// title (the oldest record when the provider lists it twice).
+func (s *Store) CollectionTitles(ctx context.Context, collectionID int64) ([]Title, error) {
+	return s.query(ctx, `SELECT `+cols+` FROM titles WHERE collection_id = ? AND kind = 'movie'
+AND NOT EXISTS (SELECT 1 FROM titles o WHERE o.kind = 'movie' AND o.tmdb_id = titles.tmdb_id AND o.tmdb_id <> '' AND o.id < titles.id)
+ORDER BY CASE WHEN year > 0 THEN year ELSE 9999 END, name LIMIT 60`, collectionID)
 }

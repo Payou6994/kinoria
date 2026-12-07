@@ -232,3 +232,41 @@ func TestSearchIndexFollowsTitles(t *testing.T) {
 		t.Fatalf("deleted title still found: %v", got)
 	}
 }
+
+// A saga's films come in release order, once each (ticket #235); a movie read without a collection leaves the queue.
+func TestCollectionTitles(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	in := []Title{
+		{Kind: "movie", SourceID: 1, Name: "La Chambre des secrets", Year: 2002, TMDBID: "672", Poster: "p"},
+		{Kind: "movie", SourceID: 2, Name: "À l'école des sorciers", Year: 2001, TMDBID: "671", Poster: "p"},
+		{Kind: "movie", SourceID: 3, Name: "Heat", Year: 1995, TMDBID: "949", Poster: "p"},
+	}
+	if err := st.Upsert(ctx, in, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := st.PendingEnrich(ctx, 10)
+	if len(pending) != 3 {
+		t.Fatalf("pending before: %d", len(pending))
+	}
+	for _, p := range pending {
+		e := &Enrichment{Description: "x"}
+		if p.TMDBID != "949" {
+			e.CollectionID, e.Collection = 1241, "Harry Potter"
+		}
+		if err := st.SetEnriched(ctx, p.ID, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pending, _ := st.PendingEnrich(ctx, 10); len(pending) != 0 {
+		t.Fatalf("still pending: %+v", pending)
+	}
+	got, err := st.CollectionTitles(ctx, 1241)
+	if err != nil || len(got) != 2 || got[0].Year != 2001 || got[1].Year != 2002 || got[0].Collection != "Harry Potter" || got[0].CollectionID != 1241 {
+		t.Fatalf("saga: %+v %v", got, err)
+	}
+}

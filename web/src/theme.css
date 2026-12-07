@@ -1113,3 +1113,19 @@ p.error::before, span.error::before, small.error::before {
 .player-next-btn.sec { color: #fff; background: rgba(7, 7, 8, 0.55); box-shadow: inset 0 0 0 2px var(--fg); }
 .player-skip:focus-visible, .player-next-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 @media (max-width: 700px) { .player-next { width: auto; left: 3vw; } .player-skip { bottom: 16vh; } }
+
+/* Sagas (ticket #235, mockup « Sagas »): number on the tiles, the current film framed in ivory, the saga's page. */
+.card-order { position: absolute; left: 0.5rem; top: 0.4rem; z-index: 1; font: 900 clamp(1.3rem, 2vw, 1.9rem)/1 var(--ui); font-stretch: 70%; color: var(--fg); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); pointer-events: none; }
+.card.card-current { box-shadow: inset 0 0 0 3px var(--fg); }
+.card.card-current::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--fg); pointer-events: none; }
+.row-title-link { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.row-title-link:hover, .row-title-link:focus-visible { text-decoration: underline; text-underline-offset: 6px; outline: none; }
+.row-title-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; text-decoration: none; }
+.saga-hero { display: flex; flex-direction: column; gap: 0.8rem; min-height: 46vh; justify-content: flex-end; padding: 120px var(--gutter) 2.5rem; background: radial-gradient(ellipse at 85% 10%, #3b2f5e 0, transparent 55%), linear-gradient(100deg, var(--bg) 40%, #151026); background-size: cover; background-position: center; }
+.saga-eyebrow { font: 800 0.8rem var(--ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.saga-title { margin: 0; font: 900 clamp(2.2rem, 6vw, 4.4rem)/0.95 var(--ui); font-stretch: 70%; text-transform: uppercase; }
+.saga-overview { max-width: 62ch; margin: 0; font: 400 1.05rem/1.55 var(--serif); color: rgba(245, 242, 233, 0.86); }
+.saga-actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.4rem; }
+.saga-films { padding-top: 1.5rem; }
+/* With a quality badge in the corner, the saga number sits under it (mockup « Sagas »). */
+.card-quality ~ .card-order { top: 2.1rem; }

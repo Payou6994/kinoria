@@ -21,6 +21,9 @@ export interface Title {
   new?: boolean;
   /** Qualities found among the versions: "4k", "dv", "hdr", "atmos". */
   quality?: string[];
+  /** TMDb collection (saga) of a movie, ticket #235. */
+  collectionId?: number;
+  collection?: string;
 }
 
 export interface Episode {
@@ -81,6 +84,16 @@ export interface Profile {
   lang?: "" | "fr" | "en";
   /** Kids profile: maximum content age (6, 10, 12 or 16); absent: adult profile. */
   maxAge?: number;
+}
+
+/** A movie saga (ticket #235): TMDb's name, overview and images, and the films of it in the catalogue, in order. */
+export interface Collection {
+  id: number;
+  name: string;
+  overview?: string;
+  poster?: string;
+  backdrop?: string;
+  titles: Title[];
 }
 
 export interface Row {
@@ -451,6 +464,7 @@ export const api = {
     get<{ sources: Source[] }>(`/api/titles/${id}/sources${query ? `?${query}` : ""}`, {}, signal),
   episodes: (id: number, signal?: AbortSignal) => get<{ episodes: Episode[] }>(`/api/titles/${id}/episodes`, {}, signal),
   person: (name: string, signal?: AbortSignal) => get<Title[]>("/api/person", { name }, signal),
+  collection: (id: number, signal?: AbortSignal) => get<Collection>(`/api/collections/${id}`, {}, signal),
   profiles: () => get<Profile[]>("/api/profiles"),
   createProfile: async (name: string, lang: string, maxAge = 0) =>
     (await send("POST", "/api/profiles", { name, lang, maxAge })).json() as Promise<Profile>,

@@ -92,6 +92,11 @@ export const browse: Record<string, string> = {
   // Title details
   "{label} :": "{label}:",
   "Introuvable": "Not found",
+  "Toute la saga · {name}": "The whole saga · {name}",
+  "Cette saga n'est pas dans le catalogue": "This saga is not in the catalogue",
+  "Saga": "Saga",
+  "Reprendre : {name}": "Resume: {name}",
+  "Commencer la saga": "Start the saga",
   "Fiche": "Title",
   "Le chargement n'a pas abouti": "Loading did not finish",
   "Ce titre n'est plus disponible": "This title is no longer available",

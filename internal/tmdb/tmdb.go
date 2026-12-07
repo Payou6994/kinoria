@@ -47,7 +47,12 @@ type details struct {
 	ContentRatings contentRatings `json:"content_ratings"`
 	PosterPath     string         `json:"poster_path"`
 	BackdropPath   string         `json:"backdrop_path"`
-	Genres         []struct {
+	// Collection (saga) of a movie, ticket #235.
+	BelongsToCollection *struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"belongs_to_collection"`
+	Genres []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
 	CreatedBy []struct {
@@ -212,6 +217,9 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		}
 		if d.Adult {
 			e.CertAge = 18
+		}
+		if c := d.BelongsToCollection; c != nil && kind == "movie" {
+			e.CollectionID, e.Collection = c.ID, SagaName(c.Name)
 		}
 		if l := d.pickLogo(); l != "" {
 			e.Logo = imgBase + "w500" + l
