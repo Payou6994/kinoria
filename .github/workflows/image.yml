@@ -32,6 +32,16 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then rel="$GITHUB_REF_NAME"; else rel=""; fi
           gh release download $rel -p kinoria-tv.apk -D dist-tv --clobber || echo "::warning::no published APK, image without the Android app"
+          # Version of the embedded APK, read from its manifest: the server offers it to older apps (ticket #239).
+          if [ -f dist-tv/kinoria-tv.apk ]; then
+            aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
+            line=$("$aapt" dump badging dist-tv/kinoria-tv.apk 2>/dev/null | grep -m1 '^package:' || true)
+            [ -n "$line" ] || echo "::warning::APK version not read (no aapt): updates will not be offered"
+            code=$(echo "$line" | grep -o "versionCode='[0-9]*'" | tr -dc '0-9')
+            name=$(echo "$line" | grep -o "versionName='[^']*'" | cut -d"'" -f2)
+            echo "{\"version\":\"$name\",\"code\":${code:-0}}" > dist-tv/kinoria-tv.json
+            cat dist-tv/kinoria-tv.json
+          fi
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:

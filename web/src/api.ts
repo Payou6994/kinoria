@@ -457,6 +457,8 @@ export const api = {
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   /** Server version ("About" page). */
   about: (signal?: AbortSignal) => get<{ version: string; commit?: string; built?: string }>("/api/about", {}, signal),
+  /** Android app this server carries (ticket #239): offered to older apps; 404 when the image has none. */
+  tvApp: (signal?: AbortSignal) => get<{ version: string; code: number; size: number }>("/api/apps/tv", {}, signal),
   /** Technical info; query: source=… (chosen version), best=1 or caps=… (device's default version). */
   tech: (id: number, query: string, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech${query ? `?${query}` : ""}`, {}, signal),
   /** Versions of a movie; query: best=1 (native player) or caps=… (browser, see capsParam). */

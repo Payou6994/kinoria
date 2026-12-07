@@ -9,4 +9,12 @@ export const common: Record<string, string> = {
   "Terminé": "Done",
   "Le serveur Kinoria ne répond pas. Vérifiez la connexion et réessayez.": "The Kinoria server is not responding. Check the connection and try again.",
   "Une erreur est survenue.": "Something went wrong.",
+  "Mise à jour disponible": "Update available",
+  "Kinoria {version} est prête sur votre serveur (vous avez la {current}).": "Kinoria {version} is ready on your server (you have {current}).",
+  "Kinoria {version} est prête sur votre serveur.": "Kinoria {version} is ready on your server.",
+  "La première fois, l'appareil demande d'autoriser Kinoria à installer des applications.": "The first time, the device asks you to allow Kinoria to install apps.",
+  "Autorisez Kinoria à installer des applications dans l'écran qui vient de s'ouvrir, puis revenez et choisissez « Mettre à jour ».": "Allow Kinoria to install apps on the screen that just opened, then come back and choose “Update”.",
+  "Mettre à jour": "Update",
+  "Téléchargement depuis votre serveur… {pct} %": "Downloading from your server… {pct}%",
+  "Ouverture de l'installateur…": "Opening the installer…",
 };
