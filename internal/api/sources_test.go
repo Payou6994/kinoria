@@ -187,6 +187,19 @@ func TestNoDolbyVisionScreen(t *testing.T) {
 	if i := noDV.pick([]sourceView{dv5}); i != 0 {
 		t.Fatalf("only version: picked %d", i)
 	}
+	// Named Dolby Vision, profile unknown, but the stream signals PQ (La Liste de Schindler, 7 December 2026): it has an
+	// HDR10 base, the 4K is kept instead of falling back to the 1080p SDR version.
+	pq := sourceView{ID: 5, Resolution: "4K", HDR: "Dolby Vision", pqBase: true}
+	sdr := sourceView{ID: 6, Resolution: "1080p"}
+	if i := noDV.pick([]sourceView{pq, sdr}); i != 0 {
+		t.Fatalf("Dolby Vision with a PQ base: picked %d", i)
+	}
+	if i := noDV.pick([]sourceView{dvUnknown, sdr}); i != 1 {
+		t.Fatalf("Dolby Vision of unknown base: picked %d", i)
+	}
+	if v := describe(movieSource{Version: source.Version{Category: "|FR| 4K DOLBY VISION"}, Tech: source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2076, HDR: "HDR10"}}, nil); v.HDR != "Dolby Vision" || !v.pqBase {
+		t.Fatalf("describe: %+v", v)
+	}
 	r := httptest.NewRequest("GET", "/?best=1&dv=0", nil)
 	if c := capsOf(r); !c.all || !c.noDV {
 		t.Fatalf("capsOf: %+v", c)
