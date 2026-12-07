@@ -19,6 +19,10 @@ export interface PlayInfo {
   tonemapOff?: boolean;
   /** Frame rate from the technical details (0: unknown), for the native players' display rate matching. */
   frameRate?: number;
+  /** Opening credits of the episode's file, in seconds, when known (« Passer le générique »). */
+  intro?: { start: number; end: number };
+  /** Start of the end credits, in seconds, when known (next episode card). */
+  credits?: number;
 }
 
 export const fmt = (s: number) => {

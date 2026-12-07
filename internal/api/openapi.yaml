@@ -3192,6 +3192,20 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Track"
+        intro:
+          description: Opening credits of this file, when known (named chapter, or found by comparing the series' audio).
+          type: object
+          required: [start, end]
+          properties:
+            start:
+              type: number
+              description: Seconds.
+            end:
+              type: number
+              description: Seconds.
+        credits:
+          type: number
+          description: Start of the end credits of this file in seconds, when known (next episode card).
 
     Tech:
       type: object

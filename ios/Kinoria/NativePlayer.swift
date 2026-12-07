@@ -108,6 +108,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         buildPanel()
         buildSpinnerAndFlash()
         buildGestures()
+        if !request.live { buildCredits() }
 
         guard let engine = Playback.engine, let url = URL(string: request.url) else {
             finish(error: t("Le lecteur n'a pas pu démarrer.", "The player could not start."))
@@ -602,6 +603,26 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
         track.update(position: engine.clock.currentTime, buffered: engine.clock.bufferedPosition, duration: duration)
         if !track.dragging { showTime(engine.clock.currentTime) }
+        credits?.update(position: engine.clock.currentTime)
+    }
+
+    /// Opening and end credits of an episode, when the server knows them (CreditsOverlay.swift).
+    private var credits: CreditsOverlay?
+
+    private func buildCredits() {
+        let c = CreditsOverlay(request: request, onSkip: { to in
+            guard let engine = Playback.engine else { return }
+            Task { await engine.seek(to: to) }
+        }, onNext: { [weak self] in self?.playNext() })
+        c.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(c)
+        NSLayoutConstraint.activate([
+            c.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            c.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            c.topAnchor.constraint(equalTo: view.topAnchor),
+            c.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        credits = c
     }
 
     /// « Épisode suivant »: back to the page, which opens the next episode.
@@ -812,6 +833,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private func finish(ended: Bool = false, error: String? = nil, extra: [String: Any] = [:]) {
         guard !finished else { return }
         finished = true
+        credits?.stop()
         saveTimer?.invalidate()
         hideTimer?.invalidate()
         saveProgress(ended: ended)

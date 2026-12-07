@@ -80,7 +80,7 @@ import kotlin.math.roundToInt
  * phone) send { zap: ±1 } back to the page, which opens the neighbouring channel of the same list.
  *
  * Parameters (JSON sent by the page): url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
- * audioLang, subtitleLang, lang; live: number, logoUrl, guideUrl. The position is saved every 15 s and on exit; the
+ * audioLang, subtitleLang, lang, introStart, introEnd, creditsStart (seconds, -1 when unknown); live: number, logoUrl, guideUrl. The position is saved every 15 s and on exit; the
  * result (end, error) goes back to the page, which offers « Réessayer » and the next episode.
  *
  * Files (ticket #161): TrackPanel (audio, subtitles, speed), TrackLabels (track names), LiveBanner (channel banner),
@@ -104,6 +104,17 @@ class PlayerActivity : Activity() {
     private var forward: View? = null
     private var chipText: TextView? = null
     private var banner: LiveBanner? = null
+    /** Opening and end credits of an episode, when the server knows them (CreditsOverlay.kt). */
+    private var credits: CreditsOverlay? = null
+
+    /** The credits overlay follows the position twice a second. */
+    private val creditsTick = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            credits?.update(p.currentPosition, shown)
+            handler.postDelayed(this, 500)
+        }
+    }
 
     private var player: ExoPlayer? = null
     private lateinit var args: JSONObject
@@ -339,6 +350,7 @@ class PlayerActivity : Activity() {
         refreshChip()
         showControls()
         banner?.load()
+        if (credits != null) handler.post(creditsTick)
     }
 
     /** « Épisode suivant »: back to the page, which opens the next episode. */
@@ -403,6 +415,13 @@ class PlayerActivity : Activity() {
             visibility = View.GONE
         }
         root.addView(flash, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+        if (!live) {
+            // Seconds from the page, -1 when unknown.
+            val ms = { v: Double -> if (v < 0) -1L else (v * 1000).toLong() }
+            credits = CreditsOverlay(this, tv, lang, ms(args.optDouble("introStart", -1.0)), ms(args.optDouble("introEnd", -1.0)),
+                ms(args.optDouble("creditsStart", -1.0)), args.optString("nextTitle"),
+                handler, { to -> player?.seekTo(to) }, { playNext() }).also { it.attach(root) }
+        }
         setContentView(root)
     }
 
@@ -914,6 +933,25 @@ class PlayerActivity : Activity() {
         if (down && code == holdCode && event.repeatCount > 0 && !live) {
             holdRepeat(code, event.repeatCount)
             return true
+        }
+        credits?.let { c ->
+            if (c.cardShown) {
+                // Next episode card: its buttons keep the arrows and OK; Back closes it.
+                if (code == KeyEvent.KEYCODE_BACK) {
+                    if (!down) c.closeCard()
+                    return true
+                }
+                if (code in OK_KEYS || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    return super.dispatchKeyEvent(event)
+                }
+            } else if (c.skipShown && !shown && code in OK_KEYS) {
+                // « Passer le générique » alone on screen: OK skips the opening credits.
+                if (down) {
+                    c.skipNow()
+                    swallowUp = code
+                }
+                return true
+            }
         }
         when (code) {
             KeyEvent.KEYCODE_BACK -> {

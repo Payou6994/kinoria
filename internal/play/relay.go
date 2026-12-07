@@ -31,6 +31,7 @@ type relay struct {
 
 type relayTarget struct {
 	stream source.Stream // keeps the source session between partial requests (seeks)
+	ref    source.Ref    // what is played (audio tap of episodes, tap.go)
 
 	mu   sync.Mutex
 	size int64 // total file size, learnt from a source response (0: unknown)
@@ -65,7 +66,7 @@ func (rl *relay) register(src source.Source, target source.Ref) (string, func(),
 	if rl.targets == nil {
 		rl.targets = map[string]*relayTarget{}
 	}
-	rl.targets[key] = &relayTarget{stream: src.Stream(target)}
+	rl.targets[key] = &relayTarget{stream: src.Stream(target), ref: target}
 	rl.mu.Unlock()
 	return rl.base + key, func() {
 		rl.mu.Lock()
@@ -132,7 +133,12 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, end, size))
 	}
 	w.WriteHeader(status)
-	n, err := io.Copy(w, resp.Body)
+	off := from
+	if status == http.StatusOK {
+		off = 0 // whole file
+	}
+	out := tapWriter(t.ref, off, w) // the episode's audio heard on the way (tap.go)
+	n, err := io.Copy(out, resp.Body)
 	// Partial response cut midway by the provider: we request the rest (same connection freed first),
 	// so that ffmpeg gets all the announced bytes without restarting playback itself.
 	if status != http.StatusPartialContent || length <= 0 || r.Context().Err() != nil {
@@ -162,7 +168,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		body = next.Body
 		var m int64
-		m, err = io.Copy(w, io.LimitReader(body, end-pos+1))
+		m, err = io.Copy(out, io.LimitReader(body, end-pos+1))
 		pos += m
 	}
 	body.Close()

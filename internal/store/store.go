@@ -305,6 +305,8 @@ func migrate(db *sql.DB) error {
 		`CREATE VIRTUAL TABLE IF NOT EXISTS titles_fts USING fts5(search_name, cast_names, directors, content='titles', content_rowid='id', tokenize='trigram')`,
 		ftsTriggers[0], ftsTriggers[1], ftsTriggers[2],
 		`INSERT INTO titles_fts (titles_fts) VALUES ('rebuild')`,
+		// Tickets #142 and #150: episodes' audio fingerprints and opening / end credits markers.
+		markersSchema,
 	}
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {

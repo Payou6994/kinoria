@@ -398,6 +398,15 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 		out["resolution"], out["hdr"] = resolution(ep.Tech.Width, ep.Tech.Height), ep.Tech.HDR
 		out["frameRate"] = fps(ep.Tech.FrameRate) // display rate matching in the native players (ticket #157)
 	}
+	// Opening and end credits of this file, when known (intro.go): « Passer le générique » and the next episode card.
+	if m, err := s.st.EpisodeMarkers(r.Context(), ep.UUID); err == nil {
+		if m.IntroStart >= 0 && m.IntroEnd > m.IntroStart {
+			out["intro"] = map[string]float64{"start": m.IntroStart, "end": m.IntroEnd}
+		}
+		if m.CreditsStart > 0 {
+			out["credits"] = m.CreditsStart
+		}
+	}
 	writeJSON(w, out)
 }
 

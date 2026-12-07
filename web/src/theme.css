@@ -1096,3 +1096,20 @@ p.error::before, span.error::before, small.error::before {
 .profile-dropdown button:focus-visible { background: rgba(245, 242, 233, 0.08); color: #fff; outline: 3px solid var(--focus); outline-offset: -3px; }
 .nav a:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
 .episode:focus-visible { background: rgba(245, 242, 233, 0.08); outline: 3px solid var(--focus); outline-offset: -3px; box-shadow: none; }
+
+/* Opening and end credits (tickets #142 and #150, mockup « Lecteur Kinoria », Série · générique and Série · fin):
+   « Passer le générique » alone over the picture; the next episode card with its countdown (vermilion rule). */
+.player-skip, .player-next-btn { display: inline-flex; align-items: center; gap: 0.6rem; height: 50px; padding: 0 1.3rem; border: 0; font: 800 0.95rem var(--ui); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.player-skip { position: absolute; right: 4vw; bottom: 9vh; z-index: 6; color: #fff; background: rgba(7, 7, 8, 0.55); box-shadow: inset 0 0 0 2px var(--fg); }
+.player-next { position: absolute; right: 3vw; bottom: 5vh; z-index: 6; width: min(36vw, 460px); display: flex; flex-direction: column; background: rgba(18, 18, 20, 0.95); border: 1px solid var(--line); }
+.player-next-thumb { position: relative; aspect-ratio: 16 / 9; background: var(--panel-2); overflow: hidden; }
+.player-next-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.player-next-thumb i { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--accent); transition: width 1s linear; }
+.player-next-body { display: flex; flex-direction: column; gap: 0.35rem; padding: 1rem; }
+.player-next-body em { font: 800 0.75rem var(--ui); font-style: normal; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.player-next-body strong { font: 800 1.2rem/1.15 var(--ui); font-stretch: 85%; }
+.player-next-body div { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.5rem; }
+.player-next-btn.pri { background: var(--accent); color: var(--on-accent); }
+.player-next-btn.sec { color: #fff; background: rgba(7, 7, 8, 0.55); box-shadow: inset 0 0 0 2px var(--fg); }
+.player-skip:focus-visible, .player-next-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@media (max-width: 700px) { .player-next { width: auto; left: 3vw; } .player-skip { bottom: 16vh; } }

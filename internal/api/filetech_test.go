@@ -37,7 +37,7 @@ func TestMergeFileTechKeepsHDR10Plus(t *testing.T) {
 	}
 }
 
-// An episode's details are corrected in the cached list it was played from (ticket #157), once per playback.
+// An episode's details are corrected in the cached list it was played from (ticket #157).
 func TestEpisodeFileSeen(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
@@ -72,7 +72,7 @@ func TestEpisodeFileSeen(t *testing.T) {
 	if !when.Equal(at) {
 		t.Fatalf("list date changed: %v, want %v", when, at)
 	}
-	if _, ok := s.episodeLists.Load("102"); ok {
-		t.Fatal("entry kept after the correction")
+	if _, ok := s.episodeLists.Load("102"); !ok {
+		t.Fatal("entry dropped: the episode's audio needs it too")
 	}
 }
