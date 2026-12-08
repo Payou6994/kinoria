@@ -100,7 +100,7 @@ export default function AppUpdate() {
         ) : (
           <p className="muted">
             {state.permission
-              ? t("Autorisez Kinoria à installer des applications (Fire TV : Options pour les développeurs › Installer des applications inconnues), puis revenez et choisissez « Réessayer ».")
+              ? t("Autorisez Kinoria à installer des applications, puis revenez et choisissez « Réessayer ». Fire TV : Paramètres › Appareil et logiciel › Options pour les développeurs › Installer des applications inconnues › Kinoria.")
               : t("La première fois, l'appareil demande d'autoriser Kinoria à installer des applications.")}
           </p>
         )}
