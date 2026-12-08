@@ -19,6 +19,9 @@ export const livePagePath = (cat?: string, guide = false) => {
   return s ? `/direct?${s}` : "/direct";
 };
 /** Player for a channel, with its zapping list (category name, or FAVORITES). */
-/** replay: start (Unix seconds) of a programme replayed from the channel's archive (ticket #228). */
-export const livePath = (id: number, list: string, replay?: number) =>
-  `/direct/${id}?liste=${encodeURIComponent(list)}${replay ? `&revoir=${replay}` : ""}`;
+/**
+ * replay: start (Unix seconds) of a programme replayed from the channel's archive (ticket #228); from: the moment to
+ * play it from (a channel resumed on another device, ticket #231).
+ */
+export const livePath = (id: number, list: string, replay?: number, from?: number) =>
+  `/direct/${id}?liste=${encodeURIComponent(list)}${replay ? `&revoir=${replay}` : ""}${replay && from ? `&depuis=${from}` : ""}`;

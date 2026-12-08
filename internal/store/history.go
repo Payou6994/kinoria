@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -144,4 +146,20 @@ func (s *Store) ChannelUse(ctx context.Context, userID, profileID int64) (map[in
 		out[key] = secs
 	}
 	return out, rows.Err()
+}
+
+// LastLive returns the channel a profile last watched live (not a replay) and when it stopped, if that was after
+// since: another device can resume it there from the archive (ticket #231).
+func (s *Store) LastLive(ctx context.Context, userID, profileID int64, since time.Time) (channel int64, ended time.Time, ok bool, err error) {
+	var at int64
+	err = s.db.QueryRowContext(ctx, `SELECT title_id, ended_at FROM history
+		WHERE kind = 'live' AND detail = '' AND ended_at >= ? AND (profile_id = ? OR (profile_id = 0 AND user_id = ?))
+		ORDER BY ended_at DESC LIMIT 1`, since.Unix(), profileID, userID).Scan(&channel, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, time.Time{}, false, nil
+	}
+	if err != nil {
+		return 0, time.Time{}, false, err
+	}
+	return channel, time.Unix(at, 0), true, nil
 }

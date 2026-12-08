@@ -499,6 +499,14 @@ export const api = {
       },
       signal,
     ),
+  /**
+   * Channel this profile stopped watching on another device, when and during which programme (ticket #231); null
+   * when there is nothing to resume.
+   */
+  liveResume: async (pid: number, signal?: AbortSignal) => {
+    const r = await check(await fetch(`/api/profiles/${pid}/live-resume`, { signal }), "/api/profiles");
+    return r.status === 204 ? null : ((await r.json()) as { channel: Channel; at: number; programme: Programme });
+  },
   /** at (Unix seconds): the programme airing then, for a programme replayed from the archive (ticket #228). */
   channelGuide: (id: number, signal?: AbortSignal, at?: number) =>
     get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, { at: at ? String(at) : undefined }, signal),
