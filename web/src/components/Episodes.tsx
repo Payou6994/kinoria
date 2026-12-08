@@ -5,7 +5,7 @@ import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { watched } from "../progress";
 import { navigate } from "../router";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 
 /** Loads the episodes of a series (cached by the server); retry loads them again after a failure. */
 export function useEpisodes(id: number, enabled: boolean): [Episode[] | null | "error", () => void] {
@@ -25,6 +25,18 @@ export function useEpisodes(id: number, enabled: boolean): [Episode[] | null | "
 }
 
 const minutes = (s?: number) => (s ? t("{n} min", { n: Math.max(1, Math.round(s / 60)) }) : "");
+
+/** Muted line under an episode's title (mockup « Épisodes »): duration, time left or air date. */
+function episodeFacts(e: Episode, seen: number): string {
+  const parts = [minutes(e.duration)];
+  if (seen > 0 && seen < 1 && e.duration) parts.push(t("reste {n} min", { n: Math.max(1, Math.round((e.duration * (1 - seen)) / 60)) }));
+  else if (e.airDate) {
+    const d = new Date(e.airDate);
+    const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }; // i18n-ignore: date format options
+    if (!Number.isNaN(d.getTime())) parts.push(t("Diffusé le {date}", { date: d.toLocaleDateString(locale(), opts) }));
+  }
+  return parts.filter(Boolean).join(" · ");
+}
 
 /** Seasons (tabs) and episode list; a click starts playback. */
 export function Episodes({
@@ -116,10 +128,8 @@ export function Episodes({
                   )}
                 </span>
                 <span className="episode-text">
-                  <span className="episode-title">
-                    <span>{e.name || t("Épisode {n}", { n: e.number })}</span>
-                    <span className="muted">{minutes(e.duration)}</span>
-                  </span>
+                  <span className="episode-title">{e.name || t("Épisode {n}", { n: e.number })}</span>
+                  {episodeFacts(e, seen) && <span className="episode-facts muted">{episodeFacts(e, seen)}</span>}
                   {e.plot && <span className="episode-plot muted">{e.plot}</span>}
                 </span>
               </button>
@@ -132,7 +142,7 @@ export function Episodes({
                   aria-label={done(e) ? t("Marquer comme pas vu : épisode {n}", { n: e.number }) : t("Marquer comme vu : épisode {n}", { n: e.number })}
                   title={done(e) ? t("Vu · marquer comme pas vu") : t("Marquer comme vu")}
                 >
-                  <Icon name="check" size={18} />
+                  <Icon name="eye" size={16} />
                 </button>
               )}
             </li>

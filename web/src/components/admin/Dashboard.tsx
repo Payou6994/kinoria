@@ -106,7 +106,8 @@ export function Dashboard() {
           <span className="stat-value">{num(s.titles.series)}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">{t("Lectures en cours")}</span>
+          {/* The current plays are listed just above (« Lectures en cours »): here, the connections used. */}
+          <span className="stat-label">{t("Connexions utilisées")}</span>
           <span className="stat-value">
             {s.streams.active}
             {s.streams.max > 0 ? <span className="stat-small"> / {s.streams.max}</span> : null}
@@ -120,28 +121,29 @@ export function Dashboard() {
           </span>
           <span className="stat-small">{t("{done} / {total} titres", { done: num(enriched), total: num(s.enrich.total) })}</span>
         </div>
-        <div className="stat">
-          <span className="stat-label">{t("Tendance TMDb")}</span>
-          <span className="stat-small">
-            {s.trending.error ? <span className="error">{s.trending.error}</span> : t("mise à jour {date}", { date: when(s.trending.at) })}
-          </span>
-        </div>
-        {s.transcode && (
-          <div className="stat">
-            <span className="stat-label">{t("Transcodage GPU")}</span>
-            <span className="stat-small">
-              {s.transcode.available ? (
-                s.transcode.driver ? (
-                  t("disponible (pilote {driver})", { driver: s.transcode.driver })
+      </div>
+      {/* Facts that are not counts: a list, not tiles (ticket #252). */}
+      <div className="panel">
+        <dl className="facts">
+          <dt>{t("Tendance TMDb")}</dt>
+          <dd>{s.trending.error ? <span className="error">{s.trending.error}</span> : t("mise à jour {date}", { date: when(s.trending.at) })}</dd>
+          {s.transcode && (
+            <>
+              <dt>{t("Transcodage GPU")}</dt>
+              <dd>
+                {s.transcode.available ? (
+                  s.transcode.driver ? (
+                    t("disponible (pilote {driver})", { driver: s.transcode.driver })
+                  ) : (
+                    t("disponible")
+                  )
                 ) : (
-                  t("disponible")
-                )
-              ) : (
-                <span className="error">{s.transcode.message ?? t("indisponible")}</span>
-              )}
-            </span>
-          </div>
-        )}
+                  <span className="error">{s.transcode.message ?? t("indisponible")}</span>
+                )}
+              </dd>
+            </>
+          )}
+        </dl>
       </div>
       {s.relay && <RelayPanel relay={s.relay} />}
       <div className="panel">

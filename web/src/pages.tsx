@@ -308,9 +308,43 @@ export function SearchPage({ q }: { q: string }) {
           actions={[{ label: t("Effacer la recherche"), onClick: () => navigate("/recherche") }]}
         />
       ) : (
-        <Grid items={items ?? []} />
+        <SearchResults q={q.trim()} items={items} />
       )}
     </section>
+  );
+}
+
+/** Results of a search (mockup « Parcourir »): the query and the count, movies and series apart when there are both. */
+function SearchResults({ q, items }: { q: string; items: Title[] | null }) {
+  if (!items || items.length === 0) return <Grid items={[]} />;
+  const movies = items.filter((i) => i.kind === "movie");
+  const series = items.filter((i) => i.kind === "series");
+  const both = movies.length > 0 && series.length > 0;
+  return (
+    <>
+      <div className="search-head">
+        <h1 className="page-title">{t("Résultats pour « {q} »", { q })}</h1>
+        <span className="muted">{tn(items.length, "{n} titre", "{n} titres")}</span>
+      </div>
+      {both ? (
+        <>
+          <div className="search-section">
+            <div className="row-head">
+              <h2>{t("Films")}</h2>
+            </div>
+            <Grid items={movies} />
+          </div>
+          <div className="search-section">
+            <div className="row-head">
+              <h2>{t("Séries")}</h2>
+            </div>
+            <Grid items={series} />
+          </div>
+        </>
+      ) : (
+        <Grid items={items} />
+      )}
+    </>
   );
 }
 

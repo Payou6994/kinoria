@@ -427,7 +427,7 @@ body { font-family: var(--ui); }
 .check input { width: 18px; height: 18px; accent-color: var(--fg); }
 .notice { padding: 0.9rem 1.2rem; margin-bottom: 1.4rem; border-radius: 0; background: rgba(255, 90, 54, 0.1); border: 1px solid rgba(255, 90, 54, 0.35); line-height: 1.5; }
 .notice a { color: var(--fg); font-weight: 700; }
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.4rem; }
 .stat { display: flex; flex-direction: column; gap: 0.3rem; padding: 1.2rem 1.4rem; background: var(--panel); border-radius: 0; border: 1px solid rgba(245, 242, 233, 0.06); }
 .stat-label { color: var(--muted); font-size: 0.85rem; }
 .stat-value { font-family: var(--display); font-size: 2.2rem; font-weight: 800; background: var(--accent); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -527,7 +527,8 @@ body { font-family: var(--ui); }
 .episode-play { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; background: rgba(0, 0, 0, 0.35); transition: opacity 0.15s; }
 .episode:hover .episode-play, .episode:focus-visible .episode-play { opacity: 1; }
 .episode-text { display: grid; gap: 0.35rem; min-width: 0; }
-.episode-title { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.episode-title { font-weight: 600; }
+.episode-facts { font-size: 0.85rem; }
 .episode-plot { font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .player-episode { font-weight: 500; opacity: 0.85; }
 @media (max-width: 700px) {
@@ -615,16 +616,16 @@ body { font-family: var(--ui); }
 }
 .btn.is-on svg { color: var(--fg); }
 .episode-list > li { position: relative; }
-.episode-list > li.seen .episode-title > span:first-child { color: var(--muted); }
+.episode-list > li.seen .episode-title { color: var(--muted); }
 .episode-list .episode { padding-right: 4rem; }
+/* « Vu » (mockup « Épisodes »): a square always shown, outlined when not seen, an ivory block when seen. */
 .episode-mark {
   position: absolute; top: 50%; right: 1rem; transform: translateY(-50%); display: grid; place-items: center;
-  width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.35);
-  color: rgba(255, 255, 255, 0.55); opacity: 0; transition: opacity 0.2s, background 0.2s; cursor: pointer;
+  width: 2rem; height: 2rem; border-radius: 0; border: 1px solid var(--line); background: transparent;
+  color: var(--muted); cursor: pointer; transition: background 0.2s, color 0.2s;
 }
-.episode-mark.on { opacity: 1; border-color: transparent; background: var(--accent); color: #111; }
-.episode-list > li:hover .episode-mark, .episode-mark:focus-visible { opacity: 1; }
-@media (hover: none) { .episode-mark { opacity: 1; } }
+.episode-mark:hover { color: var(--fg); border-color: var(--fg); }
+.episode-mark.on { border-color: transparent; background: var(--fg); color: var(--bg); }
 .episodes-season-mark {
   display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; padding: 0.35rem 0.8rem; border-radius: 0;
   border: 1px solid rgba(255, 255, 255, 0.25); background: transparent; color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer;
@@ -920,7 +921,6 @@ body { font-family: var(--ui); }
 .progress-bar > span, .player-progress-fill, .channel-now-bar span { background: var(--accent); border-radius: 0; }
 .player-progress { border-radius: 0; height: 8px; }
 .player-progress-knob { border-radius: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; background: var(--fg); box-shadow: none; }
-.episode-mark.on { background: var(--fg); color: var(--bg); }
 .player-format { border-radius: 0; background: rgba(245, 242, 233, 0.12); color: var(--fg); font-weight: 600; }
 .player-title { font-family: var(--ui); font-weight: 900; font-stretch: 70%; text-transform: uppercase; }
 .player-spinner { border-top-color: var(--fg); }
@@ -1148,3 +1148,8 @@ p.error::before, span.error::before, small.error::before {
 .app-access dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; align-self: center; }
 .app-access dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .app-passwords .row-actions .btn { min-height: 0; padding: 0.4rem 0.9rem; font-size: 0.8rem; }
+/* Search results (ticket #252): the query and the count, then movies and series apart. */
+.search-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.4rem 1rem; margin-bottom: 1.5rem; }
+.search-head .page-title { margin: 0; }
+.search-section { margin-bottom: 2.5rem; }
+.search-section .row-head { margin: 0 0 1rem; }
