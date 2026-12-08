@@ -297,7 +297,6 @@ func migrate(db *sql.DB) error {
 		guideSchema,
 		invitesSchema,
 		historySchema,
-		appPasswordsSchema,
 		recsSchema,
 		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
 		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",
@@ -316,6 +315,8 @@ func migrate(db *sql.DB) error {
 		markersSchema,
 		// Ticket #235: films of a TMDb collection (saga).
 		"CREATE INDEX IF NOT EXISTS titles_collection ON titles (collection_id) WHERE collection_id > 0",
+		// Ticket #230: app passwords of the profiles, for third-party players (Xtream Codes output).
+		appPasswordsSchema,
 	}
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
