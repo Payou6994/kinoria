@@ -137,6 +137,28 @@ var messagesEN = map[string]string{
 	"Films les mieux notés":       "Top rated movies",
 	"Séries les mieux notées":     "Top rated series",
 
+	// Genres (stored under their French names, ticket #249): row titles « Films · Drame ».
+	"Action & Aventure":             "Action & Adventure",
+	"Aventure":                      "Adventure",
+	"Comédie":                       "Comedy",
+	"Documentaire":                  "Documentary",
+	"Drame":                         "Drama",
+	"Familial":                      "Family",
+	"Fantastique":                   "Fantasy",
+	"Histoire":                      "History",
+	"Horreur":                       "Horror",
+	"Enfants":                       "Kids",
+	"Musique":                       "Music",
+	"Mystère":                       "Mystery",
+	"Actualités":                    "News",
+	"Téléréalité":                   "Reality",
+	"Science-Fiction & Fantastique": "Sci-Fi & Fantasy",
+	"Science-Fiction":               "Science Fiction",
+	"Feuilleton":                    "Soap",
+	"Talk-show":                     "Talk show",
+	"Téléfilm":                      "TV Movie",
+	"Guerre":                        "War",
+	"Guerre & Politique":            "War & Politics",
 	// Versions of a movie
 	"Version standard": "Standard version",
 }

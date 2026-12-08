@@ -78,7 +78,7 @@ export function Hero({ title }: { title: Title }) {
           {title.new && <span className="new-badge">{t("Nouveau")}</span>}
           {title.kind === "series" ? t("Série") : t("Film")}
           {title.year ? ` · ${title.year}` : ""}
-          {genres.length > 0 && ` · ${genres.join(" · ")}`}
+          {genres.length > 0 && ` · ${genres.map((g) => t(g)).join(" · ")}`}
         </p>
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">

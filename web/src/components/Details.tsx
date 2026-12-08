@@ -217,7 +217,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
             {genres.length > 0 && (
               <p>
                 <span className="muted">{t("Genres :")} </span>
-                {genres.join(", ")}
+                {genres.map((g) => t(g)).join(", ")}
               </p>
             )}
           </div>

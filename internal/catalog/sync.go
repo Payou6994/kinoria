@@ -430,7 +430,9 @@ func excluded(exclude []string, genres string) bool {
 	}
 	g := strings.ToLower(genres)
 	for _, x := range exclude {
-		if strings.Contains(g, x) {
+		// The genres are stored under their French names (ticket #249): an exclusion typed as the provider writes it
+		// (« Reality ») also matches its French name (« Téléréalité »).
+		if strings.Contains(g, x) || (x != "" && strings.Contains(g, strings.ToLower(store.CanonGenres(x)))) {
 			return true
 		}
 	}
@@ -457,13 +459,7 @@ func CleanName(name string, year int) string {
 }
 
 func normGenres(s string) string {
-	var out []string
-	for _, g := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '/' || r == '|' }) {
-		if g = strings.TrimSpace(g); g != "" {
-			out = append(out, g)
-		}
-	}
-	return strings.Join(out, ",")
+	return store.CanonGenres(s)
 }
 
 // syncChannels imports live TV channels (except excluded categories) and removes those that disappeared, with the
