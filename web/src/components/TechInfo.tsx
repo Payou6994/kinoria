@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Tech } from "../api";
 import { nativePlayer } from "../device";
 import { browserPlaysHEVC } from "../hevc";
@@ -96,6 +96,48 @@ export function TechBadges({ tech }: { tech: Tech | null | "error" }) {
       {tech.hdr && <span className={`badge badge-res${hdrClass(tech.hdr)}`}>{tech.hdr}</span>}
       <AudioBadge audio={techAudio(tech)} />
     </>
+  );
+}
+
+/**
+ * Projection strip of the mockup (ticket #250): what makes the version high fidelity, in the words of a projection
+ * booth: aspect ratio, video codec and depth, HDR format, audio, runtime.
+ */
+export function Projection({ tech, minutes }: { tech: Tech | null | "error"; minutes?: number }) {
+  if (!tech || tech === "error") return null;
+  const parts: ReactNode[] = [];
+  if (tech.width && tech.height) {
+    parts.push(<b key="ar">{(tech.width / tech.height).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}:1</b>);
+  }
+  const codec = tech.videoCodec ? ({ hevc: "HEVC", h264: "H.264", av1: "AV1", vp9: "VP9" } as Record<string, string>)[tech.videoCodec] ?? tech.videoCodec.toUpperCase() : "";
+  if (codec) parts.push(<span key="v">{codec}{tech.hdr ? <> <b>{t("10 bits")}</b></> : null}</span>);
+  if (tech.hdr) parts.push(<span key="h"><b>{tech.hdr}</b>{tech.hdr === "Dolby Vision" && tech.dvProfile ? ` P${tech.dvProfile}` : ""}</span>);
+  const audio = techAudio(tech);
+  if (audio) parts.push(<b key="a">{audio}</b>);
+  const min = minutes || (tech.duration ? Math.round(tech.duration / 60) : 0);
+  if (min > 0) parts.push(<span key="d">{t("{n} min", { n: min })}</span>);
+  if (parts.length < 2) return null;
+  return <p className="projection">{parts}</p>;
+}
+
+/** Quality chips of a title (ticket #250): its best versions' 4K, Dolby Vision, HDR and immersive audio. */
+export function QualityChips({ quality }: { quality?: string[] }) {
+  const chips: [string, string, string][] = [
+    ["4k", "4K", ""],
+    ["dv", "Dolby Vision", " q-dv"],
+    ["hdr", "HDR", " q-hdr"],
+    ["atmos", "Atmos", " q-atmos"],
+  ];
+  const shown = chips.filter(([k]) => quality?.includes(k) && !(k === "hdr" && quality.includes("dv")));
+  if (shown.length === 0) return null;
+  return (
+    <p className="quality-chips">
+      {shown.map(([k, label, cls]) => (
+        <span key={k} className={`badge badge-q${cls}`}>
+          {label}
+        </span>
+      ))}
+    </p>
   );
 }
 

@@ -21,6 +21,8 @@ export interface Title {
   new?: boolean;
   /** Qualities found among the versions: "4k", "dv", "hdr", "atmos". */
   quality?: string[];
+  /** Runtime in seconds, when the catalogue knows it. */
+  duration?: number;
   /** TMDb collection (saga) of a movie, ticket #235. */
   collectionId?: number;
   collection?: string;
@@ -64,6 +66,8 @@ export interface Tech {
   width?: number;
   height?: number;
   hdr?: string;
+  /** Dolby Vision profile read from the file (5, 7, 8); absent if unknown. */
+  dvProfile?: number;
   frameRate?: string;
   audioCodec?: string;
   channels?: number;

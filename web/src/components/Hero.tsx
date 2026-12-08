@@ -6,6 +6,7 @@ import { titlePath } from "../paths";
 import { tvApp } from "../device";
 import { useProfile } from "../profile";
 import { playTitle } from "../progress";
+import { QualityChips } from "./TechInfo";
 import { Trailer } from "./Trailer";
 import { formatRating, t } from "../i18n";
 
@@ -79,7 +80,9 @@ export function Hero({ title }: { title: Title }) {
           {title.kind === "series" ? t("Série") : t("Film")}
           {title.year ? ` · ${title.year}` : ""}
           {genres.length > 0 && ` · ${genres.map((g) => t(g)).join(" · ")}`}
+          {title.rating ? ` · ★ ${formatRating(title.rating)}` : ""}
         </p>
+        <QualityChips quality={title.quality} />
         <p className="hero-synopsis">{title.description}</p>
         <div className="hero-actions">
           <button className="btn btn-play" title={t("Lecture")} onClick={() => void playTitle(title, profile?.id)} data-nav-item>
@@ -90,10 +93,7 @@ export function Hero({ title }: { title: Title }) {
           </button>
         </div>
       </div>
-      <div className="hero-side">
-        {soundButton}
-        {title.rating ? <span className="hero-rating">★ {formatRating(title.rating)}</span> : null}
-      </div>
+      <div className="hero-side">{soundButton}</div>
     </section>
   );
 }
