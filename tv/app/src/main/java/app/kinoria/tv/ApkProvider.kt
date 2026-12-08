@@ -9,7 +9,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Hands the system installer the update downloaded from the user's Kinoria server (ticket #239), read-only, through a
+ * Hands the system installer the update downloaded from the user's Kinoria server, read-only, through a
  * temporary permission on content://app.kinoria.tv.apk/kinoria-tv.apk. Only that one file: the provider is not
  * exported and serves nothing else.
  */

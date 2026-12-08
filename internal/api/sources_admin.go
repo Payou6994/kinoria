@@ -15,7 +15,7 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// Source administration (several providers, ticket #28). Source no. 1 is the account set in "Serveur"
+// Source administration (several providers). Source no. 1 is the account set in "Serveur"
 // (first-run wizard); here the extra sources are added, edited, ordered and removed. Passwords are never
 // returned.
 

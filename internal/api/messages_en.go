@@ -137,7 +137,7 @@ var messagesEN = map[string]string{
 	"Films les mieux notés":       "Top rated movies",
 	"Séries les mieux notées":     "Top rated series",
 
-	// Genres (stored under their French names, ticket #249): row titles « Films · Drame ».
+	// Genres (stored under their French names): row titles « Films · Drame ».
 	"Action & Aventure":             "Action & Adventure",
 	"Aventure":                      "Adventure",
 	"Comédie":                       "Comedy",

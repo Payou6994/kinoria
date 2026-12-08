@@ -8,7 +8,7 @@ import (
 	"kinoria/internal/tmdb"
 )
 
-// collection: GET /api/collections/{id} — a movie saga (ticket #235): its name, overview and images from TMDb, and the
+// collection: GET /api/collections/{id} — a movie saga: its name, overview and images from TMDb, and the
 // films of it the catalogue holds, in release order. Unknown, or nothing the profile may watch: 404.
 func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")

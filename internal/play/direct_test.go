@@ -128,7 +128,7 @@ func (s unsizedStream) Open(_ context.Context, rng string) (*http.Response, erro
 	return &http.Response{StatusCode: 206, Header: h, Body: io.NopCloser(strings.NewReader(s.f.data[from:]))}, nil
 }
 
-// A response of unknown size broken midway is resumed from the byte reached (ticket #156).
+// A response of unknown size broken midway is resumed from the byte reached.
 func TestServeDirectUnknownSizeResume(t *testing.T) {
 	fastResume(t)
 	src := &unsizedDirect{data: "0123456789"}

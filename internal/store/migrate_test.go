@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The schema version records the migration steps run; reopening runs none again (ticket #156).
+// The schema version records the migration steps run; reopening runs none again.
 func TestSchemaVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "k.db")
 	for range 2 {

@@ -140,8 +140,7 @@ var client = func() *http.Client {
 }()
 
 // FetchTimeout: longest download of a guide. The caller's context is the application's, which never ends: a guide
-// server that stopped sending kept the catalogue sync « running » forever, and no sync ran any more (audit of
-// 3 December 2026).
+// server that stopped sending kept the catalogue sync « running » forever, and no sync ran any more.
 const FetchTimeout = 15 * time.Minute
 
 // Fetch downloads an external guide (http or https) and passes it to Parse.

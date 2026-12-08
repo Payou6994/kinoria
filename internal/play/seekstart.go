@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Real start of a conversion after a seek (ticket #157). The video is copied, so the conversion can only start on a
+// Real start of a conversion after a seek. The video is copied, so the conversion can only start on a
 // keyframe, before the position asked for, and its timestamps always restart at 0: the page added the conversion's
 // time to the position asked for and showed it ahead by up to one GOP. ffmpeg's -debug_ts gives the timestamps of the
 // first packets handed to the muxer, shifted by -start: the conversion begins at start plus the smallest of them.

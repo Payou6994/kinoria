@@ -9,7 +9,7 @@ import (
 	"kinoria/internal/play"
 )
 
-// Old codecs no browser plays are transcoded (ticket #157); without a GPU, the error says what to do instead.
+// Old codecs no browser plays are transcoded; without a GPU, the error says what to do instead.
 func TestVideoPlan(t *testing.T) {
 	s := &Server{}
 	s.hw.Store(&play.HW{Available: true})

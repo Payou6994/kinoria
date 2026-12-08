@@ -153,7 +153,7 @@ func TestGroupedSyncAndSafeguards(t *testing.T) {
 		t.Fatalf("title id changed: %d → %d", first.ID, again.ID)
 	}
 
-	// Mass disappearance confirmed by the administrator (ticket #156): suspended, then deleted by the next sync only.
+	// Mass disappearance confirmed by the administrator: suspended, then deleted by the next sync only.
 	time.Sleep(1100 * time.Millisecond)
 	src.movies = saved[:51]
 	sy.Run(ctx)

@@ -47,7 +47,7 @@ type details struct {
 	ContentRatings contentRatings `json:"content_ratings"`
 	PosterPath     string         `json:"poster_path"`
 	BackdropPath   string         `json:"backdrop_path"`
-	// Collection (saga) of a movie, ticket #235.
+	// Collection (saga) of a movie.
 	BelongsToCollection *struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
@@ -288,7 +288,7 @@ func (c *Client) Enrich(ctx context.Context, st *store.Store) {
 						continue
 					}
 					if e != nil {
-						c.latinize(ctx, st, e) // names in Latin script (ticket #23)
+						c.latinize(ctx, st, e) // names in Latin script
 					}
 					if err := st.SetEnriched(ctx, t.ID, e); err != nil {
 						slog.Error("tmdb: write", "id", t.ID, "err", err)

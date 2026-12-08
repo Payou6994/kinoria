@@ -1,5 +1,5 @@
 export const titlePath = (id: number) => `/titre/${id}`;
-/** Page of a movie saga (ticket #235). */
+/** Page of a movie saga. */
 export const sagaPath = (id: number) => `/saga/${id}`;
 export const personPath = (name: string) => `/personne?nom=${encodeURIComponent(name)}`;
 export const playPath = (id: number, episode?: number, source?: number) =>

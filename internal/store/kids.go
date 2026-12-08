@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Kids profiles (ticket #22): a title is visible if its TMDb rating (minimum age) does not exceed the
+// Kids profiles: a title is visible if its TMDb rating (minimum age) does not exceed the
 // profile's age; without a rating, only if it belongs to a family or children's genre.
 
 // kidsGenres: TMDb genres (French and English) that make a title without a rating visible.

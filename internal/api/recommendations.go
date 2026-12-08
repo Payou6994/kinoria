@@ -9,7 +9,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Recommendations per profile (ticket #25): "Because you watched X" for the last titles watched, based on
+// Recommendations per profile: "Because you watched X" for the last titles watched, based on
 // TMDb recommendations (fetched on demand, kept 14 days) and limited to the catalog.
 
 const (

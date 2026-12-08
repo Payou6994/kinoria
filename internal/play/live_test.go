@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Browser live (ticket #157): interlaced, MPEG-2 and (for browsers without it) HEVC channels go through the GPU.
+// Browser live: interlaced, MPEG-2 and (for browsers without it) HEVC channels go through the GPU.
 func TestLiveTranscode(t *testing.T) {
 	gpu := LiveOpts{GPU: true, Device: "/dev/dri/renderD128"}
 	cases := []struct {

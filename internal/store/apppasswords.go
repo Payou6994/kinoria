@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// App passwords (ticket #230): third-party players (Xtream Codes clients) sign in with the account's username and a
+// App passwords: third-party players (Xtream Codes clients) sign in with the account's username and a
 // password generated for one of its profiles. They keep it and send it in every stream address, so it is not the
 // account password: it can be revoked on its own and only opens what that profile may see. Only its hash is stored.
 

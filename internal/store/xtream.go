@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Catalogue reads for the Xtream Codes output (ticket #230): third-party players load a whole catalogue at once.
+// Catalogue reads for the Xtream Codes output: third-party players load a whole catalogue at once.
 
 // CatalogTitles returns every listed title of a kind (with a poster or backdrop), newest first.
 func (s *Store) CatalogTitles(ctx context.Context, kind string) ([]Title, error) {

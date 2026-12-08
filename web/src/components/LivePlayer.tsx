@@ -155,7 +155,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
 
   // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
   // keep its request open for a while, and with it the provider connection).
-  // hevc=0: an HEVC channel is converted by the server's GPU (ticket #157), like interlaced or MPEG-2 channels.
+  // hevc=0: an HEVC channel is converted by the server's GPU, like interlaced or MPEG-2 channels.
   const src = native ? undefined : `/api/live/${playingId}/stream${browserPlaysHEVC() ? "" : "?hevc=0"}`;
   // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
   const hls = useHLS(src, needsHLS());
@@ -207,7 +207,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      // OK on a button (banner, error, back) belongs to it; before the audit of 3 December 2026 « Réessayer » after an
+      // OK on a button (banner, error, back) belongs to it; previously, « Réessayer » after an
       // error moved the focus to the favourite button instead.
       const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top") != null;
       switch (e.key) {

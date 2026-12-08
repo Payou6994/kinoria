@@ -37,7 +37,7 @@ func TestMergeFileTechKeepsHDR10Plus(t *testing.T) {
 	}
 }
 
-// An episode's details are corrected in the cached list it was played from (ticket #157).
+// An episode's details are corrected in the cached list it was played from.
 func TestEpisodeFileSeen(t *testing.T) {
 	ctx := context.Background()
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))

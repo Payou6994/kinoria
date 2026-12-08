@@ -37,7 +37,7 @@ type Title struct {
 	New         bool     `json:"new,omitempty"`
 	Quality     []string `json:"quality,omitempty"` // "4k", "dv", "hdr", "atmos" (see catalog.StreamQuality)
 	CertAge     int      `json:"-"`                 // minimum age of the TMDb rating (-1: unknown)
-	// TMDb collection (saga) of a movie, ticket #235: id > 0 and name when it belongs to one.
+	// TMDb collection (saga) of a movie: id > 0 and name when it belongs to one.
 	CollectionID int64  `json:"collectionId,omitempty"`
 	Collection   string `json:"collection,omitempty"`
 	// ProviderPoster: the provider's poster, when TMDb gives none. Its address never goes to the browser:
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS mylist (
 func Open(path string) (*Store, error) {
 	q := url.Values{}
 	// cache_size (32 MB per connection) and temp_store: the catalogue's sorts and counts stay in memory instead of
-	// the default 2 MB cache and temporary files (ticket #158).
+	// the default 2 MB cache and temporary files.
 	for _, p := range []string{"journal_mode(WAL)", "busy_timeout(5000)", "foreign_keys(1)", "synchronous(NORMAL)",
 		"cache_size(-32000)", "temp_store(MEMORY)"} {
 		q.Add("_pragma", p)
@@ -156,7 +156,7 @@ func (s *Store) Close() error {
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func migrate(db *sql.DB) error {
-	// Latin names (ticket #23): when their table is created, the records with non-Latin names go once more through
+	// Latin names: when their table is created, the records with non-Latin names go once more through
 	// TMDb enrichment.
 	var latinTable int
 	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'person_latin'`).Scan(&latinTable); err != nil {
@@ -212,7 +212,7 @@ func migrate(db *sql.DB) error {
 		{"search_name", "TEXT NOT NULL DEFAULT ''"}, // name without case or accents for search (searchFold)
 		{"cert_age", "INTEGER NOT NULL DEFAULT -1"}, // minimum age of the TMDb rating (-1: unknown), kids profiles
 		{"cert_at", "INTEGER NOT NULL DEFAULT 0"},   // date the rating was read (0: never)
-		// TMDb collection of a movie (ticket #235): -1 not read yet, 0 none.
+		// TMDb collection of a movie: -1 not read yet, 0 none.
 		{"collection_id", "INTEGER NOT NULL DEFAULT -1"},
 		{"collection", "TEXT NOT NULL DEFAULT ''"},
 	}
@@ -254,7 +254,7 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 	}
-	// Schema version (ticket #156): the steps below run once each, in order, and PRAGMA user_version records how many
+	// Schema version: the steps below run once each, in order, and PRAGMA user_version records how many
 	// have run. Append new steps at the end, never insert or remove one. Every step stays idempotent (IF NOT EXISTS,
 	// duplicate column ignored): databases from before the version number replay them all once.
 	var done int
@@ -284,9 +284,9 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE streams ADD COLUMN episodes_at INTEGER NOT NULL DEFAULT 0`,
 		// Profile interface language (fr, en; empty: the device's).
 		`ALTER TABLE profiles ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
-		// Kids profile: maximum content age (0: adult profile), ticket #22.
+		// Kids profile: maximum content age (0: adult profile).
 		`ALTER TABLE profiles ADD COLUMN max_age INTEGER NOT NULL DEFAULT 0`,
-		// Profile chosen in this session (ticket #154): the kids limit is applied by the server, not by a header.
+		// Profile chosen in this session: the kids limit is applied by the server, not by a header.
 		`ALTER TABLE sessions ADD COLUMN profile_id INTEGER`,
 		pendingSchema,
 		sourcesSchema,

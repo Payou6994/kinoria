@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Playback positions and "watched" kept when the provider account changes (ticket #24), like My List: set
+// Playback positions and "watched" kept when the provider account changes, like My List: set
 // aside with what identifies the title from one source to another (TMDb ID, name, year) and, for an episode, its
 // season and number (the provider's episode ID changes with the account), then reattached. A movie is reattached
 // at the sync; an episode when the series' episode list is known (first opening of the series).

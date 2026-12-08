@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Audio fingerprint (tickets #142 and #150): every FingerprintHop, one 32-bit value says, for 33 frequency bands
+// Audio fingerprint: every FingerprintHop, one 32-bit value says, for 33 frequency bands
 // between 300 and 2000 Hz, whether the energy difference between neighbouring bands rose or fell since the previous
 // frame. The same music gives the same bits whatever its volume or codec; two episodes are compared by aligning their
 // values (Common).

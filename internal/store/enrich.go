@@ -50,10 +50,10 @@ type Enrichment struct {
 	Lang        string // original language (ISO 639-1: fr, en, ja…)
 	Runtime     int    // runtime in minutes (movies), 0 if unknown
 	CertAge     int    // minimum age of the rating (-1: none), kids profiles
-	// Collection (saga) the movie belongs to at TMDb (ticket #235): 0 and "" when none.
+	// Collection (saga) the movie belongs to at TMDb: 0 and "" when none.
 	CollectionID int64
 	Collection   string
-	// People: cast and directors with their TMDb IDs (Latin names, ticket #23); not stored.
+	// People: cast and directors with their TMDb IDs (Latin names); not stored.
 	People []Person
 }
 

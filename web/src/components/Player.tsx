@@ -132,7 +132,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Image subtitles (PGS, VobSub): the browser can't display them; flagged in the menu rather than hidden.
   const imageSubs = tracks.filter((t) => t.kind === "subtitle" && !isTextSubtitle(t));
   // A conversion started past 0 begins on the keyframe before that position (video copied): the server tells where,
-  // under this token, and the displayed position is corrected (ticket #157: it was ahead by up to one GOP).
+  // under this token, and the displayed position is corrected (it was ahead by up to one GOP).
   const seekToken = useMemo(
     () => (remux && offset > 0 ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("") : ""),
     // A new token for every new stream: position, track, subtitles session or reload.
@@ -183,7 +183,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         lang: currentLang(),
         // Next episode: button in the native players' bar.
         frameRate: info.frameRate ?? 0,
-        // Opening and end credits, when known (tickets #142 and #150) and when the app draws them (ticket #238): -1 when
+        // Opening and end credits, when known and when the app draws them: -1 when
         // unknown.
         introStart: credits ? (info.intro?.start ?? -1) : -1,
         introEnd: credits ? (info.intro?.end ?? -1) : -1,
@@ -397,12 +397,12 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         // Controls hidden: no button selected any more, arrows go back to seeking forward and back.
         if ((document.activeElement as HTMLElement | null)?.closest(".player-controls")) (document.activeElement as HTMLElement).blur();
       },
-      4000, // mockup: the controls hide after 4 s of playback (ticket #160)
+      4000, // mockup: the controls hide after 4 s of playback
     );
   }, []);
 
   // Touch screens (mockup, « Lecteur Kinoria »): a tap shows or hides the controls instead of pausing, a double tap on
-  // either side moves 10 s back or forward, like the native players (ticket #159).
+  // either side moves 10 s back or forward, like the native players.
   const coarse = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
   const tapTimer = useRef<number | undefined>(undefined);
   const onVideoTap = (e: React.MouseEvent<HTMLVideoElement>) => {
@@ -432,7 +432,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       // A control button is selected (remote): arrows and OK belong to it (see nav.ts). The panel, the error box and the
-      // top bar too: OK there paused the film instead of choosing (audit of 3 December 2026).
+      // top bar too: OK there paused the film instead of choosing.
       const onControl = !!(document.activeElement as HTMLElement | null)?.closest(
         ".player-controls, .player-panel, .player-error, .player-top, .player-start",
       );
@@ -670,7 +670,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
             fixStart();
             setWaiting(false);
           }}
-          // Re-rendered once per displayed second instead of four times a second (ticket #158: the whole player was
+          // Re-rendered once per displayed second instead of four times a second (the whole player was
           // redrawn on every timeupdate); the position used by seeks and saves lags by less than a second.
           onTimeUpdate={(e) => {
             const t = e.currentTarget.currentTime;

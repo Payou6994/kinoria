@@ -224,7 +224,7 @@ func TestTranscodeRates(t *testing.T) {
 	}
 }
 
-// Old codecs are decoded by ffmpeg, then uploaded to the GPU for scaling and encoding (ticket #157).
+// Old codecs are decoded by ffmpeg, then uploaded to the GPU for scaling and encoding.
 func TestTranscodeArgsSoftwareDecode(t *testing.T) {
 	joined := strings.Join(TranscodeArgs("http://127.0.0.1:1/k", "/dev/dri/renderD128", 0, TranscodeOpts{Width: 720, Height: 576, SoftwareDecode: true}), " ")
 	for _, want := range []string{"-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va", "-vf format=nv12,hwupload,scale_vaapi=format=nv12", "-c:v h264_vaapi"} {

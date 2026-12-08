@@ -41,7 +41,7 @@ func (p *playTokens) issue(uid, pid int64, path string) string {
 	}
 	now := time.Now()
 	// Expired tokens removed along the way; an account keeps maxTokens at most, the oldest goes first (a looping client
-	// grew the map for 12 hours; audit of 3 December 2026).
+	// grew the map for 12 hours).
 	var oldest string
 	n := 0
 	for k, v := range p.m {

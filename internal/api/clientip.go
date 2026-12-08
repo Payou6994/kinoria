@@ -9,7 +9,7 @@ import (
 // clientIP returns the device address. Behind a reverse proxy (request coming from the machine itself or from a Docker
 // network, where proxies such as Pangolin, Traefik or Nginx Proxy Manager run next to Kinoria), we take the one it passes
 // in X-Forwarded-For. A device of the local network (192.168.x, 10.x) talking to Kinoria directly is not believed: it
-// could otherwise choose a new address at each attempt and get round the login limits (audit of 3 December 2026); a
+// could otherwise choose a new address at each attempt and get round the login limits; a
 // request coming straight from the Internet cannot either.
 //
 // X-Forwarded-For is read from right to left: each proxy appends the address that contacted it, and whatever

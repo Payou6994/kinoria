@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// A movie converted far ahead of the player waits until the player catches up (ticket #158).
+// A movie converted far ahead of the player waits until the player catches up.
 func TestHLSHold(t *testing.T) {
 	dir := t.TempDir()
 	s := &hlsSession{dir: dir}

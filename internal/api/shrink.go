@@ -10,7 +10,7 @@ import (
 )
 
 // logoWidth: width channel logos are reduced to. A tile is about 150 CSS pixels wide, 300 device pixels on a TV
-// (ticket #158: logos of 1,000 pixels and more, relayed as is, made the TV decode megapixels while scrolling).
+// (logos of 1,000 pixels and more, relayed as is, made the TV decode megapixels while scrolling).
 const logoWidth = 320
 
 // maxPixels: larger images are not decoded (a small PNG can announce a huge size): relayed as is.

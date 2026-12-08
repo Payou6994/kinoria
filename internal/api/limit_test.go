@@ -60,7 +60,7 @@ func TestRecentlyClosed(t *testing.T) {
 			t.Fatal("playback refused")
 		}
 	}
-	// Refused at once by the provider (no connection ever held): not discounted (audit of 3 December 2026).
+	// Refused at once by the provider (no connection ever held): not discounted.
 	play()
 	l.release("1:film:1", 0)
 	if l.recentlyClosed(0) != 0 {
@@ -93,7 +93,7 @@ func TestRecentlyClosed(t *testing.T) {
 	}
 }
 
-// Login lockout: failures older than failForget no longer count (audit of 3 December 2026).
+// Login lockout: failures older than failForget no longer count.
 func TestLimiterForgetsOldFailures(t *testing.T) {
 	l := limiter{fail: map[string]*attempts{}}
 	for range 50 {
@@ -110,7 +110,7 @@ func TestLimiterForgetsOldFailures(t *testing.T) {
 	}
 }
 
-// A shared live channel counts for each viewer's own limit, and names a viewer still there (ticket #156).
+// A shared live channel counts for each viewer's own limit, and names a viewer still there.
 func TestLiveLeaseViewers(t *testing.T) {
 	var l streamLeases
 	key := "0:live:5"

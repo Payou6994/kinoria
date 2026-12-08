@@ -1,4 +1,4 @@
-/* Kinoria "Avant-première" identity (ticket #86): darkened theatre in neutral black (doesn't tint the picture), ivory,
+/* Kinoria "Avant-première" identity: darkened theatre in neutral black (doesn't tint the picture), ivory,
    vermilion as solid fills only (never in thin text: it "bleeds" on LCD panels), condensed Archivo in capitals
    for section headings and buttons, titles in normal case, Source Serif 4 for synopses, sharp corners, white
    "spotlight" focus. Mock-up: https://claude.ai/artifact/JEbBmrVcus3SUVwmxu9SoT */
@@ -115,7 +115,7 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
 .row-arrow.left { left: 0; border-radius: 0; }
 .row-arrow.right { right: 0; border-radius: 0; }
 .row-body:hover .row-arrow { opacity: 1; }
-/* Tablets (touch, no hover, wider than phones whose rows scroll natively): the arrows stay visible (ticket #159). */
+/* Tablets (touch, no hover, wider than phones whose rows scroll natively): the arrows stay visible. */
 @media (hover: none) { .row-arrow { opacity: 1; } }
 .row-arrow:hover { background: rgba(14, 14, 18, 0.8); }
 .row-arrow svg { transition: transform 0.15s; }
@@ -127,7 +127,7 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
   border-radius: 0; background: #121214;
 }
 .card img, .preview-media img { width: 100%; height: 100%; object-fit: cover; }
-/* Title logos on cards keep their shape: the rule above stretched then cropped them (« LES ÉVADI », ticket #248). */
+/* Title logos on cards keep their shape: the rule above stretched then cropped them (« LES ÉVADI »). */
 .card .card-logo { width: auto; height: auto; object-fit: contain; }
 img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .card-title {
@@ -263,7 +263,7 @@ img.fade.loaded { opacity: 1; }
 .trailer { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1s ease; pointer-events: none; }
 .trailer.visible { opacity: 1; }
 /* The 16:9 video covers its box whatever the box's shape (container units): no side bars on a title page; slightly
-   enlarged so that YouTube's title and logo stay out of frame (ticket #248). */
+   enlarged so that YouTube's title and logo stay out of frame. */
 .trailer { container-type: size; }
 .trailer iframe { position: absolute; top: 50%; left: 50%; width: max(100cqw, 177.78cqh); height: max(100cqh, 56.25cqw); border: 0; transform: translate(-50%, -50%) scale(1.2); }
 
@@ -398,7 +398,7 @@ body { font-family: var(--ui); }
   border: 1px solid rgba(245, 242, 233, 0.16); border-radius: 0; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
 }
 .field input:focus, .field select:focus { border-color: var(--fg); box-shadow: 0 0 0 3px rgba(255, 90, 54, 0.18); }
-/* Placeholders in the muted ivory: #7d6f6e on the panels fell under the 4.5:1 contrast (ticket #160). */
+/* Placeholders in the muted ivory: #7d6f6e on the panels fell under the 4.5:1 contrast. */
 ::placeholder { color: var(--muted); opacity: 1; }
 .btn-block { justify-content: center; width: 100%; padding: 0.85rem; margin-top: 0.4rem; }
 .success { color: var(--ok); }
@@ -448,13 +448,13 @@ body { font-family: var(--ui); }
 .page.narrow { max-width: 640px; }
 .avatar-empty { background: rgba(245, 242, 233, 0.12); color: var(--fg); border-radius: 0; }
 @media (max-width: 799px) {
-  /* minmax(0, 1fr): the scrolling tab row no longer widens the page past the phone screen (ticket #159). */
+  /* minmax(0, 1fr): the scrolling tab row no longer widens the page past the phone screen. */
   .admin { grid-template-columns: minmax(0, 1fr); padding-top: 80px; }
   .admin-nav nav { flex-direction: row; overflow-x: auto; }
-  /* Tables keep every column and scroll sideways instead of hiding two of them (ticket #159). */
+  /* Tables keep every column and scroll sideways instead of hiding two of them. */
   .table { display: block; overflow-x: auto; white-space: nowrap; }
 }
-/* Touch screens: every control at least 44 px (ticket #159). */
+/* Touch screens: every control at least 44 px. */
 @media (pointer: coarse) {
   .btn, .field input, .field select, .inline-form input, .inline-form select { min-height: 44px; }
   .icon-btn, .profile-btn { min-width: 44px; min-height: 44px; }
@@ -798,7 +798,7 @@ body { font-family: var(--ui); }
 .tv .card, .tv .card:hover { box-shadow: none; transition: none; }
 .tv .card:focus-visible { box-shadow: none; outline: 3px solid var(--accent); transition: transform 0.12s; }
 .tv .card-logo, .tv .title-logo { filter: none; }
-/* TV: the hero's title logo and text stay below the header (ticket #248). */
+/* TV: the hero's title logo and text stay below the header. */
 .tv .hero-info { bottom: 24%; }
 .tv .hero .title-logo { max-height: 8vw; }
 .tv .title-hero .title-logo { max-height: 10vw; }
@@ -835,7 +835,7 @@ body { font-family: var(--ui); }
 .player-start:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 
 /* ======================================================================================================
-   Avant-première: components (ticket #86). Last: overrides the rules above.
+   Avant-première: components. Last: overrides the rules above.
    ====================================================================================================== */
 
 /* Buttons: condensed capitals, vermilion fill for the main action, ivory outline for the others. */
@@ -1078,25 +1078,25 @@ p.error::before, .player-error p::before {
 
 .player-panel { padding-top: 3.6rem; }
 
-/* Alert with an action (mockup, « États »): pink text and icon, an ivory button (ticket #156: suspended deletion). */
+/* Alert with an action (mockup, « États »): pink text and icon, an ivory button (suspended deletion). */
 .state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 1.4rem; background: var(--panel); border: 1px solid var(--line); font: 600 0.88rem var(--ui); }
 .state svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .state.er { color: var(--error); }
 .state button { margin-left: 6px; min-height: 30px; padding: 0 12px; border: 0; background: var(--fg); color: var(--bg); font: 800 0.72rem var(--ui); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 .state button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
-/* Error messages keep their icon next to the pink (mockup, « États »: an error is never told by colour alone, ticket #160). */
+/* Error messages keep their icon next to the pink (mockup, « États »: an error is never told by colour alone). */
 p.error::before, span.error::before, small.error::before {
   content: ""; display: inline-block; width: 1em; height: 1em; margin-right: 0.4em; vertical-align: -0.15em; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* Focus: the white « spotlight » everywhere (mockup), the vermilion being reserved for flat areas (ticket #159). */
+/* Focus: the white « spotlight » everywhere (mockup), the vermilion being reserved for flat areas. */
 .icon-btn:focus-visible, .profile-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
 .live-cat:focus-visible, .live-fav:focus-visible, .guide-bar .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
 .season-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-/* Account menu and header links (ticket #224): the white frame too. The grey band of the menu and the underline of the
+/* Account menu and header links: the white frame too. The grey band of the menu and the underline of the
    links could not be told apart from hover, nor from the current page's own underline. */
 .profile-dropdown button:focus-visible { background: rgba(245, 242, 233, 0.08); color: #fff; outline: 3px solid var(--focus); outline-offset: -3px; }
 .nav a:focus-visible { outline: 3px solid var(--focus); outline-offset: 6px; }
@@ -1119,7 +1119,7 @@ p.error::before, span.error::before, small.error::before {
 .player-skip:focus-visible, .player-next-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 @media (max-width: 700px) { .player-next { width: auto; left: 3vw; } .player-skip { bottom: 16vh; } }
 
-/* Sagas (ticket #235, mockup « Sagas »): number on the tiles, the current film framed in ivory, the saga's page. */
+/* Sagas (mockup « Sagas »): number on the tiles, the current film framed in ivory, the saga's page. */
 .card-order { position: absolute; left: 0.5rem; top: 0.4rem; z-index: 1; font: 900 clamp(1.3rem, 2vw, 1.9rem)/1 var(--ui); font-stretch: 70%; color: var(--fg); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); pointer-events: none; }
 .card.card-current { box-shadow: inset 0 0 0 3px var(--fg); }
 .card.card-current::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--fg); pointer-events: none; }
@@ -1134,23 +1134,23 @@ p.error::before, span.error::before, small.error::before {
 .saga-films { padding-top: 1.5rem; }
 /* With a quality badge in the corner, the saga number sits under it (mockup « Sagas »). */
 .card-quality ~ .card-order { top: 2.1rem; }
-/* « Mise à jour disponible » of the Android app (ticket #239, mockup « TV · mise à jour »): setup card over the page. */
+/* « Mise à jour disponible » of the Android app (mockup « TV · mise à jour »): setup card over the page. */
 .app-update { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1.5rem var(--gutter); background: rgba(0, 0, 0, 0.82); }
 .app-update .update-what { margin: 0; color: var(--fg); }
 .app-update .muted { margin: 0; }
 .app-update .state { margin: 0; flex-wrap: nowrap; }
 .state .spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
-/* « Applications tierces » of « Mon compte » (ticket #230): what to type in a third-party player. */
+/* « Applications tierces » of « Mon compte »: what to type in a third-party player. */
 .app-access { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.4rem 1.2rem; margin: 0 0 1rem; }
 .app-access dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; align-self: center; }
 .app-access dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .app-passwords .row-actions .btn { min-height: 0; padding: 0.4rem 0.9rem; font-size: 0.8rem; }
-/* Search results (ticket #252): the query and the count, then movies and series apart. */
+/* Search results: the query and the count, then movies and series apart. */
 .search-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.4rem 1rem; margin-bottom: 1.5rem; }
 .search-head .page-title { margin: 0; }
 .search-section { margin-bottom: 2.5rem; }
 .search-section .row-head { margin: 0 0 1rem; }
-/* High fidelity in the heroes (ticket #250, mockup « Accueil »): the projection strip of the version played and the
+/* High fidelity in the heroes (mockup « Accueil »): the projection strip of the version played and the
    title's quality chips. */
 .projection { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0 0 0.9rem; padding-left: 0.65rem; border-left: 3px solid var(--accent); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
 .projection b { color: var(--fg); font-weight: 800; }

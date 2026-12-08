@@ -47,7 +47,7 @@ export function EmptyState({
 }
 
 /**
- * A page that could not load (server unreachable, slow network…, ticket #159): the error state of the mockup with
+ * A page that could not load (server unreachable, slow network…): the error state of the mockup with
  * « Réessayer », instead of a blank page, a raw message or an endless « Chargement… ». back: second action.
  */
 export function LoadError({ kicker, error, onRetry, back }: { kicker: string; error: unknown; onRetry: () => void; back?: EmptyAction }) {

@@ -47,7 +47,7 @@ export function nativePlayer(): NativeBridge | undefined {
 }
 
 /**
- * Version query of the native players (ticket #157): the best version (best=1), except Dolby Vision profile 5 when the
+ * Version query of the native players: the best version (best=1), except Dolby Vision profile 5 when the
  * application says its screen cannot show Dolby Vision (dv=0). Applications too old to tell keep best=1 alone.
  */
 export function nativeBest(): string {
@@ -90,13 +90,13 @@ export function appVersion(): string | undefined {
 }
 
 /**
- * Native features an application may have (ticket #238), as the apps name them in their bridge's features(): the page
+ * Native features an application may have, as the apps name them in their bridge's features: the page
  * only relies on those the app announces, so that a newer server keeps working with an older app.
  * - player: plays the original file natively; dolbyVision: answers whether its screen shows Dolby Vision;
  * - trailer: opens trailers in the TV's YouTube app; nextEpisode: « Épisode suivant » button in its player;
  * - speed: playback speed; livePanel: audio and subtitles panel on live TV;
  * - credits: « Passer le générique » and the next episode card (introStart, introEnd, creditsStart);
- * - update: installs a newer APK served by this server (installUpdate, ticket #239).
+ * - update: installs a newer APK served by this server (installUpdate).
  */
 export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update"] as const;
 export type NativeFeature = (typeof NATIVE_FEATURES)[number];
@@ -117,7 +117,7 @@ export function nativeApp(): { version?: string; code?: number; features: Set<st
 /** The application has this native feature (always false in a browser and in apps from before 1.3.0). */
 export const nativeHas = (feature: NativeFeature) => nativeApp().features.has(feature);
 
-/** State of an update download, sent by the app to window.kinoriaUpdate (ticket #239). */
+/** State of an update download, sent by the app to window.kinoriaUpdate. */
 export interface UpdateState {
   progress?: number;
   installing?: boolean;

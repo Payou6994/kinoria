@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Multiple providers (ticket #28). Source #1 is the account set in the server settings (wizard,
+// Multiple providers. Source #1 is the account set in the server settings (wizard,
 // "Server" panel); the additional sources (#2, 3…) are in the sources_extra table.
 //
 // Stream IDs kept in the database (publications, channels) carry their source: key = (n − 1) × 2⁴⁰ +

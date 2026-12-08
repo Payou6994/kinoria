@@ -725,7 +725,7 @@ func (c *Client) Open(ctx context.Context, kind string, id int64, container, ran
 
 // busyRetries: delays before requesting again a stream the provider refuses for lack of a free connection. Right after
 // a change of movie or channel, it still counts the connection that just closed and frees it within a few
-// seconds (ticket #120); a connection really in use elsewhere is still refused after these attempts.
+// seconds; a connection really in use elsewhere is still refused after these attempts.
 var busyRetries = []time.Duration{2 * time.Second, 4 * time.Second}
 
 // openURL opens a stream address (built address, or final address after a redirect to a streaming

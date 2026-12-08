@@ -1,8 +1,8 @@
 import AetherEngine
 import Foundation
 
-/// Names of the audio and subtitle tracks in the profile language, for the panel and the audio chip (ticket #161:
-/// taken out of NativePlayerController).
+/// Names of the audio and subtitle tracks in the profile language, for the panel and the audio chip (taken
+/// out of NativePlayerController).
 struct TrackLabels {
     let locale: Locale
     let lang: String?

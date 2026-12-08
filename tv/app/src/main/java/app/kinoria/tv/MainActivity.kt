@@ -133,7 +133,7 @@ class MainActivity : Activity() {
 
                 override fun onPageFinished(view: WebView, url: String) {
                     // Page loaded: the setup screen (« Connexion… ») gives way to Kinoria, once the page is checked to be
-                    // Kinoria's (any web page at that address used to be accepted, ticket #159).
+                    // Kinoria's (any web page at that address used to be accepted).
                     if (connecting) {
                         connecting = false
                         handler.removeCallbacks(connectTimeout)
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
     }
 
     /** Called by the page (JavaScript thread): opens the native player. */
-    /** Native features of this app (Bridge.features, ticket #238); keep in step with NATIVE_FEATURES in device.ts. */
+    /** Native features of this app (Bridge.features); keep in step with NATIVE_FEATURES in device.ts. */
     private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update")
 
     /** Tells the page how the update goes (window.kinoriaUpdate({progress} | {installing} | {permission} | {error})). */
@@ -374,7 +374,7 @@ class MainActivity : Activity() {
 
     inner class Bridge {
         /**
-         * Version and native features of the app (ticket #238): the page only uses what the app says it knows, so that a
+         * Version and native features of the app: the page only uses what the app says it knows, so that a
          * newer server keeps working with an older app. Names shared with web/src/device.ts (NATIVE_FEATURES).
          */
         @JavascriptInterface
@@ -388,7 +388,7 @@ class MainActivity : Activity() {
 
         /** « Changer de serveur » (the page's account menu): back to the setup screen. */
         /**
-         * Can this device show Dolby Vision (ticket #157)? The screen must declare it and a Dolby Vision decoder must
+         * Can this device show Dolby Vision? The screen must declare it and a Dolby Vision decoder must
          * exist; otherwise the page asks for a version with an HDR10 base rather than Dolby Vision profile 5.
          */
         @JavascriptInterface
@@ -403,7 +403,7 @@ class MainActivity : Activity() {
         }
 
         /**
-         * Update offered by the server (ticket #239): downloads the APK from the Kinoria page's own server (the address
+         * Update offered by the server: downloads the APK from the Kinoria page's own server (the address
          * must be the page's: scheme, host, port), then opens the system installer. The first time, Android asks to
          * allow Kinoria to install apps: the page is told, and the user tries again once it is allowed.
          */
@@ -473,7 +473,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 // Every address of the request must be the Kinoria page's own (scheme, host, port): the player sends the
                 // session cookie to them, and the bridge is reachable from any frame of the page (a trailer, an injected
-                // frame on a plain-HTTP network). Audit of 3 December 2026.
+                // frame on a plain-HTTP network).
                 val page = web?.url?.let { Uri.parse(it) } ?: return@runOnUiThread
                 val args = try {
                     JSONObject(json)

@@ -21,7 +21,7 @@ struct PlayRequest: Decodable {
     var guideUrl = ""
     /// Next episode (« S1 · É4 · Les Cendres »): « Épisode suivant » button in the bar.
     var nextTitle = ""
-    /// Opening and end credits of the episode in seconds, -1 when unknown (tickets #142 and #150).
+    /// Opening and end credits of the episode in seconds, -1 when unknown.
     var introStart: Double = -1
     var introEnd: Double = -1
     var creditsStart: Double = -1

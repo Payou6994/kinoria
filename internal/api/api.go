@@ -165,7 +165,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("PUT /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(false))
 	mux.HandleFunc("GET /kinoria-tv.apk", s.tvApp)
-	// Xtream Codes output for third-party players (ticket #230): outside /api, signed in by app password.
+	// Xtream Codes output for third-party players: outside /api, signed in by app password.
 	mux.HandleFunc("GET /player_api.php", s.playerAPI)
 	mux.HandleFunc("GET /get.php", s.xtreamM3U)
 	mux.HandleFunc("GET /xmltv.php", s.xtreamXMLTV)
@@ -406,7 +406,7 @@ func (s *Server) storeRows(key string, rows []row) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Expired rows dropped: during an enrichment the key changes every 2,000 titles, and the old ones stayed in
-	// memory until restart (ticket #158).
+	// memory until restart.
 	for k, c := range s.cache {
 		if time.Since(c.at) > cacheTTL {
 			delete(s.cache, k)

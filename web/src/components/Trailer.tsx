@@ -52,7 +52,7 @@ export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
     loop: "1",
     playlist: id,
     playsinline: "1",
-    // Past the studio idents of the first seconds (ticket #248).
+    // Past the studio idents of the first seconds.
     start: String(TRAILER_START),
     rel: "0",
     iv_load_policy: "3",

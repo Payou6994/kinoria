@@ -42,7 +42,7 @@ type subSession struct {
 	read  map[int]*cueCache
 }
 
-// cueCache: cues of a track already read, and where the file was read up to (ticket #158: the whole file used
+// cueCache: cues of a track already read, and where the file was read up to (the whole file used
 // to be read and parsed again at every poll, every 3 s, for the length of the film).
 type cueCache struct {
 	mu   sync.Mutex

@@ -61,7 +61,7 @@ func TestTechIsFetchedOnceThenCached(t *testing.T) {
 	}
 }
 
-// AAC audio is copied in every browser instead of being encoded again (ticket #157); other audio keeps its rules.
+// AAC audio is copied in every browser instead of being encoded again; other audio keeps its rules.
 func TestAppleAudioCopiesAAC(t *testing.T) {
 	s := &Server{play: play.New()}
 	ref := source.Ref{Kind: "movie", ID: "1"}

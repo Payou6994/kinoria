@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Resuming a cut channel (ticket #123, internal relay): the provider sometimes cuts a live stream or stops
+// Resuming a cut channel (internal relay): the provider sometimes cuts a live stream or stops
 // sending without closing. Rather than ending the broadcast (all viewers see "the channel was
 // interrupted"), the channel is reopened and distribution resumes. Always a single connection: the old one is
 // closed before opening the new one, and the connection reservation (lease) stays the same.
@@ -42,7 +42,7 @@ type Resilient struct {
 	reprises int // successful reopenings (statistics)
 
 	// A reopening only counts as a recovery once the stream really flows again (resumeBytes): a channel that answers
-	// then closes at once was otherwise reopened every 500 ms forever (audit of 3 December 2026). Until then, the
+	// then closes at once was otherwise reopened every 500 ms forever. Until then, the
 	// waits keep growing and the give-up deadline runs from the first cut. Touched by the reading goroutine only.
 	cutAt       time.Time
 	attempts    int

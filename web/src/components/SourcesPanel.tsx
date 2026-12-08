@@ -5,7 +5,7 @@ import { useBackClose } from "../useBackClose";
 import { useFocusTrap } from "../useFocusTrap";
 
 /**
- * Sources (several providers, ticket #28; mock-up, "Sources"): the order is the preference; a movie or a
+ * Sources (several providers; mock-up, "Sources"): the order is the preference; a movie or a
  * channel available from several sources is played from the first one that has a free connection and responds. Source
  * no. 1 is the account set above.
  */

@@ -44,7 +44,7 @@ func testApp() (*App, *fakeSource, *fakeSource) {
 }
 
 // The router sends each request to the source its key carries, with that source's own ID (audit of 3 December
-// 2026, ticket #161: internal/app had no tests).
+// 2026: internal/app had no tests).
 func TestRouterDispatch(t *testing.T) {
 	a, one, two := testApp()
 	r := router{a}

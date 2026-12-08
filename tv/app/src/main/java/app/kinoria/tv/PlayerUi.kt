@@ -35,7 +35,7 @@ object Ui {
     val qAudio = Color.parseColor("#5fd4ff")
 
     /**
-     * Condensed capitals in Archivo, the mockup's typeface (assets/fonts, SIL Open Font License, ticket #159): extra
+     * Condensed capitals in Archivo, the mockup's typeface (assets/fonts, SIL Open Font License): extra
      * bold at 75 % width, black at 70 % for titles. The system's condensed font until fonts() has run, or if missing.
      */
     var condensed: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -211,7 +211,7 @@ class TrackBar(ctx: Context) : View(ctx) {
         invalidate()
     }
 
-    // TalkBack (ticket #160): announced as a seek bar with its position, moved 10 s by the scroll actions.
+    // TalkBack: announced as a seek bar with its position, moved 10 s by the scroll actions.
     override fun getAccessibilityClassName(): CharSequence = "android.widget.SeekBar"
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

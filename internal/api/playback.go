@@ -80,7 +80,7 @@ func playError(w http.ResponseWriter, err error) {
 	case errors.As(err, new(source.Unavailable)):
 		http.Error(w, err.Error(), http.StatusBadGateway)
 	case errors.Is(err, xtream.ErrAuth):
-		// 401 / 403 on a stream: shown as « erreur interne » before the audit of 3 December 2026.
+		// 401 / 403 on a stream: once shown as « erreur interne ».
 		http.Error(w, refusedByProvider, http.StatusBadGateway)
 	default:
 		fail(w, err)
@@ -412,7 +412,7 @@ func (s *Server) appleAudio(r *http.Request, target source.Ref, index int, tc so
 	if codec == "" && index == 0 {
 		codec, multi = tc.AudioCodec, tc.Channels > 2
 	}
-	// AAC already: every browser plays it, copied as is rather than encoded a second time (ticket #157).
+	// AAC already: every browser plays it, copied as is rather than encoded a second time.
 	if codec == "aac" {
 		return play.AudioCopyAAC
 	}

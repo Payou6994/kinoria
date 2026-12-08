@@ -78,7 +78,7 @@ export function tn(n: number, one: string, many: string, vars?: Record<string, s
 }
 
 /**
- * Readable text of a failure (ticket #159): the server's message when it gave one, otherwise a sentence in the
+ * Readable text of a failure: the server's message when it gave one, otherwise a sentence in the
  * interface language rather than the browser's « TypeError: Failed to fetch ».
  */
 export function errorText(e: unknown): string {
@@ -100,7 +100,7 @@ export function locale(): string {
 }
 
 // /api calls: the interface language goes with every request, for the server's messages. The current profile is kept
-// by the server in the session (ticket #154).
+// by the server in the session.
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url;

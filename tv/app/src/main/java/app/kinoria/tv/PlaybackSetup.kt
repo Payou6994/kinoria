@@ -10,10 +10,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.audio.AudioCapabilities
 
-// Player settings that depend only on the device and the error, taken out of PlayerActivity (ticket #161).
+// Player settings that depend only on the device and the error, taken out of PlayerActivity.
 
 /**
- * Preferred audio formats, most faithful first, built from what the output takes as is (ticket #157): a format the
+ * Preferred audio formats, most faithful first, built from what the output takes as is: a format the
  * amplifier receives untouched (TrueHD, DTS-HD, E-AC3 Atmos…) comes first; formats that would be decoded and
  * downmixed come after the lossy Dolby ones (E-AC3 Atmos to the soundbar beats TrueHD decoded to stereo).
  */

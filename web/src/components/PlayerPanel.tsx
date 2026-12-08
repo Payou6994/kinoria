@@ -5,7 +5,7 @@ import { subtitleLabel, trackLabel, type Track } from "../tracks";
 /** Playback speeds of the panel (mockup « Lecteur Kinoria »). */
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
-/** Audio, subtitles and speed panel of the web player (mockup « Lecteur Kinoria »; ticket #161: taken out of Player). */
+/** Audio, subtitles and speed panel of the web player (mockup « Lecteur Kinoria »: taken out of Player). */
 export function PlayerPanel(props: {
   audioTracks: Track[];
   audio: number;

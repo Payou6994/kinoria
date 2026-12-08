@@ -72,7 +72,7 @@ func tvAppVersion() (version string, code int64, size int64, ok bool) {
 	return v.Version, v.Code, fi.Size(), true
 }
 
-// tvAppUpdate: GET /api/apps/tv — version of the TV app this server carries (ticket #239): an older app offers to
+// tvAppUpdate: GET /api/apps/tv — version of the TV app this server carries: an older app offers to
 // update itself from /kinoria-tv.apk. 404 when the server carries none, or does not know its version.
 func (s *Server) tvAppUpdate(w http.ResponseWriter, r *http.Request) {
 	version, code, size, ok := tvAppVersion()

@@ -65,8 +65,8 @@ func (a *App) StreamLimit(ctx context.Context) int {
 		}
 		return 0 // not an Xtream source: no limit known
 	}
-	// Account API down while streams may still work: the last known limit, otherwise one connection. Before the
-	// audit of 3 December 2026 there was no limit at all, and a second viewer opened a second provider connection.
+	// Account API down while streams may still work: the last known limit, otherwise one connection. Without
+	// it there was no limit at all, and a second viewer opened a second provider connection.
 	a.acc.mu.Lock()
 	defer a.acc.mu.Unlock()
 	if a.acc.lastMax > 0 {

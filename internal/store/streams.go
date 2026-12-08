@@ -49,7 +49,7 @@ type Group struct {
 
 // UpsertGroups saves titles grouped by identity key and their streams, and marks their presence (seen_at).
 func (s *Store) UpsertGroups(ctx context.Context, groups []Group, seen time.Time) error {
-	// Stored titles, read once before writing: an unchanged one is not rewritten (ticket #158: every title was
+	// Stored titles, read once before writing: an unchanged one is not rewritten (every title was
 	// rewritten at every sync, its large columns, episodes, sources and details, with it). Presence is tracked by the
 	// streams.
 	stored := map[string]Title{}

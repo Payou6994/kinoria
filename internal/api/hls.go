@@ -29,7 +29,7 @@ const (
 	hlsIdleLive = 45 * time.Second // live TV: the player reloads the playlist every few seconds
 	hlsKeep     = 20               // segments kept behind the last one requested (movie)
 	// hlsAhead: segments of a movie converted ahead of the last one requested (4 s each: ten minutes). Beyond, the
-	// conversion waits (paused player, ticket #158): it used to fill the temporary folder with the rest of the film.
+	// conversion waits (paused player): it used to fill the temporary folder with the rest of the film.
 	// The provider connection may close meanwhile; ffmpeg reopens it at the right offset (-reconnect).
 	hlsAhead    = 150
 	hlsStartMax = 45 * time.Second // maximum delay for the first segment
@@ -147,7 +147,7 @@ func (m *hlsManager) stopKey(key string) {
 }
 
 // stopUser stops the sessions of an account (password changed, account modified or deleted), or only those opened by
-// one sign-in session (cookie not empty: sign-out). Before the audit of 3 December 2026 they went on being served.
+// one sign-in session (cookie not empty: sign-out). Previously, they went on being served.
 func (m *hlsManager) stopUser(uid int64, cookie string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

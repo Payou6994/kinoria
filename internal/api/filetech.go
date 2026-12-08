@@ -71,7 +71,7 @@ func mergeFileTech(tc source.Tech, f play.FileInfo, container string) source.Tec
 	tc.VideoCodec, tc.HDR, tc.DVProfile = f.VideoCodec, f.HDR, f.DVProfile
 	if hdr10plus && f.HDR == "HDR10" {
 		// ffmpeg's description shows HDR10+ as HDR10 (its dynamic metadata is per frame): the declared HDR10+ is kept
-		// for the version ranking and the badges (ticket #157).
+		// for the version ranking and the badges.
 		tc.HDR = "HDR10+"
 	}
 	if f.Width > 0 && f.Height > 0 {

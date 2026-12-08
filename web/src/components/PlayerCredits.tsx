@@ -7,7 +7,7 @@ import { Icon } from "../icons";
 const NEXT_IN = 8;
 
 /**
- * Opening and end credits of an episode (tickets #142 and #150), only when they are known:
+ * Opening and end credits of an episode, only when they are known:
  * - during the opening credits, « Passer le générique » alone, focused: OK skips them;
  * - from the end credits on, the next episode card with its countdown; « Voir le générique » or Back closes it.
  */

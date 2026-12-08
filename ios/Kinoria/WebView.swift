@@ -27,13 +27,13 @@ struct WebView: UIViewRepresentable {
         config.applicationNameForUserAgent = "KinoriaiOS/\(version) Mobile/15E148 Safari/604.1"
         // Native player: the page calls window.KinoriaApp.play(json), like the TV's KinoriaTV bridge;
         // changeServer() (account menu) goes back to the setup screen.
-        // dolbyVision: the device decodes Dolby Vision in hardware and its screen shows HDR (ticket #157); otherwise the
+        // dolbyVision: the device decodes Dolby Vision in hardware and its screen shows HDR; otherwise the
         // page asks for a version with an HDR10 base rather than Dolby Vision profile 5.
         // The screen's own HDR modes say it (iPhone 12 and later): the hardware decoder query alone answers no on iPhones
-        // that do show Dolby Vision (7 December 2026 test), which sent them the SDR version.
+        // that do show Dolby Vision, which sent them the SDR version.
         let dolbyVision = AVPlayer.eligibleForHDRPlayback &&
             (AVPlayer.availableHDRModes.contains(.dolbyVision) || VTIsHardwareDecodeSupported(kCMVideoCodecType_DolbyVisionHEVC))
-        // features(): version and native features of the app (ticket #238), so that a newer server keeps working with an
+        // features: version and native features of the app, so that a newer server keeps working with an
         // older app; names shared with web/src/device.ts (NATIVE_FEATURES).
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
         let appFeatures = ["player", "dolbyVision", "nextEpisode", "speed", "livePanel", "credits"]
@@ -88,7 +88,7 @@ struct WebView: UIViewRepresentable {
                   let page = web.url,
                   let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
             // Every address of the request must be the Kinoria page's own (scheme, host, port): the player sends the
-            // session cookie to them (audit of 3 December 2026).
+            // session cookie to them.
             let own = [request.url, request.progressUrl, request.logoUrl, request.guideUrl].filter { !$0.isEmpty }.allSatisfy { u in
                 guard let p = URL(string: u) else { return false }
                 return p.scheme == page.scheme && p.host == page.host && p.port == page.port
@@ -141,7 +141,7 @@ struct WebView: UIViewRepresentable {
                 return decisionHandler(.allow)
             }
             // External link (TMDb, YouTube…): opened in Safari. Other schemes (another app) are not opened: the page has
-            // no reason to launch an app, and a link from elsewhere must not (audit of 3 December 2026).
+            // no reason to launch an app, and a link from elsewhere must not.
             if scheme == "http" || scheme == "https" { UIApplication.shared.open(url) }
             decisionHandler(.cancel)
         }

@@ -254,7 +254,7 @@ func better(a, b sourceView) bool {
 	if a.hdr != b.hdr {
 		return a.hdr > b.hdr
 	}
-	// Lossless audio before bitrate (ticket #157): a remux with TrueHD or DTS-HD MA beat by a slightly heavier
+	// Lossless audio before bitrate: a remux with TrueHD or DTS-HD MA beat by a slightly heavier
 	// encode with lossy audio lost the studio sound for a gain the picture rarely shows.
 	if a.lossless != b.lossless {
 		return a.lossless
@@ -357,7 +357,7 @@ func distinguish(views []sourceView) {
 
 // deviceCaps: what the device can play. Without hints, a browser: 1080p at most, without Dolby Vision (wrong
 // colors outside compatible devices). Kinoria's native players play everything (?best=1), except Dolby Vision when
-// their screen lacks it (?best=1&dv=0, ticket #157); a browser announces the rest through ?caps=4k,dv.
+// their screen lacks it (?best=1&dv=0); a browser announces the rest through ?caps=4k,dv.
 type deviceCaps struct {
 	all, uhd, dv bool
 	noHEVC       bool // the browser cannot play HEVC (?hevc=0): an H.264 version avoids transcoding

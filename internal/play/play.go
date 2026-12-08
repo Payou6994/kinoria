@@ -101,7 +101,7 @@ const rwTimeout = "60000000"
 // A copied video can only start on a keyframe, up to a few seconds before start: the audio starts on that same
 // keyframe (-noaccurate_seek). Otherwise it started exactly at start, and the browser played the gap at the head of
 // the audio track as if it were not there: the sound ran ahead of the picture by the distance to the keyframe
-// (ticket #147). The playback therefore begins a little before the requested position, subtitles included (same
+// . The playback therefore begins a little before the requested position, subtitles included (same
 // ffmpeg process).
 // The input is the address of the local relay (relay.go), which always accepts partial requests (Range).
 // audio is the index of the wanted audio track (0: the first). The "info" log level makes ffmpeg describe
@@ -110,7 +110,7 @@ func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats", "-nostdin",
 		"-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
 		// No data for a minute (provider silent): ffmpeg gives up, the viewer gets an error and the connection is
-		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
+		// freed, instead of an endless spinner holding it.
 		"-rw_timeout", rwTimeout}
 	if start > 0 {
 		// -debug_ts: timestamps of the first packets, for the real start of the conversion (seekstart.go).
@@ -135,7 +135,7 @@ type TranscodeOpts struct {
 	Audio         int      // index of the audio track (0: the first)
 	AudioOut      AudioOut // audio processing (stereo AAC by default)
 	FPS           float64  // frames per second of the movie (0: unknown), for a keyframe every 2 s
-	// SoftwareDecode: the source codec is decoded by ffmpeg (MPEG-2, VC-1, MPEG-4 Part 2…, ticket #157), then the
+	// SoftwareDecode: the source codec is decoded by ffmpeg (MPEG-2, VC-1, MPEG-4 Part 2…), then the
 	// pictures are uploaded to the GPU for scaling and encoding: the GPU decoder may not know these codecs, and its
 	// silent fallback to software would hand scale_vaapi pictures it cannot take.
 	SoftwareDecode bool
@@ -174,7 +174,7 @@ const (
 	AudioSurround
 	// AudioAAC51: AAC 5.1, played by all browsers (Chrome, Firefox) when the original audio is multichannel.
 	AudioAAC51
-	// AudioCopyAAC: AAC track copied as is in every browser (ticket #157), its ADTS framing (TS streams) rewritten
+	// AudioCopyAAC: AAC track copied as is in every browser, its ADTS framing (TS streams) rewritten
 	// for MP4 (aac_adtstoasc refuses any other codec, hence a mode of its own).
 	AudioCopyAAC
 )
@@ -247,7 +247,7 @@ func TranscodeArgs(input, device string, start float64, o TranscodeOpts) []strin
 	}
 	args = append(args, "-reconnect", "1", "-reconnect_delay_max", "5", "-seekable", seekable(start),
 		// No data for a minute (provider silent): ffmpeg gives up, the viewer gets an error and the connection is
-		// freed, instead of an endless spinner holding it (audit of 3 December 2026).
+		// freed, instead of an endless spinner holding it.
 		"-rw_timeout", rwTimeout)
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
@@ -332,7 +332,7 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 	extra, end := p.beginSubs(t, subs.SID, subs.Owner)
 	defer end()
 	if f, ok := p.Format(t); ok {
-		// Tone mapping decided from the file ffmpeg already described (ticket #157), not from the declared details:
+		// Tone mapping decided from the file ffmpeg already described, not from the declared details:
 		// an HDR file listed as SDR no longer plays washed out, an SDR one listed as HDR no longer fails tonemap_vaapi.
 		o.HDR = f.HDR != ""
 	}
@@ -360,7 +360,7 @@ func (p *Player) Format(t source.Ref) (FileInfo, bool) {
 }
 
 // legacyVideo: video codecs no browser plays (ffmpeg name → displayed name). Converted to H.264 by the GPU, decoded
-// by ffmpeg itself (TranscodeOpts.SoftwareDecode); copied as is, they gave a black picture (ticket #157).
+// by ffmpeg itself (TranscodeOpts.SoftwareDecode); copied as is, they gave a black picture.
 var legacyVideo = map[string]string{
 	"mpeg1video": "MPEG-1", "mpeg2video": "MPEG-2", "vc1": "VC-1", "wmv3": "WMV", "mpeg4": "MPEG-4 Part 2",
 	"msmpeg4v3": "MPEG-4 Part 2", "msmpeg4v2": "MPEG-4 Part 2",

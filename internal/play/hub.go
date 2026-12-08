@@ -74,8 +74,8 @@ func (h *Hub) Viewers(key string) int {
 // function that frees the connection). open is only called if the channel is not already being broadcast.
 func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub, error) {
 	// Two viewers opening the same channel within the provider's opening time: the second waits for the first and
-	// joins its broadcast, instead of asking the provider for a second connection and being refused (audit of
-	// 3 December 2026). If the first opening fails, the next viewer tries for itself.
+	// joins its broadcast, instead of asking the provider for a second connection and being refused.
+	// If the first opening fails, the next viewer tries for itself.
 	for {
 		h.mu.Lock()
 		if b := h.m[key]; b != nil {

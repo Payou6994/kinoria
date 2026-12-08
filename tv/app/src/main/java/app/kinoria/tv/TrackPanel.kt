@@ -18,7 +18,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * Audio, subtitles and speed panel of the native player (mockup « Lecteur Kinoria », ticket #161: taken out of
+ * Audio, subtitles and speed panel of the native player (mockup « Lecteur Kinoria »: taken out of
  * PlayerActivity). Filled from the file's tracks, the choice in progress in a reversed block.
  */
 internal class TrackPanel(

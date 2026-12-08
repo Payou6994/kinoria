@@ -8,7 +8,7 @@ import (
 	"unicode"
 )
 
-// Latin names of TMDb people (ticket #23), requested once per person.
+// Latin names of TMDb people, requested once per person.
 
 const latinSchema = `
 CREATE TABLE IF NOT EXISTS person_latin (

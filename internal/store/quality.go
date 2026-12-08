@@ -65,7 +65,7 @@ func (s *Store) RefreshQuality(ctx context.Context, titleID int64, fn QualityFun
 	}
 
 	// Full refresh: titles that lost every quality are cleared one by one. Clearing them all first rewrote every
-	// title twice after each sync (ticket #158); only real changes are written now.
+	// title twice after each sync; only real changes are written now.
 	var cleared []int64
 	if titleID == 0 {
 		rows, err := s.db.QueryContext(ctx, `SELECT id FROM titles WHERE quality <> ''`)

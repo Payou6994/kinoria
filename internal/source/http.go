@@ -13,7 +13,7 @@ import (
 
 // StreamHeaderTimeout: longest wait for a provider's answer to a stream request (movie, episode, channel). Without
 // it, a provider that accepts the connection but never answers kept the request, and the connection reservation
-// that goes with it, until the server restarted (audit of 3 December 2026).
+// that goes with it, until the server restarted.
 const StreamHeaderTimeout = 30 * time.Second
 
 // StreamClient: HTTP client for the provider's streams. No overall timeout (a movie lasts hours), but a bounded wait

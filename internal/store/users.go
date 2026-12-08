@@ -24,7 +24,7 @@ type User struct {
 	CreatedAt int64  `json:"createdAt"`
 	Profiles  int    `json:"profiles"`
 	Rights    Rights `json:"rights"`
-	// Profile chosen in the current session (0: none yet). The kids limit follows it (ticket #154).
+	// Profile chosen in the current session (0: none yet). The kids limit follows it.
 	Profile int64 `json:"profile,omitempty"`
 }
 
