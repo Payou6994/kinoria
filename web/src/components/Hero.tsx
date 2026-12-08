@@ -17,6 +17,19 @@ export function TitleArt({ title, className }: { title: Title; className: string
   return <h1 className={className}>{title.name}</h1>;
 }
 
+/** Phone-width screen (the layout's narrow breakpoint), followed as the window changes. */
+function useNarrow() {
+  const query = "(max-width: 799px)";
+  const [narrow, setNarrow] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 /** Background trailer: stopped when the banner leaves the screen, with a sound button. */
 export function useHeroTrailer(title: Title) {
   const ref = useRef<HTMLElement>(null);
@@ -37,7 +50,10 @@ export function useHeroTrailer(title: Title) {
     return () => io.disconnect();
   }, []);
 
-  const playing = !tvApp && !!title.trailer && inView && !ended;
+  // Phones: the still image only, the trailer would run behind the synopsis and its sound button over the text
+  // (ticket #248).
+  const narrow = useNarrow();
+  const playing = !tvApp && !narrow && !!title.trailer && inView && !ended;
   const trailer = playing ? <Trailer id={title.trailer!} delay={3500} muted={muted} onEnd={onEnd} /> : null;
   const soundButton = playing ? (
     <button className="round sound" onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
