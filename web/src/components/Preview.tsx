@@ -81,7 +81,10 @@ export function Preview({ state, onClose }: { state: PreviewState; onClose: () =
           {title.year ? <span>{title.year}</span> : null}
           <span className="badge">{title.kind === "series" ? t("Série") : t("Film")}</span>
         </p>
-        <p className="preview-genres">{genresOf(title).slice(0, 3).join(" • ")}</p>
+        <p className="preview-genres">{genresOf(title)
+          .slice(0, 3)
+          .map((g) => t(g))
+          .join(" • ")}</p>
       </div>
     </div>
   );

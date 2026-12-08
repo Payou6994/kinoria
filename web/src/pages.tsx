@@ -157,7 +157,7 @@ function SubHeader({ label, kind, base, filters }: { label: string; kind: Kind; 
           <option value="">{t("Tous les genres")}</option>
           {genres.map((g) => (
             <option key={g.name} value={g.name}>
-              {g.name}
+              {t(g.name)}
             </option>
           ))}
           {filters.genre && !genres.some((g) => g.name === filters.genre) && <option value={filters.genre}>{filters.genre}</option>}

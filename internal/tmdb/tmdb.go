@@ -208,7 +208,7 @@ func (c *Client) get(ctx context.Context, kind, id string) (*store.Enrichment, e
 		}
 		cast, dirs := d.people()
 		e := &store.Enrichment{
-			Description: d.Overview, Genres: strings.Join(names, ","), Rating: d.VoteAverage,
+			Description: d.Overview, Genres: store.CanonGenres(strings.Join(names, ",")), Rating: d.VoteAverage,
 			Cast: personNames(cast), Directors: personNames(dirs), People: append(cast, dirs...), Trailer: d.pickTrailer(), Popularity: d.Popularity, Votes: d.VoteCount,
 			Lang: d.OriginalLang, Runtime: d.Runtime, CertAge: d.ReleaseDates.age(),
 		}

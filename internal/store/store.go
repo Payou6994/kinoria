@@ -317,12 +317,20 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS titles_collection ON titles (collection_id) WHERE collection_id > 0",
 		// Ticket #230: app passwords of the profiles, for third-party players (Xtream Codes output).
 		appPasswordsSchema,
+		// Ticket #249: genre names rewritten under their French names (canonStoredGenres, run after the steps).
+		genresStep,
 	}
+	genresAt := len(steps) - 1
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
 			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
 				continue // column already added
 			}
+			return err
+		}
+	}
+	if done <= genresAt {
+		if err := canonStoredGenres(db); err != nil {
 			return err
 		}
 	}
