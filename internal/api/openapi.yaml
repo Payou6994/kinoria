@@ -2525,6 +2525,30 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/profiles/{pid}/live-resume:
+    get:
+      tags: [Live TV]
+      operationId: liveResume
+      summary: Channel to resume on this device
+      description: >-
+        The channel this profile last stopped watching live (within three hours), the moment it stopped and the
+        programme then, when its provider keeps the archive: played from there with /api/live/{id}/replay.
+      parameters:
+        - {name: pid, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        "200":
+          description: Channel, stop time (Unix seconds) and programme.
+          content:
+            application/json:
+              schema:
+                type: object
+        "204":
+          description: Nothing to resume.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Profile not found on this account.
+
   /api/profiles/{pid}/channels/favorites:
     get:
       tags: [Live TV]

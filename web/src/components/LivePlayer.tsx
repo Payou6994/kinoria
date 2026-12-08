@@ -22,7 +22,19 @@ const REPLAY_STEP = 60;
 
 const iso = (unix: number) => new Date(unix * 1000).toISOString();
 
-export function LivePlayer({ id, list, replay: replayStart = 0, onExit }: { id: number; list: string; replay?: number; onExit: () => void }) {
+export function LivePlayer({
+  id,
+  list,
+  replay: replayStart = 0,
+  replayFrom = 0,
+  onExit,
+}: {
+  id: number;
+  list: string;
+  replay?: number;
+  replayFrom?: number;
+  onExit: () => void;
+}) {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const favorites = useChannelFavorites();
   const [shownId, setShownId] = useState(id); // channel shown in the banner (follows zapping immediately)
@@ -36,7 +48,9 @@ export function LivePlayer({ id, list, replay: replayStart = 0, onExit }: { id: 
   const bannerTimer = useRef<number>(undefined);
   const favButton = useRef<HTMLButtonElement>(null);
   // Replay (ticket #228): a programme of the channel played from the provider's archive, from « from » (Unix seconds).
-  const [replay, setReplay] = useState<{ start: number; from: number } | null>(replayStart ? { start: replayStart, from: replayStart } : null);
+  const [replay, setReplay] = useState<{ start: number; from: number } | null>(
+    replayStart ? { start: replayStart, from: Math.max(replayStart, replayFrom) } : null,
+  );
   const [position, setPosition] = useState(0); // seconds played since « from »
 
   useEffect(() => {

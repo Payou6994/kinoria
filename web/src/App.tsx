@@ -118,6 +118,7 @@ function SignedIn({ user }: { user: User }) {
         id={Number(live[1])}
         list={new URLSearchParams(location.search).get("liste") ?? ""}
         replay={Number(new URLSearchParams(location.search).get("revoir")) || 0}
+        replayFrom={Number(new URLSearchParams(location.search).get("depuis")) || 0}
         onExit={() =>
           history.length > 1 ? history.back() : navigate(livePagePath(new URLSearchParams(location.search).get("liste") ?? ""), { replace: true })
         }

@@ -115,3 +115,44 @@ func (s *Server) programmeAt(r *http.Request, c store.Channel, start time.Time) 
 	}
 	return store.Programme{}, false
 }
+
+// handoffWindow: a channel stopped longer ago than this is not offered for resuming (ticket #231).
+const handoffWindow = 3 * time.Hour
+
+// liveResume: GET /api/profiles/{pid}/live-resume — the channel this profile last stopped watching live, the moment
+// it stopped and the programme then, when its provider keeps the archive: another device resumes it there
+// (ticket #231). 204 when there is nothing to resume.
+func (s *Server) liveResume(w http.ResponseWriter, r *http.Request) {
+	pid, ok := s.ownedProfile(w, r)
+	if !ok {
+		return
+	}
+	key, ended, found, err := s.st.LastLive(r.Context(), userID(r), pid, time.Now().Add(-handoffWindow))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !found {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	c, found, err := s.st.Channel(r.Context(), key)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !found || !c.Archive || !s.viewer(r).allowsChannel(c) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	prog, ok := s.programmeAt(r, c, ended)
+	if !ok {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, map[string]any{
+		"channel":   channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: true},
+		"at":        ended.Unix(),
+		"programme": prog,
+	})
+}

@@ -1150,3 +1150,8 @@ p.error::before, span.error::before, small.error::before {
 .guide-prog.past.replay { opacity: 1; color: var(--fg); }
 .guide-prog.replay .guide-prog-title::before { content: "↺ "; color: var(--muted); }
 .live-replay { white-space: nowrap; }
+/* « Reprendre » at the head of « En direct » (ticket #231, mockup « En direct »): a channel left on another device. */
+.live-resume { display: flex; align-items: center; gap: 1rem; margin: 0 0 1.2rem; padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); }
+.live-resume-logo { flex: none; width: 72px; height: 40px; display: grid; place-items: center; background: var(--panel-2); }
+.live-resume-text { display: grid; gap: 0.2rem; flex: 1; min-width: 0; }
+.live-resume-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { LoadError } from "./EmptyState";
-import { api, type Channel, type ChannelGroup, type Slot } from "../api";
+import { api, type Channel, type ChannelGroup, type Programme, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePagePath, livePath } from "../paths";
@@ -114,6 +114,17 @@ export function LivePage() {
   const guide = params.get("vue") === "guide";
   const setCurrent = (cat: string, asGuide = guide) => navigate(livePagePath(cat, asGuide), { replace: true, keepScroll: true });
   const profile = useProfile();
+  // A channel this profile stopped on another device: resumed from the archive where it was left (ticket #231).
+  const [resume, setResume] = useState<{ channel: Channel; at: number; programme: Programme } | null>(null);
+  useEffect(() => {
+    if (!profile) return;
+    const ac = new AbortController();
+    api
+      .liveResume(profile.id, ac.signal)
+      .then(setResume)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [profile]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -187,6 +198,26 @@ export function LivePage() {
           </button>
         </div>
       </div>
+      {resume && (
+        <div className="live-resume" data-nav-row>
+          <span className="live-resume-logo">
+            <ChannelLogo channel={resume.channel} />
+          </span>
+          <span className="live-resume-text">
+            <b>{t("Reprendre {name}", { name: resume.channel.name })}</b>
+            <small className="muted">
+              {t("« {title} », là où vous l'aviez laissée ({time})", { title: resume.programme.title, time: clock(resume.at) })}
+            </small>
+          </span>
+          <button
+            className="btn btn-play"
+            data-nav-item
+            onClick={() => navigate(livePath(resume.channel.id, selected, Date.parse(resume.programme.start) / 1000, resume.at))}
+          >
+            {t("Reprendre")}
+          </button>
+        </div>
+      )}
       <div className="live-cats" data-nav-row role="tablist" aria-label={t("Catégories de chaînes")}>
         <button
           className={`live-cat${selected === ALL_CHANNELS ? " active" : ""}`}

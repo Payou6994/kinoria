@@ -162,6 +162,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /api/play-token", s.playTokenHandler)
 	mux.HandleFunc("DELETE /api/hls/{sid}", s.hlsStop)
 	mux.HandleFunc("GET /api/live/{id}/guide", s.channelGuide)
+	mux.HandleFunc("GET /api/profiles/{pid}/live-resume", s.liveResume)
 	mux.HandleFunc("GET /api/profiles/{pid}/channels/favorites", s.channelFavorites)
 	mux.HandleFunc("PUT /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/channels/favorites/{id}", s.setChannelFavorite(false))
