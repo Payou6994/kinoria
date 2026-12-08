@@ -51,8 +51,12 @@ export function Header({ user }: { user: User }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Leaving the search page folds the field back into the magnifier, unless it is being typed in (ticket #241: on the
+  // TV it lost focus while still filled, so its blur never closed it).
   useEffect(() => {
-    if (path !== "/recherche") back.current = path + location.search;
+    if (path === "/recherche") return setOpen(true);
+    back.current = path + location.search;
+    if (document.activeElement !== input.current) setOpen(false);
   }, [path]);
 
   const onSearch = (v: string) => {
