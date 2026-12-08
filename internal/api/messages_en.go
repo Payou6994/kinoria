@@ -46,6 +46,7 @@ var messagesEN = map[string]string{
 	"identifiant invalide (1 à 40 caractères)":                                                  "invalid username (1 to 40 characters)",
 	"un administrateur existe déjà":                                                             "an admin already exists",
 	"impossible : c'est le dernier administrateur":                                              "not possible: this is the last admin",
+	"indisponible dans un profil enfant":                                                        "not available in a kids profile",
 	"identifiant ou mot de passe incorrect":                                                     "incorrect username or password",
 	"cet identifiant existe déjà":                                                               "this username already exists",
 	"cet identifiant est déjà pris":                                                             "this username is already taken",

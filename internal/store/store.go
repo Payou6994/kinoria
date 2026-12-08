@@ -297,6 +297,7 @@ func migrate(db *sql.DB) error {
 		guideSchema,
 		invitesSchema,
 		historySchema,
+		appPasswordsSchema,
 		recsSchema,
 		"CREATE INDEX IF NOT EXISTS history_started ON history (started_at)",
 		"CREATE INDEX IF NOT EXISTS history_key ON history (play_key, ended_at)",

@@ -410,6 +410,11 @@ export const auth = {
   logout: () => send("POST", "/api/logout"),
   me: () => get<User>("/api/me"),
   changePassword: (current: string, next: string) => send("PUT", "/api/me/password", { current, new: next }),
+  /** App passwords of the account's profiles, for third-party players (ticket #230). */
+  appPasswords: () => get<{ profileId: number; createdAt: number }[]>("/api/me/app-passwords"),
+  /** New app password of a profile: returned only now. */
+  createAppPassword: (profileId: number) => json<{ password: string }>(send("POST", `/api/me/app-passwords/${profileId}`)),
+  deleteAppPassword: (profileId: number) => send("DELETE", `/api/me/app-passwords/${profileId}`),
 };
 
 export const admin = {
