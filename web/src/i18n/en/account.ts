@@ -60,4 +60,16 @@ export const account: Record<string, string> = {
   "Fiches TMDb : {done} / {total}, complétées en arrière-plan en commençant par ce qui s'affiche à l'accueil.":
     "TMDb details: {done} / {total}, filled in the background starting with what shows on the home screen.",
   "Commencer": "Get started",
+  "Applications tierces": "Third-party apps",
+  "Pour regarder Kinoria dans Infuse, TiviMate ou le lecteur de votre téléviseur : choisissez « Xtream Codes » et saisissez ces informations. Chaque profil a son mot de passe d'application ; le retirer déconnecte les appareils qui s'en servent.":
+    "To watch Kinoria in Infuse, TiviMate or your TV's player: choose “Xtream Codes” and enter these details. Each profile has its own app password; removing it signs out the devices that use it.",
+  "Mot de passe d'application du profil {name}": "App password of the {name} profile",
+  "Mot de passe du profil {name}, affiché une seule fois : saisissez-le maintenant dans l'application.":
+    "Password of the {name} profile, shown only once: enter it in the app now.",
+  "Profil": "Profile",
+  "Mot de passe d'application": "App password",
+  "créé le {date}": "created {date}",
+  "aucun": "none",
+  "Remplacer": "Replace",
+  "Créer": "Create",
 };

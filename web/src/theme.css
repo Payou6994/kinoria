@@ -1135,3 +1135,8 @@ p.error::before, span.error::before, small.error::before {
 .app-update .muted { margin: 0; }
 .app-update .state { margin: 0; flex-wrap: nowrap; }
 .state .spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
+/* « Applications tierces » of « Mon compte » (ticket #230): what to type in a third-party player. */
+.app-access { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.4rem 1.2rem; margin: 0 0 1rem; }
+.app-access dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; align-self: center; }
+.app-access dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.app-passwords .row-actions .btn { min-height: 0; padding: 0.4rem 0.9rem; font-size: 0.8rem; }

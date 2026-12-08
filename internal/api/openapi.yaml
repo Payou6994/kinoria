@@ -36,6 +36,10 @@ tags:
     description: Settings, sync, accounts, invitations, activity, backup (administrators).
   - name: System
     description: Server health and TV app.
+  - name: Xtream Codes
+    description: >-
+      Xtream Codes compatible output for third-party players (Infuse, TiviMate, TV players). Signed in with the account's
+      username and a profile's app password (query or path), not the session cookie.
 
 paths:
   /api/about:
@@ -276,6 +280,84 @@ paths:
           description: Profile not found on this account.
         "429":
           description: Too many attempts.
+
+  /api/me/app-passwords:
+    get:
+      tags: [Account]
+      operationId: appPasswords
+      summary: App passwords of the account's profiles
+      description: Profiles of the signed-in account that have an app password for third-party players (never the password itself).
+      responses:
+        "200":
+          description: Profiles with an app password.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    profileId:
+                      type: integer
+                      format: int64
+                    createdAt:
+                      type: integer
+                      format: int64
+                      description: Unix time.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/me/app-passwords/{pid}:
+    post:
+      tags: [Account]
+      operationId: createAppPassword
+      summary: New app password of a profile
+      description: >-
+        Generates the profile's app password (replacing the previous one) and returns it once. Refused in a kids profile
+        session.
+      parameters:
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The new password, shown only now.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  password:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Kids profile session.
+        "404":
+          description: Profile not found on this account.
+    delete:
+      tags: [Account]
+      operationId: deleteAppPassword
+      summary: Revoke a profile's app password
+      parameters:
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Revoked; players using it are signed out.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Kids profile session.
+        "404":
+          description: Profile not found on this account.
 
   /api/me/password:
     put:
@@ -2581,6 +2663,179 @@ paths:
             text/plain:
               schema:
                 $ref: "#/components/schemas/Error"
+
+  /player_api.php:
+    get:
+      tags: [Xtream Codes]
+      operationId: playerAPI
+      summary: Xtream Codes player API
+      description: |
+        Without action: account and server information (auth 0 when the credentials are wrong). Actions:
+        get_vod_categories, get_vod_streams, get_vod_info (vod_id), get_series_categories, get_series,
+        get_series_info (series_id), get_live_categories, get_live_streams, get_short_epg and get_simple_data_table
+        (stream_id, limit); category_id filters the lists. Movies and series are grouped by Kinoria genres, one entry
+        per title; the catalogue follows the profile's rights and age.
+      security: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: password
+          in: query
+          required: true
+          description: App password of a profile.
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: category_id
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Xtream Codes JSON.
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /get.php:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamM3U
+      summary: M3U playlist
+      description: Channels and movies of the profile as an M3U playlist (type=m3u_plus), stream addresses included.
+      security: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: password
+          in: query
+          required: true
+          description: App password of a profile.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: M3U playlist.
+          content:
+            audio/x-mpegurl:
+              schema:
+                type: string
+        "401":
+          description: Wrong credentials.
+
+  /xmltv.php:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamXMLTV
+      summary: Programme guide (XMLTV)
+      security: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: password
+          in: query
+          required: true
+          description: App password of a profile.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: XMLTV guide of the profile's channels.
+          content:
+            application/xml:
+              schema:
+                type: string
+        "401":
+          description: Wrong credentials.
+
+  /movie/{user}/{pass}/{file}:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamMovie
+      summary: A movie (stream_id of get_vod_streams)
+      description: Played through Kinoria's own stream in original-file mode (no conversion); file is the id and an extension.
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string}}
+        - {name: pass, in: path, required: true, schema: {type: string}}
+        - {name: file, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Video stream (byte ranges for movies and episodes).
+        "401":
+          description: Wrong credentials.
+        "404":
+          description: Unknown or not allowed for this profile.
+
+  /series/{user}/{pass}/{file}:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamSeries
+      summary: An episode (id of get_series_info)
+      description: Played through Kinoria's own stream in original-file mode (no conversion); file is the id and an extension.
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string}}
+        - {name: pass, in: path, required: true, schema: {type: string}}
+        - {name: file, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Video stream (byte ranges for movies and episodes).
+        "401":
+          description: Wrong credentials.
+        "404":
+          description: Unknown or not allowed for this profile.
+
+  /live/{user}/{pass}/{file}:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamLive
+      summary: A channel, MPEG-TS
+      description: Played through Kinoria's own stream in original-file mode (no conversion); file is the id and an extension.
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string}}
+        - {name: pass, in: path, required: true, schema: {type: string}}
+        - {name: file, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Video stream (byte ranges for movies and episodes).
+        "401":
+          description: Wrong credentials.
+        "404":
+          description: Unknown or not allowed for this profile.
+
+  /images/{user}/{pass}/{rest...}:
+    get:
+      tags: [Xtream Codes]
+      operationId: xtreamImages
+      summary: Relayed images
+      description: Posters (poster/{id}), episode images (episode/{id}/{eid}) and channel logos (logo/{id}) relayed from the provider.
+      security: []
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: string}}
+        - {name: pass, in: path, required: true, schema: {type: string}}
+        - {name: rest, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Image.
+        "401":
+          description: Wrong credentials.
+        "404":
+          description: Unknown image.
 
 components:
   securitySchemes:
