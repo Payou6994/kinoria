@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -319,8 +320,11 @@ func migrate(db *sql.DB) error {
 		appPasswordsSchema,
 		// Ticket #249: genre names rewritten under their French names (canonStoredGenres, run after the steps).
 		genresStep,
+		// Profile that watched, to order the channels by use (ticket #232).
+		`ALTER TABLE history ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 0`,
+		"CREATE INDEX IF NOT EXISTS history_live ON history (kind, profile_id, ended_at)",
 	}
-	genresAt := len(steps) - 1
+	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {
 		if _, err := db.Exec(q); err != nil {
 			if strings.HasPrefix(q, "ALTER TABLE") && strings.Contains(err.Error(), "duplicate column") {
