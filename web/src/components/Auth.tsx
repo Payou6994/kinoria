@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { auth } from "../api";
 import { errorText, t } from "../i18n";
 import { signedIn } from "../session";
+import { AppPasswords } from "./AppPasswords";
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -201,6 +202,7 @@ export function AccountPage({ username }: { username: string }) {
           {t("Enregistrer")}
         </button>
       </form>
+      <AppPasswords username={username} />
     </section>
   );
 }
