@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -88,6 +89,14 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		now, next := nowNext(guide[store.GuideKey(c)], at)
 		v.Now, v.Next = slot(now), slot(next)
 		groups[i].Channels = append(groups[i].Channels, v)
+	}
+	// Within each category, the channels this profile watches most come first; the provider's order otherwise.
+	if u := currentUser(r); u != nil {
+		if use, err := s.st.ChannelUse(r.Context(), u.ID, u.Profile); err == nil && len(use) > 0 {
+			for _, g := range groups {
+				slices.SortStableFunc(g.Channels, func(a, b channelView) int { return cmp.Compare(use[b.ID], use[a.ID]) })
+			}
+		}
 	}
 	writeJSON(w, map[string]any{"categories": groups})
 }
