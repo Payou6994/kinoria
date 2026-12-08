@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 /**
- * Keeps the keyboard inside an open dialog (ticket #160): focus moves to its first control, Tab and Shift+Tab cycle
+ * Keeps the keyboard inside an open dialog: focus moves to its first control, Tab and Shift+Tab cycle
  * within it, and the focus returns to where it was when the dialog closes.
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, open = true) {

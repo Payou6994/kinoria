@@ -15,7 +15,7 @@ import (
 	"kinoria/internal/source"
 )
 
-// Audio taps (tickets #142 and #150): the opening and end credits of an episode are found by comparing its audio with
+// Audio taps: the opening and end credits of an episode are found by comparing its audio with
 // other episodes of the series. The audio comes from the bytes Kinoria already relays to the player (direct playback
 // or conversion): no extra provider connection, nothing read without a viewer. A tap only follows a file read from
 // its first byte, without a gap (the player may jump to the end for the index and come back: the bytes it reads

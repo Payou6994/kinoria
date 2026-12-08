@@ -200,8 +200,8 @@ func TestSlowStartViewerKept(t *testing.T) {
 	}
 }
 
-// Two viewers opening the same channel at the same moment: one provider connection, both watch it (audit of
-// 3 December 2026; the second used to be refused).
+// Two viewers opening the same channel at the same moment: one provider connection, both watch it (the
+// second used to be refused).
 func TestHubSimultaneousOpensShareOneConnection(t *testing.T) {
 	var h Hub
 	up := newUpstream()

@@ -29,7 +29,7 @@ func testSession(m *hlsManager, id, key string, uid int64, cookie string) (*hlsS
 }
 
 // Sign-out stops the sessions of that sign-in only, an account change all of the account's, a restore every one
-// (audit of 3 December 2026, ticket #161: the HLS lifecycle had no tests).
+// (the HLS lifecycle had no tests).
 func TestHLSStopUser(t *testing.T) {
 	var m hlsManager
 	_, a := testSession(&m, "a", "1|/m/1", 1, "phone")

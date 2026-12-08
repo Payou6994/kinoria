@@ -1,4 +1,4 @@
-/** Genre names, stored under their French names (ticket #249). */
+/** Genre names, stored under their French names. */
 export const genres: Record<string, string> = {
   "Action & Aventure": "Action & Adventure",
   "Aventure": "Adventure",

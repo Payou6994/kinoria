@@ -100,7 +100,7 @@ export function TechBadges({ tech }: { tech: Tech | null | "error" }) {
 }
 
 /**
- * Projection strip of the mockup (ticket #250): what makes the version high fidelity, in the words of a projection
+ * Projection strip of the mockup: what makes the version high fidelity, in the words of a projection
  * booth: aspect ratio, video codec and depth, HDR format, audio, runtime.
  */
 export function Projection({ tech, minutes }: { tech: Tech | null | "error"; minutes?: number }) {
@@ -120,7 +120,7 @@ export function Projection({ tech, minutes }: { tech: Tech | null | "error"; min
   return <p className="projection">{parts}</p>;
 }
 
-/** Quality chips of a title (ticket #250): its best versions' 4K, Dolby Vision, HDR and immersive audio. */
+/** Quality chips of a title: its best versions' 4K, Dolby Vision, HDR and immersive audio. */
 export function QualityChips({ quality }: { quality?: string[] }) {
   const chips: [string, string, string][] = [
     ["4k", "4K", ""],

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Relay log (ticket #123): what the relay did against the provider since the server started
+// Relay log: what the relay did against the provider since the server started
 // (resumes after a cut, switches to another version, give-ups), shown in the administration.
 
 // Relay events.

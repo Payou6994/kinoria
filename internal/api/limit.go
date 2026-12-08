@@ -18,9 +18,9 @@ const leaseGrace = 15 * time.Second
 
 // accountLag: the provider still counts a closed connection for a while (its active connections counter is
 // updated with a delay). A playback Kinoria closed more recently than that is removed from this counter before
-// concluding that a device outside Kinoria is using the subscription (ticket #120).
-// Measured on 3 December 2026: a movie closed at 10:09 was still counted at 10:13 and gone at 10:16, so 5 to 7
-// minutes; one minute refused live TV for minutes after a movie (ticket #144). Ten minutes covers it. The cost:
+// concluding that a device outside Kinoria is using the subscription.
+// Measured: a movie closed at 10:09 was still counted at 10:13 and gone at 10:16, so 5 to 7
+// minutes; one minute refused live TV for minutes after a movie. Ten minutes covers it. The cost:
 // a device outside Kinoria that takes the connection in those ten minutes is not detected beforehand, and the
 // provider's own refusal is what the viewer sees.
 const accountLag = 10 * time.Minute
@@ -35,7 +35,7 @@ type streamLeases struct {
 	m   map[string]int    // playback key → open requests
 	who map[string]holder // playback key → who watches what (message when everything is taken)
 	// playback key → every viewer, in order of arrival (a live channel is shared): the account limits count each of
-	// them, and who[key] follows the earliest one still there (ticket #156).
+	// them, and who[key] follows the earliest one still there.
 	viewers map[string][]holder
 	recent  map[string]time.Time // playback key → closing of its last request
 	closed  map[string]time.Time // playback key → closing, for playbacks that held a connection (see minServed)
@@ -48,7 +48,7 @@ const minServed = 5 * time.Second
 
 // holder describes an ongoing playback: user and title or channel.
 type holder struct {
-	sid   int64 // source whose connection the playback uses (several providers, ticket #28)
+	sid   int64 // source whose connection the playback uses (several providers)
 	uid   int64
 	user  string
 	what  string // "le film « Inception »", "la chaîne TF1"… (user-facing French text)

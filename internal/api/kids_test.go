@@ -34,7 +34,7 @@ func TestKidsChannels(t *testing.T) {
 	}
 }
 
-// The kids profile is kept by the server in the session (ticket #154): no header to send or to drop, leaving it needs
+// The kids profile is kept by the server in the session: no header to send or to drop, leaving it needs
 // the account password, the administration is refused.
 func TestKidsProfileServerSide(t *testing.T) {
 	ctx := context.Background()

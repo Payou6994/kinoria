@@ -17,7 +17,7 @@ import UIKit
 /// Live TV (live: true): channel banner (logo, number, current programme and its progress, next one); a swipe up or
 /// down sends { zap: ±1 } back to the page, which opens the neighbouring channel.
 ///
-/// Files (ticket #161): PlayRequest.swift (what the page sends, the shared engine), TrackLabels.swift (track names),
+/// Files: PlayRequest.swift (what the page sends, the shared engine), TrackLabels.swift (track names),
 /// LiveBannerView.swift (channel banner), PlayerViews.swift (colours, fonts, track bar).
 
 @MainActor
@@ -161,7 +161,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         return out
     }
 
-    /// Readable reason for a failed start (ticket #159: the engine's raw message was shown as is), detail kept after it.
+    /// Readable reason for a failed start (the engine's raw message was shown as is), detail kept after it.
     private func describe(_ error: Error) -> String {
         if let u = error as? URLError {
             switch u.code {
@@ -186,7 +186,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                 switch state {
                 case .ended:
                     // A file cut by the provider before 95 % of its known duration is an interruption, not the end
-                    // (the episode was marked watched and the next one started; audit of 3 December 2026).
+                    // (the episode was marked watched and the next one started).
                     // The file's own duration first: the catalogue's can differ from the file.
                     let duration = engine.duration > 0 ? engine.duration : self.request.durationMs / 1000
                     if !self.request.live, duration > 0, engine.clock.currentTime < duration * 0.95 {
@@ -196,7 +196,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                         self.finish(ended: true)
                     }
                 case .error(let message):
-                    // The engine's own text is technical: a sentence first, its detail after (ticket #159).
+                    // The engine's own text is technical: a sentence first, its detail after.
                     self.finish(error: message.isEmpty
                         ? self.t("La lecture s'est interrompue.", "Playback stopped.")
                         : self.t("La lecture s'est interrompue. Détail : \(message)", "Playback stopped. Detail: \(message)"))
@@ -213,7 +213,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             .receive(on: DispatchQueue.main)
             .sink { [weak self] phase in
                 switch phase {
-                // The spinner takes the play button's place: both ivory at the centre, it was hidden behind it (ticket #159).
+                // The spinner takes the play button's place: both ivory at the centre, it was hidden behind it.
                 case .loading, .rebuffering, .seeking, .stalled:
                     self?.spinner.startAnimating()
                     self?.playButton?.alpha = 0
@@ -297,7 +297,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         pills.alignment = .center
         for q in request.quality.components(separatedBy: " · ") where !q.isEmpty { pills.addArrangedSubview(K.pill(q)) }
         if request.live {
-            // « En direct » badge of the mockup: ivory dot that pulses (it was still, ticket #159), capitals, never red.
+            // « En direct » badge of the mockup: ivory dot that pulses (it was still), capitals, never red.
             // Still when the system asks for reduced motion.
             let dot = UILabel()
             dot.text = "●"
@@ -568,7 +568,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     /// Controls hidden after 4 s of playback (live banner: 5 s); they stay while paused.
     private func scheduleHide() {
         hideTimer?.invalidate()
-        // VoiceOver: the controls stay on screen, a hidden control could not be reached again (ticket #160).
+        // VoiceOver: the controls stay on screen, a hidden control could not be reached again.
         if UIAccessibility.isVoiceOverRunning { return }
         hideTimer = Timer.scheduledTimer(withTimeInterval: request.live ? 5 : 4, repeats: false) { [weak self] _ in
             Task { @MainActor in
@@ -651,7 +651,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     // MARK: - Audio and subtitles panel
 
-    // Live TV too (ticket #159): some channels carry several languages or subtitles.
+    // Live TV too: some channels carry several languages or subtitles.
     private func openPanel() {
         panelOpen = true
         fillPanel()

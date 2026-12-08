@@ -16,7 +16,7 @@ Jellyfin-Xtream-Library (JXL), IPTVnator (IPN) and Dispatcharr's VOD sync (DSP).
   player, series on the interface side, profiles, My list, TMDb.
 - Changes: catalogue sync, episode list, technical details and stream opening go through a `source.Source`
   interface instead of calling `dispatcharr.Client` directly.
-- Rule from `CLAUDE.md`: "everything goes through the configured source". No stream URL and no source credential is
+- Rule from `CONTRIBUTING.md`: "everything goes through the configured source". No stream URL and no source credential is
   sent to the browser or written to the logs.
 
 ## 2. `internal/source` interface

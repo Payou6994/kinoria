@@ -11,7 +11,7 @@ import (
 )
 
 // Lines of ffmpeg 8's -debug_ts for a seek to 17 s in a file with a keyframe at 10 s: the conversion begins at 9.92 s
-// (the audio's first packet), not at 17 s (ticket #157).
+// (the audio's first packet), not at 17 s.
 func TestMuxStart(t *testing.T) {
 	var got []float64
 	m := muxStart{report: func(dts float64) { got = append(got, dts) }}

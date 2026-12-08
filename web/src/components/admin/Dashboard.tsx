@@ -122,7 +122,7 @@ export function Dashboard() {
           <span className="stat-small">{t("{done} / {total} titres", { done: num(enriched), total: num(s.enrich.total) })}</span>
         </div>
       </div>
-      {/* Facts that are not counts: a list, not tiles (ticket #252). */}
+      {/* Facts that are not counts: a list, not tiles. */}
       <div className="panel">
         <dl className="facts">
           <dt>{t("Tendance TMDb")}</dt>

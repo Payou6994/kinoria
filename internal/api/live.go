@@ -338,7 +338,7 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	// Versions of the channel (same guide id): those of the same source serve as fallbacks under the same
 	// connection (FHD → HD → SD); those of other sources take over when this source has no free connection left
-	// (several providers, ticket #28).
+	// (several providers).
 	var others []store.Channel
 	if vs, err := s.st.ChannelVersions(r.Context(), c); err == nil {
 		viewer := s.viewer(r)
@@ -544,7 +544,7 @@ func versionOpener(src source.Source, candidates []store.Channel) func(ctx conte
 	}
 }
 
-// liveSnapshot: channels and now/next programmes, shared by every client for liveTTL (ticket #158: each client
+// liveSnapshot: channels and now/next programmes, shared by every client for liveTTL (each client
 // reloads the list every 2 min, and the guide query reads the whole day).
 type liveSnapshot struct {
 	chs   []store.Channel

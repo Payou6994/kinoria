@@ -14,7 +14,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Age rating (kids profiles, ticket #22): the French one, otherwise the US one converted to a minimum age;
+// Age rating (kids profiles): the French one, otherwise the US one converted to a minimum age;
 // -1 if TMDb gives none.
 
 type releaseDates struct {

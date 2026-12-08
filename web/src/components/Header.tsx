@@ -51,7 +51,7 @@ export function Header({ user }: { user: User }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Leaving the search page folds the field back into the magnifier, unless it is being typed in (ticket #241: on the
+  // Leaving the search page folds the field back into the magnifier, unless it is being typed in (on the
   // TV it lost focus while still filled, so its blur never closed it).
   useEffect(() => {
     if (path === "/recherche") return setOpen(true);
@@ -68,7 +68,7 @@ export function Header({ user }: { user: User }) {
     navigate(to, { replace: path === "/recherche", keepScroll: path === "/recherche" });
   };
 
-  // Back (remote) or Escape closes the empty search field instead of leaving the page (seen on the TV, ticket #159).
+  // Back (remote) or Escape closes the empty search field instead of leaving the page (seen on the TV).
   useBackClose(open && q === "", () => {
     setOpen(false);
     input.current?.blur();
@@ -154,7 +154,7 @@ function AccountMenu({ user }: { user: User }) {
   useBackClose(open, () => setOpen(false));
 
   const switchServer = changeServer();
-  // Kids profile (ticket #22): switching profile asks for the account password; no account, no administration.
+  // Kids profile: switching profile asks for the account password; no account, no administration.
   const kids = !!profile?.maxAge;
   const items: [string, () => void][] = kids
     ? [
@@ -219,7 +219,7 @@ function KidsExit({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     setError(undefined);
     try {
-      // The server leaves the kids profile only with the password (ticket #154).
+      // The server leaves the kids profile only with the password.
       await api.selectProfile(0, password);
       onDone();
       void setProfile(null, { sync: false });

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Server messages in English (ticket #20). Messages are written in French in the code; the UI sends its language
+// Server messages in English. Messages are written in French in the code; the UI sends its language
 // (Accept-Language header of /api calls). In English, translated translates the body of plain-text error
 // responses (http.Error) using messagesEN (exact text) then patternsEN (messages with variable values); a message
 // missing from both stays in French. Readable texts in JSON responses go through tr.

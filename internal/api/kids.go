@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Kids profiles (ticket #22). The profile chosen is kept in the session by the server (selectProfile, ticket #154:
+// Kids profiles. The profile chosen is kept in the session by the server (selectProfile:
 // a header sent by the page was not enforced on media requests and could be dropped); for a kids profile, the
 // catalog is limited to its age (viewer), live TV to kids channels, and both the administration and profile
 // management are refused. Leaving the kids profile requires the account password.

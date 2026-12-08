@@ -10,7 +10,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Failover between sources (ticket #28): when the source of the chosen version has no free connection left (or its
+// Failover between sources: when the source of the chosen version has no free connection left (or its
 // provider refuses the stream), playback moves to the same work at another source, the best ranked among those
 // not tried yet. First come keeps it: an ongoing playback is never cut.
 

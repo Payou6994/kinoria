@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
  * Native player (Media3): plays the original file served by Kinoria (?direct=1), with the TV decoders
  * (Dolby Vision, AC3 / E-AC3 / Atmos, image subtitles…), with no conversion by the server.
  *
- * High fidelity (ticket #82):
+ * High fidelity:
  * - audio: the TV or the amplifier receives the original audio when it can handle it; otherwise the Media3 FFmpeg
  *   decoder decodes it (TrueHD, DTS-HD…) to multichannel: never silent;
  * - video: the display refresh rate follows the film's frame rate (23.976 fps without judder), then is restored;
@@ -74,7 +74,7 @@ import kotlin.math.roundToInt
  * - Phone or tablet (#113): full-screen landscape, a tap shows or hides the controls (large ones in the centre),
  *   double tap on the left or right third: 10 s; picture in picture; the Back gesture closes.
  *
- * Live TV (ticket #85, live: true): the original channel (MPEG-TS from the shared stream, a single connection),
+ * Live TV (live: true): the original channel (MPEG-TS from the shared stream, a single connection),
  * original 5.1 audio, interlaced video deinterlaced by the TV. No track: the channel banner (logo, number, current
  * programme and its progress, next one), shown on each channel and with OK; channel + / − or ↑ / ↓ (swipe on a
  * phone) send { zap: ±1 } back to the page, which opens the neighbouring channel of the same list.
@@ -83,7 +83,7 @@ import kotlin.math.roundToInt
  * audioLang, subtitleLang, lang, introStart, introEnd, creditsStart (seconds, -1 when unknown); live: number, logoUrl, guideUrl. The position is saved every 15 s and on exit; the
  * result (end, error) goes back to the page, which offers « Réessayer » and the next episode.
  *
- * Files (ticket #161): TrackPanel (audio, subtitles, speed), TrackLabels (track names), LiveBanner (channel banner),
+ * Files: TrackPanel (audio, subtitles, speed), TrackLabels (track names), LiveBanner (channel banner),
  * PlaybackSetup (audio preference, buffer, error messages), PlayerUi (colours, fonts, track bar).
  */
 @OptIn(markerClass = [UnstableApi::class])
@@ -130,7 +130,7 @@ class PlayerActivity : Activity() {
     private var swallowUp = 0
 
     /**
-     * ← / → (or rewind / fast forward) held down (mockup: held, it speeds up; ticket #159): the target moves 10 s per
+     * ← / → (or rewind / fast forward) held down (mockup: held, it speeds up): the target moves 10 s per
      * repeat, then 30 s, then 60 s, and the player follows it at most every 300 ms, then once more on release. Before,
      * the first press sought 10 s and the repeats moved the focus among the controls.
      */
@@ -273,7 +273,7 @@ class PlayerActivity : Activity() {
                 }
                 if (state == Player.STATE_READY) matchFrameRate(p.videoFormat)
                 // Playing again after a reconnection: after 30 s of healthy playback, the next cut gets its own retry
-                // (before the audit of 3 December 2026, the second cut of a long film or evening ended playback).
+                // (previously, the second cut of a long film or evening ended playback).
                 if (state == Player.STATE_READY && retried) {
                     handler.removeCallbacks(resetRetry)
                     handler.postDelayed(resetRetry, 30_000)
@@ -303,7 +303,7 @@ class PlayerActivity : Activity() {
                 if (panelOpen) trackPanel.fill()
                 // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-                // It stays on screen while the film is silent (it used to vanish after 6 s, ticket #159).
+                // It stays on screen while the film is silent (it used to vanish after 6 s).
                 if (audio.isNotEmpty() && audio.none { it.isSupported }) {
                     showStatus(
                         t(
@@ -461,7 +461,7 @@ class PlayerActivity : Activity() {
             background = Ui.shade(true)
             if (tv) setPadding(dp(40), dp(24), dp(40), dp(56)) else setPadding(dp(16), dp(12), dp(16), dp(40))
         }
-        // Back button: always on a phone (live too: there was no way out but the system gesture, ticket #159).
+        // Back button: always on a phone (live too: there was no way out but the system gesture).
         if (!live || !tv) bar.addView(iconButton(R.drawable.k_back, 48) { finishWith(JSONObject()) }.apply { contentDescription = t("Retour", "Back") })
         val titles = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -494,7 +494,7 @@ class PlayerActivity : Activity() {
             pills.addView(pill(q), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         }
         if (live) {
-            // « En direct » badge of the mockup: ivory dot that pulses (it was still, ticket #159), capitals, never red.
+            // « En direct » badge of the mockup: ivory dot that pulses (it was still), capitals, never red.
             // The animator follows the system's animation scale (off when animations are turned off).
             val dot = TextView(this).apply {
                 text = "●"
@@ -515,7 +515,7 @@ class PlayerActivity : Activity() {
                 typeface = Ui.condensed
                 setTextColor(Ui.ivory)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
-            // Audio and subtitles of the channel (several languages on some channels, ticket #159).
+            // Audio and subtitles of the channel (several languages on some channels).
             pills.addView(iconButton(R.drawable.k_subs, 48) { openPanel() }.apply { contentDescription = t("Audio et sous-titres", "Audio and subtitles") },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
@@ -753,7 +753,7 @@ class PlayerActivity : Activity() {
     // ---- Audio and subtitles panel (TrackPanel.kt) ---------------------------------------------------------------
 
     private fun openPanel() {
-        // Live too (audio and subtitles of the channel, ticket #159): only the speed row is left out (TrackPanel).
+        // Live too (audio and subtitles of the channel): only the speed row is left out (TrackPanel).
         if (player == null) return
         panelOpen = true
         trackPanel.focusType = C.TRACK_TYPE_AUDIO
@@ -799,7 +799,7 @@ class PlayerActivity : Activity() {
      */
     private fun matchFrameRate(format: Format?) {
         if (!tv || modeSet || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        // MKV and live TS often leave Format.frameRate unset: the rate from the technical details then (ticket #157).
+        // MKV and live TS often leave Format.frameRate unset: the rate from the technical details then.
         val fps = format?.frameRate?.takeIf { it > 0f } ?: args.optDouble("frameRate", 0.0).toFloat()
         if (fps <= 0f) return
         modeSet = true

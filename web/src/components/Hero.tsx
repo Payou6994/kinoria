@@ -52,7 +52,7 @@ export function useHeroTrailer(title: Title) {
   }, []);
 
   // Phones: the still image only, the trailer would run behind the synopsis and its sound button over the text
-  // (ticket #248).
+  //.
   const narrow = useNarrow();
   const playing = !tvApp && !narrow && !!title.trailer && inView && !ended;
   const trailer = playing ? <Trailer id={title.trailer!} delay={3500} muted={muted} onEnd={onEnd} /> : null;

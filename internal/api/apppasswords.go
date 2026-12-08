@@ -4,7 +4,7 @@ import (
 	"net/http"
 )
 
-// App passwords of the account's profiles, for third-party players (ticket #230, store/apppasswords.go). A kids
+// App passwords of the account's profiles, for third-party players (store/apppasswords.go). A kids
 // profile session cannot manage them: it would open an adult profile to a player.
 
 // ownProfile: the profile {pid} of the signed-in account, outside a kids profile session.

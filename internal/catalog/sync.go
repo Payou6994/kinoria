@@ -49,7 +49,7 @@ type Syncer struct {
 }
 
 // ConfirmPurge lets the next sync delete what disappeared at the provider, even beyond maxPurgeShare (the
-// administrator's « Supprimer quand même », ticket #156).
+// administrator's « Supprimer quand même »).
 func (s *Syncer) ConfirmPurge() { s.confirmed.Store(true) }
 
 // holdPurge tells whether the deletion of stale out of total is suspended (provider outage suspected).
@@ -430,7 +430,7 @@ func excluded(exclude []string, genres string) bool {
 	}
 	g := strings.ToLower(genres)
 	for _, x := range exclude {
-		// The genres are stored under their French names (ticket #249): an exclusion typed as the provider writes it
+		// The genres are stored under their French names: an exclusion typed as the provider writes it
 		// (« Reality ») also matches its French name (« Téléréalité »).
 		if strings.Contains(g, x) || (x != "" && strings.Contains(g, strings.ToLower(store.CanonGenres(x)))) {
 			return true

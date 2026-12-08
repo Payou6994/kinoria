@@ -151,7 +151,7 @@ function move(key: string) {
   }
 
   // CSS grid marked data-nav-grid (channels, Browse): moves by index, columns read from the grid itself. Measuring every
-  // tile on each key press (1,000 channels) took 16 ms on a PC and far more on the TV (ticket #158).
+  // tile on each key press (1,000 channels) took 16 ms on a PC and far more on the TV.
   const grid = row!.hasAttribute(GRID) ? gridOf(row!) : undefined;
   if (grid) {
     const i = grid.list.indexOf(active);
@@ -213,7 +213,7 @@ function move(key: string) {
 }
 
 /**
- * Focus memory per page (ticket #224): coming back to a page (Back, end of a player) selects again the element that
+ * Focus memory per page: coming back to a page (Back, end of a player) selects again the element that
  * was selected there, by its rank among the page's items; the remote no longer starts from nothing. Pages come
  * back from their cache in the same order; a page still loading is retried for a second.
  */

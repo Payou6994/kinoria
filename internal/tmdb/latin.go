@@ -13,7 +13,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Names in Latin script (ticket #23): TMDb sometimes gives a person's name in its original script
+// Names in Latin script: TMDb sometimes gives a person's name in its original script
 // (Hindi, Japanese, Korean…). Their profile lists other forms (also_known_as), almost always including a Latin one:
 // it is kept, and stored per person in the database so it is only requested once.
 

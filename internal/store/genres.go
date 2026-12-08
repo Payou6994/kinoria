@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Genre names (ticket #249): TMDb leaves some series genres untranslated in French (« Action & Adventure », « Kids »,
+// Genre names: TMDb leaves some series genres untranslated in French (« Action & Adventure », « Kids »,
 // « War & Politics »…) and providers send their own (« Drama », « COMEDY »). Every genre is stored under one French
 // name, so that a series and a movie of the same genre meet in the same row and the interface can translate it.
 var genreNames = map[string]string{
@@ -61,7 +61,7 @@ func CanonGenres(s string) string {
 	return strings.Join(out, ",")
 }
 
-// canonStoredGenres rewrites the stored genre lists once under the French names (migration step of ticket #249);
+// canonStoredGenres rewrites the stored genre lists once under the French names (a migration step);
 // titles enriched afterwards go through CanonGenres. Only the lists that change are written.
 func canonStoredGenres(db *sql.DB) error {
 	rows, err := db.Query(`SELECT id, genres FROM titles WHERE genres <> ''`)

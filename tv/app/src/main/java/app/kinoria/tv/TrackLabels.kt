@@ -5,7 +5,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import java.util.Locale
 
-/** Names of the audio and subtitle tracks in the profile language, for the panel and the audio chip (ticket #161). */
+/** Names of the audio and subtitle tracks in the profile language, for the panel and the audio chip. */
 class TrackLabels(private val uiLocale: Locale, private val lang: String) {
     private fun t(fr: String, en: String) = tr(fr, en, lang)
 
@@ -65,7 +65,7 @@ class TrackLabels(private val uiLocale: Locale, private val lang: String) {
         for (n in names.filter { it.isNotBlank() }) s = s.replace(Regex("\\b" + Regex.escape(n) + "\\b", RegexOption.IGNORE_CASE), " ")
         s = s.replace(Regex("[\\[\\]()|,;:·-]"), " ").replace(Regex("\\s+"), " ").trim()
         // Codec, channels and subtitle format words, already shown next to it (« VFF DTS HD MA 5.1 » → « VFF »,
-        // ticket #224).
+        // ).
         s = s.split(' ').filterNot { w ->
             w.lowercase(Locale.ROOT) in FORMAT_WORDS || w.matches(Regex("\\d\\.\\d|\\d+ch", RegexOption.IGNORE_CASE))
         }.joinToString(" ")

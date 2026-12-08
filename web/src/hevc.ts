@@ -32,7 +32,7 @@ export const hevcParam = () => [browserPlaysHEVC() ? "" : "hevc=0", browserPlays
 export function capsParam(): string {
   const caps: string[] = [];
   const long = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1);
-  // From 1440p screens on: a 4K picture brought down by the screen is sharper than a 1080p one (ticket #157).
+  // From 1440p screens on: a 4K picture brought down by the screen is sharper than a 1080p one.
   if (browserPlaysHEVC() && long >= 2500) caps.push("4k");
   const v = document.createElement("video");
   if (v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== "") caps.push("dv");

@@ -48,7 +48,7 @@ func liveInput(joining bool, hw []string) []string {
 		"-f", "mpegts", "-i", "pipe:0")
 }
 
-// LiveOpts: what the browser and the server can do for a channel (ticket #157).
+// LiveOpts: what the browser and the server can do for a channel.
 type LiveOpts struct {
 	GPU    bool   // VAAPI hardware available
 	Device string // VAAPI device

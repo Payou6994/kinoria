@@ -1,4 +1,4 @@
-// Package m3u reads an M3U playlist (ticket #28) as a Kinoria source: live TV channels and, when the playlist
+// Package m3u reads an M3U playlist as a Kinoria source: live TV channels and, when the playlist
 // contains them ("m3u_plus" playlists from Xtream servers), movies. An M3U playlist does not reliably describe
 // series episode by episode: they are not imported.
 package m3u
@@ -42,7 +42,7 @@ type Client struct {
 	http           *http.Client
 	stream         *http.Client
 	// public: streams and logos on another host than the playlist's: the addresses come from a third party, they must
-	// not make the server probe its own network (audit of 3 December 2026).
+	// not make the server probe its own network.
 	public *http.Client
 
 	mu      sync.Mutex
@@ -113,7 +113,7 @@ func Parse(r io.Reader) ([]Entry, error) {
 			cur.Key = keyOf(line)
 			if cur.IsMovie || cur.IsSeries {
 				// Movies and series in their own key range: in an Xtream-style playlist, /movie/…/123.mkv and
-				// /live/…/123.ts carry the same number and overwrote each other (audit of 3 December 2026).
+				// /live/…/123.ts carry the same number and overwrote each other.
 				cur.Key |= vodKeyBit
 			}
 			out = append(out, *cur)
@@ -358,7 +358,7 @@ func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) 
 	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- playlist address chosen by the administrator, passed as an argument (no shell)
 		"-user_agent", c.userAgent,
 		// Only the network protocols HLS needs: an entry of a third-party playlist must not reach files or other
-		// ffmpeg protocols (audit of 3 December 2026).
+		// ffmpeg protocols.
 		"-protocol_whitelist", "http,https,tcp,tls,crypto", "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 2000}

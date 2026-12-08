@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Opening and end credits of episodes (tickets #142 and #150): the audio fingerprint heard while an episode played
+// Opening and end credits of episodes: the audio fingerprint heard while an episode played
 // (play.EpisodeAudio), kept to be compared with the next episodes of the series, and the markers found, per file
 // (stream id at the source: each version of an episode has its own timings).
 const markersSchema = `

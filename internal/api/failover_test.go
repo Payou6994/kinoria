@@ -7,7 +7,7 @@ import (
 	"kinoria/internal/source"
 )
 
-// fakeSources plays the failover loop against scripted sources (ticket #161: the loop had no tests).
+// fakeSources plays the failover loop against scripted sources (the loop had no tests).
 type fakeSources struct {
 	order    []int64         // sources in preference order; current is order[pos]
 	pos      int             // current source

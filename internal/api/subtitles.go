@@ -26,7 +26,7 @@ func subsOwner(r *http.Request, title, episode int64) string {
 // Cues of track `track` extracted during the ongoing conversion (no provider call), starting from the
 // from-th one. done: the conversion is over, nothing more will come for this session.
 // seekStart: GET /api/seek-start?token= — real start (seconds) of the conversion opened with ?seek=token after a
-// seek: the keyframe it began on, before the position asked for (ticket #157). 404 until ffmpeg has muxed its first
+// seek: the keyframe it began on, before the position asked for. 404 until ffmpeg has muxed its first
 // packets.
 func (s *Server) seekStart(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")

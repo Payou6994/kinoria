@@ -22,7 +22,7 @@ func SagaName(name string) string {
 	return strings.TrimSpace(name)
 }
 
-// Collection is a TMDb collection (saga): name, overview and images, for its page (ticket #235). The films come from
+// Collection is a TMDb collection (saga): name, overview and images, for its page. The films come from
 // the catalogue, not from TMDb: only those Kinoria can play are shown.
 type Collection struct {
 	Name     string `json:"name"`

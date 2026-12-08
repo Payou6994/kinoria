@@ -23,7 +23,7 @@ export interface Title {
   quality?: string[];
   /** Runtime in seconds, when the catalogue knows it. */
   duration?: number;
-  /** TMDb collection (saga) of a movie, ticket #235. */
+  /** TMDb collection (saga) of a movie. */
   collectionId?: number;
   collection?: string;
 }
@@ -90,7 +90,7 @@ export interface Profile {
   maxAge?: number;
 }
 
-/** A movie saga (ticket #235): TMDb's name, overview and images, and the films of it in the catalogue, in order. */
+/** A movie saga: TMDb's name, overview and images, and the films of it in the catalogue, in order. */
 export interface Collection {
   id: number;
   name: string;
@@ -183,7 +183,7 @@ export interface User {
   createdAt: number;
   profiles?: number;
   rights?: Rights;
-  /** Profile chosen in this session, kept by the server (ticket #154). */
+  /** Profile chosen in this session, kept by the server. */
   profile?: number;
 }
 
@@ -327,7 +327,7 @@ export interface TestResult {
   message: string;
 }
 
-/** Source (provider), ticket #28: no. 1 is the account from the server settings. */
+/** Source (provider): no. 1 is the account from the server settings. */
 export interface ProviderSource {
   id: number;
   kind: "xtream" | "m3u";
@@ -414,7 +414,7 @@ export const auth = {
   logout: () => send("POST", "/api/logout"),
   me: () => get<User>("/api/me"),
   changePassword: (current: string, next: string) => send("PUT", "/api/me/password", { current, new: next }),
-  /** App passwords of the account's profiles, for third-party players (ticket #230). */
+  /** App passwords of the account's profiles, for third-party players. */
   appPasswords: () => get<{ profileId: number; createdAt: number }[]>("/api/me/app-passwords"),
   /** New app password of a profile: returned only now. */
   createAppPassword: (profileId: number) => json<{ password: string }>(send("POST", `/api/me/app-passwords/${profileId}`)),
@@ -466,7 +466,7 @@ export const api = {
   search: (q: string, signal?: AbortSignal) => get<Title[]>("/api/search", { q }, signal),
   /** Server version ("About" page). */
   about: (signal?: AbortSignal) => get<{ version: string; commit?: string; built?: string }>("/api/about", {}, signal),
-  /** Android app this server carries (ticket #239): offered to older apps; 404 when the image has none. */
+  /** Android app this server carries: offered to older apps; 404 when the image has none. */
   tvApp: (signal?: AbortSignal) => get<{ version: string; code: number; size: number }>("/api/apps/tv", {}, signal),
   /** Technical info; query: source=… (chosen version), best=1 or caps=… (device's default version). */
   tech: (id: number, query: string, signal?: AbortSignal) => get<Tech>(`/api/titles/${id}/tech${query ? `?${query}` : ""}`, {}, signal),

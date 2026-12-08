@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TMDb recommendations per title (ticket #25), cached: "because you watched…".
+// TMDb recommendations per title, cached: "because you watched…".
 
 const recsSchema = `
 CREATE TABLE IF NOT EXISTS recs (

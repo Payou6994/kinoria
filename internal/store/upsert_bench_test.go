@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A second sync of an unchanged catalogue no longer rewrites the titles (ticket #158); measured here.
+// A second sync of an unchanged catalogue no longer rewrites the titles; measured here.
 func TestResyncUnchangedTitles(t *testing.T) {
 	st, err := Open(filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {

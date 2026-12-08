@@ -19,7 +19,7 @@ function postponed(): number {
 const unbroken = (v: string) => v.replace(/-/g, "‑");
 
 /**
- * « Mise à jour disponible » (ticket #239): the Android app (TV, phone) is older than the APK this server carries; the
+ * « Mise à jour disponible »: the Android app (TV, phone) is older than the APK this server carries; the
  * app downloads it from the server and opens the system installer. Shown once at start, hidden until the next version
  * with « Plus tard ».
  */

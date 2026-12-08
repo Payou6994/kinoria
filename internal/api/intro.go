@@ -12,7 +12,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Opening and end credits (tickets #142 and #150). The file's chapters say it when they are named; otherwise an
+// Opening and end credits. The file's chapters say it when they are named; otherwise an
 // episode's audio, heard while it played (play.OnAudio), is compared with the other episodes of the series heard
 // before: the stretch they share in their first ten minutes is the opening credits, the one they share up to their
 // end the end credits. Nothing is shown while unknown.

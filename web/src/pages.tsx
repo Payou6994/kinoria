@@ -374,7 +374,7 @@ function ContinueRow() {
   );
 }
 
-/** "Because you watched…" rows of the current profile (ticket #25), below "Continue watching". */
+/** "Because you watched…" rows of the current profile, below "Continue watching". */
 function BecauseRows() {
   const profile = useProfile();
   const [rows, setRows] = useState<{ because: Title; items: Title[] }[]>([]);

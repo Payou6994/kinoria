@@ -54,7 +54,7 @@ export function Row({
 }: {
   row: RowData;
   renderItem?: (t: Title, i: number) => React.ReactNode;
-  /** The row's title leads to a page (a saga's, ticket #235). */
+  /** The row's title leads to a page (a saga's). */
   onTitle?: () => void;
 }) {
   const top10 = row.type === "top10";

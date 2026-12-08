@@ -45,7 +45,7 @@ func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
 	offset = max(offset, 0)
 	v := s.viewer(r)
 	f.MaxAge = v.maxAge // kids profile: filtered in the database, so that pagination stays correct
-	// The count is kept until the next sync (ticket #158): scrolling a page no longer counts the catalogue again.
+	// The count is kept until the next sync: scrolling a page no longer counts the catalogue again.
 	n, err := s.memo(fmt.Sprintf("count|%+v|%s", f, sort), func() (any, error) { return s.st.Count(r.Context(), f, sort) })
 	if err != nil {
 		fail(w, err)

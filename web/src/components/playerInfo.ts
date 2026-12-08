@@ -2,7 +2,7 @@ import type { Episode, Title } from "../api";
 import { t } from "../i18n";
 import type { Track } from "../tracks";
 
-// Player helpers taken out of Player.tsx (ticket #161).
+// Player helpers taken out of Player.tsx.
 
 /** What /api/play/{id} returns. */
 export interface PlayInfo {

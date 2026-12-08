@@ -29,7 +29,7 @@ const LivePlayer = lazy(() => import("./components/LivePlayer").then((m) => ({ d
 export default function App() {
   const session = useSession();
   // Remote and keyboard navigation from the very first screen: sign-in, invitation and first run included (they
-  // were only reachable with a mouse before, ticket #159).
+  // were only reachable with a mouse before).
   useEffect(
     () =>
       installKeyboardNav(() => {
@@ -66,7 +66,7 @@ function SignedIn({ user }: { user: User }) {
       .catch(() => {});
   }, [user.isAdmin]);
 
-  // The server keeps the profile of the session (ticket #154): at start, its choice wins over the browser's copy (a
+  // The server keeps the profile of the session: at start, its choice wins over the browser's copy (a
   // kids profile cannot be left by clearing the browser's data); a profile chosen before this version is handed to it.
   const restored = useRef(false);
   useEffect(() => {

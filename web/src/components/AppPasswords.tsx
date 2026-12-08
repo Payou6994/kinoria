@@ -4,7 +4,7 @@ import { errorText, t } from "../i18n";
 import { dateTime } from "./admin/format";
 
 /**
- * « Applications tierces » (ticket #230, mockup « Connexion, invitation et compte »): the account's username, this
+ * « Applications tierces » (mockup « Connexion, invitation et compte »): the account's username, this
  * server's address and one app password per profile, for third-party players set up as « Xtream Codes ». A new
  * password is shown once; « Retirer » revokes it.
  */

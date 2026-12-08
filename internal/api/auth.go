@@ -85,7 +85,7 @@ func (s *Server) withAuth(next http.Handler) http.Handler {
 			http.Error(w, "réservé aux administrateurs", http.StatusForbidden)
 			return
 		}
-		// Kids profile: no administration, even on an administrator's account (ticket #22).
+		// Kids profile: no administration, even on an administrator's account.
 		if strings.HasPrefix(r.URL.Path, "/api/admin/") && s.kidsRefused(w, r) {
 			return
 		}
@@ -140,7 +140,7 @@ type attempts struct {
 	last  time.Time // last failure: the count is forgotten after failForget without failure
 }
 
-// failForget: failures older than this no longer count. Before the audit of 3 December 2026 the per-username count
+// failForget: failures older than this no longer count. Previously, the per-username count
 // never went down, so 50 typos over months locked the account for everyone.
 const failForget = time.Hour
 

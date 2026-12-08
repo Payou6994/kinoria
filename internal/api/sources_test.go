@@ -167,7 +167,7 @@ func TestPickPrefersH264WithoutHEVC(t *testing.T) {
 	}
 }
 
-// A native player on a screen without Dolby Vision (ticket #157): profile 5 (no HDR10 base) is avoided when another
+// A native player on a screen without Dolby Vision: profile 5 (no HDR10 base) is avoided when another
 // version exists, profiles 7 and 8 stay allowed, and a Dolby Vision screen keeps the best version.
 func TestNoDolbyVisionScreen(t *testing.T) {
 	dv5 := sourceView{ID: 1, Resolution: "4K", HDR: "Dolby Vision", dvProfile: 5}
@@ -187,7 +187,7 @@ func TestNoDolbyVisionScreen(t *testing.T) {
 	if i := noDV.pick([]sourceView{dv5}); i != 0 {
 		t.Fatalf("only version: picked %d", i)
 	}
-	// Named Dolby Vision, profile unknown, but the stream signals PQ (La Liste de Schindler, 7 December 2026): it has an
+	// Named Dolby Vision, profile unknown, but the stream signals PQ (La Liste de Schindler): it has an
 	// HDR10 base, the 4K is kept instead of falling back to the 1080p SDR version.
 	pq := sourceView{ID: 5, Resolution: "4K", HDR: "Dolby Vision", pqBase: true}
 	sdr := sourceView{ID: 6, Resolution: "1080p"}

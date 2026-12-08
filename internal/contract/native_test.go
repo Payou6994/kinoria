@@ -9,8 +9,8 @@ import (
 )
 
 // The page hands playback to the native players as JSON (web Player.tsx, LivePlayer.tsx), and they answer with a
-// result (NativeResult in web/src/device.ts). Nothing checked these fields across the three languages (audit of
-// 3 December 2026, ticket #161): a renamed key silently broke the resume point or the next episode.
+// result (NativeResult in web/src/device.ts). Nothing checked these fields across the three languages:
+// a renamed key silently broke the resume point or the next episode.
 
 // iosIgnores: fields the iOS player does not use on purpose.
 var iosIgnores = map[string]bool{
@@ -67,7 +67,7 @@ func pageFields(t *testing.T, path string) []string {
 }
 
 func TestNativePlayerContract(t *testing.T) {
-	// Each player is split into several files (ticket #161): its whole source is read.
+	// Each player is split into several files: its whole source is read.
 	kotlin := readAll(t, "tv/app/src/main/java/app/kinoria/tv/*.kt")
 	swift := readAll(t, "ios/Kinoria/*.swift")
 	keys := regexp.MustCompile(`case ([^\n]+(?:\n\s+[^\n]+)?)\n\s+}`).FindStringSubmatch(swift[strings.Index(swift, "enum CodingKeys"):])
@@ -109,7 +109,7 @@ func TestNativePlayerContract(t *testing.T) {
 		}
 	}
 
-	// Native features (ticket #238): every name an app announces is one the page knows, and every name the page knows
+	// Native features: every name an app announces is one the page knows, and every name the page knows
 	// is announced by at least one app.
 	listed := func(src, marker, close string) []string {
 		i := strings.Index(src, marker)

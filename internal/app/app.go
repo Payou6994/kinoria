@@ -34,7 +34,7 @@ type Settings struct {
 	MaxStreams        int      // maximum simultaneous playbacks; 0: the Xtream account's limit
 	VersionRules      string   // "pattern=LABEL" rules, one per line, applied to categories and names
 	GuideURL          string   // external XMLTV program guide; empty: the provider's
-	PrimaryPosition   int      // preference order of source #1 among the sources (ticket #28)
+	PrimaryPosition   int      // preference order of source #1 among the sources
 }
 
 // DefaultVersionRules are the labels added to versions when the administrator has not defined any.
@@ -366,7 +366,7 @@ func (a *App) TestTMDB(ctx context.Context, key string) error {
 }
 
 // guarded runs a background task and logs a panic instead of stopping the server: a panic on unexpected provider or
-// TMDb data, repeated at each start (enrichment wakes at startup), crash-looped the container (audit of 3 December 2026).
+// TMDb data, repeated at each start (enrichment wakes at startup), crash-looped the container.
 func guarded(name string, fn func()) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -468,7 +468,7 @@ func (a *App) enrichLoop(ctx context.Context) {
 		if tm := a.TMDB(); tm != nil {
 			a.enriching.Store(true)
 			tm.Enrich(ctx, a.st)
-			// Age ratings of details enriched before they were supported (kids profiles, ticket #22).
+			// Age ratings of details enriched before they were supported (kids profiles).
 			tm.RefreshCerts(ctx, a.st)
 			a.enriching.Store(false)
 		}

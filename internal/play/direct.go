@@ -116,7 +116,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	out := tapWriter(t, pos, w)
 	if end < 0 {
 		// Unknown size: a clean end of the body cannot be told from a cut, but a broken connection can (read
-		// error): resumed from the byte reached, as below (ticket #156).
+		// error): resumed from the byte reached, as below.
 		// Only from a whole-file answer: the start of a partial one of unknown size is not reliable.
 		pos = 0
 		for tries := 0; ; tries++ {

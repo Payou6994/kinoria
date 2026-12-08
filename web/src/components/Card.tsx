@@ -19,7 +19,7 @@ const HOVER_DELAY = 450;
 const TILE_SIZES = "(max-width: 600px) 48vw, (max-width: 1099px) 25vw, 17vw";
 
 /**
- * Tile visual: backdrop (or poster), logo or title, "New" badge. The backdrop comes in two sizes (ticket #158): small
+ * Tile visual: backdrop (or poster), logo or title, "New" badge. The backdrop comes in two sizes: small
  * tiles and 1x screens take the 300 px image instead of the 780 px one. sizes: width of the visual on screen.
  */
 export function CardArt({ title, sizes = TILE_SIZES }: { title: Title; sizes?: string }) {
@@ -69,7 +69,7 @@ function CardQuality({ quality }: { quality?: string[] }) {
 }
 
 /**
- * order: number in a saga (ticket #235), shown on the tile; current: the film whose page shows the row (ivory frame).
+ * order: number in a saga, shown on the tile; current: the film whose page shows the row (ivory frame).
  */
 export function Card({
   title,

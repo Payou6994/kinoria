@@ -15,7 +15,7 @@ import (
 	"kinoria/internal/xtream"
 )
 
-// Multiple providers (ticket #28). Source #1 is the account from the server settings; the additional
+// Multiple providers. Source #1 is the account from the server settings; the additional
 // sources (#2, 3…) are in store.ExtraSource. Stream keys carry their source (store.EncodeKey).
 
 // extraState: loaded additional sources and their clients.

@@ -18,7 +18,7 @@ import (
 	"kinoria/internal/store"
 )
 
-// Xtream Codes output (ticket #230): Kinoria answers like an Xtream Codes server, so that third-party players
+// Xtream Codes output: Kinoria answers like an Xtream Codes server, so that third-party players
 // (Infuse, TiviMate, the players of LG and Samsung TVs…) use its catalogue and channels with its accounts, connection
 // sharing and limits. They sign in with the account's username and a profile's app password (store/apppasswords.go);
 // playback goes through Kinoria's own streams, in their « original file » mode (direct=1).

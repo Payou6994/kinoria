@@ -117,7 +117,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
   // The device plays a lower version than the best one (listed first): say so, rather than look like a downgrade
-  // (ticket #250).
+  //.
   const lowerChoice =
     !sourceId && choice && sources && sources[0].id !== choice.id
       ? t("Cet appareil ne lit pas la version {best} : {chosen} est choisie.", { best: sources[0].label, chosen: choice.label })
@@ -241,7 +241,7 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   );
 }
 
-/** « Toute la saga » (ticket #235): the films of the movie's saga in release order, numbered, this one framed; the
+/** « Toute la saga »: the films of the movie's saga in release order, numbered, this one framed; the
  * row's title opens the saga's page. Nothing for a film outside a saga, or alone in it in the catalogue. */
 function SagaRow({ title }: { title: Title }) {
   const [saga, setSaga] = useState<Collection | null>(null);

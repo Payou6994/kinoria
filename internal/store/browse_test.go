@@ -101,7 +101,7 @@ func TestRefreshQualityAndFilter(t *testing.T) {
 	if err != nil || len(q) != 3 || q[0] != (Count{"4k", 1}) {
 		t.Fatalf("qualities: %+v %v", q, err)
 	}
-	// A title that lost its qualities is cleared by the next full refresh (only it is rewritten, ticket #158).
+	// A title that lost its qualities is cleared by the next full refresh (only it is rewritten).
 	if err := st.SetTech(ctx, 1, "sd"); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestProviderPosterIsRelayed(t *testing.T) {
 	}
 }
 
-// Search ignoring case and accents (ticket #74).
+// Search ignoring case and accents.
 func TestSearchIgnoresCaseAndAccents(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
@@ -173,7 +173,7 @@ func TestSearchIgnoresCaseAndAccents(t *testing.T) {
 	}
 }
 
-// The trigram index (ticket #158) follows titles: renamed, removed, and the person pages through it too.
+// The trigram index follows titles: renamed, removed, and the person pages through it too.
 func TestSearchIndexFollowsTitles(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "t.db"))
@@ -233,7 +233,7 @@ func TestSearchIndexFollowsTitles(t *testing.T) {
 	}
 }
 
-// A saga's films come in release order, once each (ticket #235); a movie read without a collection leaves the queue.
+// A saga's films come in release order, once each; a movie read without a collection leaves the queue.
 func TestCollectionTitles(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(filepath.Join(t.TempDir(), "t.db"))

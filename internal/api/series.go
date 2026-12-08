@@ -170,7 +170,7 @@ func (s *Server) tmdbEpisodes(ctx context.Context, t *store.Title, eps []source.
 	if _, done := tmdbTried.LoadOrStore(t.ID, true); done && bareEpisodes(eps) {
 		return false
 	}
-	// Seasons asked of TMDb together, four at a time (ticket #158: one after the other, a long series made the first
+	// Seasons asked of TMDb together, four at a time (one after the other, a long series made the first
 	// opening of its page wait for every season in turn). At most 40 seasons.
 	seasons := map[int]map[int]tmdb.SeasonEpisode{}
 	var wanted []int
@@ -347,7 +347,7 @@ func episodeMode(ep *source.Episode) play.Mode {
 	return play.Remux
 }
 
-// episodePlan picks the playback mode of an episode in the browser, like plan for a movie (ticket #157): Dolby
+// episodePlan picks the playback mode of an episode in the browser, like plan for a movie: Dolby
 // audio the browser cannot play (?ac3=0) is converted, HEVC video it cannot decode (?hevc=0) is transcoded when the
 // server has hardware for it. The details come from the episode list (ep.Tech); unknown details keep the container's mode.
 func (s *Server) episodePlan(r *http.Request, ep *source.Episode) (play.Mode, error) {
@@ -396,7 +396,7 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	// Quality of the episode played, from the details attached to the episode list.
 	if ep.Tech != nil {
 		out["resolution"], out["hdr"] = resolution(ep.Tech.Width, ep.Tech.Height), ep.Tech.HDR
-		out["frameRate"] = fps(ep.Tech.FrameRate) // display rate matching in the native players (ticket #157)
+		out["frameRate"] = fps(ep.Tech.FrameRate) // display rate matching in the native players
 	}
 	// Opening and end credits of this file, when known (intro.go): « Passer le générique » and the next episode card.
 	if m, err := s.st.EpisodeMarkers(r.Context(), ep.UUID); err == nil {

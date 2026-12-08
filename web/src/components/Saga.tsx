@@ -9,7 +9,7 @@ import { Card } from "./Card";
 import { EmptyState, LoadError } from "./EmptyState";
 
 /**
- * Page of a movie saga (ticket #235, mockup « Sagas »): name in capitals, number of films and years, overview,
+ * Page of a movie saga (mockup « Sagas »): name in capitals, number of films and years, overview,
  * « Reprendre » on the first film not watched yet (« Commencer » on the first when none is watched), then every
  * film of the saga in the catalogue, numbered in release order.
  */

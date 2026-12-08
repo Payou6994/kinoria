@@ -123,7 +123,7 @@ func TestResilientCloseStops(t *testing.T) {
 }
 
 // A channel that answers then closes at once is not reopened forever: the give-up deadline runs from the first cut
-// until the stream really flows again (audit of 3 December 2026).
+// until the stream really flows again.
 func TestResilientGivesUpOnFlappingChannel(t *testing.T) {
 	fastBackoff(t)
 	var opens atomic.Int32
