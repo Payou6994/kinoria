@@ -15,7 +15,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	_ "time/tzdata" // provider timezones for archive addresses, whatever the system has
 
 	"kinoria/internal/source"
 )
@@ -40,6 +42,9 @@ type Client struct {
 	api       *http.Client
 	stream    *http.Client
 	gate      *gate
+
+	tzMu sync.Mutex
+	tz   *time.Location // the provider's timezone (server_info), for archive addresses
 }
 
 func New(c Config) *Client {
@@ -822,4 +827,28 @@ func sortEpisodes(eps []Episode) {
 		}
 		return eps[i].ID < eps[j].ID
 	})
+}
+
+// location returns the provider's timezone (server_info.timezone), read once; the server's own otherwise. Archive
+// addresses give the start in that timezone.
+func (c *Client) location(ctx context.Context) *time.Location {
+	c.tzMu.Lock()
+	defer c.tzMu.Unlock()
+	if c.tz != nil {
+		return c.tz
+	}
+	loc := time.Local
+	if acc, err := c.Account(ctx); err == nil && acc.ServerTimezone != "" {
+		if l, err := time.LoadLocation(acc.ServerTimezone); err == nil {
+			loc = l
+		}
+	}
+	c.tz = loc
+	return loc
+}
+
+// TimeshiftURL is the address of a channel's archive (catch-up): minutes from start, in the provider's timezone.
+func (c *Client) TimeshiftURL(ctx context.Context, id int64, start time.Time, minutes int) string {
+	return fmt.Sprintf("%s/timeshift/%s/%s/%d/%s/%d.ts", c.base, url.PathEscape(c.user), url.PathEscape(c.pass), max(minutes, 1),
+		start.In(c.location(ctx)).Format("2006-01-02:15-04"), id)
 }

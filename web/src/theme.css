@@ -1143,3 +1143,10 @@ p.error::before, span.error::before, small.error::before {
 .projection b { color: var(--fg); font-weight: 800; }
 .quality-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1.1rem; }
 .version-note { margin: -0.4rem 0 0.9rem; font-size: 0.85rem; }
+/* Replay (ticket #228, mockup « Lecteur Kinoria · Replay »): « Revoir » outlined, never red, without the live dot;
+   past programmes of an archived channel stay ivory in the guide, marked ↺. */
+.live-player .live-badge.replay { padding: 0.15rem 0.55rem; box-shadow: inset 0 0 0 1px var(--fg); }
+.live-player .live-badge.replay::before { content: none; }
+.guide-prog.past.replay { opacity: 1; color: var(--fg); }
+.guide-prog.replay .guide-prog-title::before { content: "↺ "; color: var(--muted); }
+.live-replay { white-space: nowrap; }

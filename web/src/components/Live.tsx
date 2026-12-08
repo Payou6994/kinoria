@@ -168,9 +168,10 @@ export function LivePage() {
         ? favChannels
         : (groups.find((g) => g.name === selected)?.channels ?? []);
 
-  const play = (id: number) => {
+  // replay: start of a past programme to replay from the channel's archive (guide, ticket #228).
+  const play = (id: number, replay?: number) => {
     setCurrent(selected); // when coming back from the player, the same category (and the same view) stays displayed
-    navigate(livePath(id, selected));
+    navigate(livePath(id, selected, replay));
   };
 
   return (

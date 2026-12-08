@@ -153,6 +153,10 @@ func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("identifiant de flux Xtream invalide")
 	}
+	if s.ref.Kind == "timeshift" {
+		// Archived programme: its own address each time (start and length are part of it).
+		return s.c.openURL(ctx, s.c.TimeshiftURL(ctx, id, s.ref.Start, s.ref.Minutes), rng)
+	}
 	s.mu.Lock()
 	final := s.final
 	s.mu.Unlock()

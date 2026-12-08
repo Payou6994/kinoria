@@ -18,7 +18,7 @@ function slotStart(t = Date.now() / 1000) {
   return Math.floor(t / STEP) * STEP;
 }
 
-export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; onPlay: (id: number) => void }) {
+export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; onPlay: (id: number, replay?: number) => void }) {
   const [from, setFrom] = useState(slotStart);
   const [rows, setRows] = useState<ScheduleRow[] | null>(null);
   const [focus, setFocus] = useState<Focused | null>(null);
@@ -43,7 +43,7 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
   // Memoized lines: selecting a programme (focus) only redraws the banner, not the ~1,000 channels.
   const playRef = useRef(onPlay);
   playRef.current = onPlay;
-  const play = useCallback((id: number) => playRef.current(id), []);
+  const play = useCallback((id: number, replay?: number) => playRef.current(id, replay), []);
 
   const ticks = useMemo(() => Array.from({ length: (HOURS * 3600) / STEP }, (_, i) => from + i * STEP), [from]);
   const pct = (t: number) => ((Math.min(Math.max(t, from), to) - from) / (to - from)) * 100;
@@ -101,6 +101,9 @@ export function LiveGuide({ list, pid, onPlay }: { list: string; pid: number; on
   );
 }
 
+/** How far back the archive goes (the server's replayWindow). */
+const REPLAY_WINDOW = 7 * 24 * 3600;
+
 type Focused = { channel: string; p: Programme };
 
 /** One channel's line: redrawn only if its programmes, the period or the time change. */
@@ -116,7 +119,7 @@ const GuideRow = memo(function GuideRow({
   from: number;
   to: number;
   now: number;
-  onPlay: (id: number) => void;
+  onPlay: (id: number, replay?: number) => void;
   onFocusProgramme: (f: Focused) => void;
 }) {
   const pct = (t: number) => ((Math.min(Math.max(t, from), to) - from) / (to - from)) * 100;
@@ -137,14 +140,16 @@ const GuideRow = memo(function GuideRow({
         {row.programmes.map((p) => {
           const start = Date.parse(p.start) / 1000;
           const stop = Date.parse(p.stop) / 1000;
+          // A past programme of a channel whose provider keeps the archive: replayed from its start (ticket #228).
+          const replay = !!row.archive && stop <= now && start + REPLAY_WINDOW > now; // i18n-ignore: comparison, not text
           const live = start <= now && stop > now;
           return (
             <button
               key={p.start}
-              className={`guide-prog${live ? " live" : ""}${stop <= now ? " past" : ""}`}
+              className={`guide-prog${live ? " live" : ""}${stop <= now ? " past" : ""}${replay ? " replay" : ""}`}
               style={{ left: `${pct(start)}%`, width: `${pct(stop) - pct(start)}%` }}
               data-nav-item
-              onClick={() => onPlay(row.id)}
+              onClick={() => onPlay(row.id, replay ? start : undefined)}
               onFocus={() => onFocusProgramme({ channel: row.name, p })}
               onMouseEnter={() => onFocusProgramme({ channel: row.name, p })}
               title={`${clock(p.start)} – ${clock(p.stop)} · ${p.title}`}
