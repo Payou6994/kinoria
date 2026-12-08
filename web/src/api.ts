@@ -499,7 +499,9 @@ export const api = {
       },
       signal,
     ),
-  channelGuide: (id: number, signal?: AbortSignal) => get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, {}, signal),
+  /** at (Unix seconds): the programme airing then, for a programme replayed from the archive (ticket #228). */
+  channelGuide: (id: number, signal?: AbortSignal, at?: number) =>
+    get<{ now?: Programme; next?: Programme }>(`/api/live/${id}/guide`, { at: at ? String(at) : undefined }, signal),
   channelFavorites: (pid: number) => get<number[]>(`/api/profiles/${pid}/channels/favorites`),
   setChannelFavorite: (pid: number, id: number, fav: boolean) =>
     send(fav ? "PUT" : "DELETE", `/api/profiles/${pid}/channels/favorites/${id}`),

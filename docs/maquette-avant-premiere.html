@@ -348,6 +348,11 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .kp-prog small{font:600 1.6cqw var(--ft);color:rgba(245,242,233,.75);font-variant-numeric:tabular-nums}
 .kp-keys{display:flex;flex-direction:column;align-items:flex-end;gap:.6cqw;font:600 1.4cqw var(--ft);color:rgba(245,242,233,.7);white-space:nowrap}
 .kp-keys kbd{font-size:1.3cqw;padding:.1cqw .7cqw;background:rgba(28,28,32,.9)}
+/* Replay (ticket #228) : action dans le bandeau, étiquette « Revoir » (jamais rouge), émissions passées rejouables */
+.kp-act{display:inline-flex;align-items:center;gap:.8cqw;height:3.6cqw;padding:0 1.6cqw;box-shadow:inset 0 0 0 2px var(--fg);font:800 1.3cqw var(--ft);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.kp-act.on-focus{background:var(--fg);color:var(--bg);outline:3px solid var(--focus);outline-offset:3px}
+.replay-tag{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;box-shadow:inset 0 0 0 1px var(--fg);font:800 .66rem var(--ft);letter-spacing:.12em;text-transform:uppercase;color:var(--fg)}
+.g-p.rp{color:var(--fg)}.g-p.rp::before{content:"↺ ";color:var(--mu)}
 /* Commandes par support */
 .kp-tab-wrap{overflow-x:auto;border:1px solid var(--line)}
 .kp-tab{border-collapse:collapse;width:100%;min-width:680px;font-size:.86rem}
@@ -634,6 +639,30 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    </figure>
 
    <figure class="kp-fig">
+    <div class="kp lv" role="img" aria-label="Direct sur la TV, chaîne archivée : reprendre au début">
+     <div class="kp-top"><span class="sp"></span><div class="qs"><span class="q q4k">FHD</span></div><span class="onair">En direct</span></div>
+     <div class="kp-live">
+      <span class="kp-logo">F2</span>
+      <div class="kp-prog"><em>2 · France 2 FHD</em><strong>13 h 15 le samedi</strong><div class="kp-track"><i style="width:64%"></i></div><small>12:05 – 13:00 · À suivre : Journal 13h, 13:00</small></div>
+      <span class="kp-act on-focus">↺ Reprendre au début</span>
+     </div>
+    </div>
+    <figcaption><b>Direct · chaîne archivée</b>Quand le fournisseur garde l'archive de la chaîne, le bandeau propose « Reprendre au début » : l'émission en cours repart de son début, par la même connexion. Rien de plus sur une chaîne sans archive.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
+    <div class="kp lv" role="img" aria-label="Replay sur la TV : émission revue depuis l'archive">
+     <div class="kp-top"><span class="sp"></span><div class="qs"><span class="q q4k">FHD</span></div><span class="replay-tag">Revoir</span></div>
+     <div class="kp-live">
+      <span class="kp-logo">F2</span>
+      <div class="kp-prog"><em>2 · France 2 FHD · archive</em><strong>13 h 15 le samedi</strong><div class="kp-track"><i style="width:18%"></i></div><small>12:15 / 13:00 · ← → 1 min</small></div>
+      <span class="kp-act">Revenir au direct</span>
+     </div>
+    </div>
+    <figcaption><b>Replay</b>Une émission revue depuis l'archive : étiquette « Revoir » au lieu du point « En direct », la barre suit la position dans l'émission ; ← / → avancent ou reculent d'une minute (l'archive se découpe à la minute). « Revenir au direct » rejoint la chaîne.</figcaption>
+   </figure>
+
+   <figure class="kp-fig">
     <div class="kp ep phl" role="img" aria-label="Lecteur sur un téléphone en paysage">
      <div class="kp-top"><span class="kp-b"><svg><use href="#i-left"/></svg></span><div class="kp-t"><strong>Hélios</strong><span>S01E03 · La Forge</span></div><span class="kp-b"><svg><use href="#i-pip"/></svg></span><span class="kp-b"><svg><use href="#i-airplay"/></svg></span></div>
      <div class="kp-mid"><span class="kp-b big"><svg><use href="#i-back"/></svg></span><span class="kp-b big main"><svg><use href="#i-pause"/></svg></span><span class="kp-b big"><svg><use href="#i-fwd"/></svg></span></div>
@@ -893,11 +922,11 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    <div class="guide">
     <div class="g-ticks"><span></span><span>11:30</span><span>12:00</span><span>12:30</span><span>13:00</span><span>13:30</span></div>
     <div class="g-row"><div class="g-ch"><i>TF1</i>2 TF1 FHD</div><div class="g-line"><span class="g-p past" style="--w:2">Les Feux de l'amour<small>10:55</small></span><span class="g-p live" style="--w:3">Les douze coups de midi<small>11:50</small></span><span class="g-p" style="--w:2">JT 13h<small>13:00</small></span><span class="g-p" style="--w:2">Météo<small>13:55</small></span><span class="g-now"></span></div></div>
-    <div class="g-row"><div class="g-ch"><i>F2</i>4 France 2 FHD</div><div class="g-line"><span class="g-p past" style="--w:3">Tout le monde veut prendre sa place<small>11:10</small></span><span class="g-p live" style="--w:2">13 h 15 le samedi<small>12:05</small></span><span class="g-p" style="--w:4">Journal 13h<small>13:00</small></span><span class="g-now"></span></div></div>
+    <div class="g-row"><div class="g-ch"><i>F2</i>4 France 2 FHD</div><div class="g-line"><span class="g-p past rp" style="--w:3">Tout le monde veut prendre sa place<small>11:10</small></span><span class="g-p live" style="--w:2">13 h 15 le samedi<small>12:05</small></span><span class="g-p" style="--w:4">Journal 13h<small>13:00</small></span><span class="g-now"></span></div></div>
     <div class="g-row"><div class="g-ch"><i>6T</i>11 6ter</div><div class="g-line"><span class="g-p" style="--w:9;color:var(--mu)">Pas de programme</span></div></div>
    </div>
   </div>
-  <p class="note">Catégories du fournisseur en puces (préfixe commun retiré), la choisie en bloc ivoire avec son nombre de chaînes. Guide : bandeau horaire fixe, l'émission en cours sur fond gris avec un filet ivoire, la ligne « maintenant » en vermillon ; une émission sélectionnée montre son résumé, OK lance la chaîne. Dans chaque catégorie, les chaînes que le profil regarde le plus passent en tête (au moins une minute regardée sur les trois derniers mois), dans l'ordre du fournisseur ensuite.</p>
+  <p class="note">Catégories du fournisseur en puces (préfixe commun retiré), la choisie en bloc ivoire avec son nombre de chaînes. Guide : bandeau horaire fixe, l'émission en cours sur fond gris avec un filet ivoire, la ligne « maintenant » en vermillon ; une émission sélectionnée montre son résumé, OK lance la chaîne. Dans chaque catégorie, les chaînes que le profil regarde le plus passent en tête (au moins une minute regardée sur les trois derniers mois), dans l'ordre du fournisseur ensuite. Sur une chaîne dont le fournisseur garde l'archive (France 2 ici), les émissions passées portent ↺ et restent en ivoire : OK les lance depuis leur début (ticket #228).</p>
  </section>
 
  <section aria-labelledby="t-admin">

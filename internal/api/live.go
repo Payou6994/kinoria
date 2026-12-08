@@ -119,6 +119,10 @@ func (s *Server) channelGuide(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{}
 	at := time.Now()
+	// ?at=<unix>: the programme airing then and the next one (a programme replayed from the archive, ticket #228).
+	if v, err := strconv.ParseInt(r.URL.Query().Get("at"), 10, 64); err == nil && v > 0 && time.Since(time.Unix(v, 0)) < replayWindow {
+		at = time.Unix(v, 0)
+	}
 	progs, err := s.st.ChannelNowNext(r.Context(), store.GuideKey(c), at)
 	if err != nil {
 		fail(w, err)
@@ -501,7 +505,7 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) {
 		if p == nil {
 			p = []store.Programme{}
 		}
-		rows = append(rows, scheduleRow{channelView: channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != ""}, Programmes: p})
+		rows = append(rows, scheduleRow{channelView: channelView{ID: c.Key, Num: c.Num, Name: c.Name, Logo: c.Logo != "", Archive: c.Archive}, Programmes: p})
 	}
 	writeJSON(w, map[string]any{"from": from.Unix(), "to": to.Unix(), "channels": rows})
 }

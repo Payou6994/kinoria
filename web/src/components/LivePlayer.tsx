@@ -17,7 +17,12 @@ import { currentLang, t } from "../i18n";
 const ZAP_DELAY = 700;
 const BANNER_TIME = 5000;
 
-export function LivePlayer({ id, list, onExit }: { id: number; list: string; onExit: () => void }) {
+/** Seconds the arrows move a replayed programme: the provider's archive is cut by the minute. */
+const REPLAY_STEP = 60;
+
+const iso = (unix: number) => new Date(unix * 1000).toISOString();
+
+export function LivePlayer({ id, list, replay: replayStart = 0, onExit }: { id: number; list: string; replay?: number; onExit: () => void }) {
   const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const favorites = useChannelFavorites();
   const [shownId, setShownId] = useState(id); // channel shown in the banner (follows zapping immediately)
@@ -30,6 +35,9 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   const zapTimer = useRef<number>(undefined);
   const bannerTimer = useRef<number>(undefined);
   const favButton = useRef<HTMLButtonElement>(null);
+  // Replay (ticket #228): a programme of the channel played from the provider's archive, from « from » (Unix seconds).
+  const [replay, setReplay] = useState<{ start: number; from: number } | null>(replayStart ? { start: replayStart, from: replayStart } : null);
+  const [position, setPosition] = useState(0); // seconds played since « from »
 
   useEffect(() => {
     const ac = new AbortController();
@@ -66,11 +74,11 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     const ac = new AbortController();
     setGuide({});
     api
-      .channelGuide(shownId, ac.signal)
+      .channelGuide(shownId, ac.signal, replay && shownId === playingId ? replay.start : undefined)
       .then((g) => setGuide({ ...g, channel: shownId }))
       .catch(() => {});
     return () => ac.abort();
-  }, [shownId, tick]);
+  }, [shownId, tick, replay?.start, playingId]);
 
   const showBanner = useCallback(() => {
     setBanner(true);
@@ -91,6 +99,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
       const i = channels.findIndex((c) => c.id === shownId);
       const next = channels[(i + step + channels.length) % channels.length];
       setShownId(next.id);
+      setReplay(null); // another channel: its live broadcast
       showBanner();
       window.clearTimeout(zapTimer.current);
       zapTimer.current = window.setTimeout(() => {
@@ -105,7 +114,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   // Kinoria TV, Android and iOS apps: the channel is played by the native player, as is (original 5.1 audio,
   // deinterlacing by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
   const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
-  const nativeFor = useRef(0);
+  const nativeFor = useRef("");
   const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
   nativeDone.current = (r) => {
     if (r.zap && channels.length > 1) {
@@ -135,12 +144,15 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   }, [native]);
   const playingChannel = channels.find((c) => c.id === playingId);
   useEffect(() => {
-    if (!native || !playingChannel || nativeFor.current === playingId) return;
-    nativeFor.current = playingId;
+    const what = `${playingId}:${replay?.from ?? 0}`;
+    if (!native || !playingChannel || nativeFor.current === what) return;
+    nativeFor.current = what;
     setError(undefined);
     native.play(
       JSON.stringify({
-        url: `${location.origin}/api/live/${playingId}/stream?direct=1`,
+        url: replay
+          ? `${location.origin}/api/live/${playingId}/replay?start=${replay.start}&from=${replay.from}&direct=1`
+          : `${location.origin}/api/live/${playingId}/stream?direct=1`,
         title: playingChannel.name,
         subtitle: guide.channel === playingId ? (guide.now?.title ?? "") : "",
         live: true,
@@ -151,12 +163,17 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         guideUrl: `${location.origin}/api/live/${playingId}/guide`,
       }),
     );
-  }, [native, playingChannel, playingId, guide.now?.title]);
+  }, [native, playingChannel, playingId, guide.now?.title, replay]);
 
   // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
   // keep its request open for a while, and with it the provider connection).
   // hevc=0: an HEVC channel is converted by the server's GPU, like interlaced or MPEG-2 channels.
-  const src = native ? undefined : `/api/live/${playingId}/stream${browserPlaysHEVC() ? "" : "?hevc=0"}`;
+  const hevc = browserPlaysHEVC() ? "" : "hevc=0";
+  const src = native
+    ? undefined
+    : replay
+      ? `/api/live/${playingId}/replay?start=${replay.start}&from=${replay.from}${hevc ? `&${hevc}` : ""}`
+      : `/api/live/${playingId}/stream${hevc ? `?${hevc}` : ""}`;
   // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
   const hls = useHLS(src, needsHLS());
   useEffect(() => {
@@ -169,6 +186,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
   useEffect(() => {
     setWaiting(true);
     setError(undefined);
+    setPosition(0);
     const v = video.current;
     if (!v || !playable) return;
     v.src = playable;
@@ -204,6 +222,20 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     setError(t("Cette chaîne ne peut pas être lue ici (format de diffusion non pris en charge par ce lecteur)."));
   }, [src]);
 
+  // Programme being replayed: its start and end (guide read at its start), and where playback is in it.
+  const progStart = guide.now ? Date.parse(guide.now.start) / 1000 : 0;
+  const progStop = guide.now ? Date.parse(guide.now.stop) / 1000 : 0;
+  const at = replay ? replay.from + position : 0;
+  const seek = useCallback(
+    (delta: number) => {
+      if (!replay || !progStop) return;
+      const from = Math.round(Math.min(Math.max(replay.from + position + delta, replay.start), progStop - REPLAY_STEP));
+      setReplay({ start: replay.start, from });
+      showBanner();
+    },
+    [replay, position, progStop, showBanner],
+  );
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -231,6 +263,12 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
           showBanner();
           window.setTimeout(() => favButton.current?.focus(), 0);
           break;
+        case "ArrowLeft":
+        case "ArrowRight":
+          if (!replay || onButton) break;
+          e.preventDefault();
+          seek(e.key === "ArrowRight" ? REPLAY_STEP : -REPLAY_STEP);
+          break;
         case "k":
           e.preventDefault();
           if (video.current?.paused) void video.current.play();
@@ -245,7 +283,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [zap, showBanner, onExit]);
+  }, [zap, showBanner, onExit, replay, seek]);
 
   const fav = shown ? favorites.has(shown.id) : false;
 
@@ -259,11 +297,15 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
           setWaiting(false);
           setBlocked(false);
         }}
-        onTimeUpdate={() => setWaiting(false)} // "waiting" is not always followed by "playing"
+        onTimeUpdate={() => {
+          setWaiting(false); // "waiting" is not always followed by "playing"
+          if (replay && video.current) setPosition(video.current.currentTime);
+        }}
         onWaiting={() => setWaiting(true)}
         onError={() => video.current?.getAttribute("src") && void onError()}
-        // A live stream doesn't end: an end of stream is a cut (playback stopped, failure), explain it.
-        onEnded={() => video.current?.getAttribute("src") && void onError()}
+        // A live stream doesn't end: an end of stream is a cut (playback stopped, failure), explain it. A replayed
+        // programme ends: back to the channel's live broadcast.
+        onEnded={() => (replay ? setReplay(null) : video.current?.getAttribute("src") && void onError())}
       />
       {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {blocked && !error && (
@@ -288,7 +330,7 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
         <button className="player-btn" onClick={onExit} aria-label={t("Retour aux chaînes")}>
           <Icon name="left" size={28} />
         </button>
-        <span className="live-badge">{t("EN DIRECT")}</span>
+        <span className={`live-badge${replay ? " replay" : ""}`}>{replay ? t("REVOIR") : t("EN DIRECT")}</span>
       </div>
       {shown && (
         <div className="live-banner" role="status" aria-live="polite">
@@ -305,21 +347,55 @@ export function LivePlayer({ id, list, onExit }: { id: number; list: string; onE
               <span className="channel-now-bar live-now-bar">
                 <span
                   style={{
-                    width: `${Math.round(elapsed(Date.parse(guide.now.start) / 1000, Date.parse(guide.now.stop) / 1000) * 100)}%`,
+                    width: `${Math.round((replay && progStop > progStart ? Math.min(1, Math.max(0, (at - progStart) / (progStop - progStart))) : elapsed(progStart, progStop)) * 100)}%`,
                   }}
                 />
               </span>
             )}
             {(guide.now || guide.next) && (
               <span className="live-banner-times">
-                {guide.now ? `${clock(guide.now.start)} – ${clock(guide.now.stop)}` : ""}
-                {guide.now && guide.next ? " · " : ""}
-                {guide.next ? t("À suivre : {title}, {time}", { title: guide.next.title, time: clock(guide.next.start) }) : ""}
+                {replay && guide.now ? (
+                  `${clock(iso(at))} / ${clock(guide.now.stop)} · ${t("← → 1 min")}`
+                ) : (
+                  <>
+                    {guide.now ? `${clock(guide.now.start)} – ${clock(guide.now.stop)}` : ""}
+                    {guide.now && guide.next ? " · " : ""}
+                    {guide.next ? t("À suivre : {title}, {time}", { title: guide.next.title, time: clock(guide.next.start) }) : ""}
+                  </>
+                )}
               </span>
             )}
             {guide.now?.description && <span className="live-now-desc">{guide.now.description}</span>}
             {!guide.now && <span className="muted live-banner-hint">{t("↑ ↓ chaîne précédente / suivante")}</span>}
           </span>
+          {replay ? (
+            <button
+              className="btn btn-more live-replay"
+              onClick={(e) => {
+                e.stopPropagation();
+                setReplay(null);
+                showBanner();
+              }}
+            >
+              {t("Revenir au direct")}
+            </button>
+          ) : (
+            shown.archive &&
+            guide.now &&
+            guide.channel === shown.id &&
+            shown.id === playingId && (
+              <button
+                className="btn btn-more live-replay"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReplay({ start: progStart, from: progStart });
+                  showBanner();
+                }}
+              >
+                {t("↺ Reprendre au début")}
+              </button>
+            )
+          )}
           <button
             ref={favButton}
             className={`btn btn-more live-fav${fav ? " active" : ""}`}

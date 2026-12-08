@@ -146,4 +146,8 @@ export const browse: Record<string, string> = {
   "Résultats pour « {q} »": "Results for “{q}”",
   "10 bits": "10-bit",
   "Cet appareil ne lit pas la version {best} : {chosen} est choisie.": "This device can't play the {best} version: {chosen} is chosen.",
+  "REVOIR": "REPLAY",
+  "← → 1 min": "← → 1 min",
+  "Revenir au direct": "Back to live",
+  "↺ Reprendre au début": "↺ Start over",
 };
