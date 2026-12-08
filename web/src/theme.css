@@ -128,6 +128,8 @@ main > .rows:first-child, .subheader + .rows { padding-top: 100px; }
   border-radius: 0; background: #121214;
 }
 .card img, .preview-media img { width: 100%; height: 100%; object-fit: cover; }
+/* Title logos on cards keep their shape: the rule above stretched then cropped them (« LES ÉVADI », ticket #248). */
+.card .card-logo { width: auto; height: auto; object-fit: contain; }
 img.is-poster { object-position: center 25%; filter: saturate(1.05); }
 .card-title {
   position: absolute; inset: auto 0 0; padding: 1.6em 0.6em 0.45em; text-align: left;
@@ -262,8 +264,10 @@ img.fade.loaded { opacity: 1; }
 /* ---------- Trailers ---------- */
 .trailer { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 1s ease; pointer-events: none; }
 .trailer.visible { opacity: 1; }
-.trailer iframe { position: absolute; top: 50%; left: 50%; width: 100%; height: 100%; border: 0; transform: translate(-50%, -50%) scale(1.35); }
-.hero .trailer iframe { width: 100vw; height: 56.25vw; min-height: 100%; min-width: 177.78vh; }
+/* The 16:9 video covers its box whatever the box's shape (container units): no side bars on a title page; slightly
+   enlarged so that YouTube's title and logo stay out of frame (ticket #248). */
+.trailer { container-type: size; }
+.trailer iframe { position: absolute; top: 50%; left: 50%; width: max(100cqw, 177.78cqh); height: max(100cqh, 56.25cqw); border: 0; transform: translate(-50%, -50%) scale(1.2); }
 
 /* ---------- Title page: people ---------- */
 .title-facts { margin-top: 1.4rem; font-size: 0.95rem; line-height: 1.5; text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.7); }
@@ -796,6 +800,10 @@ body { font-family: var(--ui); }
 .tv .card, .tv .card:hover { box-shadow: none; transition: none; }
 .tv .card:focus-visible { box-shadow: none; outline: 3px solid var(--accent); transition: transform 0.12s; }
 .tv .card-logo, .tv .title-logo { filter: none; }
+/* TV: the hero's title logo and text stay below the header (ticket #248). */
+.tv .hero-info { bottom: 24%; }
+.tv .hero .title-logo { max-height: 8vw; }
+.tv .title-hero .title-logo { max-height: 10vw; }
 .tv img.is-poster { filter: none; }
 .tv .btn-more { backdrop-filter: none; background: rgba(28, 28, 32, 0.92); }
 .tv img.fade { transition: none; }

@@ -5,6 +5,9 @@ import { t } from "../i18n";
  * Looping YouTube trailer, without controls, via youtube-nocookie to limit tracking.
  * Starts after `delay` ms, fades in once loaded, and stops after `maxMs`.
  */
+/** Seconds skipped at the start of a trailer: studio and distributor idents. */
+const TRAILER_START = 8;
+
 export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
   id: string;
   delay: number;
@@ -49,6 +52,8 @@ export function Trailer({ id, delay, muted = true, maxMs = 120_000, onEnd }: {
     loop: "1",
     playlist: id,
     playsinline: "1",
+    // Past the studio idents of the first seconds (ticket #248).
+    start: String(TRAILER_START),
     rel: "0",
     iv_load_policy: "3",
     disablekb: "1",
