@@ -1863,6 +1863,34 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/apps/tv:
+    get:
+      tags: [Catalog]
+      operationId: tvAppUpdate
+      summary: Version of the TV app this server carries
+      description: The Kinoria TV app embedded in the image (served at /kinoria-tv.apk); an older app offers to update itself (ticket #239).
+      responses:
+        "200":
+          description: The embedded app's version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, code, size]
+                properties:
+                  version:
+                    type: string
+                  code:
+                    type: integer
+                    description: Android version code; higher than the app's own means an update.
+                  size:
+                    type: integer
+                    description: APK size in bytes.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/collections/{id}:
     get:
       tags: [Catalog]

@@ -39,6 +39,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.media3.common.MimeTypes
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 /**
  * Kinoria for Android: the Kinoria server interface full screen, driven by the remote control on a TV set,
@@ -361,7 +362,12 @@ class MainActivity : Activity() {
 
     /** Called by the page (JavaScript thread): opens the native player. */
     /** Native features of this app (Bridge.features, ticket #238); keep in step with NATIVE_FEATURES in device.ts. */
-    private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits")
+    private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update")
+
+    /** Tells the page how the update goes (window.kinoriaUpdate({progress} | {installing} | {permission} | {error})). */
+    private fun updateState(state: JSONObject) {
+        runOnUiThread { web?.evaluateJavascript("window.kinoriaUpdate && window.kinoriaUpdate(${state})", null) }
+    }
 
     /** YouTube apps of TV sets (Fire TV, Android TV), in order of preference. */
     private val YOUTUBE_APPS = listOf("com.amazon.firetv.youtube", "com.google.android.youtube.tv", "com.google.android.youtube")
@@ -393,6 +399,67 @@ class MainActivity : Activity() {
             if (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in types) return false
             return MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.any { info ->
                 !info.isEncoder && info.supportedTypes.any { it.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true) }
+            }
+        }
+
+        /**
+         * Update offered by the server (ticket #239): downloads the APK from the Kinoria page's own server (the address
+         * must be the page's: scheme, host, port), then opens the system installer. The first time, Android asks to
+         * allow Kinoria to install apps: the page is told, and the user tries again once it is allowed.
+         */
+        @JavascriptInterface
+        fun installUpdate(url: String) {
+            runOnUiThread {
+                val page = web?.url?.let { Uri.parse(it) } ?: return@runOnUiThread
+                val u = Uri.parse(url)
+                if (u.scheme != page.scheme || u.host != page.host || u.port != page.port) return@runOnUiThread
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                    updateState(JSONObject(mapOf("permission" to true)))
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    } catch (_: Exception) {
+                        // Fire OS without this screen: the page explains where to allow it
+                    }
+                    return@runOnUiThread
+                }
+                val cookie = CookieManager.getInstance().getCookie(url)
+                thread {
+                    try {
+                        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                        if (cookie != null) conn.setRequestProperty("Cookie", cookie)
+                        conn.connectTimeout = 15_000
+                        conn.readTimeout = 30_000
+                        if (conn.responseCode != 200) throw java.io.IOException("HTTP ${conn.responseCode}")
+                        val total = conn.contentLengthLong
+                        val out = ApkProvider.file(cacheDir)
+                        var done = 0L
+                        var shown = -1
+                        conn.inputStream.use { input ->
+                            out.outputStream().use { o ->
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    o.write(buf, 0, n)
+                                    done += n
+                                    val pct = if (total > 0) (done * 100 / total).toInt() else -1
+                                    if (pct != shown) {
+                                        shown = pct
+                                        updateState(JSONObject(mapOf("progress" to pct)))
+                                    }
+                                }
+                            }
+                        }
+                        conn.disconnect()
+                        runOnUiThread {
+                            updateState(JSONObject(mapOf("installing" to true)))
+                            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.uri, "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    } catch (e: Exception) {
+                        updateState(JSONObject(mapOf("error" to (e.message ?: e.javaClass.simpleName))))
+                    }
+                }
             }
         }
 

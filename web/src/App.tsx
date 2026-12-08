@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { admin, api, type Title, type User } from "./api";
 import { AccountPage, InvitePage, LoginPage, SetupPage } from "./components/Auth";
 import { PreviewContext, type PreviewApi } from "./components/Card";
+import AppUpdate from "./components/AppUpdate";
 import { TitlePage } from "./components/Details";
 import { SagaPage } from "./components/Saga";
 import { LoadError } from "./components/EmptyState";
@@ -16,6 +17,7 @@ import { livePagePath } from "./paths";
 import { navigate, useLocation } from "./router";
 import { refreshSession, useSession } from "./session";
 import { t } from "./i18n";
+import { androidApp, tvApp } from "./device";
 
 // Heavy pages, loaded on demand: administration, the first-run wizard and the players don't
 // weigh on the home page (lighter initial script, especially for the TV).
@@ -225,6 +227,7 @@ function Shell({ user }: { user: User }) {
         <Suspense fallback={<Loading />}>{page}</Suspense>
       </main>
       {preview && <Preview key={preview.title.id} state={preview} onClose={closePreview} />}
+      {(tvApp || androidApp) && <AppUpdate />}
     </PreviewContext.Provider>
   );
 }

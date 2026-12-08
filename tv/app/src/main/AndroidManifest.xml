@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Updates offered by the user's Kinoria server (ticket #239): the system asks once to allow it. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- A single app: TV set (remote control, no touchscreen), phone and tablet (touch). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -33,6 +35,12 @@
         android:supportsRtl="false"
         android:theme="@style/Theme.Kinoria"
         android:usesCleartextTraffic="true">
+
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="app.kinoria.tv.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <activity
             android:name=".MainActivity"

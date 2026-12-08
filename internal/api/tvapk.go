@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -47,4 +49,36 @@ func tvAppInfo() map[string]any {
 		return nil
 	}
 	return map[string]any{"size": fi.Size(), "built": fi.ModTime().UTC().Format(time.RFC3339)}
+}
+
+// tvAppVersion: version of the embedded TV app, written next to it when the image is built (kinoria-tv.json, read
+// from the APK's manifest). ok is false without an app or without that file (older images, development).
+func tvAppVersion() (version string, code int64, size int64, ok bool) {
+	path, fi := tvAPK()
+	if path == "" {
+		return "", 0, 0, false
+	}
+	b, err := os.ReadFile(strings.TrimSuffix(path, ".apk") + ".json") // #nosec G304 -- next to a fixed path (tvAPKPaths)
+	if err != nil {
+		return "", 0, 0, false
+	}
+	var v struct {
+		Version string `json:"version"`
+		Code    int64  `json:"code"`
+	}
+	if json.Unmarshal(b, &v) != nil || v.Code <= 0 {
+		return "", 0, 0, false
+	}
+	return v.Version, v.Code, fi.Size(), true
+}
+
+// tvAppUpdate: GET /api/apps/tv — version of the TV app this server carries (ticket #239): an older app offers to
+// update itself from /kinoria-tv.apk. 404 when the server carries none, or does not know its version.
+func (s *Server) tvAppUpdate(w http.ResponseWriter, r *http.Request) {
+	version, code, size, ok := tvAppVersion()
+	if !ok {
+		http.Error(w, "Cette installation de Kinoria ne contient pas l'application TV.", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, map[string]any{"version": version, "code": code, "size": size})
 }

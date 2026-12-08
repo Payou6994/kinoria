@@ -95,9 +95,10 @@ export function appVersion(): string | undefined {
  * - player: plays the original file natively; dolbyVision: answers whether its screen shows Dolby Vision;
  * - trailer: opens trailers in the TV's YouTube app; nextEpisode: « Épisode suivant » button in its player;
  * - speed: playback speed; livePanel: audio and subtitles panel on live TV;
- * - credits: « Passer le générique » and the next episode card (introStart, introEnd, creditsStart).
+ * - credits: « Passer le générique » and the next episode card (introStart, introEnd, creditsStart);
+ * - update: installs a newer APK served by this server (installUpdate, ticket #239).
  */
-export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits"] as const;
+export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update"] as const;
 export type NativeFeature = (typeof NATIVE_FEATURES)[number];
 
 /** The application's version, build number and features; apps from before 1.3.0 announce nothing (empty list). */
@@ -115,6 +116,21 @@ export function nativeApp(): { version?: string; code?: number; features: Set<st
 
 /** The application has this native feature (always false in a browser and in apps from before 1.3.0). */
 export const nativeHas = (feature: NativeFeature) => nativeApp().features.has(feature);
+
+/** State of an update download, sent by the app to window.kinoriaUpdate (ticket #239). */
+export interface UpdateState {
+  progress?: number;
+  installing?: boolean;
+  permission?: boolean;
+  error?: string;
+}
+
+/** Asks the Android app to download and install the APK at url (same server as the page). */
+export function installUpdate(url: string) {
+  const w = window as unknown as { KinoriaTV?: { installUpdate?: (u: string) => void }; KinoriaApp?: { installUpdate?: (u: string) => void } };
+  const b = tvApp ? w.KinoriaTV : androidApp ? w.KinoriaApp : undefined;
+  b?.installUpdate?.call(b, url);
+}
 
 /** What the native player returns when it closes. */
 export interface NativeResult {

@@ -1129,6 +1129,12 @@ p.error::before, span.error::before, small.error::before {
 .saga-films { padding-top: 1.5rem; }
 /* With a quality badge in the corner, the saga number sits under it (mockup « Sagas »). */
 .card-quality ~ .card-order { top: 2.1rem; }
+/* « Mise à jour disponible » of the Android app (ticket #239, mockup « TV · mise à jour »): setup card over the page. */
+.app-update { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1.5rem var(--gutter); background: rgba(0, 0, 0, 0.82); }
+.app-update .update-what { margin: 0; color: var(--fg); }
+.app-update .muted { margin: 0; }
+.app-update .state { margin: 0; flex-wrap: nowrap; }
+.state .spin { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--fg); animation: spin 0.9s linear infinite; }
 /* « Applications tierces » of « Mon compte » (ticket #230): what to type in a third-party player. */
 .app-access { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.4rem 1.2rem; margin: 0 0 1rem; }
 .app-access dt { color: var(--muted); font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; align-self: center; }

@@ -960,6 +960,24 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     </div>
     <span class="tag">TV · erreur</span>
    </div>
+   <div class="tvframe" aria-label="Application TV : mise à jour disponible">
+    <div class="setup-box">
+     <span class="brand">kinoria</span>
+     <span class="lab">Mise à jour disponible</span>
+     <p class="help" style="color:var(--fg)">Kinoria TV 1.3.0 est prête sur votre serveur (vous avez la 1.2.0).</p>
+     <p class="help">La première fois, la TV demande d'autoriser Kinoria à installer des applications.</p>
+     <div class="btns"><span class="btn btn-play on-focus">Mettre à jour</span><span class="btn btn-more">Plus tard</span></div>
+    </div>
+    <span class="tag">TV · mise à jour</span>
+   </div>
+   <div class="tvframe" aria-label="Application TV : téléchargement de la mise à jour">
+    <div class="setup-box">
+     <span class="brand">kinoria</span>
+     <span class="lab">Mise à jour disponible</span>
+     <div class="state wait" role="status"><span class="spin" aria-hidden="true"></span>Téléchargement depuis votre serveur… 45 %</div>
+    </div>
+    <span class="tag">TV · téléchargement</span>
+   </div>
    <div class="phone setup-phone" aria-label="Application iPhone : écran de réglage">
     <div class="setup-box">
      <span class="brand">kinoria</span>
@@ -981,7 +999,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <span class="tag">Android</span>
    </div>
   </div>
-  <p class="note">Même écran sur la TV, l'iPhone et Android (une seule application Android : interface TV sur un téléviseur, tactile sur un téléphone ou une tablette) : marque « kinoria. », rubrique en capitales, champ carré bordé d'ivoire (blanc quand il est sélectionné), bouton vermillon, aide en texte atténué. Pendant la connexion, un indicateur ivoire ; en cas d'échec, l'erreur rose avec son icône et deux actions. Plus de geste caché : « Changer de serveur » est dans le menu du compte de l'application.</p>
+  <p class="note">Même écran sur la TV, l'iPhone et Android (une seule application Android : interface TV sur un téléviseur, tactile sur un téléphone ou une tablette) : marque « kinoria. », rubrique en capitales, champ carré bordé d'ivoire (blanc quand il est sélectionné), bouton vermillon, aide en texte atténué. Pendant la connexion, un indicateur ivoire ; en cas d'échec, l'erreur rose avec son icône et deux actions. Plus de geste caché : « Changer de serveur » est dans le menu du compte de l'application. Sur la TV et Android, quand le serveur a une version plus récente de l'application, la carte « Mise à jour disponible » l'annonce au démarrage : « Mettre à jour » la télécharge depuis votre serveur et ouvre l'installateur du système, « Plus tard » la masque jusqu'à la version suivante (ticket #239).</p>
  </section>
 
  <section aria-labelledby="t-menu">
