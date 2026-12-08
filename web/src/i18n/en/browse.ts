@@ -151,4 +151,6 @@ export const browse: Record<string, string> = {
   "Revenir au direct": "Back to live",
   "↺ Reprendre au début": "↺ Start over",
   "« {title} », là où vous l'aviez laissée ({time})": "“{title}”, where you left it ({time})",
+  "En pause à {time}": "Paused at {time}",
+  "Reprendre la lecture": "Resume playback",
 };

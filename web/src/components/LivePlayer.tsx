@@ -52,6 +52,10 @@ export function LivePlayer({
     replayStart ? { start: replayStart, from: Math.max(replayStart, replayFrom) } : null,
   );
   const [position, setPosition] = useState(0); // seconds played since « from »
+  // Live TV paused on an archived channel (ticket #229): the stream stops (its connection freed) and resumes from
+  // the archive at the paused minute; start: the programme airing then.
+  const [paused, setPaused] = useState<{ at: number; start: number } | null>(null);
+  const [still, setStill] = useState<string>(); // last picture before the pause, kept on screen
 
   useEffect(() => {
     const ac = new AbortController();
@@ -114,6 +118,7 @@ export function LivePlayer({
       const next = channels[(i + step + channels.length) % channels.length];
       setShownId(next.id);
       setReplay(null); // another channel: its live broadcast
+      setPaused(null);
       showBanner();
       window.clearTimeout(zapTimer.current);
       zapTimer.current = window.setTimeout(() => {
@@ -183,9 +188,10 @@ export function LivePlayer({
   // keep its request open for a while, and with it the provider connection).
   // hevc=0: an HEVC channel is converted by the server's GPU, like interlaced or MPEG-2 channels.
   const hevc = browserPlaysHEVC() ? "" : "hevc=0";
-  const src = native
-    ? undefined
-    : replay
+  const src =
+    native || paused
+      ? undefined
+      : replay
       ? `/api/live/${playingId}/replay?start=${replay.start}&from=${replay.from}${hevc ? `&${hevc}` : ""}`
       : `/api/live/${playingId}/stream${hevc ? `?${hevc}` : ""}`;
   // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
@@ -240,6 +246,36 @@ export function LivePlayer({
   const progStart = guide.now ? Date.parse(guide.now.start) / 1000 : 0;
   const progStop = guide.now ? Date.parse(guide.now.stop) / 1000 : 0;
   const at = replay ? replay.from + position : 0;
+  // Pause and rewind of a live archived channel (ticket #229): no disk buffer, the provider's archive.
+  const archived = !replay && !!shown?.archive && shown.id === playingId && !!guide.now && guide.channel === shown.id;
+  const pauseLive = useCallback(() => {
+    if (paused) {
+      setReplay({ start: paused.start, from: paused.at });
+      setPaused(null);
+    } else if (archived) {
+      // The picture stays on screen while the stream is closed (same-origin video: the canvas can read it).
+      const v = video.current;
+      if (v && v.videoWidth) {
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext("2d")?.drawImage(v, 0, 0);
+        try {
+          setStill(c.toDataURL("image/jpeg", 0.85));
+        } catch {
+          setStill(undefined);
+        }
+      }
+      setPaused({ at: Math.floor(Date.now() / 1000), start: progStart });
+    }
+    showBanner();
+  }, [paused, archived, progStart, showBanner]);
+  const rewindLive = useCallback(() => {
+    if (!archived) return;
+    setReplay({ start: progStart, from: Math.max(progStart, Math.floor(Date.now() / 1000) - REPLAY_STEP) });
+    showBanner();
+  }, [archived, progStart, showBanner]);
+
   const seek = useCallback(
     (delta: number) => {
       if (!replay || !progStop) return;
@@ -279,12 +315,21 @@ export function LivePlayer({
           break;
         case "ArrowLeft":
         case "ArrowRight":
-          if (!replay || onButton) break;
-          e.preventDefault();
-          seek(e.key === "ArrowRight" ? REPLAY_STEP : -REPLAY_STEP);
+          if (onButton) break;
+          if (replay) {
+            e.preventDefault();
+            seek(e.key === "ArrowRight" ? REPLAY_STEP : -REPLAY_STEP);
+          } else if (e.key === "ArrowLeft" && archived) {
+            e.preventDefault();
+            rewindLive();
+          }
           break;
         case "k":
           e.preventDefault();
+          if (paused || archived) {
+            pauseLive();
+            break;
+          }
           if (video.current?.paused) void video.current.play();
           else video.current?.pause();
           showBanner();
@@ -297,7 +342,7 @@ export function LivePlayer({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [zap, showBanner, onExit, replay, seek]);
+  }, [zap, showBanner, onExit, replay, seek, paused, archived, pauseLive, rewindLive]);
 
   const fav = shown ? favorites.has(shown.id) : false;
 
@@ -305,6 +350,7 @@ export function LivePlayer({
     <div className={`player live-player${banner ? "" : " hide-ui"}`} data-nav-seek onMouseMove={showBanner} onClick={showBanner}>
       <video
         ref={video}
+        poster={paused ? still : undefined}
         autoPlay
         playsInline
         onPlaying={() => {
@@ -321,7 +367,12 @@ export function LivePlayer({
         // programme ends: back to the channel's live broadcast.
         onEnded={() => (replay ? setReplay(null) : video.current?.getAttribute("src") && void onError())}
       />
-      {waiting && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
+      {waiting && !error && !blocked && !paused && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
+      {paused && !error && (
+        <button className="player-start" onClick={pauseLive} aria-label={t("Reprendre la lecture")}>
+          <Icon name="play" size={44} />
+        </button>
+      )}
       {blocked && !error && (
         <button className="player-start" onClick={() => void video.current?.play()} aria-label={t("Lancer la lecture")}>
           <Icon name="play" size={44} />
@@ -368,7 +419,9 @@ export function LivePlayer({
             )}
             {(guide.now || guide.next) && (
               <span className="live-banner-times">
-                {replay && guide.now ? (
+                {paused ? (
+                  t("En pause à {time}", { time: clock(paused.at) })
+                ) : replay && guide.now ? (
                   `${clock(iso(at))} / ${clock(guide.now.stop)} · ${t("← → 1 min")}`
                 ) : (
                   <>
