@@ -78,9 +78,8 @@ img { display: block; }
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .hero-actions { display: flex; gap: 0.8rem; }
-.hero-side { position: absolute; right: 0; bottom: 34%; display: flex; align-items: center; gap: 0.8rem; z-index: 2; }
-.title-hero .hero-side { bottom: 20%; padding-right: var(--gutter); }
-.hero-rating { padding: 0.45rem 3.5vw 0.45rem 0.9rem; background: rgba(18, 18, 20, 0.6); border-left: 3px solid var(--fg); font-size: 1.05rem; }
+.hero-side { position: absolute; right: var(--gutter); bottom: 34%; display: flex; align-items: center; gap: 0.8rem; z-index: 2; }
+.title-hero .hero-side { bottom: 20%; }
 .round.sound { width: 42px; height: 42px; }
 
 .btn {
@@ -211,7 +210,6 @@ img.is-poster { object-position: center 25%; filter: saturate(1.05); }
   .brand { font-size: 1.15rem; }
   .hero { height: 70vh; }
   .hero-info { width: auto; right: var(--gutter); bottom: 18%; }
-  .hero-rating { display: none; }
   .rows.over-hero { margin-top: -6vh; }
   .row-body { padding: 0; }
   .row-track { overflow-x: auto; scroll-snap-type: x mandatory; padding: 0 var(--gutter); transform: none !important; scrollbar-width: none; }
@@ -373,7 +371,6 @@ body { font-family: var(--ui); }
 .row-arrow { background: rgba(7, 7, 8, 0.55); }
 .row-arrow:hover { background: rgba(7, 7, 8, 0.85); color: var(--fg); }
 
-.hero-rating { border-left-color: var(--fg); background: rgba(18, 18, 20, 0.7); border-radius: 0; }
 .top-rank { -webkit-text-stroke-color: rgba(245, 242, 233, 0.4); font-family: var(--ui); font-weight: 900; font-stretch: 80%; }
 .card-new, .new-badge { background: var(--accent); }
 .skeleton, .skeleton-title { background-image: linear-gradient(90deg, #121214 0%, #1c1c20 50%, #121214 100%); }
@@ -1153,3 +1150,9 @@ p.error::before, span.error::before, small.error::before {
 .search-head .page-title { margin: 0; }
 .search-section { margin-bottom: 2.5rem; }
 .search-section .row-head { margin: 0 0 1rem; }
+/* High fidelity in the heroes (ticket #250, mockup « Accueil »): the projection strip of the version played and the
+   title's quality chips. */
+.projection { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0 0 0.9rem; padding-left: 0.65rem; border-left: 3px solid var(--accent); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+.projection b { color: var(--fg); font-weight: 800; }
+.quality-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1.1rem; }
+.version-note { margin: -0.4rem 0 0.9rem; font-size: 0.85rem; }

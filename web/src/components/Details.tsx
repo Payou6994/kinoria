@@ -14,7 +14,7 @@ import { TitleArt, useHeroTrailer } from "./Hero";
 import { SourcePicker, useSources } from "./Sources";
 import { Row } from "./Row";
 import { Card } from "./Card";
-import { AudioBadge, hdrClass, TechBadges, TechButton, useTech } from "./TechInfo";
+import { AudioBadge, hdrClass, Projection, TechBadges, TechButton, useTech } from "./TechInfo";
 import { nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
 import { formatRating, t } from "../i18n";
@@ -116,6 +116,12 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
   const [sourceId, setSourceId] = useState<number>();
   const [trailerError, setTrailerError] = useState(false);
   const choice = sources && sources.length > 1 ? (sources.find((s) => s.id === sourceId) ?? sources.find((s) => s.default)) : undefined;
+  // The device plays a lower version than the best one (listed first): say so, rather than look like a downgrade
+  // (ticket #250).
+  const lowerChoice =
+    !sourceId && choice && sources && sources[0].id !== choice.id
+      ? t("Cet appareil ne lit pas la version {best} : {chosen} est choisie.", { best: sources[0].label, chosen: choice.label })
+      : "";
   // Info for the chosen version; without a choice, the one the device plays by default.
   const tech = useTech(title.id, !series, sourceId ? `source=${sourceId}` : nativePlayer() ? nativeBest() : [capsParam(), hevcParam()].filter(Boolean).join("&"));
 
@@ -142,6 +148,8 @@ function TitleView({ title, similar }: { title: Title; similar: Title[] }) {
               <TechBadges tech={tech} />
             )}
           </p>
+          {!series && <Projection tech={tech} minutes={title.duration ? Math.round(title.duration / 60) : undefined} />}
+          {lowerChoice && <p className="version-note muted">{lowerChoice}</p>}
           <p className="title-synopsis">{title.description || t("Pas de résumé disponible.")}</p>
           {trailerError && <p className="error" role="alert">{t("Aucune application ne sait ouvrir la bande-annonce sur cet appareil (YouTube absent).")}</p>}
           <div className="hero-actions">
