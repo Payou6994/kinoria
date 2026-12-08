@@ -28,18 +28,20 @@ const historyMerge = 2 * time.Minute
 
 // HistoryEntry is a finished playback.
 type HistoryEntry struct {
-	ID        int64  `json:"id"`
-	Key       string `json:"-"`
-	UserID    int64  `json:"userId,omitempty"`
-	Username  string `json:"user"`
-	Kind      string `json:"kind"`
-	TitleID   int64  `json:"titleId,omitempty"`
-	Name      string `json:"name"`
-	Detail    string `json:"detail,omitempty"`
-	Device    string `json:"device,omitempty"`
-	StartedAt int64  `json:"startedAt"`
-	EndedAt   int64  `json:"endedAt"`
-	Seconds   int64  `json:"seconds"`
+	ID       int64  `json:"id"`
+	Key      string `json:"-"`
+	UserID   int64  `json:"userId,omitempty"`
+	Username string `json:"user"`
+	Kind     string `json:"kind"`
+	TitleID  int64  `json:"titleId,omitempty"`
+	Name     string `json:"name"`
+	Detail   string `json:"detail,omitempty"`
+	Device   string `json:"device,omitempty"`
+	// ProfileID: profile that watched (0 before profiles were recorded); orders the channels by use.
+	ProfileID int64 `json:"-"`
+	StartedAt int64 `json:"startedAt"`
+	EndedAt   int64 `json:"endedAt"`
+	Seconds   int64 `json:"seconds"`
 }
 
 // AddHistory records a finished playback, or extends the previous one if it is its resume.
@@ -57,9 +59,9 @@ func (s *Store) AddHistory(ctx context.Context, e HistoryEntry) error {
 	if n, _ := r.RowsAffected(); n > 0 {
 		return nil
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO history (play_key, user_id, username, kind, title_id, name, detail, device, started_at, ended_at, seconds)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.Key, e.UserID, e.Username, e.Kind, e.TitleID, e.Name, e.Detail, e.Device, e.StartedAt, e.EndedAt, secs)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO history (play_key, user_id, username, kind, title_id, name, detail, device, started_at, ended_at, seconds, profile_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Key, e.UserID, e.Username, e.Kind, e.TitleID, e.Name, e.Detail, e.Device, e.StartedAt, e.EndedAt, secs, e.ProfileID)
 	return err
 }
 
@@ -116,6 +118,30 @@ func (s *Store) TopWatched(ctx context.Context, since time.Time, limit int) ([]T
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// channelUseWindow: how far back the watched time counts when ordering the channels.
+const channelUseWindow = 90 * 24 * time.Hour
+
+// ChannelUse returns the seconds each channel was watched by a profile over the last months; rows from before
+// profiles were recorded count for the account's profiles.
+func (s *Store) ChannelUse(ctx context.Context, userID, profileID int64) (map[int64]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT title_id, sum(seconds) FROM history
+		WHERE kind = 'live' AND ended_at >= ? AND (profile_id = ? OR (profile_id = 0 AND user_id = ?))
+		GROUP BY title_id HAVING sum(seconds) >= 60`, time.Now().Add(-channelUseWindow).Unix(), profileID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var key, secs int64
+		if err := rows.Scan(&key, &secs); err != nil {
+			return nil, err
+		}
+		out[key] = secs
 	}
 	return out, rows.Err()
 }

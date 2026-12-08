@@ -136,7 +136,7 @@ func (s *Server) track(w http.ResponseWriter, r *http.Request, key, what string,
 	name := "quelqu'un"
 	if u := currentUser(r); u != nil {
 		name = u.Username
-		h.UserID = u.ID
+		h.UserID, h.ProfileID = u.ID, u.Profile
 	}
 	h.Key, h.Username = key, name
 	h.Device = deviceName(r.UserAgent())
