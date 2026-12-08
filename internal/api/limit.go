@@ -299,7 +299,12 @@ const liveWait = 4 * time.Second
 // liveLease reserves the connection of a channel broadcast. The key is the channel's, not the viewer's: everyone
 // watching it shares the same connection (see play.Hub).
 func (s *Server) liveLease(r *http.Request, channel int64, label string) (func(), error) {
-	key := fmt.Sprintf("0:live:%d", channel)
+	return s.channelLease(r, fmt.Sprintf("0:live:%d", channel), channel, label)
+}
+
+// channelLease reserves a provider connection under key for a stream of this channel (its broadcast, or a programme
+// replayed from its archive).
+func (s *Server) channelLease(r *http.Request, key string, channel int64, label string) (func(), error) {
 	name, uid := "quelqu'un", int64(0)
 	if u := currentUser(r); u != nil {
 		name, uid = u.Username, u.ID

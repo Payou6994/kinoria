@@ -265,16 +265,20 @@ func (c *Client) entry(ctx context.Context, key int64) (Entry, error) {
 }
 
 type stream struct {
-	c   *Client
-	key int64
+	c         *Client
+	key       int64
+	timeshift bool // replay asked: an M3U playlist has no archive
 }
 
 func (c *Client) Stream(ref source.Ref) source.Stream {
 	k, _ := strconv.ParseInt(ref.ID, 10, 64)
-	return stream{c, k}
+	return stream{c, k, ref.Kind == "timeshift"}
 }
 
 func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, error) {
+	if s.timeshift {
+		return nil, source.Unavailable{Msg: "pas d'archive pour les chaînes d'une liste M3U"}
+	}
 	e, err := s.c.entry(ctx, s.key)
 	if err != nil {
 		return nil, err

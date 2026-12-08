@@ -2439,6 +2439,32 @@ paths:
         "502":
           $ref: "#/components/responses/BadGateway"
 
+  /api/live/{id}/replay:
+    get:
+      tags: [Live TV]
+      operationId: replayStream
+      summary: Replay a programme from the provider's archive
+      description: >-
+        A programme of a channel whose provider keeps the archive, from its start or from a minute of it, through one
+        provider connection. Played like the channel: MPEG-TS as is with direct=1 (native players), converted for
+        browsers (hls=1 for Safari).
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: start, in: query, required: true, description: Unix time of the programme's start (guide)., schema: {type: integer, format: int64}}
+        - {name: from, in: query, description: Unix time to play from within the programme (cut to the minute)., schema: {type: integer, format: int64}}
+        - {name: direct, in: query, schema: {type: string, enum: ["1"]}}
+      responses:
+        "200":
+          description: Video stream.
+        "400":
+          description: Start outside the archive window.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown channel, no archive, or programme not in the guide.
+        "409":
+          description: No provider connection free.
+
   /api/live/{id}/stream:
     get:
       tags: [Live TV]

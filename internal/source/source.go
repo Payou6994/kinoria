@@ -102,10 +102,14 @@ type Item struct {
 
 // Ref designates what is played: a movie or an episode, and optionally a specific version.
 type Ref struct {
-	Kind      string // "movie", "episode" or "live"
+	Kind      string // "movie", "episode", "live" or "timeshift"
 	ID        string // stream id at the source
 	Version   string // forced version (stream_id); empty: the source chooses
 	Container string // file extension (Xtream sources: part of the address)
+	// Start, Minutes: a programme replayed from the provider's archive (Kind "timeshift", ID = the channel): where
+	// it starts and how many minutes to send.
+	Start   time.Time
+	Minutes int
 }
 
 // Version is a publication of a movie at the provider (category "4K DOLBY VISION", "DRAME"…).
