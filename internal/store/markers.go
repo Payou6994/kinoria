@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"time"
 )
 
@@ -116,18 +115,28 @@ func (s *Store) EpisodeMarkers(ctx context.Context, uuid string) (Markers, error
 // episode itself), then the audio heard while it played (the end credits' music alone may start after the
 // episode's own credits).
 func (s *Store) SetEpisodeMarkers(ctx context.Context, uuid string, m Markers) error {
-	const rank = `CASE %s WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END`
-	newRank, oldRank := fmt.Sprintf(rank, "excluded.source"), fmt.Sprintf(rank, "episode_markers.source")
-	wins := func(field string) string {
-		return fmt.Sprintf("excluded.%s >= 0 AND (episode_markers.%s < 0 OR %s >= %s)", field, field, newRank, oldRank)
-	}
+	// ?6: the new marker's rank (markersRank); the stored one's is computed the same way in SQL.
 	_, err := s.db.ExecContext(ctx, `INSERT INTO episode_markers (stream_uuid, intro_start, intro_end, credits_start, source)
-VALUES (?, ?, ?, ?, ?)
+VALUES (?1, ?2, ?3, ?4, ?5)
 ON CONFLICT (stream_uuid) DO UPDATE SET
-	intro_start = CASE WHEN `+wins("intro_start")+` THEN excluded.intro_start ELSE episode_markers.intro_start END,
-	intro_end = CASE WHEN `+wins("intro_start")+` THEN excluded.intro_end ELSE episode_markers.intro_end END,
-	credits_start = CASE WHEN `+wins("credits_start")+` THEN excluded.credits_start ELSE episode_markers.credits_start END,
-	source = CASE WHEN `+newRank+` >= `+oldRank+` THEN excluded.source ELSE episode_markers.source END`,
-		uuid, m.IntroStart, m.IntroEnd, m.CreditsStart, m.Source)
+	intro_start = CASE WHEN excluded.intro_start >= 0 AND (episode_markers.intro_start < 0 OR
+		?6 >= CASE episode_markers.source WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END) THEN excluded.intro_start ELSE episode_markers.intro_start END,
+	intro_end = CASE WHEN excluded.intro_start >= 0 AND (episode_markers.intro_start < 0 OR
+		?6 >= CASE episode_markers.source WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END) THEN excluded.intro_end ELSE episode_markers.intro_end END,
+	credits_start = CASE WHEN excluded.credits_start >= 0 AND (episode_markers.credits_start < 0 OR
+		?6 >= CASE episode_markers.source WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END) THEN excluded.credits_start ELSE episode_markers.credits_start END,
+	source = CASE WHEN ?6 >= CASE episode_markers.source WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END THEN excluded.source ELSE episode_markers.source END`,
+		uuid, m.IntroStart, m.IntroEnd, m.CreditsStart, m.Source, markersRank(m.Source))
 	return err
+}
+
+// markersRank: how sure a marker's source is (see SetEpisodeMarkers).
+func markersRank(source string) int {
+	switch source {
+	case "chapters", MarkersLearned:
+		return 2
+	case "audio":
+		return 1
+	}
+	return 0
 }
