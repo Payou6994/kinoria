@@ -52,7 +52,7 @@ func run() error {
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(st, a, dist),
+		Handler:           api.Start(ctx, st, a, dist),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Idle connections closed; no global write timeout: a movie stream lasts for hours.
 		IdleTimeout: 2 * time.Minute,

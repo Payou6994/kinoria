@@ -39,6 +39,7 @@ type Server struct {
 	activity activity     // ongoing playbacks (dashboard), stoppable by the administrator
 	hls      hlsManager   // HLS sessions (Safari, iOS app)
 	tokens   playTokens   // playback tokens of the iOS native player
+	learning learning     // credits learned ahead (credits_learn.go), stopped by any playback
 
 	mu          sync.Mutex
 	cache       map[string]cached
@@ -62,7 +63,21 @@ const (
 	cacheTTL = 10 * time.Minute
 )
 
+// Start builds the server's handler and starts its background work until ctx ends: credits learned ahead
+// (credits_learn.go).
+func Start(ctx context.Context, st *store.Store, a *app.App, web fs.FS) http.Handler {
+	h, s := build(st, a, web)
+	go s.learnLoop(ctx)
+	return h
+}
+
+// New builds the server's handler, without background work (tests).
 func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
+	h, _ := build(st, a, web)
+	return h
+}
+
+func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
 	s.play.OnFile = s.fileSeen    // technical details corrected from the converted file
 	play.OnAudio = s.episodeHeard // opening and end credits found in the episodes' audio (intro.go)
@@ -177,7 +192,7 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 	mux.HandleFunc("GET /images/{user}/{pass}/{rest...}", s.xtreamImages)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
 	mux.Handle("/", spa(web))
-	return securityHeaders(versioned(compress(translated(s.withAuth(mux)))))
+	return securityHeaders(versioned(compress(translated(s.withAuth(mux))))), s
 }
 
 type row struct {

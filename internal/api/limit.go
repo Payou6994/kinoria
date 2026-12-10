@@ -256,6 +256,7 @@ func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (relea
 		uid, name = u.ID, u.Username
 	}
 	key := fmt.Sprintf("%d:%d:%s", uid, sid, what)
+	s.learning.yield() // a playback always comes before learning credits ahead
 	if msg := s.userLimit(r, key); msg != "" {
 		return nil, msg, false
 	}
@@ -309,6 +310,7 @@ func (s *Server) channelLease(r *http.Request, key string, channel int64, label 
 	if u := currentUser(r); u != nil {
 		name, uid = u.Username, u.ID
 	}
+	s.learning.yield() // a playback always comes before learning credits ahead
 	if msg := s.userLimit(r, key); msg != "" {
 		return nil, errLiveRefused{msg}
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -40,8 +41,12 @@ type HeardEpisode struct {
 // Markers of an episode's file, in seconds; negative: unknown.
 type Markers struct {
 	IntroStart, IntroEnd, CreditsStart float64
-	Source                             string // "chapters" or "audio"
+	Source                             string // "chapters", MarkersLearned or "audio"
 }
+
+// MarkersLearned: markers learned ahead, before the episode was watched, from its own file (chapters that follow the
+// series' structure, or its audio and picture matched with the season's).
+const MarkersLearned = "learned"
 
 // NoMarkers: nothing known.
 var NoMarkers = Markers{IntroStart: -1, IntroEnd: -1, CreditsStart: -1}
@@ -106,16 +111,23 @@ func (s *Store) EpisodeMarkers(ctx context.Context, uuid string) (Markers, error
 	return m, err
 }
 
-// SetEpisodeMarkers records the markers found; a negative value leaves the stored one as is. Markers read from the
-// file's chapters are never replaced by markers found in the audio.
+// SetEpisodeMarkers records the markers found; a negative value leaves the stored one as is. A marker only replaces
+// one from a source at least as sure: the file's chapters and what was learned ahead (audio and picture of the
+// episode itself), then the audio heard while it played (the end credits' music alone may start after the
+// episode's own credits).
 func (s *Store) SetEpisodeMarkers(ctx context.Context, uuid string, m Markers) error {
+	const rank = `CASE %s WHEN 'chapters' THEN 2 WHEN 'learned' THEN 2 WHEN 'audio' THEN 1 ELSE 0 END`
+	newRank, oldRank := fmt.Sprintf(rank, "excluded.source"), fmt.Sprintf(rank, "episode_markers.source")
+	wins := func(field string) string {
+		return fmt.Sprintf("excluded.%s >= 0 AND (episode_markers.%s < 0 OR %s >= %s)", field, field, newRank, oldRank)
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO episode_markers (stream_uuid, intro_start, intro_end, credits_start, source)
 VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (stream_uuid) DO UPDATE SET
-	intro_start = CASE WHEN excluded.intro_start >= 0 AND (episode_markers.source <> 'chapters' OR excluded.source = 'chapters' OR episode_markers.intro_start < 0) THEN excluded.intro_start ELSE episode_markers.intro_start END,
-	intro_end = CASE WHEN excluded.intro_start >= 0 AND (episode_markers.source <> 'chapters' OR excluded.source = 'chapters' OR episode_markers.intro_start < 0) THEN excluded.intro_end ELSE episode_markers.intro_end END,
-	credits_start = CASE WHEN excluded.credits_start >= 0 AND (episode_markers.source <> 'chapters' OR excluded.source = 'chapters' OR episode_markers.credits_start < 0) THEN excluded.credits_start ELSE episode_markers.credits_start END,
-	source = CASE WHEN excluded.source = 'chapters' OR episode_markers.source = '' THEN excluded.source ELSE episode_markers.source END`,
+	intro_start = CASE WHEN `+wins("intro_start")+` THEN excluded.intro_start ELSE episode_markers.intro_start END,
+	intro_end = CASE WHEN `+wins("intro_start")+` THEN excluded.intro_end ELSE episode_markers.intro_end END,
+	credits_start = CASE WHEN `+wins("credits_start")+` THEN excluded.credits_start ELSE episode_markers.credits_start END,
+	source = CASE WHEN `+newRank+` >= `+oldRank+` THEN excluded.source ELSE episode_markers.source END`,
 		uuid, m.IntroStart, m.IntroEnd, m.CreditsStart, m.Source)
 	return err
 }
