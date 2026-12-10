@@ -1,0 +1,581 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"kinoria/internal/play"
+	"kinoria/internal/source"
+	"kinoria/internal/store"
+)
+
+// Opening and end credits learned ahead (ticket #268): so that the skip buttons are there from a series' first
+// episode, Kinoria learns them in the background, on the provider connection only when it is free, and gives way at
+// once to any playback (learning.yield, called by every lease).
+//
+// For a season, two episodes are learned together: the stretch their starts share is the opening credits, the one
+// their ends share the end credits. When the files' chapters line up with the opening credits heard, the chapters
+// follow the season's structure: the opening credits end on a chapter and the end credits are the last short one
+// (nothing to listen to at the end, which the provider serves slowly). What was learned (the opening credits' music,
+// the end credits' music, the chapter) is kept for the season, and every other episode is then learned alone: its
+// chapters, or its start and end listened to and matched. The start of the end credits is finally moved back to where
+// the picture turned to text on black: some series put their own credits, with a music of their own, before a part
+// shared by every episode (studio logos, dubbing credits).
+//
+// The windows grow in steps and each step only downloads what is new: most opening credits are in the first three
+// minutes, most end credits in the last two.
+
+const (
+	learnRecent  = 30               // latest series additions considered, after those being watched and in a list
+	learnBatch   = 60               // series looked at per pass
+	learnBudget  = 10 << 30         // bytes a day (a season without chapters: about 1.5 GB)
+	learnIdle    = 10 * time.Minute // wait when there is nothing to learn or the connection is busy
+	learnRecheck = 6 * time.Hour    // a series with nothing left to learn is looked at again after this
+)
+
+// learning: the learning in progress, if any, so that a playback can stop it; and the day's data budget.
+type learning struct {
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	done    chan struct{}
+	day     string
+	used    int64
+	checked map[int64]time.Time // series with nothing left to learn, and when
+}
+
+// yield stops a learning in progress and waits (a few seconds at most) until it has given back its connection.
+func (l *learning) yield() {
+	l.mu.Lock()
+	cancel, done := l.cancel, l.done
+	l.mu.Unlock()
+	if cancel == nil {
+		return
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+	}
+}
+
+// spend adds downloaded bytes to the day's budget and tells whether some is left.
+func (l *learning) spend(n int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if d := time.Now().Format(time.DateOnly); d != l.day {
+		l.day, l.used = d, 0
+	}
+	l.used += n
+	return l.used < learnBudget
+}
+
+// learnLoop learns credits ahead as long as the server runs.
+func (s *Server) learnLoop(ctx context.Context) {
+	defer func() {
+		if v := recover(); v != nil {
+			slog.Error("credits learning stopped by a panic", "panic", v, "stack", string(debug.Stack()))
+		}
+	}()
+	wait := 2 * time.Minute // the server starts first
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = learnIdle
+		if s.learnNext(ctx) {
+			wait = 5 * time.Second
+		}
+	}
+}
+
+// learnNext learns one step (a season's first two episodes, or one more episode) of the first series that needs it.
+// It answers whether something was learned (the next step follows soon).
+func (s *Server) learnNext(ctx context.Context) bool {
+	src := s.app.Source()
+	if src == nil || !s.learning.spend(0) {
+		return false
+	}
+	cands, err := s.st.CreditsCandidates(ctx, learnRecent, learnBatch)
+	if err != nil {
+		return false
+	}
+	for _, c := range cands {
+		if ctx.Err() != nil {
+			return false
+		}
+		s.learning.mu.Lock()
+		at, seen := s.learning.checked[c.TitleID]
+		s.learning.mu.Unlock()
+		if seen && time.Since(at) < learnRecheck {
+			continue
+		}
+		t, err := s.st.Get(ctx, c.TitleID)
+		if err != nil || t == nil || t.Kind != "series" {
+			continue
+		}
+		eps, err := s.loadEpisodes(ctx, t, src)
+		if err != nil {
+			continue
+		}
+		learned, err := s.st.LearnedEpisodes(ctx, t.ID)
+		if err != nil {
+			continue
+		}
+		season := seasonToLearn(eps, c.Episode, learned)
+		if season == nil {
+			s.learning.mu.Lock()
+			if s.learning.checked == nil {
+				s.learning.checked = map[int64]time.Time{}
+			}
+			s.learning.checked[t.ID] = time.Now()
+			s.learning.mu.Unlock()
+			continue
+		}
+		done, busy := s.learnStep(ctx, src, t, season, learned)
+		if busy {
+			return false // the connection is taken: wait
+		}
+		if done {
+			return true
+		}
+	}
+	return false
+}
+
+// seasonToLearn returns the episodes (in order) of the season to learn for a series, or nil when nothing is left:
+// the season of the episode a profile is at, then the next one; otherwise the first season.
+func seasonToLearn(eps []source.Episode, at int64, learned map[string]bool) []source.Episode {
+	seasons := map[int][]source.Episode{}
+	var numbers []int
+	for _, e := range eps {
+		if _, ok := seasons[e.Season]; !ok {
+			numbers = append(numbers, e.Season)
+		}
+		seasons[e.Season] = append(seasons[e.Season], e)
+	}
+	sort.Ints(numbers)
+	var order []int
+	for _, e := range eps {
+		if at > 0 && e.ID == at {
+			order = append(order, e.Season, e.Season+1)
+		}
+	}
+	if len(order) == 0 {
+		for _, n := range numbers {
+			if n > 0 || len(numbers) == 1 { // season 0: specials, unless there is nothing else
+				order = append(order, n)
+				break
+			}
+		}
+	}
+	for _, n := range order {
+		se := seasons[n]
+		sort.SliceStable(se, func(i, j int) bool { return se[i].Number < se[j].Number })
+		for _, e := range se {
+			if !learned[e.UUID] {
+				return se
+			}
+		}
+	}
+	return nil
+}
+
+// learnStep learns the season's first two episodes when the season was never learned, otherwise its next episode not
+// learned yet. done: something was learned; busy: the provider connection was not free.
+func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Title, season []source.Episode,
+	learned map[string]bool) (done, busy bool) {
+	n := season[0].Season
+	ref, err := s.st.CreditsSeason(ctx, t.ID, n)
+	if err != nil {
+		return false, false
+	}
+	if ref == nil && len(season) < 2 {
+		_ = s.st.MarkEpisodeLearned(ctx, season[0].UUID, t.ID, n) // nothing to compare it with
+		return true, false
+	}
+	err = s.withLearnLease(ctx, src, t, func(j *learnJob) error {
+		if ref == nil {
+			learnt, m := j.learnSeason(t.ID, &season[0], &season[1])
+			if j.ctx.Err() != nil {
+				return j.ctx.Err()
+			}
+			if err := s.st.SaveCreditsSeason(ctx, learnt); err != nil {
+				return err
+			}
+			for i := range 2 {
+				s.saveLearned(ctx, t, &season[i], m[i])
+			}
+			slog.Info("credits: season learned", "series", t.Name, "season", n, "chaptered", learnt.Chaptered,
+				"intro", m[0].IntroStart >= 0, "credits", m[0].CreditsStart >= 0, "mb", j.bytes.Load()>>20)
+			return nil
+		}
+		for i := range season {
+			e := &season[i]
+			if learned[e.UUID] {
+				continue
+			}
+			m := j.learnEpisode(*ref, e)
+			if j.ctx.Err() != nil {
+				return j.ctx.Err()
+			}
+			s.saveLearned(ctx, t, e, m)
+			return nil
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, errLearnBusy):
+		return false, true
+	case err != nil:
+		return false, false
+	}
+	return true, false
+}
+
+// saveLearned records an episode's learned markers, and that it was learned (found or not).
+func (s *Server) saveLearned(ctx context.Context, t *store.Title, e *source.Episode, m store.Markers) {
+	if m.IntroStart >= 0 || m.CreditsStart >= 0 {
+		m.Source = store.MarkersLearned
+		if err := s.st.SetEpisodeMarkers(ctx, e.UUID, m); err != nil {
+			slog.Warn("credits: markers not saved", "err", err)
+			return
+		}
+	}
+	_ = s.st.MarkEpisodeLearned(ctx, e.UUID, t.ID, e.Season)
+}
+
+var errLearnBusy = errors.New("provider connection busy")
+
+// withLearnLease runs fn on the series' provider connection, only if it is free (the subscription's active
+// connections and Kinoria's limit, as for a playback), as the learning in progress that any playback stops.
+func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store.Title, fn func(*learnJob) error) error {
+	sid, _ := store.DecodeKey(t.SourceID)
+	if acc, err := s.app.AccountFor(ctx, sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
+		acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
+		return errLearnBusy
+	}
+	key := fmt.Sprintf("0:learn:%d", t.ID)
+	if !s.streams.acquire(key, s.app.StreamLimitFor(ctx, sid), holder{sid: sid, user: "Kinoria",
+		what: fmt.Sprintf("l'apprentissage du générique de « %s »", t.Name)}) {
+		return errLearnBusy
+	}
+	defer s.streams.release(key, 0)
+
+	jctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	s.learning.mu.Lock()
+	s.learning.cancel, s.learning.done = cancel, done
+	s.learning.mu.Unlock()
+	defer func() {
+		cancel()
+		s.learning.mu.Lock()
+		s.learning.cancel, s.learning.done = nil, nil
+		s.learning.mu.Unlock()
+		close(done)
+	}()
+	j := &learnJob{ctx: jctx, play: s.play, blacks: map[string][]play.Span{}}
+	j.src = countingSource{Source: src, n: &j.bytes}
+	err := fn(j)
+	s.learning.spend(j.bytes.Load())
+	return err
+}
+
+// learnJob is one learning step on the provider connection.
+type learnJob struct {
+	ctx    context.Context
+	play   *play.Player
+	src    source.Source
+	bytes  atomic.Int64
+	blacks map[string][]play.Span // per episode: stretches of black picture seen in its end
+}
+
+func episodeRef(e *source.Episode) source.Ref {
+	return source.Ref{Kind: "episode", ID: e.UUID, Container: e.Container}
+}
+
+// piece listens to secs of e from from; at the end of an episode it also watches for black pictures. It listens one
+// second more than it keeps, so that the fingerprints of two pieces join exactly.
+func (j *learnJob) piece(e *source.Episode, from, secs float64, end bool) []uint32 {
+	if j.ctx.Err() != nil {
+		return nil
+	}
+	fp, blacks, err := j.play.ListenPart(j.ctx, j.src, episodeRef(e), from, secs+1, end)
+	if err != nil {
+		return nil
+	}
+	j.blacks[e.UUID] = append(j.blacks[e.UUID], blacks...)
+	if n := int(secs / play.FingerprintHop); len(fp) > n {
+		fp = fp[:n]
+	}
+	return fp
+}
+
+// chapters returns e's chapters and its duration (the provider's, or the file's when the provider gives none).
+func (j *learnJob) chapters(e *source.Episode) ([]play.Chapter, float64) {
+	out, err := j.play.ProbeFile(j.ctx, j.src, episodeRef(e))
+	if err != nil {
+		return nil, float64(e.Duration)
+	}
+	d := float64(e.Duration)
+	if d <= 0 {
+		d = play.ProbeDuration(out)
+	}
+	return play.ParseProbe(out), d
+}
+
+// headSteps and tailSteps: how far the windows grow, in seconds (multiples of 8 s: a whole number of fingerprint
+// values).
+var (
+	headSteps = []float64{176, 416}
+	tailSteps = []float64{120, 240, 416}
+)
+
+// learnSeason learns a season's credits from two of its episodes: what to look for in the others, and the markers
+// of these two.
+func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.CreditsSeason, [2]store.Markers) {
+	learnt := store.CreditsSeason{TitleID: titleID, Season: e0.Season, IntroChapter: -1}
+	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
+	eps := [2]*source.Episode{e0, e1}
+	var chs [2][]play.Chapter
+	var dur [2]float64
+	for i, e := range eps {
+		chs[i], dur[i] = j.chapters(e)
+	}
+
+	var a, b []uint32
+	heard := 0.0
+	var intro *play.Match
+	for _, upto := range headSteps {
+		a = append(a, j.piece(e0, heard, upto-heard, false)...)
+		b = append(b, j.piece(e1, heard, upto-heard, false)...)
+		heard = upto
+		if j.ctx.Err() != nil {
+			return learnt, m
+		}
+		if mm, ok := play.Common(a, b, introMin); ok && mm.Length <= introMax {
+			intro = &mm
+			break
+		}
+	}
+	if intro != nil {
+		learnt.Intro = slice(a, intro.StartA, intro.Length)
+		learnt.IntroLen = intro.Length
+		m[0].IntroStart, m[0].IntroEnd = intro.StartA, intro.StartA+intro.Length
+		m[1].IntroStart, m[1].IntroEnd = intro.StartB, intro.StartB+intro.Length
+		k0, k1 := chapterAt(chs[0], m[0].IntroEnd), chapterAt(chs[1], m[1].IntroEnd)
+		if k0 > 0 && k1 > 0 {
+			// The chapters follow the season's structure; their boundary is exact, the ear within a step or two.
+			learnt.Chaptered = true
+			m[0].IntroEnd, m[1].IntroEnd = chs[0][k0].Start, chs[1][k1].Start
+			if k0 == k1 {
+				learnt.IntroChapter = k0
+			}
+			c0, ok0 := creditsChapterOf(chs[0], dur[0])
+			c1, ok1 := creditsChapterOf(chs[1], dur[1])
+			if ok0 && ok1 {
+				m[0].CreditsStart, m[1].CreditsStart = c0, c1
+				return learnt, m
+			}
+		}
+	}
+
+	a, b, heard = nil, nil, 0
+	var from [2]float64
+	for _, upto := range tailSteps {
+		if dur[0] <= upto+60 || dur[1] <= upto+60 {
+			break
+		}
+		from[0], from[1] = dur[0]-upto, dur[1]-upto
+		a = append(j.piece(e0, from[0], upto-heard, true), a...)
+		b = append(j.piece(e1, from[1], upto-heard, true), b...)
+		heard = upto
+		if j.ctx.Err() != nil {
+			return learnt, m
+		}
+		if mm, ok := play.Common(a, b, creditsMin); ok && mm.Length <= creditsMax {
+			learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
+			m[0].CreditsStart = j.refine(eps[0], dur[0], from[0]+mm.StartA, from[0])
+			m[1].CreditsStart = j.refine(eps[1], dur[1], from[1]+mm.StartB, from[1])
+			break
+		}
+	}
+	return learnt, m
+}
+
+// learnEpisode looks for what was learned of its season in an episode.
+func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) store.Markers {
+	m := store.NoMarkers
+	chs, dur := j.chapters(e)
+	if season.Chaptered {
+		if k := season.IntroChapter; k > 0 && k < len(chs) && chs[k].Start < play.HeadSeconds {
+			m.IntroEnd = chs[k].Start
+			m.IntroStart = max(0, m.IntroEnd-season.IntroLen)
+		}
+		if c, ok := creditsChapterOf(chs, dur); ok {
+			m.CreditsStart = c
+		}
+	}
+	if m.IntroStart < 0 && len(season.Intro) > 0 {
+		var head []uint32
+		heard := 0.0
+		for _, upto := range headSteps {
+			head = append(head, j.piece(e, heard, upto-heard, false)...)
+			heard = upto
+			if mm, ok := play.Common(season.Intro, head, introMin); ok {
+				if start := mm.StartB - mm.StartA; start >= 0 {
+					m.IntroStart, m.IntroEnd = start, start+season.IntroLen
+				}
+				break
+			}
+		}
+	}
+	if m.CreditsStart < 0 && len(season.Credits) > 0 && dur > 0 {
+		var tail []uint32
+		heard := 0.0
+		for _, upto := range tailSteps[:2] {
+			if dur <= upto+60 || j.ctx.Err() != nil {
+				break
+			}
+			from := dur - upto
+			tail = append(j.piece(e, from, upto-heard, true), tail...)
+			heard = upto
+			if mm, ok := play.Common(season.Credits, tail, creditsMin); ok {
+				// Where the learned credits' music starts, even before the window.
+				if start := from + mm.StartB - mm.StartA; start > dur-creditsMax && start < dur {
+					m.CreditsStart = j.refine(e, dur, start, from)
+				}
+				break
+			}
+		}
+	}
+	return m
+}
+
+// refine moves the start of e's end credits found by ear (audioStart) back to where the picture turned to text on
+// black, listening further back (two minutes at a time, up to seven minutes from the end) while the black stretch
+// starts at the start of what was listened to (heardFrom).
+func (j *learnJob) refine(e *source.Episode, dur, audioStart, heardFrom float64) float64 {
+	for {
+		start, ok, further := creditsByPicture(j.blacks[e.UUID], audioStart, heardFrom)
+		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.ctx.Err() != nil {
+			if ok {
+				return start
+			}
+			return audioStart
+		}
+		j.piece(e, heardFrom-120, 120, true)
+		heardFrom -= 120
+	}
+}
+
+// slice returns the fingerprint values of fp from start for length seconds.
+func slice(fp []uint32, start, length float64) []uint32 {
+	i := max(0, int(start/play.FingerprintHop))
+	k := min(len(fp), i+int(length/play.FingerprintHop))
+	if i >= k {
+		return nil
+	}
+	return append([]uint32(nil), fp[i:k]...)
+}
+
+// chapterAt returns the index of the chapter that starts within a second of at (-1: none). The first chapter,
+// which starts at 0, does not count.
+func chapterAt(chs []play.Chapter, at float64) int {
+	for i, c := range chs {
+		if i > 0 && c.Start > at-1 && c.Start < at+1 {
+			return i
+		}
+	}
+	return -1
+}
+
+// creditsChapterOf returns the start of the end credits when the file's last chapter looks like them: short, and at
+// the very end of the episode.
+func creditsChapterOf(chs []play.Chapter, duration float64) (float64, bool) {
+	if len(chs) < 3 {
+		return 0, false
+	}
+	last := chs[len(chs)-1]
+	length := last.End - last.Start
+	if length < creditsMin || length > 300 || (duration > 0 && last.End < duration-30) {
+		return 0, false
+	}
+	return last.Start, true
+}
+
+// creditsByPicture returns the start of the end credits from the stretches of black picture (black frames a few
+// seconds apart joined). The music shared by every episode may start with colourful studio logos, after the
+// episode's own credits: the credits are the black stretch that holds audioStart or ends just before it.
+// ok: such a stretch of at least 20 s was found; further: what was listened to (from heardFrom) does not reach far
+// enough before audioStart, or the stretch starts at its start (to within a key frame), so the credits may start
+// earlier still.
+func creditsByPicture(spans []play.Span, audioStart, heardFrom float64) (start float64, ok, further bool) {
+	if heardFrom > audioStart-10 {
+		return audioStart, false, true
+	}
+	spans = append([]play.Span(nil), spans...)
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	var joined []play.Span
+	for _, sp := range spans {
+		if n := len(joined); n > 0 && sp.Start <= joined[n-1].End+12 {
+			joined[n-1].End = max(joined[n-1].End, sp.End)
+			continue
+		}
+		joined = append(joined, sp)
+	}
+	best := -1.0
+	for _, sp := range joined {
+		if sp.End >= audioStart-15 && sp.Start <= audioStart+5 && sp.End-sp.Start >= 20 && (best < 0 || sp.Start < best) {
+			best = sp.Start
+		}
+	}
+	if best < 0 {
+		return audioStart, false, false
+	}
+	return best, true, best <= heardFrom+10
+}
+
+// countingSource counts the bytes its streams deliver (the learning's data budget).
+type countingSource struct {
+	source.Source
+	n *atomic.Int64
+}
+
+func (c countingSource) Stream(r source.Ref) source.Stream {
+	return countingStream{c.Source.Stream(r), c.n}
+}
+
+type countingStream struct {
+	source.Stream
+	n *atomic.Int64
+}
+
+func (c countingStream) Open(ctx context.Context, rng string) (*http.Response, error) {
+	resp, err := c.Stream.Open(ctx, rng)
+	if err == nil && resp != nil {
+		resp.Body = countingBody{resp.Body, c.n}
+	}
+	return resp, err
+}
+
+type countingBody struct {
+	io.ReadCloser
+	n *atomic.Int64
+}
+
+func (b countingBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	b.n.Add(int64(n))
+	return n, err
+}

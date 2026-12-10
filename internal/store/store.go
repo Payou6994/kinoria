@@ -323,6 +323,8 @@ func migrate(db *sql.DB) error {
 		// Profile that watched, to order the channels by use (ticket #232).
 		`ALTER TABLE history ADD COLUMN profile_id INTEGER NOT NULL DEFAULT 0`,
 		"CREATE INDEX IF NOT EXISTS history_live ON history (kind, profile_id, ended_at)",
+		// Ticket #268: opening and end credits learned ahead, per season and per episode.
+		creditsSchema,
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {
