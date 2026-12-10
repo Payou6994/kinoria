@@ -98,3 +98,30 @@ func TestCreditsCandidates(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestLearnedSeasons(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "k.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	if err := st.Upsert(ctx, []Title{{Kind: "series", SourceID: 1, Name: "Dark"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	_ = st.db.QueryRowContext(ctx, `SELECT id FROM titles`).Scan(&id)
+	_ = st.SaveCreditsSeason(ctx, CreditsSeason{TitleID: id, Season: 1, Chaptered: true})
+	for _, u := range []string{"a", "b", "c"} {
+		_ = st.MarkEpisodeLearned(ctx, u, id, 1)
+	}
+	_ = st.SetEpisodeMarkers(ctx, "a", Markers{IntroStart: 1, IntroEnd: 20, CreditsStart: 1500, Source: MarkersLearned})
+	_ = st.SetEpisodeMarkers(ctx, "b", Markers{IntroStart: -1, IntroEnd: -1, CreditsStart: 1400, Source: MarkersLearned})
+	got, err := st.LearnedSeasons(ctx, 10)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if g := got[0]; g.Name != "Dark" || g.Season != 1 || !g.Chaptered || g.Episodes != 3 || g.Intro != 1 || g.Credits != 2 {
+		t.Fatalf("got %+v", g)
+	}
+}

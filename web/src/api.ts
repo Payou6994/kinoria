@@ -360,6 +360,38 @@ export interface ProviderSourceInput {
 const json = async <T,>(p: Promise<Response>) => (await p).json() as Promise<T>;
 
 /** Playback in progress (dashboard). */
+/** Credits learned ahead: the administrator's bounds. */
+export interface CreditsSettings {
+  enabled: boolean;
+  /** Hours it may run, from `from` to `to` (0 to 24: always). */
+  from: number;
+  to: number;
+  /** Gigabytes a day, 0: no limit. */
+  budgetGB: number;
+}
+
+/** Credits learned ahead: what it does. */
+export interface CreditsStatus {
+  settings: CreditsSettings;
+  current?: string;
+  since?: string;
+  /** Bytes downloaded today. */
+  used: number;
+  /** The settings let it run now. */
+  allowed: boolean;
+  queued: { id: number; name: string }[];
+  learned: {
+    id: number;
+    name: string;
+    season: number;
+    chaptered: boolean;
+    episodes: number;
+    intro: number;
+    credits: number;
+    learnedAt: string;
+  }[];
+}
+
 export interface Playing {
   id: string;
   user: string;
@@ -448,6 +480,10 @@ export const admin = {
   history: (user?: number) => get<HistoryEntry[]>("/api/admin/history", { user: user ? String(user) : undefined }),
   top: (days: number) => get<TopItem[]>("/api/admin/top", { days: String(days) }),
   stopActivity: (id: string) => send("DELETE", `/api/admin/activity/${encodeURIComponent(id)}`),
+  credits: () => get<CreditsStatus>("/api/admin/credits"),
+  saveCreditsSettings: (c: CreditsSettings) => json<CreditsSettings>(send("PUT", "/api/admin/credits/settings", c)),
+  learnCreditsNow: (id: number) => send("POST", `/api/admin/credits/${id}`),
+  forgetCredits: (id: number) => send("DELETE", `/api/admin/credits/${id}`),
   invites: () => get<Invite[]>("/api/admin/invites"),
   createInvite: (note: string, days: number) => json<{ invite: Invite; token: string }>(send("POST", "/api/admin/invites", { note, days })),
   deleteInvite: (id: number) => send("DELETE", `/api/admin/invites/${id}`),

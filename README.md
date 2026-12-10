@@ -12,7 +12,8 @@ Atmos).
 *Kinoria TV on a 4K television (interface in French; English is one setting away).*
 
 - **Movies and series**: TMDb details, posters and trailers, several versions of a title grouped (4K / HD), rows by
-  genre, recommendations, movie sagas, My list, resume on any device, « Skip intro » and the next episode card.
+  genre, recommendations, movie sagas, My list, resume on any device, « Skip intro » and the next episode card
+  from a series' first episode (the credits are learned ahead, when the provider connection is free).
 - **Picture and sound first**: the TV, Android and iPhone apps play the original file with the device's decoders
   (Dolby Vision, original audio to the amplifier); browsers get a conversion only when they need one.
 - **Live TV**: channels by category, favourites, programme guide.

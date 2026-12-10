@@ -1,6 +1,7 @@
 import type { User } from "../api";
 import { t } from "../i18n";
 import { navigate } from "../router";
+import { CreditsPage } from "./admin/Credits";
 import { HistoryPage } from "./admin/History";
 import { Dashboard } from "./admin/Dashboard";
 import { ServerSettingsPage } from "./admin/Server";
@@ -12,6 +13,7 @@ const sections = () =>
     ["/admin/serveur", t("Serveur")],
     ["/admin/comptes", t("Comptes")],
     ["/admin/historique", t("Historique")],
+    ["/admin/generiques", t("Génériques")],
   ] as const;
 
 export function AdminPage({ path, me }: { path: string; me: User }) {
@@ -25,6 +27,9 @@ export function AdminPage({ path, me }: { path: string; me: User }) {
       break;
     case "/admin/historique":
       body = <HistoryPage />;
+      break;
+    case "/admin/generiques":
+      body = <CreditsPage />;
       break;
     default:
       body = <Dashboard />;

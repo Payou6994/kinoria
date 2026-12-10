@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -37,7 +38,6 @@ import (
 const (
 	learnRecent  = 30               // latest series additions considered, after those being watched and in a list
 	learnBatch   = 60               // series looked at per pass
-	learnBudget  = 10 << 30         // bytes a day (a season without chapters: about 1.5 GB)
 	learnIdle    = 10 * time.Minute // wait when there is nothing to learn or the connection is busy
 	learnRecheck = 6 * time.Hour    // a series with nothing left to learn is looked at again after this
 )
@@ -47,9 +47,13 @@ type learning struct {
 	mu      sync.Mutex
 	cancel  context.CancelFunc
 	done    chan struct{}
+	current string    // series being learned (dashboard)
+	since   time.Time // since when
 	day     string
 	used    int64
 	checked map[int64]time.Time // series with nothing left to learn, and when
+	queue   []int64             // series to learn first ("learn now" in the administration)
+	wake    chan struct{}       // wakes the loop up (a series queued, settings changed)
 }
 
 // yield stops a learning in progress and waits (a few seconds at most) until it has given back its connection.
@@ -67,15 +71,123 @@ func (l *learning) yield() {
 	}
 }
 
-// spend adds downloaded bytes to the day's budget and tells whether some is left.
-func (l *learning) spend(n int64) bool {
+// spend adds downloaded bytes to the day's budget and tells whether some is left (budget: bytes a day, 0: none).
+func (l *learning) spend(n, budget int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if d := time.Now().Format(time.DateOnly); d != l.day {
 		l.day, l.used = d, 0
 	}
 	l.used += n
-	return l.used < learnBudget
+	return budget <= 0 || l.used < budget
+}
+
+// usedToday returns the bytes downloaded today.
+func (l *learning) usedToday() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.day != time.Now().Format(time.DateOnly) {
+		return 0
+	}
+	return l.used
+}
+
+// nudge wakes the loop up if it waits.
+func (l *learning) nudge() {
+	l.mu.Lock()
+	if l.wake == nil {
+		l.wake = make(chan struct{}, 1)
+	}
+	w := l.wake
+	l.mu.Unlock()
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+}
+
+func (l *learning) wakeup() chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.wake == nil {
+		l.wake = make(chan struct{}, 1)
+	}
+	return l.wake
+}
+
+// enqueue puts a series first ("learn now") and forgets that it had nothing left to learn.
+func (l *learning) enqueue(id int64) {
+	l.mu.Lock()
+	l.queue = append([]int64{id}, slices.DeleteFunc(l.queue, func(v int64) bool { return v == id })...)
+	delete(l.checked, id)
+	l.mu.Unlock()
+	l.nudge()
+}
+
+// forget removes a series from what the loop remembers.
+func (l *learning) forget(id int64) {
+	l.mu.Lock()
+	l.queue = slices.DeleteFunc(l.queue, func(v int64) bool { return v == id })
+	delete(l.checked, id)
+	l.mu.Unlock()
+}
+
+// creditsSettings are the administrator's bounds on the learning.
+type creditsSettings struct {
+	Enabled  bool `json:"enabled"`
+	From     int  `json:"from"`     // hours it may run: from From to To (0 to 24: always)
+	To       int  `json:"to"`       //
+	BudgetGB int  `json:"budgetGB"` // gigabytes a day, 0: no limit
+}
+
+const (
+	kCreditsEnabled = "credits_learning"
+	kCreditsHours   = "credits_hours"
+	kCreditsBudget  = "credits_budget_gb"
+)
+
+var defaultCreditsSettings = creditsSettings{Enabled: true, From: 0, To: 24, BudgetGB: 10}
+
+func (s *Server) creditsSettings(ctx context.Context) creditsSettings {
+	c := defaultCreditsSettings
+	kv, err := s.st.Settings(ctx)
+	if err != nil {
+		return c
+	}
+	if v, ok := kv[kCreditsEnabled]; ok {
+		c.Enabled = v != "0"
+	}
+	if v, ok := kv[kCreditsHours]; ok {
+		var from, to int
+		if n, _ := fmt.Sscanf(v, "%d-%d", &from, &to); n == 2 && from >= 0 && from <= 24 && to >= 0 && to <= 24 {
+			c.From, c.To = from, to
+		}
+	}
+	if v, ok := kv[kCreditsBudget]; ok {
+		var gb int
+		if n, _ := fmt.Sscanf(v, "%d", &gb); n == 1 && gb >= 0 {
+			c.BudgetGB = gb
+		}
+	}
+	return c
+}
+
+func (c creditsSettings) budget() int64 { return int64(c.BudgetGB) << 30 }
+
+// allows tells whether the learning may run at this hour: from From (included) to To (excluded), across midnight
+// when To is before From; always when they are equal or span the whole day.
+func (c creditsSettings) allows(at time.Time) bool {
+	if !c.Enabled {
+		return false
+	}
+	if c.From == c.To || (c.From == 0 && c.To == 24) {
+		return true
+	}
+	h := at.Hour()
+	if c.From < c.To {
+		return h >= c.From && h < c.To
+	}
+	return h >= c.From || h < c.To
 }
 
 // learnLoop learns credits ahead as long as the server runs.
@@ -91,6 +203,7 @@ func (s *Server) learnLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
+		case <-s.learning.wakeup():
 		}
 		wait = learnIdle
 		if s.learnNext(ctx) {
@@ -103,14 +216,27 @@ func (s *Server) learnLoop(ctx context.Context) {
 // It answers whether something was learned (the next step follows soon).
 func (s *Server) learnNext(ctx context.Context) bool {
 	src := s.app.Source()
-	if src == nil || !s.learning.spend(0) {
+	set := s.creditsSettings(ctx)
+	if src == nil || !set.allows(time.Now()) || !s.learning.spend(0, set.budget()) {
 		return false
 	}
 	cands, err := s.st.CreditsCandidates(ctx, learnRecent, learnBatch)
 	if err != nil {
 		return false
 	}
+	s.learning.mu.Lock()
+	queued := slices.Clone(s.learning.queue)
+	s.learning.mu.Unlock()
+	first := make([]store.CreditsCandidate, 0, len(queued)+len(cands))
+	for _, id := range queued {
+		first = append(first, store.CreditsCandidate{TitleID: id})
+	}
 	for _, c := range cands {
+		if !slices.Contains(queued, c.TitleID) {
+			first = append(first, c)
+		}
+	}
+	for _, c := range first {
 		if ctx.Err() != nil {
 			return false
 		}
@@ -135,6 +261,7 @@ func (s *Server) learnNext(ctx context.Context) bool {
 		season := seasonToLearn(eps, c.Episode, learned)
 		if season == nil {
 			s.learning.mu.Lock()
+			s.learning.queue = slices.DeleteFunc(s.learning.queue, func(v int64) bool { return v == t.ID })
 			if s.learning.checked == nil {
 				s.learning.checked = map[int64]time.Time{}
 			}
@@ -276,18 +403,19 @@ func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store
 	done := make(chan struct{})
 	s.learning.mu.Lock()
 	s.learning.cancel, s.learning.done = cancel, done
+	s.learning.current, s.learning.since = t.Name, time.Now()
 	s.learning.mu.Unlock()
 	defer func() {
 		cancel()
 		s.learning.mu.Lock()
-		s.learning.cancel, s.learning.done = nil, nil
+		s.learning.cancel, s.learning.done, s.learning.current = nil, nil, ""
 		s.learning.mu.Unlock()
 		close(done)
 	}()
 	j := &learnJob{ctx: jctx, play: s.play, blacks: map[string][]play.Span{}}
 	j.src = countingSource{Source: src, n: &j.bytes}
 	err := fn(j)
-	s.learning.spend(j.bytes.Load())
+	s.learning.spend(j.bytes.Load(), 0)
 	return err
 }
 

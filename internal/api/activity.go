@@ -183,11 +183,19 @@ func (s *Server) activityList(w http.ResponseWriter, r *http.Request) {
 	for i := range list {
 		list[i].What = tr(r, list[i].What)
 	}
+	if l, ok := s.learningActivity(r); ok { // Kinoria holds the provider connection to learn credits ahead
+		list = append(list, l)
+	}
 	writeJSON(w, list)
 }
 
 // activityStop: DELETE /api/admin/activity/{id} — stops a playback.
 func (s *Server) activityStop(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("id") == learningID {
+		s.learning.yield() // stops this step; the learning goes on later, when the connection is free
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if !s.activity.stop(r.PathValue("id")) {
 		http.NotFound(w, r)
 		return
