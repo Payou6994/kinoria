@@ -756,6 +756,9 @@ body { font-family: var(--ui); }
 .invite-link input { flex: 1; min-width: 240px; padding: 0.55rem 0.7rem; border-radius: 0; border: 1px solid rgba(255, 90, 54, 0.45); background: rgba(245, 242, 233, 0.06); color: var(--fg); font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .invite-link small { flex-basis: 100%; }
 .rights-summary { font-size: 0.78rem; margin-top: 0.15rem; }
+/* Credits learned ahead: series found to learn now. */
+.credits-found { list-style: none; margin: 0.5rem 0 0; padding: 0; max-width: 40rem; }
+.credits-found li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
 .rights-kinds { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.6rem 1.6rem; margin-bottom: 1rem; }
 .rights-kinds .check { display: inline-flex; align-items: center; gap: 0.45rem; padding-top: 1.5rem; }
 .rights-max { min-width: 220px; }

@@ -3,8 +3,10 @@ package api
 // messagesEN: server messages (exact French text, without surrounding spaces) → English. See i18n.go.
 // The texts come from internal/api and from errors of other packages that reach the UI.
 var messagesEN = map[string]string{
-	"chaîne HLS illisible":                                      "unreadable HLS channel",
-	"ffmpeg absent : chaînes HLS de la liste M3U illisibles":    "ffmpeg missing: HLS channels of the M3U playlist cannot be read",
+	"Serveur":              "Server",
+	"réglages invalides":   "invalid settings",
+	"chaîne HLS illisible": "unreadable HLS channel",
+	"ffmpeg absent : chaînes HLS de la liste M3U illisibles": "ffmpeg missing: HLS channels of the M3U playlist cannot be read",
 	"Compte principal":                                          "Main account",
 	"sorte de source inconnue (xtream ou m3u)":                  "unknown source type (xtream or m3u)",
 	"nom de la source requis (40 caractères au plus)":           "source name required (40 characters at most)",
@@ -196,6 +198,7 @@ var patternsEN = []patternEN{
 	pattern(`le film « (.+) »`, "the movie “$1”"),
 	pattern(`la série « (.+) » \((.+)\)`, "the series “$1” ($2)"),
 	pattern(`la chaîne (.+)`, "the channel $1"),
+	pattern(`l'apprentissage du générique de « (.+) »`, "learning the credits of “$1”"),
 	pattern(`envoi de la sauvegarde interrompu : (.+)`, "backup upload interrupted: $1"),
 
 	// Hardware (VAAPI transcoding)

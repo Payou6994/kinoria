@@ -982,6 +982,73 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/admin/credits:
+    get:
+      tags: [Administration]
+      operationId: creditsAdmin
+      summary: Credits learned ahead
+      description: >-
+        The learning's settings, the series being learned, the data downloaded today, the series queued first and
+        the seasons learned (episodes looked at, opening and end credits found).
+      responses:
+        "200":
+          description: Status.
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/admin/credits/settings:
+    put:
+      tags: [Administration]
+      operationId: creditsSaveSettings
+      summary: Bounds of the credits learning
+      description: >-
+        On or off, the hours it may run (from `from` to `to`; 0 to 24: always) and the daily data budget in
+        gigabytes (0: no limit). Turning it off, or outside its hours, stops the learning in progress.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: {type: boolean}
+                from: {type: integer, minimum: 0, maximum: 24}
+                to: {type: integer, minimum: 0, maximum: 24}
+                budgetGB: {type: integer, minimum: 0, maximum: 1000}
+      responses:
+        "200":
+          description: Settings saved.
+        "400":
+          description: Invalid settings.
+
+  /api/admin/credits/{id}:
+    post:
+      tags: [Administration]
+      operationId: creditsLearnNow
+      summary: Learn a series' credits now
+      description: Puts the series first; it is learned as soon as the provider connection is free.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        "204":
+          description: Queued.
+        "404":
+          description: No such series.
+    delete:
+      tags: [Administration]
+      operationId: creditsForget
+      summary: Forget a series' learned credits
+      description: The series is learned again later; its markers stay until replaced.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        "204":
+          description: Forgotten.
+        "404":
+          description: No such series.
+
   /api/admin/top:
     get:
       tags: [Administration]

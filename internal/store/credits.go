@@ -141,3 +141,44 @@ FROM c GROUP BY c.id ORDER BY MIN(c.pri), MAX(c.at) DESC LIMIT ?`, recent, limit
 	}
 	return out, rows.Err()
 }
+
+// LearnedSeason sums up what was learned of a season (administration).
+type LearnedSeason struct {
+	TitleID   int64     `json:"id"`
+	Name      string    `json:"name"`
+	Season    int       `json:"season"`
+	Chaptered bool      `json:"chaptered"`
+	Episodes  int       `json:"episodes"` // episodes looked at
+	Intro     int       `json:"intro"`    // of which with their opening credits found
+	Credits   int       `json:"credits"`  // with their end credits found
+	LearnedAt time.Time `json:"learnedAt"`
+}
+
+// LearnedSeasons returns the seasons learned, the latest first.
+func (s *Store) LearnedSeasons(ctx context.Context, limit int) ([]LearnedSeason, error) {
+	rows, err := s.db.QueryContext(ctx, `
+SELECT cs.title_id, t.name, cs.season, cs.chaptered,
+	COUNT(ce.stream_uuid), COUNT(CASE WHEN em.intro_start >= 0 THEN 1 END), COUNT(CASE WHEN em.credits_start >= 0 THEN 1 END),
+	MAX(cs.learned_at, COALESCE(MAX(ce.learned_at), 0))
+FROM credits_seasons cs
+JOIN titles t ON t.id = cs.title_id
+LEFT JOIN credits_episodes ce ON ce.title_id = cs.title_id AND ce.season = cs.season
+LEFT JOIN episode_markers em ON em.stream_uuid = ce.stream_uuid
+GROUP BY cs.title_id, cs.season
+ORDER BY 8 DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LearnedSeason
+	for rows.Next() {
+		var l LearnedSeason
+		var at int64
+		if err := rows.Scan(&l.TitleID, &l.Name, &l.Season, &l.Chaptered, &l.Episodes, &l.Intro, &l.Credits, &at); err != nil {
+			return nil, err
+		}
+		l.LearnedAt = time.Unix(at, 0)
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}

@@ -122,6 +122,17 @@ Versions: `latest` follows the released versions (`1.0.0`, `1.1.0`…, see the G
 Only the Kinoria container is recreated; the database is migrated automatically at startup. Update the TV, Android and
 iOS apps with the files of the same version.
 
+## Opening and end credits
+
+« Skip intro » and « Skip credits » appear from a series' first episode: Kinoria learns where the credits start and
+end ahead, from the series' files (their chapters, or their sound and picture), in the background. It uses the
+provider connection only when it is free, and stops as soon as someone starts watching. Series being watched come
+first, then those in a list, then the latest additions.
+
+Administration › Credits: turn it on or off, choose the hours it may run and a daily data budget (10 GB by default; a
+season without chapters takes about 1.5 GB), follow what was learned, put a series first ("Learn now") or have one
+learned again ("Forget").
+
 ## Backup
 
 Administration › Server › "Backup": "Download a backup" gives a full copy of the server, taken without stopping it
