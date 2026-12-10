@@ -471,20 +471,50 @@ var (
 
 // learnSeason learns a season's credits from two of its episodes: what to look for in the others, and the markers
 // of these two.
+// The chapters the file names (« Intro », « Générique », « Credits »…) are taken as they are: only what they do not
+// give is listened to.
 func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.CreditsSeason, [2]store.Markers) {
-	learnt := store.CreditsSeason{TitleID: titleID, Season: e0.Season, IntroChapter: -1}
-	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
 	eps := [2]*source.Episode{e0, e1}
 	var chs [2][]play.Chapter
 	var dur [2]float64
+	var named [2]store.Markers
 	for i, e := range eps {
 		chs[i], dur[i] = j.chapters(e)
+		named[i], _ = chapterMarkers(chs[i], dur[i])
 	}
+	learnt, m := j.learnSeasonByEar(titleID, eps, chs, dur,
+		named[0].IntroStart >= 0 && named[1].IntroStart >= 0, named[0].CreditsStart >= 0 && named[1].CreditsStart >= 0)
+	for i := range m {
+		m[i] = withNamed(m[i], named[i])
+	}
+	return learnt, m
+}
+
+// withNamed returns m with what the file's named chapters give in place of what was heard.
+func withNamed(m, named store.Markers) store.Markers {
+	if named.IntroStart >= 0 {
+		m.IntroStart, m.IntroEnd = named.IntroStart, named.IntroEnd
+	}
+	if named.CreditsStart >= 0 {
+		m.CreditsStart = named.CreditsStart
+	}
+	return m
+}
+
+// learnSeasonByEar learns by listening (head, end: unless the named chapters already give them in both episodes).
+func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [2][]play.Chapter, dur [2]float64,
+	skipHead, skipTail bool) (store.CreditsSeason, [2]store.Markers) {
+	learnt := store.CreditsSeason{TitleID: titleID, Season: eps[0].Season, IntroChapter: -1}
+	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
+	e0, e1 := eps[0], eps[1]
 
 	var a, b []uint32
 	heard := 0.0
 	var intro *play.Match
 	for _, upto := range headSteps {
+		if skipHead {
+			break
+		}
 		a = append(a, j.piece(e0, heard, upto-heard, false)...)
 		b = append(b, j.piece(e1, heard, upto-heard, false)...)
 		heard = upto
@@ -521,7 +551,7 @@ func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.Cre
 	a, b, heard = nil, nil, 0
 	var from [2]float64
 	for _, upto := range tailSteps {
-		if dur[0] <= upto+60 || dur[1] <= upto+60 {
+		if skipTail || dur[0] <= upto+60 || dur[1] <= upto+60 {
 			break
 		}
 		from[0], from[1] = dur[0]-upto, dur[1]-upto
@@ -545,11 +575,15 @@ func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.Cre
 func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) store.Markers {
 	m := store.NoMarkers
 	chs, dur := j.chapters(e)
-	if season.Chaptered {
+	named, _ := chapterMarkers(chs, dur)
+	m = withNamed(m, named)
+	if season.Chaptered && m.IntroStart < 0 {
 		if k := season.IntroChapter; k > 0 && k < len(chs) && chs[k].Start < play.HeadSeconds {
 			m.IntroEnd = chs[k].Start
 			m.IntroStart = max(0, m.IntroEnd-season.IntroLen)
 		}
+	}
+	if season.Chaptered && m.CreditsStart < 0 {
 		if c, ok := creditsChapterOf(chs, dur); ok {
 			m.CreditsStart = c
 		}
