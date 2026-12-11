@@ -22,18 +22,22 @@ type Span struct {
 }
 
 var (
-	frameTime  = regexp.MustCompile(`pts_time:(-?[\d.]+)`)
-	frameHigh  = regexp.MustCompile(`lavfi\.signalstats\.YHIGH=([\d.]+)`)
-	frameBlack = regexp.MustCompile(`lavfi\.signalstats\.YMIN=([\d.]+)`)
+	frameTime = regexp.MustCompile(`pts_time:(-?[\d.]+)`)
+	frameStat = regexp.MustCompile(`lavfi\.signalstats\.(YMIN|YAVG|YHIGH|SATAVG)=([\d.]+)`)
 )
 
-// creditsPage: at most this far above the picture's black, the level 90 % of its pixels stay under. A page of
-// credits is black but for its text (the level is the black itself); a dark scene, even at night, is not (a night
-// scene measured 35 to 63 on 0-255, its credits 16, black being 16).
-const creditsPage = 4
+// creditsPage tells whether a picture is a page of credits from its statistics (signalstats, 0-255): text on black,
+// without colour. Either 90 % of the picture is at its black level (a page with a few names), or the picture is
+// dark, nearly grey and not too busy (a page full of names). A night scene, even very dark, keeps some colour.
+// Measured: pages of credits up to 1.5 of mean saturation, night scenes from 1.9; pages full of names up to 46 for
+// the level 90 % of the picture stays under, 27 on average.
+func creditsPage(min, avg, high, sat float64) bool {
+	black := max(min, 16)
+	return high <= black+4 || (sat <= 1.6 && avg <= black+14 && high <= black+34)
+}
 
-// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a busier page in between,
-// key frames ten seconds apart).
+// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a busier page or a
+// coloured logo in between, key frames ten seconds apart).
 const creditsJoin = 25.0
 
 // creditsSpans reads the stretches of credits pages in ffmpeg's frame statistics (signalstats, printed by the
@@ -41,33 +45,33 @@ const creditsJoin = 25.0
 func creditsSpans(log string, start float64) []Span {
 	var spans []Span
 	t := -1.0
-	floor := -1.0
-	for _, line := range strings.Split(log, "\n") {
-		if m := frameTime.FindStringSubmatch(line); m != nil {
-			t, _ = strconv.ParseFloat(m[1], 64)
-			floor = -1
-			continue
+	stat := map[string]float64{}
+	flush := func() {
+		if t < 0 || len(stat) < 4 {
+			return
 		}
-		if m := frameBlack.FindStringSubmatch(line); m != nil && t >= 0 {
-			floor, _ = strconv.ParseFloat(m[1], 64)
-			continue
-		}
-		m := frameHigh.FindStringSubmatch(line)
-		if m == nil || t < 0 || floor < 0 {
-			continue
-		}
-		high, _ := strconv.ParseFloat(m[1], 64)
 		at := start + t
-		t = -1
-		if high > max(floor, 16)+creditsPage {
-			continue
+		if !creditsPage(stat["YMIN"], stat["YAVG"], stat["YHIGH"], stat["SATAVG"]) {
+			return
 		}
 		if n := len(spans); n > 0 && at-spans[n-1].End <= creditsJoin {
 			spans[n-1].End = at
-			continue
+			return
 		}
 		spans = append(spans, Span{Start: at, End: at})
 	}
+	for _, line := range strings.Split(log, "\n") {
+		if m := frameTime.FindStringSubmatch(line); m != nil {
+			flush()
+			t, _ = strconv.ParseFloat(m[1], 64)
+			clear(stat)
+			continue
+		}
+		if m := frameStat.FindStringSubmatch(line); m != nil && t >= 0 {
+			stat[m[1]], _ = strconv.ParseFloat(m[2], 64)
+		}
+	}
+	flush()
 	return spans
 }
 
