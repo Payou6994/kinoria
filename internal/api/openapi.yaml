@@ -2239,6 +2239,40 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/profiles/{pid}/credits-events:
+    post:
+      tags: [Profiles]
+      operationId: creditsEvent
+      summary: What the viewer did around an episode's credits
+      description: >-
+        Sent by the players: leaving the episode or starting the next one, a seek, "Skip intro", "Skip credits".
+        When several viewings agree, the episode's markers are corrected, and a gap found on several episodes of a
+        season is applied to its other episodes learned ahead.
+      parameters:
+        - {name: pid, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, uuid, kind, at]
+              properties:
+                title: {type: integer, format: int64, description: The series.}
+                uuid: {type: string, description: "The episode's file (the version played): its markers' key."}
+                season: {type: integer}
+                kind: {type: string, enum: [leave, seek, skip-intro, skip-credits]}
+                at: {type: number, description: Position, in seconds.}
+                target: {type: number, description: "Seek target, in seconds (-1: none)."}
+                duration: {type: number, description: The episode's length as the player knows it.}
+      responses:
+        "204":
+          description: Recorded.
+        "400":
+          description: Invalid event.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/profiles/{pid}/progress/{id}:
     parameters:
       - $ref: "#/components/parameters/ProfileID"

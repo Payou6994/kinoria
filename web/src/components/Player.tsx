@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, episodeCode, img, saveProgress } from "../api";
+import { api, episodeCode, img, saveProgress, sendCreditsEvent, type CreditsEvent } from "../api";
 import { iosApp, nativeBest, nativeHas, nativePlayer, type NativeResult } from "../device";
 import { currentLang, errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
@@ -197,6 +197,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Back from the native player: next episode at the end of an episode, message on error, otherwise back to the page.
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
   nativeDone.current = (r: NativeResult) => {
+    if (!r.error && !r.ended && r.position !== undefined) report.current(r.next ? "skip-credits" : "leave", r.position);
     if (r.error) setError(r.error);
     else if ((r.ended || r.next) && next) playNext();
     else onExit();
@@ -216,6 +217,21 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     };
   }, [native]);
   const current = remux ? offset + startFix + time : time;
+
+  // What the viewer does around the credits (ticket #273): leaving, seeking, skipping. Several viewings agreeing
+  // correct the episode's markers on the server.
+  const report = useRef<(kind: CreditsEvent["kind"], at: number, target?: number, keepalive?: boolean) => void>(() => {});
+  report.current = (kind, at, target = -1, keepalive = false) => {
+    const ep = info?.episode;
+    if (!pid || !ep?.uuid || !(at >= 0)) return;
+    sendCreditsEvent(pid, { title: id, uuid: ep.uuid, season: ep.season, kind, at, target, duration: info?.duration || duration || 0 }, keepalive);
+  };
+  const currentRef = useRef(0);
+  currentRef.current = current;
+  const userSeek = (t: number) => {
+    report.current("seek", current, t);
+    seek(t);
+  };
 
   // Real start of the conversion (see seekToken): asked once playback begins, ffmpeg has muxed its first packets by
   // then. A few tries, the answer can lag slightly behind the first bytes.
@@ -415,8 +431,8 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
     if (tapTimer.current !== undefined) {
       window.clearTimeout(tapTimer.current);
       tapTimer.current = undefined;
-      if (x < 0.4) seek(current - 10);
-      else if (x > 0.6) seek(current + 10);
+      if (x < 0.4) userSeek(current - 10);
+      else if (x > 0.6) userSeek(current + 10);
       poke();
       return;
     }
@@ -448,19 +464,19 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           toggle();
           break;
         case "ArrowRight":
-          if (!onControl) seek(current + 10);
+          if (!onControl) userSeek(current + 10);
           break;
         case "ArrowLeft":
-          if (!onControl) seek(current - 10);
+          if (!onControl) userSeek(current - 10);
           break;
         case "ArrowUp":
         case "ArrowDown":
           break;
         case "l":
-          seek(current + 10);
+          userSeek(current + 10);
           break;
         case "j":
-          seek(current - 10);
+          userSeek(current - 10);
           break;
         case "f":
           fullscreen();
@@ -602,7 +618,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   }, [playing]);
   useEffect(() => {
     // Tab closed, page reloaded or navigating to another page: the component is not unmounted.
-    const leave = () => saveRef.current(true);
+    const leave = () => {
+      saveRef.current(true);
+      report.current("leave", currentRef.current, -1, true);
+    };
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
@@ -783,25 +802,25 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               if (to === undefined) return;
               e.preventDefault();
               e.stopPropagation();
-              seek(to);
+              userSeek(to);
             }}
             onClick={(e) => {
               if (!total) return;
               const r = e.currentTarget.getBoundingClientRect();
-              seek(((e.clientX - r.left) / r.width) * total);
+              userSeek(((e.clientX - r.left) / r.width) * total);
             }}
           >
             <div className="player-progress-fill" style={{ width: `${pct}%` }} />
             <div className="player-progress-knob" style={{ left: `${pct}%` }} />
           </div>
           <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={() => seek(current - 10)} aria-label={t("Reculer de 10 secondes")}>
+            <button className="player-btn" data-nav-item onClick={() => userSeek(current - 10)} aria-label={t("Reculer de 10 secondes")}>
               <Icon name="back10" size={30} />
             </button>
             <button className="player-btn player-btn-main" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
               <Icon name={playing ? "pause" : "play"} size={30} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => seek(current + 10)} aria-label={t("Avancer de 10 secondes")}>
+            <button className="player-btn" data-nav-item onClick={() => userSeek(current + 10)} aria-label={t("Avancer de 10 secondes")}>
               <Icon name="fwd10" size={30} />
             </button>
             <span className="player-time">
@@ -825,7 +844,10 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
               <button
                 className="player-chip"
                 data-nav-item
-                onClick={playNext}
+                onClick={() => {
+                  report.current("skip-credits", current);
+                  playNext();
+                }}
                 aria-label={t("Épisode suivant")}
                 title={t("Épisode suivant : {code}", { code: episodeCode(next) })}
               >
@@ -847,8 +869,14 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           credits={info.credits}
           next={next}
           fallbackImage={movie?.backdrop}
-          onSkip={seek}
-          onNext={playNext}
+          onSkip={(to) => {
+            report.current("skip-intro", current, to);
+            seek(to);
+          }}
+          onNext={(byViewer) => {
+            if (byViewer) report.current("skip-credits", current);
+            playNext();
+          }}
         />
       )}
 

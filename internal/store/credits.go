@@ -75,11 +75,40 @@ func (s *Store) SaveCreditsSeason(ctx context.Context, c CreditsSeason) error {
 	return err
 }
 
-// MarkEpisodeLearned records that an episode's credits were looked for (found or not).
-func (s *Store) MarkEpisodeLearned(ctx context.Context, uuid string, titleID int64, season int) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO credits_episodes (stream_uuid, title_id, season, learned_at)
-VALUES (?, ?, ?, ?)`, uuid, titleID, season, time.Now().Unix())
+// MarkEpisodeLearned records that an episode's credits were looked for (found or not), with what was learned (the
+// end of its opening credits and the start of its end credits, -1: not found), to measure later how far how it is
+// watched is from it (ticket #273).
+func (s *Store) MarkEpisodeLearned(ctx context.Context, uuid string, titleID int64, season int, introEnd, credits float64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO credits_episodes
+(stream_uuid, title_id, season, learned_at, learned_intro, learned_credits) VALUES (?, ?, ?, ?, ?, ?)`,
+		uuid, titleID, season, time.Now().Unix(), introEnd, credits)
 	return err
+}
+
+// LearnedValues is what was learned ahead of an episode: the end of its opening credits and the start of its end
+// credits (-1: not found).
+type LearnedValues struct {
+	IntroEnd, Credits float64
+}
+
+// LearnedValuesOf returns what was learned of each episode of a season.
+func (s *Store) LearnedValuesOf(ctx context.Context, titleID int64, season int) (map[string]LearnedValues, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT stream_uuid, learned_intro, learned_credits FROM credits_episodes
+WHERE title_id = ? AND season = ?`, titleID, season)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]LearnedValues{}
+	for rows.Next() {
+		var u string
+		var v LearnedValues
+		if err := rows.Scan(&u, &v.IntroEnd, &v.Credits); err != nil {
+			return nil, err
+		}
+		out[u] = v
+	}
+	return out, rows.Err()
 }
 
 // LearnedEpisodes returns the episodes of a series whose credits were already looked for.

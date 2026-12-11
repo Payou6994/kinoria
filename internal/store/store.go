@@ -333,6 +333,12 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE credits_seasons ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0`,
 		"DELETE FROM credits_seasons",
 		"DELETE FROM credits_episodes",
+		// #273: how episodes are watched around their credits, and the season gaps found from it.
+		creditsEventsSchema,
+		`ALTER TABLE credits_seasons ADD COLUMN intro_offset REAL NOT NULL DEFAULT 0`,
+		`ALTER TABLE credits_seasons ADD COLUMN credits_offset REAL NOT NULL DEFAULT 0`,
+		`ALTER TABLE credits_episodes ADD COLUMN learned_intro REAL NOT NULL DEFAULT -1`,
+		`ALTER TABLE credits_episodes ADD COLUMN learned_credits REAL NOT NULL DEFAULT -1`,
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {

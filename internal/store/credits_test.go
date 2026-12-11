@@ -29,8 +29,8 @@ func TestCreditsSeasonAndEpisodes(t *testing.T) {
 		t.Fatalf("season read back: %+v %v", c, err)
 	}
 
-	_ = st.MarkEpisodeLearned(ctx, "e1", 7, 1)
-	_ = st.MarkEpisodeLearned(ctx, "e2", 7, 1)
+	_ = st.MarkEpisodeLearned(ctx, "e1", 7, 1, 40, 1500)
+	_ = st.MarkEpisodeLearned(ctx, "e2", 7, 1, -1, -1)
 	if got, _ := st.LearnedEpisodes(ctx, 7); !got["e1"] || !got["e2"] || len(got) != 2 {
 		t.Fatalf("learned episodes: %v", got)
 	}
@@ -113,7 +113,7 @@ func TestLearnedSeasons(t *testing.T) {
 	_ = st.db.QueryRowContext(ctx, `SELECT id FROM titles`).Scan(&id)
 	_ = st.SaveCreditsSeason(ctx, CreditsSeason{TitleID: id, Season: 1, Chaptered: true})
 	for _, u := range []string{"a", "b", "c"} {
-		_ = st.MarkEpisodeLearned(ctx, u, id, 1)
+		_ = st.MarkEpisodeLearned(ctx, u, id, 1, -1, -1)
 	}
 	_ = st.SetEpisodeMarkers(ctx, "a", Markers{IntroStart: 1, IntroEnd: 20, CreditsStart: 1500, Source: MarkersLearned})
 	_ = st.SetEpisodeMarkers(ctx, "b", Markers{IntroStart: -1, IntroEnd: -1, CreditsStart: 1400, Source: MarkersLearned})

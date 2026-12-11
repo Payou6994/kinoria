@@ -26,7 +26,8 @@ export function PlayerCredits({
   next?: Episode | null;
   fallbackImage?: string;
   onSkip: (to: number) => void;
-  onNext: () => void;
+  /** byViewer: « Lire » pressed (false: the countdown ran out). */
+  onNext: (byViewer: boolean) => void;
 }) {
   const inIntro = !!intro && intro.start <= current && current < intro.end - 1;
   const inCredits = !!next && credits !== undefined && 0 < credits && credits <= current;
@@ -64,7 +65,7 @@ export function PlayerCredits({
   }, [showCard]);
 
   useEffect(() => {
-    if (showCard && left <= 0) onNext();
+    if (showCard && left <= 0) onNext(false);
   }, [showCard, left, onNext]);
 
   if (inIntro && !showCard)
@@ -97,7 +98,7 @@ export function PlayerCredits({
           {next.name ? ` · ${next.name}` : ""}
         </strong>
         <div>
-          <button ref={play} className="player-next-btn pri" data-nav-item onClick={onNext}>
+          <button ref={play} className="player-next-btn pri" data-nav-item onClick={() => onNext(true)}>
             <Icon name="play" size={18} />
             {t("Lire")}
           </button>
