@@ -25,10 +25,15 @@ struct PlayRequest: Decodable {
     var introStart: Double = -1
     var introEnd: Double = -1
     var creditsStart: Double = -1
+    /// Where to report what the viewer does around the credits (ticket #278): empty when the page asks nothing.
+    var eventsUrl = ""
+    var seriesId = 0
+    var episodeUuid = ""
+    var season = 0
 
     private enum CodingKeys: String, CodingKey {
         case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
-             number, logoUrl, guideUrl, nextTitle, introStart, introEnd, creditsStart
+             number, logoUrl, guideUrl, nextTitle, introStart, introEnd, creditsStart, eventsUrl, seriesId, episodeUuid, season
     }
 
     init(from decoder: Decoder) throws {
@@ -52,6 +57,10 @@ struct PlayRequest: Decodable {
         introStart = try c.decodeIfPresent(Double.self, forKey: .introStart) ?? -1
         introEnd = try c.decodeIfPresent(Double.self, forKey: .introEnd) ?? -1
         creditsStart = try c.decodeIfPresent(Double.self, forKey: .creditsStart) ?? -1
+        eventsUrl = try c.decodeIfPresent(String.self, forKey: .eventsUrl) ?? ""
+        seriesId = try c.decodeIfPresent(Int.self, forKey: .seriesId) ?? 0
+        episodeUuid = try c.decodeIfPresent(String.self, forKey: .episodeUuid) ?? ""
+        season = try c.decodeIfPresent(Int.self, forKey: .season) ?? 0
     }
 }
 

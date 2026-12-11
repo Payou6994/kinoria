@@ -381,6 +381,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let shade = ShadeView(top: false)
         track.onScrub = { [weak self] s in self?.showTime(s) }
         track.onSeek = { [weak self] s in
+            self?.report("seek", target: s)
             Task { await Playback.engine?.seek(to: s) }
             self?.scheduleHide()
         }
@@ -395,7 +396,10 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         row.spacing = 8
         if !request.nextTitle.isEmpty {
             // Next episode during the whole episode, on every device (mockup).
-            let next = K.chip("forward.end.fill", t("Épisode suivant", "Next episode")) { [weak self] in self?.playNext() }
+            let next = K.chip("forward.end.fill", t("Épisode suivant", "Next episode")) { [weak self] in
+                self?.report("skip-credits")
+                self?.playNext()
+            }
             row.addArrangedSubview(next)
         }
         for v in [bottomBar, shade, track, row] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
@@ -586,6 +590,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private func seek(by delta: Double) {
         guard let engine = Playback.engine else { return }
         let target = max(0, min(engine.clock.currentTime + delta, engine.duration > 0 ? engine.duration : .greatestFiniteMagnitude))
+        report("seek", target: target)
         Task { await engine.seek(to: target) }
         scheduleHide()
     }
@@ -610,10 +615,14 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private var credits: CreditsOverlay?
 
     private func buildCredits() {
-        let c = CreditsOverlay(request: request, onSkip: { to in
+        let c = CreditsOverlay(request: request, onSkip: { [weak self] to in
             guard let engine = Playback.engine else { return }
+            self?.report("skip-intro", target: to)
             Task { await engine.seek(to: to) }
-        }, onNext: { [weak self] in self?.playNext() })
+        }, onNext: { [weak self] byViewer in
+            if byViewer { self?.report("skip-credits") }
+            self?.playNext()
+        })
         c.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(c)
         NSLayoutConstraint.activate([
@@ -824,6 +833,21 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         if request.episode > 0 { body["episode"] = request.episode }
         var req = URLRequest(url: url)
         req.httpMethod = "PUT"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: req).resume()
+    }
+
+    /// What the viewer does around the credits (seek, skip-intro, skip-credits), sent with the page's session cookie:
+    /// several viewings agreeing correct the episode's markers. Nothing when the page gave no address.
+    private func report(_ kind: String, target: Double = -1) {
+        guard let engine = Playback.engine, started, !request.episodeUuid.isEmpty, let url = URL(string: request.eventsUrl) else { return }
+        let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
+        let body: [String: Any] = ["title": request.seriesId, "uuid": request.episodeUuid, "season": request.season, "kind": kind,
+                                   "at": engine.clock.currentTime, "target": target, "duration": duration]
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let cookie { req.setValue(cookie, forHTTPHeaderField: "Cookie") }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)

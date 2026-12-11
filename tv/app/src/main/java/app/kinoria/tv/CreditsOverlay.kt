@@ -28,7 +28,8 @@ internal class CreditsOverlay(
     private val nextTitle: String,
     private val handler: Handler,
     private val onSkip: (Long) -> Unit,
-    private val onNext: () -> Unit,
+    /** byViewer: « Lire » pressed (false: the countdown ran out). */
+    private val onNext: (byViewer: Boolean) -> Unit,
 ) {
     private fun t(fr: String, en: String) = tr(fr, en, lang)
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
@@ -54,7 +55,7 @@ internal class CreditsOverlay(
             if (!cardShown) return
             left--
             refreshCountdown()
-            if (left <= 0) onNext() else handler.postDelayed(this, 1000)
+            if (left <= 0) onNext(false) else handler.postDelayed(this, 1000)
         }
     }
 
@@ -90,7 +91,7 @@ internal class CreditsOverlay(
             setPadding(0, dp(4), 0, dp(10))
         })
         val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        play = button(t("Lire", "Play"), primary = true) { onNext() }
+        play = button(t("Lire", "Play"), primary = true) { onNext(true) }
         row.addView(play)
         row.addView(View(ctx), LinearLayout.LayoutParams(dp(10), 1))
         row.addView(button(t("Voir le générique", "Watch the credits"), primary = false) { closeCard() })

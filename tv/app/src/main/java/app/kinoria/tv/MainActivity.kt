@@ -362,7 +362,7 @@ class MainActivity : Activity() {
 
     /** Called by the page (JavaScript thread): opens the native player. */
     /** Native features of this app (Bridge.features); keep in step with NATIVE_FEATURES in device.ts. */
-    private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update")
+    private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update", "creditsEvents")
 
     /** Tells the page how the update goes (window.kinoriaUpdate({progress} | {installing} | {permission} | {error})). */
     private fun updateState(state: JSONObject) {
@@ -480,7 +480,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     return@runOnUiThread
                 }
-                val own = listOf("url", "progressUrl", "logoUrl", "guideUrl").map { args.optString(it) }.filter { it.isNotBlank() }.all { u ->
+                val own = listOf("url", "progressUrl", "logoUrl", "guideUrl", "eventsUrl").map { args.optString(it) }.filter { it.isNotBlank() }.all { u ->
                     val p = Uri.parse(u)
                     p.scheme == page.scheme && p.host == page.host && p.port == page.port
                 }
