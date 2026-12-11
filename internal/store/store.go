@@ -329,6 +329,10 @@ func migrate(db *sql.DB) error {
 		// stay until replaced).
 		"DELETE FROM credits_seasons",
 		"DELETE FROM credits_episodes",
+		// #275: end credits read from the picture alone; every phase of the music compared. Learned again.
+		`ALTER TABLE credits_seasons ADD COLUMN pictures INTEGER NOT NULL DEFAULT 0`,
+		"DELETE FROM credits_seasons",
+		"DELETE FROM credits_episodes",
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {

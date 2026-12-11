@@ -67,6 +67,10 @@ func TestChapterMarkers(t *testing.T) {
 	if _, ok := chapterMarkers([]play.Chapter{{Start: 0, End: 600, Title: "Chapter 1"}, {Start: 600, End: 1200, Title: "Chapter 2"}}, 1200); ok {
 		t.Fatal("markers read from unnamed chapters")
 	}
+	// An empty « Credits » chapter at the file's last second is not the end credits.
+	if m, _ := chapterMarkers([]play.Chapter{{Start: 0, End: 2692, Title: "Episode"}, {Start: 2692, End: 2692, Title: "Credits"}}, 2692); m.CreditsStart >= 0 {
+		t.Fatalf("empty credits chapter taken: %+v", m)
+	}
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)

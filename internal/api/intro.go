@@ -122,7 +122,8 @@ func chapterMarkers(chapters []play.Chapter, heard float64) (store.Markers, bool
 		case introChapter.MatchString(c.Title) && c.Start < play.HeadSeconds && length >= 5 && length <= 300 &&
 			(i < len(chapters)-1 || len(chapters) == 1):
 			m.IntroStart, m.IntroEnd, found = c.Start, c.End, true
-		case creditsChapter.MatchString(c.Title) && i > 0 && (heard <= 0 || c.Start > heard/2):
+		// A credits chapter lasts: some files end on an empty « Credits » chapter at their very last second.
+		case creditsChapter.MatchString(c.Title) && i > 0 && (heard <= 0 || c.Start > heard/2) && length >= creditsMin:
 			m.CreditsStart, found = c.Start, true
 		}
 	}

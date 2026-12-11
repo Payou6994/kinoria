@@ -60,3 +60,29 @@ func TestProbeDuration(t *testing.T) {
 		t.Fatalf("got %v", d)
 	}
 }
+
+// The best phase wins, and its delay corrects where the match starts in b.
+func TestCommonPhases(t *testing.T) {
+	a := make([]uint32, 600)
+	x := uint32(2463534242)
+	for i := range a {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		a[i] = x
+	}
+	var b Fingerprints
+	for k := range b {
+		b[k] = make([]uint32, 600)
+		copy(b[k], a)
+		if k != 2 {
+			for i := range b[k] {
+				b[k][i] ^= 0xFFFF // another phase: half the bits differ
+			}
+		}
+	}
+	m, ok := CommonPhases(a, b, 10)
+	if !ok || m.Length < 30 || m.StartB != m.StartA+2*FingerprintHop/Phases {
+		t.Fatalf("got %+v %v", m, ok)
+	}
+}
