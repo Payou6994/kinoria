@@ -167,6 +167,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
           .catch(() => "")
       : Promise.resolve("");
     const credits = nativeHas("credits");
+    const events = nativeHas("creditsEvents");
     void token.then((t) =>
     native.play(
       JSON.stringify({
@@ -189,6 +190,11 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
         introEnd: credits ? (info.intro?.end ?? -1) : -1,
         creditsStart: credits ? (info.credits ?? -1) : -1,
         nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
+        // What the viewer does around the credits, reported by the app's player itself (ticket #278).
+        eventsUrl: events && pid && info.episode ? `${location.origin}/api/profiles/${pid}/credits-events` : "",
+        seriesId: id,
+        episodeUuid: info.episode?.uuid ?? "",
+        season: info.episode?.season ?? 0,
       }),
     ),
     );
@@ -197,7 +203,9 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // Back from the native player: next episode at the end of an episode, message on error, otherwise back to the page.
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
   nativeDone.current = (r: NativeResult) => {
-    if (!r.error && !r.ended && r.position !== undefined) report.current(r.next ? "skip-credits" : "leave", r.position);
+    // Where the viewer left; « next » is reported by apps that report their own actions (creditsEvents).
+    if (!r.error && !r.ended && r.position !== undefined && !(r.next && nativeHas("creditsEvents")))
+      report.current(r.next ? "skip-credits" : "leave", r.position);
     if (r.error) setError(r.error);
     else if ((r.ended || r.next) && next) playNext();
     else onExit();

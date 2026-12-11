@@ -80,7 +80,8 @@ import kotlin.math.roundToInt
  * phone) send { zap: ±1 } back to the page, which opens the neighbouring channel of the same list.
  *
  * Parameters (JSON sent by the page): url, title, subtitle, quality, live, startMs, durationMs, progressUrl, episode,
- * audioLang, subtitleLang, lang, introStart, introEnd, creditsStart (seconds, -1 when unknown); live: number, logoUrl, guideUrl. The position is saved every 15 s and on exit; the
+ * audioLang, subtitleLang, lang, introStart, introEnd, creditsStart (seconds, -1 when unknown); live: number, logoUrl, guideUrl;
+ * eventsUrl, seriesId, episodeUuid, season: where to report what the viewer does around the credits (ticket #278). The position is saved every 15 s and on exit; the
  * result (end, error) goes back to the page, which offers « Réessayer » and the next episode.
  *
  * Files: TrackPanel (audio, subtitles, speed), TrackLabels (track names), LiveBanner (channel banner),
@@ -139,7 +140,7 @@ class PlayerActivity : Activity() {
     private var holdPending = false
     private val holdSeek = Runnable {
         holdPending = false
-        player?.seekTo(holdTarget)
+        seekTo(holdTarget)
     }
 
     private fun holdStep(repeat: Int): Long = when {
@@ -420,7 +421,8 @@ class PlayerActivity : Activity() {
             val ms = { v: Double -> if (v < 0) -1L else (v * 1000).toLong() }
             credits = CreditsOverlay(this, tv, lang, ms(args.optDouble("introStart", -1.0)), ms(args.optDouble("introEnd", -1.0)),
                 ms(args.optDouble("creditsStart", -1.0)), args.optString("nextTitle"),
-                handler, { to -> player?.seekTo(to) }, { playNext() }).also { it.attach(root) }
+                handler, { to -> player?.let { report("skip-intro", it.currentPosition, to); it.seekTo(to) } },
+                { byViewer -> if (byViewer) player?.let { report("skip-credits", it.currentPosition) }; playNext() }).also { it.attach(root) }
         }
         setContentView(root)
     }
@@ -532,7 +534,7 @@ class PlayerActivity : Activity() {
             if (tv) setPadding(dp(36), dp(64), dp(36), dp(24)) else setPadding(dp(12), dp(48), dp(12), dp(10))
         }
         track = TrackBar(this).apply {
-            onSeek = { ms -> player?.seekTo(ms); refreshProgress() }
+            onSeek = { ms -> seekTo(ms); refreshProgress() }
             onScrub = { ms -> showTime(ms, duration) }
             onInteract = { bump() }
         }
@@ -602,7 +604,7 @@ class PlayerActivity : Activity() {
                 isFocusable = true
                 isClickable = true
                 contentDescription = t("Épisode suivant", "Next episode")
-                setOnClickListener { playNext() }
+                setOnClickListener { player?.let { report("skip-credits", it.currentPosition) }; playNext() }
             }
             n.addView(ImageView(this).apply {
                 setImageResource(R.drawable.k_next)
@@ -732,8 +734,15 @@ class PlayerActivity : Activity() {
     private fun seekBy(ms: Long) {
         val p = player ?: return
         val dur = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: Long.MAX_VALUE
-        p.seekTo((p.currentPosition + ms).coerceIn(0, dur))
+        seekTo((p.currentPosition + ms).coerceIn(0, dur))
         refreshProgress()
+    }
+
+    /** A seek asked by the viewer: reported (credits events), then done. */
+    private fun seekTo(ms: Long) {
+        val p = player ?: return
+        report("seek", p.currentPosition, ms)
+        p.seekTo(ms)
     }
 
     private fun flash(text: String, left: Boolean) {
@@ -924,7 +933,7 @@ class PlayerActivity : Activity() {
             holdCode = 0
             handler.removeCallbacks(holdSeek)
             holdPending = false
-            player?.seekTo(holdTarget)
+            seekTo(holdTarget)
         }
         if (!down && code == swallowUp) {
             swallowUp = 0
@@ -1077,6 +1086,41 @@ class PlayerActivity : Activity() {
                 conn.disconnect()
             } catch (_: Exception) {
                 // the next save will catch up
+            }
+        }
+    }
+
+    /**
+     * What the viewer does around the credits (seek, skip-intro, skip-credits), sent to the server with the page's
+     * session cookie: several viewings agreeing correct the episode's markers. Nothing when the page gave no address.
+     */
+    private fun report(kind: String, atMs: Long, targetMs: Long = -1) {
+        val target = args.optString("eventsUrl")
+        val uuid = args.optString("episodeUuid")
+        if (!started || target.isBlank() || uuid.isBlank()) return
+        val durMs = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: args.optLong("durationMs", 0)
+        // A map, not JSONObject().put: the contract test reads those as what the player returns to the page.
+        val body = JSONObject(
+            mapOf(
+                "title" to args.optLong("seriesId", 0), "uuid" to uuid, "season" to args.optInt("season", 0), "kind" to kind,
+                "at" to atMs / 1000.0, "target" to (if (targetMs < 0) -1.0 else targetMs / 1000.0), "duration" to durMs / 1000.0,
+            ),
+        )
+        val c = cookie
+        thread {
+            try {
+                val conn = URL(target).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 10_000
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (c != null) conn.setRequestProperty("Cookie", c)
+                conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                conn.responseCode
+                conn.disconnect()
+            } catch (_: Exception) {
+                // one viewing less: the correction waits for others
             }
         }
     }

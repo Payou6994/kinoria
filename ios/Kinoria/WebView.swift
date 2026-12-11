@@ -36,7 +36,7 @@ struct WebView: UIViewRepresentable {
         // features: version and native features of the app, so that a newer server keeps working with an
         // older app; names shared with web/src/device.ts (NATIVE_FEATURES).
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0"
-        let appFeatures = ["player", "dolbyVision", "nextEpisode", "speed", "livePanel", "credits"]
+        let appFeatures = ["player", "dolbyVision", "nextEpisode", "speed", "livePanel", "credits", "creditsEvents"]
         let featuresJSON = "{\"version\":\"\(version)-\(build)\",\"code\":\(Int(build) ?? 0),\"features\":[" +
             appFeatures.map { "\"\($0)\"" }.joined(separator: ",") + "]}"
         let bridge = "window.KinoriaApp = { play: function (json) { window.webkit.messageHandlers.kinoriaPlay.postMessage(String(json)); }, " +
@@ -89,7 +89,7 @@ struct WebView: UIViewRepresentable {
                   let request = try? JSONDecoder().decode(PlayRequest.self, from: Data(json.utf8)) else { return }
             // Every address of the request must be the Kinoria page's own (scheme, host, port): the player sends the
             // session cookie to them.
-            let own = [request.url, request.progressUrl, request.logoUrl, request.guideUrl].filter { !$0.isEmpty }.allSatisfy { u in
+            let own = [request.url, request.progressUrl, request.logoUrl, request.guideUrl, request.eventsUrl].filter { !$0.isEmpty }.allSatisfy { u in
                 guard let p = URL(string: u) else { return false }
                 return p.scheme == page.scheme && p.host == page.host && p.port == page.port
             }

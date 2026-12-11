@@ -15,7 +15,8 @@ final class CreditsOverlay: PassthroughView {
     private let hasNext: Bool
     private let lang: String?
     private let onSkip: (Double) -> Void
-    private let onNext: () -> Void
+    /// byViewer: « Lire » pressed (false: the countdown ran out).
+    private let onNext: (Bool) -> Void
 
     private let skip = UIButton(configuration: .plain())
     private let card = UIView()
@@ -30,7 +31,7 @@ final class CreditsOverlay: PassthroughView {
 
     private func t(_ fr: String, _ en: String) -> String { tr(fr, en, lang: lang) }
 
-    init(request: PlayRequest, onSkip: @escaping (Double) -> Void, onNext: @escaping () -> Void) {
+    init(request: PlayRequest, onSkip: @escaping (Double) -> Void, onNext: @escaping (Bool) -> Void) {
         introStart = request.introStart
         introEnd = request.introEnd
         creditsStart = request.creditsStart
@@ -88,7 +89,7 @@ final class CreditsOverlay: PassthroughView {
         title.font = K.condensed(19)
         title.textColor = K.ivory
         title.numberOfLines = 2
-        let play = button(t("Lire", "Play"), primary: true) { [weak self] in self?.onNext() }
+        let play = button(t("Lire", "Play"), primary: true) { [weak self] in self?.onNext(true) }
         let watch = button(t("Voir le générique", "Watch the credits"), primary: false) { [weak self] in self?.closeCard() }
         let row = UIStackView(arrangedSubviews: [play, watch])
         row.spacing = 10
@@ -154,7 +155,7 @@ final class CreditsOverlay: PassthroughView {
         refreshCountdown()
         if left <= 0 {
             timer?.invalidate()
-            onNext()
+            onNext(false)
         }
     }
 

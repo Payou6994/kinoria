@@ -96,9 +96,10 @@ export function appVersion(): string | undefined {
  * - trailer: opens trailers in the TV's YouTube app; nextEpisode: « Épisode suivant » button in its player;
  * - speed: playback speed; livePanel: audio and subtitles panel on live TV;
  * - credits: « Passer le générique » and the next episode card (introStart, introEnd, creditsStart);
- * - update: installs a newer APK served by this server (installUpdate).
+ * - update: installs a newer APK served by this server (installUpdate);
+ * - creditsEvents: its player reports seeks and skips around the credits (eventsUrl, seriesId, episodeUuid, season).
  */
-export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update"] as const;
+export const NATIVE_FEATURES = ["player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update", "creditsEvents"] as const;
 export type NativeFeature = (typeof NATIVE_FEATURES)[number];
 
 /** The application's version, build number and features; apps from before 1.3.0 announce nothing (empty list). */
