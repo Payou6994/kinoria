@@ -587,6 +587,27 @@ export interface ResumeItem {
  * Saves a playback position. keepalive: the request goes out even if the page closes (leaving the player).
  * Errors are ignored: the next save catches up.
  */
+/** What the viewer did around an episode's credits (ticket #273): several viewings agreeing correct its markers. */
+export interface CreditsEvent {
+  title: number;
+  /** The episode's file (the version played): its markers' key. */
+  uuid: string;
+  season: number;
+  kind: "leave" | "seek" | "skip-intro" | "skip-credits";
+  at: number;
+  target: number;
+  duration: number;
+}
+
+export function sendCreditsEvent(pid: number, e: CreditsEvent, keepalive = false) {
+  void fetch(`/api/profiles/${pid}/credits-events`, {
+    method: "POST",
+    keepalive,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(e),
+  }).catch(() => {});
+}
+
 export function saveProgress(pid: number, id: number, p: { episode?: number; position: number; duration: number }, keepalive = false) {
   void fetch(`/api/profiles/${pid}/progress/${id}`, {
     method: "PUT",

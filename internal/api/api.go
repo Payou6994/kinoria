@@ -121,6 +121,7 @@ func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	mux.HandleFunc("GET /api/admin/activity", s.activityList)
 	mux.HandleFunc("GET /api/admin/history", s.historyList)
 	mux.HandleFunc("GET /api/admin/top", s.topWatched)
+	mux.HandleFunc("POST /api/profiles/{pid}/credits-events", s.creditsEvent)
 	mux.HandleFunc("GET /api/admin/credits", s.creditsAdmin)
 	mux.HandleFunc("PUT /api/admin/credits/settings", s.creditsSaveSettings)
 	mux.HandleFunc("POST /api/admin/credits/{id}", s.creditsLearnNow)

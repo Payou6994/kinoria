@@ -328,7 +328,7 @@ func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Titl
 		return false, false
 	}
 	if ref == nil && len(season) < 2 {
-		_ = s.st.MarkEpisodeLearned(ctx, season[0].UUID, t.ID, n) // nothing to compare it with
+		_ = s.st.MarkEpisodeLearned(ctx, season[0].UUID, t.ID, n, -1, -1) // nothing to compare it with
 		return true, false
 	}
 	err = s.withLearnLease(ctx, src, t, func(j *learnJob) error {
@@ -371,15 +371,18 @@ func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Titl
 }
 
 // saveLearned records an episode's learned markers, and that it was learned (found or not).
+// The gap found between what was learned and how the season is watched (ticket #273) is applied.
 func (s *Server) saveLearned(ctx context.Context, t *store.Title, e *source.Episode, m store.Markers) {
+	learnedIntro, learnedCredits := m.IntroEnd, m.CreditsStart
 	if m.IntroStart >= 0 || m.CreditsStart >= 0 {
+		m = withOffsets(m, s.st.SeasonOffsetsOf(ctx, t.ID, e.Season))
 		m.Source = store.MarkersLearned
 		if err := s.st.SetEpisodeMarkers(ctx, e.UUID, m); err != nil {
 			slog.Warn("credits: markers not saved", "err", err)
 			return
 		}
 	}
-	_ = s.st.MarkEpisodeLearned(ctx, e.UUID, t.ID, e.Season)
+	_ = s.st.MarkEpisodeLearned(ctx, e.UUID, t.ID, e.Season, learnedIntro, learnedCredits)
 }
 
 var errLearnBusy = errors.New("provider connection busy")
