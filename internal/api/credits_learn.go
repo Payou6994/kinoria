@@ -471,20 +471,50 @@ var (
 
 // learnSeason learns a season's credits from two of its episodes: what to look for in the others, and the markers
 // of these two.
+// The chapters the file names (« Intro », « Générique », « Credits »…) are taken as they are: only what they do not
+// give is listened to.
 func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.CreditsSeason, [2]store.Markers) {
-	learnt := store.CreditsSeason{TitleID: titleID, Season: e0.Season, IntroChapter: -1}
-	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
 	eps := [2]*source.Episode{e0, e1}
 	var chs [2][]play.Chapter
 	var dur [2]float64
+	var named [2]store.Markers
 	for i, e := range eps {
 		chs[i], dur[i] = j.chapters(e)
+		named[i], _ = chapterMarkers(chs[i], dur[i])
 	}
+	learnt, m := j.learnSeasonByEar(titleID, eps, chs, dur,
+		named[0].IntroStart >= 0 && named[1].IntroStart >= 0, named[0].CreditsStart >= 0 && named[1].CreditsStart >= 0)
+	for i := range m {
+		m[i] = withNamed(m[i], named[i])
+	}
+	return learnt, m
+}
+
+// withNamed returns m with what the file's named chapters give in place of what was heard.
+func withNamed(m, named store.Markers) store.Markers {
+	if named.IntroStart >= 0 {
+		m.IntroStart, m.IntroEnd = named.IntroStart, named.IntroEnd
+	}
+	if named.CreditsStart >= 0 {
+		m.CreditsStart = named.CreditsStart
+	}
+	return m
+}
+
+// learnSeasonByEar learns by listening (head, end: unless the named chapters already give them in both episodes).
+func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [2][]play.Chapter, dur [2]float64,
+	skipHead, skipTail bool) (store.CreditsSeason, [2]store.Markers) {
+	learnt := store.CreditsSeason{TitleID: titleID, Season: eps[0].Season, IntroChapter: -1}
+	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
+	e0, e1 := eps[0], eps[1]
 
 	var a, b []uint32
 	heard := 0.0
 	var intro *play.Match
 	for _, upto := range headSteps {
+		if skipHead {
+			break
+		}
 		a = append(a, j.piece(e0, heard, upto-heard, false)...)
 		b = append(b, j.piece(e1, heard, upto-heard, false)...)
 		heard = upto
@@ -519,9 +549,10 @@ func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.Cre
 	}
 
 	a, b, heard = nil, nil, 0
-	var from [2]float64
+	var from, at [2]float64
+	var found *play.Match
 	for _, upto := range tailSteps {
-		if dur[0] <= upto+60 || dur[1] <= upto+60 {
+		if skipTail || dur[0] <= upto+60 || dur[1] <= upto+60 {
 			break
 		}
 		from[0], from[1] = dur[0]-upto, dur[1]-upto
@@ -531,12 +562,20 @@ func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.Cre
 		if j.ctx.Err() != nil {
 			return learnt, m
 		}
-		if mm, ok := play.Common(a, b, creditsMin); ok && mm.Length <= creditsMax {
-			learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
-			m[0].CreditsStart = j.refine(eps[0], dur[0], from[0]+mm.StartA, from[0])
-			m[1].CreditsStart = j.refine(eps[1], dur[1], from[1]+mm.StartB, from[1])
+		mm, ok := play.Common(a, b, creditsMin)
+		if !ok || mm.Length > creditsMax {
+			continue
+		}
+		found, at = &mm, from
+		learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
+		// The shared music starts where both listenings start: the credits start earlier still, listen further.
+		if mm.StartA > 3 || mm.StartB > 3 {
 			break
 		}
+	}
+	if found != nil {
+		m[0].CreditsStart = j.refine(eps[0], dur[0], at[0]+found.StartA, at[0])
+		m[1].CreditsStart = j.refine(eps[1], dur[1], at[1]+found.StartB, at[1])
 	}
 	return learnt, m
 }
@@ -545,11 +584,15 @@ func (j *learnJob) learnSeason(titleID int64, e0, e1 *source.Episode) (store.Cre
 func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) store.Markers {
 	m := store.NoMarkers
 	chs, dur := j.chapters(e)
-	if season.Chaptered {
+	named, _ := chapterMarkers(chs, dur)
+	m = withNamed(m, named)
+	if season.Chaptered && m.IntroStart < 0 {
 		if k := season.IntroChapter; k > 0 && k < len(chs) && chs[k].Start < play.HeadSeconds {
 			m.IntroEnd = chs[k].Start
 			m.IntroStart = max(0, m.IntroEnd-season.IntroLen)
 		}
+	}
+	if season.Chaptered && m.CreditsStart < 0 {
 		if c, ok := creditsChapterOf(chs, dur); ok {
 			m.CreditsStart = c
 		}
@@ -642,8 +685,8 @@ func creditsChapterOf(chs []play.Chapter, duration float64) (float64, bool) {
 	return last.Start, true
 }
 
-// creditsByPicture returns the start of the end credits from the stretches of black picture (black frames a few
-// seconds apart joined). The music shared by every episode may start with colourful studio logos, after the
+// creditsByPicture returns the start of the end credits from the stretches of credits pages (text on black) seen
+// in what was listened to (joined across windows). The music shared by every episode may start with colourful studio logos, after the
 // episode's own credits: the credits are the black stretch that holds audioStart or ends just before it.
 // ok: such a stretch of at least 20 s was found; further: what was listened to (from heardFrom) does not reach far
 // enough before audioStart, or the stretch starts at its start (to within a key frame), so the credits may start
@@ -656,7 +699,7 @@ func creditsByPicture(spans []play.Span, audioStart, heardFrom float64) (start f
 	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
 	var joined []play.Span
 	for _, sp := range spans {
-		if n := len(joined); n > 0 && sp.Start <= joined[n-1].End+12 {
+		if n := len(joined); n > 0 && sp.Start <= joined[n-1].End+25 { // as play.creditsJoin
 			joined[n-1].End = max(joined[n-1].End, sp.End)
 			continue
 		}

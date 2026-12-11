@@ -325,6 +325,10 @@ func migrate(db *sql.DB) error {
 		"CREATE INDEX IF NOT EXISTS history_live ON history (kind, profile_id, ended_at)",
 		// Ticket #268: opening and end credits learned ahead, per season and per episode.
 		creditsSchema,
+		// 1.6.1: the learning reads the files' named chapters first; what 1.6.0 learned is learned again (the markers
+		// stay until replaced).
+		"DELETE FROM credits_seasons",
+		"DELETE FROM credits_episodes",
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {

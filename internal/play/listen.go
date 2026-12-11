@@ -21,13 +21,67 @@ type Span struct {
 	End   float64 `json:"end"`
 }
 
-var blackLine = regexp.MustCompile(`black_start:\s*(-?[\d.]+)\s+black_end:\s*(-?[\d.]+)`)
+var (
+	frameTime = regexp.MustCompile(`pts_time:(-?[\d.]+)`)
+	frameStat = regexp.MustCompile(`lavfi\.signalstats\.(YMIN|YAVG|YHIGH|SATAVG)=([\d.]+)`)
+)
+
+// creditsPage tells from its statistics (signalstats, 0-255) whether a picture is a page of credits: text on black,
+// without colour. sure: 90 % of the picture is at its black level (a page with a few names), which no scene reaches;
+// likely: the picture is dark, nearly grey and not too busy (a page full of names, but also a dark grey scene).
+// Measured: pages full of names up to 46 for the level 90 % of the picture stays under, 27 on average, 1.5 of mean
+// saturation; night scenes measured 35 to 63 and 0.6 to 8.7.
+func creditsPage(min, avg, high, sat float64) (sure, likely bool) {
+	black := max(min, 16)
+	sure = high <= black+4
+	return sure, sure || (sat <= 1.6 && avg <= black+14 && high <= black+34)
+}
+
+// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a coloured logo in between,
+// key frames ten seconds apart).
+const creditsJoin = 25.0
+
+// creditsSpans reads the stretches of credits pages in ffmpeg's frame statistics (signalstats, printed by the
+// metadata filter). A stretch starts on a sure page and goes on with likely ones: a dark grey scene before the
+// credits is not taken for them. start shifts the times, which are counted from the start of what was decoded.
+func creditsSpans(log string, start float64) []Span {
+	var spans []Span
+	t := -1.0
+	stat := map[string]float64{}
+	flush := func() {
+		if t < 0 || len(stat) < 4 {
+			return
+		}
+		at := start + t
+		sure, likely := creditsPage(stat["YMIN"], stat["YAVG"], stat["YHIGH"], stat["SATAVG"])
+		if n := len(spans); n > 0 && likely && at-spans[n-1].End <= creditsJoin {
+			spans[n-1].End = at
+			return
+		}
+		if sure {
+			spans = append(spans, Span{Start: at, End: at})
+		}
+	}
+	for _, line := range strings.Split(log, "\n") {
+		if m := frameTime.FindStringSubmatch(line); m != nil {
+			flush()
+			t, _ = strconv.ParseFloat(m[1], 64)
+			clear(stat)
+			continue
+		}
+		if m := frameStat.FindStringSubmatch(line); m != nil && t >= 0 {
+			stat[m[1]], _ = strconv.ParseFloat(m[2], 64)
+		}
+	}
+	flush()
+	return spans
+}
 
 // ListenPart returns the audio fingerprint of seconds of t from start (seconds), to learn a series' credits before
 // its episodes are watched (ticket #268). ffmpeg reads the file through the relay, so it seeks with byte ranges and never sees the
 // provider's address; only the needed part of the file is downloaded.
-// With pictures, it also returns the stretches whose picture is almost all black (end credits: text on black),
-// read from the key frames only: the video is downloaded anyway with the sound, decoding a few frames is cheap.
+// With pictures, it also returns the stretches of credits pages (text on black, creditsSpans), read from the key
+// frames only: the video is downloaded anyway with the sound, decoding a few frames is cheap.
 func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref, start, seconds float64, pictures bool) ([]uint32, []Span, error) {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
@@ -53,8 +107,9 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 	args = append(args, "-i", input, "-t", dur,
 		"-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", strconv.Itoa(tapRate), "-f", "s16le", "pipe:1")
 	if pictures {
+		// The whole picture: black bars around a film leave its 90 % level to the scene, above black.
 		args = append(args, "-t", dur, "-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
-			"-vf", "scale=320:-2,blackdetect=d=2:pic_th=0.88:pix_th=0.12", "-f", "null", "-")
+			"-vf", "scale=320:-2,signalstats,metadata=mode=print", "-f", "null", "-")
 	}
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- fixed arguments, local relay address
 	var stderr bytes.Buffer
@@ -97,13 +152,7 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 		}
 		return nil, nil, werr
 	}
-	var blacks []Span
-	for _, m := range blackLine.FindAllStringSubmatch(stderr.String(), -1) {
-		a, _ := strconv.ParseFloat(m[1], 64)
-		b, _ := strconv.ParseFloat(m[2], 64)
-		blacks = append(blacks, Span{Start: start + a, End: start + b})
-	}
-	return head, blacks, nil
+	return head, creditsSpans(stderr.String(), start), nil
 }
 
 // ProbeFile returns what ffprobe says of t's container (duration, chapters), read through the relay: a few small

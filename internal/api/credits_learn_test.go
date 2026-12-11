@@ -5,6 +5,7 @@ import (
 
 	"kinoria/internal/play"
 	"kinoria/internal/source"
+	"kinoria/internal/store"
 )
 
 // The episode's own credits (black) end where the shared music starts with colourful logos.
@@ -77,5 +78,18 @@ func TestSlice(t *testing.T) {
 	}
 	if got := slice(fp, 98*play.FingerprintHop, 10*play.FingerprintHop); len(got) != 2 {
 		t.Fatalf("cut at the end: %v", got)
+	}
+}
+
+// The file's named chapters win over what was heard; what they do not give is kept.
+func TestWithNamed(t *testing.T) {
+	heard := store.Markers{IntroStart: 10, IntroEnd: 40, CreditsStart: 1500}
+	named, ok := chapterMarkers([]play.Chapter{{Start: 0, End: 60}, {Start: 60, End: 90, Title: "Intro"}, {Start: 90, End: 1600}}, 1700)
+	if !ok {
+		t.Fatal("named intro chapter not read")
+	}
+	got := withNamed(heard, named)
+	if got.IntroStart != 60 || got.IntroEnd != 90 || got.CreditsStart != 1500 {
+		t.Fatalf("got %+v", got)
 	}
 }
