@@ -34,11 +34,21 @@ func TestCreditsSpans(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	// A scene before the credits, dark but coloured.
-	if creditsPage(16, 26.8, 43, 4.2) {
+	if _, likely := creditsPage(16, 26.8, 43, 4.2); likely {
 		t.Fatal("a dark coloured scene is not a page of credits")
 	}
-	if !creditsPage(16, 27, 46, 1.4) {
-		t.Fatal("a page full of names is a page of credits")
+	if _, likely := creditsPage(16, 27, 46, 1.4); !likely {
+		t.Fatal("a page full of names is likely a page of credits")
+	}
+	// Lanterns S1E6: a dark grey scene (likely pages) just before the credits: they start on the first sure page.
+	grey := frame(3069, 17, 25.8, 31, 1.4) + frame(3077, 19, 30.1, 46, 1.3) + frame(3085, 19, 26.3, 35, 0.6)
+	got = creditsSpans(grey+frame(3087, 0, 17.6, 16, 0.2)+frame(3093, 0, 16.6, 16, 0.2), 0)
+	if len(got) != 1 || got[0].Start != 3087 || got[0].End != 3093 {
+		t.Fatalf("dark grey scene then credits: %+v", got)
+	}
+	// Lanterns S1E4: a dark grey scene alone is no stretch of credits.
+	if got := creditsSpans(frame(2806, 15, 23.5, 35, 1.1)+frame(2821, 15, 21.8, 28, 0.7)+frame(2836, 15, 22.1, 29, 0.8), 0); len(got) != 0 {
+		t.Fatalf("dark grey scene alone: %+v", got)
 	}
 }
 

@@ -26,22 +26,24 @@ var (
 	frameStat = regexp.MustCompile(`lavfi\.signalstats\.(YMIN|YAVG|YHIGH|SATAVG)=([\d.]+)`)
 )
 
-// creditsPage tells whether a picture is a page of credits from its statistics (signalstats, 0-255): text on black,
-// without colour. Either 90 % of the picture is at its black level (a page with a few names), or the picture is
-// dark, nearly grey and not too busy (a page full of names). A night scene, even very dark, keeps some colour.
-// Measured: pages of credits up to 1.5 of mean saturation, night scenes from 1.9; pages full of names up to 46 for
-// the level 90 % of the picture stays under, 27 on average.
-func creditsPage(min, avg, high, sat float64) bool {
+// creditsPage tells from its statistics (signalstats, 0-255) whether a picture is a page of credits: text on black,
+// without colour. sure: 90 % of the picture is at its black level (a page with a few names), which no scene reaches;
+// likely: the picture is dark, nearly grey and not too busy (a page full of names, but also a dark grey scene).
+// Measured: pages full of names up to 46 for the level 90 % of the picture stays under, 27 on average, 1.5 of mean
+// saturation; night scenes measured 35 to 63 and 0.6 to 8.7.
+func creditsPage(min, avg, high, sat float64) (sure, likely bool) {
 	black := max(min, 16)
-	return high <= black+4 || (sat <= 1.6 && avg <= black+14 && high <= black+34)
+	sure = high <= black+4
+	return sure, sure || (sat <= 1.6 && avg <= black+14 && high <= black+34)
 }
 
-// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a busier page or a
-// coloured logo in between, key frames ten seconds apart).
+// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a coloured logo in between,
+// key frames ten seconds apart).
 const creditsJoin = 25.0
 
 // creditsSpans reads the stretches of credits pages in ffmpeg's frame statistics (signalstats, printed by the
-// metadata filter). start shifts the times, which are counted from the start of what was decoded.
+// metadata filter). A stretch starts on a sure page and goes on with likely ones: a dark grey scene before the
+// credits is not taken for them. start shifts the times, which are counted from the start of what was decoded.
 func creditsSpans(log string, start float64) []Span {
 	var spans []Span
 	t := -1.0
@@ -51,14 +53,14 @@ func creditsSpans(log string, start float64) []Span {
 			return
 		}
 		at := start + t
-		if !creditsPage(stat["YMIN"], stat["YAVG"], stat["YHIGH"], stat["SATAVG"]) {
-			return
-		}
-		if n := len(spans); n > 0 && at-spans[n-1].End <= creditsJoin {
+		sure, likely := creditsPage(stat["YMIN"], stat["YAVG"], stat["YHIGH"], stat["SATAVG"])
+		if n := len(spans); n > 0 && likely && at-spans[n-1].End <= creditsJoin {
 			spans[n-1].End = at
 			return
 		}
-		spans = append(spans, Span{Start: at, End: at})
+		if sure {
+			spans = append(spans, Span{Start: at, End: at})
+		}
 	}
 	for _, line := range strings.Split(log, "\n") {
 		if m := frameTime.FindStringSubmatch(line); m != nil {
