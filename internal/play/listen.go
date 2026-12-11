@@ -77,20 +77,30 @@ func creditsSpans(log string, start float64) []Span {
 	return spans
 }
 
-// ListenPart returns the audio fingerprint of seconds of t from start (seconds), to learn a series' credits before
-// its episodes are watched (ticket #268). ffmpeg reads the file through the relay, so it seeks with byte ranges and never sees the
-// provider's address; only the needed part of the file is downloaded.
+// Phases: a fingerprint value covers 64 ms, and two episodes are cut at unrelated moments of their music: up to 32 ms
+// apart, a value may straddle different notes and the same music may not be recognised (an opening of 40 s was only
+// recognised on 10 s). Each part is fingerprinted from Phases starting points 16 ms apart; comparing one episode with
+// every phase of the other (CommonPhases) finds the alignment.
+const Phases = 4
+
+// Fingerprints holds a part's fingerprint from each starting point (phase k starts k×16 ms later).
+type Fingerprints [Phases][]uint32
+
+// ListenPart returns the audio fingerprints (see Phases) of seconds of t from start (seconds), to learn a series'
+// credits before its episodes are watched (ticket #268). ffmpeg reads the file through the relay, so it seeks with
+// byte ranges and never sees the provider's address; only the needed part of the file is downloaded.
 // With pictures, it also returns the stretches of credits pages (text on black, creditsSpans), read from the key
 // frames only: the video is downloaded anyway with the sound, decoding a few frames is cheap.
-func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref, start, seconds float64, pictures bool) ([]uint32, []Span, error) {
+func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref, start, seconds float64, pictures bool) (Fingerprints, []Span, error) {
+	var none Fingerprints
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
-		return nil, nil, err
+		return none, nil, err
 	}
 	defer done()
 	bin, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		return nil, nil, ErrNoFFmpeg
+		return none, nil, ErrNoFFmpeg
 	}
 	level := "error"
 	if pictures {
@@ -116,12 +126,19 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, nil, err
+		return none, nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, nil, err
+		return none, nil, err
 	}
-	fp := newFingerprinter()
+	var fps [Phases]*fingerprinter
+	for k := range fps {
+		fps[k] = newFingerprinter()
+	}
+	skip := [Phases]int{} // samples phase k still skips: k×16 ms
+	for k := range skip {
+		skip[k] = k * fpStep / Phases
+	}
 	r := bufio.NewReaderSize(out, 64<<10)
 	buf := make([]byte, 32<<10)
 	samples := make([]float64, 0, len(buf)/2)
@@ -136,23 +153,30 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 			}
 			samples = append(samples, v)
 		}
-		fp.push(samples)
+		for k, f := range fps {
+			from := min(skip[k], len(samples))
+			skip[k] -= from
+			f.push(samples[from:])
+		}
 		if rerr != nil {
 			break
 		}
 	}
 	werr := cmd.Wait()
 	if ctx.Err() != nil {
-		return nil, nil, ctx.Err()
+		return none, nil, ctx.Err()
 	}
-	head := fp.result().Head
-	if len(head) == 0 {
+	var heard Fingerprints
+	for k, f := range fps {
+		heard[k] = f.result().Head
+	}
+	if len(heard[0]) == 0 {
 		if werr == nil {
 			werr = errors.New("aucun son décodé")
 		}
-		return nil, nil, werr
+		return none, nil, werr
 	}
-	return head, creditsSpans(stderr.String(), start), nil
+	return heard, creditsSpans(stderr.String(), start), nil
 }
 
 // ProbeFile returns what ffprobe says of t's container (duration, chapters), read through the relay: a few small
@@ -210,4 +234,18 @@ func ProbeDuration(out string) float64 {
 		}
 	}
 	return 0
+}
+
+// CommonPhases is Common between a (one phase) and the best of b's phases; StartB is corrected by the phase's delay.
+func CommonPhases(a []uint32, b Fingerprints, minSeconds float64) (Match, bool) {
+	var best Match
+	found := false
+	for k, fp := range b {
+		m, ok := Common(a, fp, minSeconds)
+		if ok && m.Length > best.Length {
+			m.StartB += float64(k) * FingerprintHop / Phases
+			best, found = m, true
+		}
+	}
+	return best, found
 }

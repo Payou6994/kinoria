@@ -93,3 +93,18 @@ func TestWithNamed(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// End credits from the picture alone: the last stretch of pages reaching the end of the file.
+func TestCreditsEndPages(t *testing.T) {
+	spans := []play.Span{{Start: 2400, End: 2430}, {Start: 2600, End: 2640}, {Start: 2655, End: 2680}}
+	start, ok, further := creditsEndPages(spans, 2688, 2508)
+	if !ok || start != 2600 || further {
+		t.Fatalf("got %v %v %v", start, ok, further)
+	}
+	if _, ok, _ := creditsEndPages([]play.Span{{Start: 2400, End: 2430}}, 2688, 2508); ok {
+		t.Fatal("pages far from the end are not the end credits")
+	}
+	if _, _, further := creditsEndPages([]play.Span{{Start: 2570, End: 2685}}, 2688, 2568); !further {
+		t.Fatal("pages from the start of what was heard: listen further back")
+	}
+}

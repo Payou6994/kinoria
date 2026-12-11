@@ -434,19 +434,32 @@ func episodeRef(e *source.Episode) source.Ref {
 
 // piece listens to secs of e from from; at the end of an episode it also watches for black pictures. It listens one
 // second more than it keeps, so that the fingerprints of two pieces join exactly.
-func (j *learnJob) piece(e *source.Episode, from, secs float64, end bool) []uint32 {
+func (j *learnJob) piece(e *source.Episode, from, secs float64, end bool) play.Fingerprints {
+	var fp play.Fingerprints
 	if j.ctx.Err() != nil {
-		return nil
+		return fp
 	}
 	fp, blacks, err := j.play.ListenPart(j.ctx, j.src, episodeRef(e), from, secs+1, end)
 	if err != nil {
-		return nil
+		return play.Fingerprints{}
 	}
 	j.blacks[e.UUID] = append(j.blacks[e.UUID], blacks...)
-	if n := int(secs / play.FingerprintHop); len(fp) > n {
-		fp = fp[:n]
+	n := int(secs / play.FingerprintHop)
+	for k := range fp {
+		if len(fp[k]) > n {
+			fp[k] = fp[k][:n]
+		}
 	}
 	return fp
+}
+
+// joined returns a followed by b, phase by phase.
+func joined(a, b play.Fingerprints) play.Fingerprints {
+	var out play.Fingerprints
+	for k := range out {
+		out[k] = append(append([]uint32(nil), a[k]...), b[k]...)
+	}
+	return out
 }
 
 // chapters returns e's chapters and its duration (the provider's, or the file's when the provider gives none).
@@ -508,26 +521,26 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 	m := [2]store.Markers{store.NoMarkers, store.NoMarkers}
 	e0, e1 := eps[0], eps[1]
 
-	var a, b []uint32
+	var a, b play.Fingerprints
 	heard := 0.0
 	var intro *play.Match
 	for _, upto := range headSteps {
 		if skipHead {
 			break
 		}
-		a = append(a, j.piece(e0, heard, upto-heard, false)...)
-		b = append(b, j.piece(e1, heard, upto-heard, false)...)
+		a = joined(a, j.piece(e0, heard, upto-heard, false))
+		b = joined(b, j.piece(e1, heard, upto-heard, false))
 		heard = upto
 		if j.ctx.Err() != nil {
 			return learnt, m
 		}
-		if mm, ok := play.Common(a, b, introMin); ok && mm.Length <= introMax {
+		if mm, ok := play.CommonPhases(a[0], b, introMin); ok && mm.Length <= introMax {
 			intro = &mm
 			break
 		}
 	}
 	if intro != nil {
-		learnt.Intro = slice(a, intro.StartA, intro.Length)
+		learnt.Intro = slice(a[0], intro.StartA, intro.Length)
 		learnt.IntroLen = intro.Length
 		m[0].IntroStart, m[0].IntroEnd = intro.StartA, intro.StartA+intro.Length
 		m[1].IntroStart, m[1].IntroEnd = intro.StartB, intro.StartB+intro.Length
@@ -548,7 +561,7 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 		}
 	}
 
-	a, b, heard = nil, nil, 0
+	a, b, heard = play.Fingerprints{}, play.Fingerprints{}, 0
 	var from, at [2]float64
 	var found *play.Match
 	for _, upto := range tailSteps {
@@ -556,18 +569,18 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 			break
 		}
 		from[0], from[1] = dur[0]-upto, dur[1]-upto
-		a = append(j.piece(e0, from[0], upto-heard, true), a...)
-		b = append(j.piece(e1, from[1], upto-heard, true), b...)
+		a = joined(j.piece(e0, from[0], upto-heard, true), a)
+		b = joined(j.piece(e1, from[1], upto-heard, true), b)
 		heard = upto
 		if j.ctx.Err() != nil {
 			return learnt, m
 		}
-		mm, ok := play.Common(a, b, creditsMin)
+		mm, ok := play.CommonPhases(a[0], b, creditsMin)
 		if !ok || mm.Length > creditsMax {
 			continue
 		}
 		found, at = &mm, from
-		learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
+		learnt.Credits = slice(a[0], mm.StartA, float64(len(a[0]))*play.FingerprintHop-mm.StartA)
 		// The shared music starts where both listenings start: the credits start earlier still, listen further.
 		if mm.StartA > 3 || mm.StartB > 3 {
 			break
@@ -576,8 +589,32 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 	if found != nil {
 		m[0].CreditsStart = j.refine(eps[0], dur[0], at[0]+found.StartA, at[0])
 		m[1].CreditsStart = j.refine(eps[1], dur[1], at[1]+found.StartB, at[1])
+		return learnt, m
+	}
+	// No music shared by the two ends (it changes from one episode to the next): the end credits are read from the
+	// picture alone, pages of credits up to the end of the file, when both episodes have them.
+	if !skipTail && heard > 0 {
+		c0, ok0 := j.endPages(eps[0], dur[0], dur[0]-heard)
+		c1, ok1 := j.endPages(eps[1], dur[1], dur[1]-heard)
+		if ok0 && ok1 {
+			m[0].CreditsStart, m[1].CreditsStart = c0, c1
+			learnt.Pictures = true
+		}
 	}
 	return learnt, m
+}
+
+// endPages returns the start of e's end credits from the picture alone (creditsEndPages), listening further back
+// (two minutes at a time, up to seven minutes from the end) while they start at the start of what was listened to.
+func (j *learnJob) endPages(e *source.Episode, dur, heardFrom float64) (float64, bool) {
+	for {
+		start, ok, further := creditsEndPages(j.blacks[e.UUID], dur, heardFrom)
+		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.ctx.Err() != nil {
+			return start, ok
+		}
+		j.piece(e, heardFrom-120, 120, true)
+		heardFrom -= 120
+	}
 }
 
 // learnEpisode looks for what was learned of its season in an episode.
@@ -598,12 +635,12 @@ func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) s
 		}
 	}
 	if m.IntroStart < 0 && len(season.Intro) > 0 {
-		var head []uint32
+		var head play.Fingerprints
 		heard := 0.0
 		for _, upto := range headSteps {
-			head = append(head, j.piece(e, heard, upto-heard, false)...)
+			head = joined(head, j.piece(e, heard, upto-heard, false))
 			heard = upto
-			if mm, ok := play.Common(season.Intro, head, introMin); ok {
+			if mm, ok := play.CommonPhases(season.Intro, head, introMin); ok {
 				if start := mm.StartB - mm.StartA; start >= 0 {
 					m.IntroStart, m.IntroEnd = start, start+season.IntroLen
 				}
@@ -611,17 +648,24 @@ func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) s
 			}
 		}
 	}
+	if m.CreditsStart < 0 && season.Pictures && dur > tailSteps[0]+60 {
+		from := dur - tailSteps[0]
+		j.piece(e, from, tailSteps[0], true)
+		if c, ok := j.endPages(e, dur, from); ok {
+			m.CreditsStart = c
+		}
+	}
 	if m.CreditsStart < 0 && len(season.Credits) > 0 && dur > 0 {
-		var tail []uint32
+		var tail play.Fingerprints
 		heard := 0.0
 		for _, upto := range tailSteps[:2] {
 			if dur <= upto+60 || j.ctx.Err() != nil {
 				break
 			}
 			from := dur - upto
-			tail = append(j.piece(e, from, upto-heard, true), tail...)
+			tail = joined(j.piece(e, from, upto-heard, true), tail)
 			heard = upto
-			if mm, ok := play.Common(season.Credits, tail, creditsMin); ok {
+			if mm, ok := play.CommonPhases(season.Credits, tail, creditsMin); ok {
 				// Where the learned credits' music starts, even before the window.
 				if start := from + mm.StartB - mm.StartA; start > dur-creditsMax && start < dur {
 					m.CreditsStart = j.refine(e, dur, start, from)
@@ -749,4 +793,28 @@ func (b countingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	b.n.Add(int64(n))
 	return n, err
+}
+
+// creditsEndPages returns the start of the end credits read from the picture alone: the last stretch of credits
+// pages (creditsSpans: it starts on a sure page), at least 20 s long and reaching the end of the file (to within 40 s:
+// a channel's logo, a last card). further: it starts at the start of what was listened to (from heardFrom), so the
+// credits may start earlier still.
+func creditsEndPages(spans []play.Span, dur, heardFrom float64) (start float64, ok, further bool) {
+	spans = append([]play.Span(nil), spans...)
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	var joinedSpans []play.Span
+	for _, sp := range spans {
+		if n := len(joinedSpans); n > 0 && sp.Start <= joinedSpans[n-1].End+25 { // as play.creditsJoin
+			joinedSpans[n-1].End = max(joinedSpans[n-1].End, sp.End)
+			continue
+		}
+		joinedSpans = append(joinedSpans, sp)
+	}
+	if n := len(joinedSpans); n > 0 {
+		last := joinedSpans[n-1]
+		if last.End >= dur-40 && last.End-last.Start >= 20 {
+			return last.Start, true, last.Start <= heardFrom+10
+		}
+	}
+	return 0, false, false
 }

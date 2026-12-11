@@ -42,7 +42,10 @@ type CreditsSeason struct {
 	Chaptered    bool
 	IntroChapter int
 	IntroLen     float64
-	LearnedAt    time.Time
+	// Pictures: the season's end credits have no shared music, they were read from the picture alone (pages of
+	// credits up to the end of the file); the other episodes are read the same way.
+	Pictures  bool
+	LearnedAt time.Time
 }
 
 // CreditsSeason returns what was learned of a season (nil: not learned yet).
@@ -50,8 +53,9 @@ func (s *Store) CreditsSeason(ctx context.Context, titleID int64, season int) (*
 	c := CreditsSeason{TitleID: titleID, Season: season}
 	var intro, credits []byte
 	var at int64
-	err := s.db.QueryRowContext(ctx, `SELECT intro, credits, intro_chapter, intro_len, chaptered, learned_at FROM credits_seasons
-WHERE title_id = ? AND season = ?`, titleID, season).Scan(&intro, &credits, &c.IntroChapter, &c.IntroLen, &c.Chaptered, &at)
+	err := s.db.QueryRowContext(ctx, `SELECT intro, credits, intro_chapter, intro_len, chaptered, pictures, learned_at
+FROM credits_seasons WHERE title_id = ? AND season = ?`, titleID, season).
+		Scan(&intro, &credits, &c.IntroChapter, &c.IntroLen, &c.Chaptered, &c.Pictures, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -65,9 +69,9 @@ WHERE title_id = ? AND season = ?`, titleID, season).Scan(&intro, &credits, &c.I
 // SaveCreditsSeason records what was learned of a season.
 func (s *Store) SaveCreditsSeason(ctx context.Context, c CreditsSeason) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO credits_seasons
-(title_id, season, intro, credits, intro_chapter, intro_len, chaptered, learned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+(title_id, season, intro, credits, intro_chapter, intro_len, chaptered, pictures, learned_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.TitleID, c.Season, packFingerprint(c.Intro), packFingerprint(c.Credits), c.IntroChapter, c.IntroLen, c.Chaptered,
-		time.Now().Unix())
+		c.Pictures, time.Now().Unix())
 	return err
 }
 
