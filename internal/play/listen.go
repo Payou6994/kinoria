@@ -21,13 +21,61 @@ type Span struct {
 	End   float64 `json:"end"`
 }
 
-var blackLine = regexp.MustCompile(`black_start:\s*(-?[\d.]+)\s+black_end:\s*(-?[\d.]+)`)
+var (
+	frameTime  = regexp.MustCompile(`pts_time:(-?[\d.]+)`)
+	frameHigh  = regexp.MustCompile(`lavfi\.signalstats\.YHIGH=([\d.]+)`)
+	frameBlack = regexp.MustCompile(`lavfi\.signalstats\.YMIN=([\d.]+)`)
+)
+
+// creditsPage: at most this far above the picture's black, the level 90 % of its pixels stay under. A page of
+// credits is black but for its text (the level is the black itself); a dark scene, even at night, is not (a night
+// scene measured 35 to 63 on 0-255, its credits 16, black being 16).
+const creditsPage = 4
+
+// creditsJoin: key frames of credits this far apart at most belong to the same stretch (a busier page in between,
+// key frames ten seconds apart).
+const creditsJoin = 25.0
+
+// creditsSpans reads the stretches of credits pages in ffmpeg's frame statistics (signalstats, printed by the
+// metadata filter). start shifts the times, which are counted from the start of what was decoded.
+func creditsSpans(log string, start float64) []Span {
+	var spans []Span
+	t := -1.0
+	floor := -1.0
+	for _, line := range strings.Split(log, "\n") {
+		if m := frameTime.FindStringSubmatch(line); m != nil {
+			t, _ = strconv.ParseFloat(m[1], 64)
+			floor = -1
+			continue
+		}
+		if m := frameBlack.FindStringSubmatch(line); m != nil && t >= 0 {
+			floor, _ = strconv.ParseFloat(m[1], 64)
+			continue
+		}
+		m := frameHigh.FindStringSubmatch(line)
+		if m == nil || t < 0 || floor < 0 {
+			continue
+		}
+		high, _ := strconv.ParseFloat(m[1], 64)
+		at := start + t
+		t = -1
+		if high > max(floor, 16)+creditsPage {
+			continue
+		}
+		if n := len(spans); n > 0 && at-spans[n-1].End <= creditsJoin {
+			spans[n-1].End = at
+			continue
+		}
+		spans = append(spans, Span{Start: at, End: at})
+	}
+	return spans
+}
 
 // ListenPart returns the audio fingerprint of seconds of t from start (seconds), to learn a series' credits before
 // its episodes are watched (ticket #268). ffmpeg reads the file through the relay, so it seeks with byte ranges and never sees the
 // provider's address; only the needed part of the file is downloaded.
-// With pictures, it also returns the stretches whose picture is almost all black (end credits: text on black),
-// read from the key frames only: the video is downloaded anyway with the sound, decoding a few frames is cheap.
+// With pictures, it also returns the stretches of credits pages (text on black, creditsSpans), read from the key
+// frames only: the video is downloaded anyway with the sound, decoding a few frames is cheap.
 func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref, start, seconds float64, pictures bool) ([]uint32, []Span, error) {
 	input, done, err := p.relay.register(src, t)
 	if err != nil {
@@ -53,10 +101,9 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 	args = append(args, "-i", input, "-t", dur,
 		"-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", strconv.Itoa(tapRate), "-f", "s16le", "pipe:1")
 	if pictures {
-		// True black only (5 % above black) on 95 % of the picture: a credits page is black but for its text, a
-		// night scene is dark but not black (it was taken for credits with looser thresholds).
+		// The middle of the picture only: black bars around a film are not credits.
 		args = append(args, "-t", dur, "-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
-			"-vf", "scale=320:-2,blackdetect=d=2:pic_th=0.95:pix_th=0.05", "-f", "null", "-")
+			"-vf", "crop=iw*0.8:ih*0.7,scale=160:-2,signalstats,metadata=mode=print", "-f", "null", "-")
 	}
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- fixed arguments, local relay address
 	var stderr bytes.Buffer
@@ -99,13 +146,7 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 		}
 		return nil, nil, werr
 	}
-	var blacks []Span
-	for _, m := range blackLine.FindAllStringSubmatch(stderr.String(), -1) {
-		a, _ := strconv.ParseFloat(m[1], 64)
-		b, _ := strconv.ParseFloat(m[2], 64)
-		blacks = append(blacks, Span{Start: start + a, End: start + b})
-	}
-	return head, blacks, nil
+	return head, creditsSpans(stderr.String(), start), nil
 }
 
 // ProbeFile returns what ffprobe says of t's container (duration, chapters), read through the relay: a few small

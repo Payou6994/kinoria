@@ -676,8 +676,8 @@ func creditsChapterOf(chs []play.Chapter, duration float64) (float64, bool) {
 	return last.Start, true
 }
 
-// creditsByPicture returns the start of the end credits from the stretches of black picture (black frames a few
-// seconds apart joined). The music shared by every episode may start with colourful studio logos, after the
+// creditsByPicture returns the start of the end credits from the stretches of credits pages (text on black) seen
+// in what was listened to (joined across windows). The music shared by every episode may start with colourful studio logos, after the
 // episode's own credits: the credits are the black stretch that holds audioStart or ends just before it.
 // ok: such a stretch of at least 20 s was found; further: what was listened to (from heardFrom) does not reach far
 // enough before audioStart, or the stretch starts at its start (to within a key frame), so the credits may start
@@ -690,7 +690,7 @@ func creditsByPicture(spans []play.Span, audioStart, heardFrom float64) (start f
 	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
 	var joined []play.Span
 	for _, sp := range spans {
-		if n := len(joined); n > 0 && sp.Start <= joined[n-1].End+12 {
+		if n := len(joined); n > 0 && sp.Start <= joined[n-1].End+25 { // as play.creditsJoin
 			joined[n-1].End = max(joined[n-1].End, sp.End)
 			continue
 		}
