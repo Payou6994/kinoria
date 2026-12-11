@@ -73,9 +73,9 @@ func (s *Server) creditsEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-	// The correction does not keep the player waiting.
+	// The correction does not keep the player waiting, nor stops when its request ends.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		s.correctFromUsage(ctx, in.Title, in.Season, in.UUID)
 	}()
