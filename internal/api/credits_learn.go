@@ -549,7 +549,8 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 	}
 
 	a, b, heard = nil, nil, 0
-	var from [2]float64
+	var from, at [2]float64
+	var found *play.Match
 	for _, upto := range tailSteps {
 		if skipTail || dur[0] <= upto+60 || dur[1] <= upto+60 {
 			break
@@ -561,12 +562,20 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 		if j.ctx.Err() != nil {
 			return learnt, m
 		}
-		if mm, ok := play.Common(a, b, creditsMin); ok && mm.Length <= creditsMax {
-			learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
-			m[0].CreditsStart = j.refine(eps[0], dur[0], from[0]+mm.StartA, from[0])
-			m[1].CreditsStart = j.refine(eps[1], dur[1], from[1]+mm.StartB, from[1])
+		mm, ok := play.Common(a, b, creditsMin)
+		if !ok || mm.Length > creditsMax {
+			continue
+		}
+		found, at = &mm, from
+		learnt.Credits = slice(a, mm.StartA, float64(len(a))*play.FingerprintHop-mm.StartA)
+		// The shared music starts where both listenings start: the credits start earlier still, listen further.
+		if mm.StartA > 3 || mm.StartB > 3 {
 			break
 		}
+	}
+	if found != nil {
+		m[0].CreditsStart = j.refine(eps[0], dur[0], at[0]+found.StartA, at[0])
+		m[1].CreditsStart = j.refine(eps[1], dur[1], at[1]+found.StartB, at[1])
 	}
 	return learnt, m
 }
