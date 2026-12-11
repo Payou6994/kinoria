@@ -53,8 +53,10 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 	args = append(args, "-i", input, "-t", dur,
 		"-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", strconv.Itoa(tapRate), "-f", "s16le", "pipe:1")
 	if pictures {
+		// True black only (5 % above black) on 95 % of the picture: a credits page is black but for its text, a
+		// night scene is dark but not black (it was taken for credits with looser thresholds).
 		args = append(args, "-t", dur, "-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
-			"-vf", "scale=320:-2,blackdetect=d=2:pic_th=0.88:pix_th=0.12", "-f", "null", "-")
+			"-vf", "scale=320:-2,blackdetect=d=2:pic_th=0.95:pix_th=0.05", "-f", "null", "-")
 	}
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- fixed arguments, local relay address
 	var stderr bytes.Buffer
