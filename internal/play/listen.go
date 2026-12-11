@@ -101,9 +101,9 @@ func (p *Player) ListenPart(ctx context.Context, src source.Source, t source.Ref
 	args = append(args, "-i", input, "-t", dur,
 		"-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", strconv.Itoa(tapRate), "-f", "s16le", "pipe:1")
 	if pictures {
-		// The middle of the picture only: black bars around a film are not credits.
+		// The whole picture: black bars around a film leave its 90 % level to the scene, above black.
 		args = append(args, "-t", dur, "-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
-			"-vf", "crop=iw*0.8:ih*0.7,scale=160:-2,signalstats,metadata=mode=print", "-f", "null", "-")
+			"-vf", "scale=320:-2,signalstats,metadata=mode=print", "-f", "null", "-")
 	}
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- fixed arguments, local relay address
 	var stderr bytes.Buffer
