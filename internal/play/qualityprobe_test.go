@@ -1,8 +1,15 @@
 package play
 
 import (
+	"context"
+	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
+	"time"
+
+	"kinoria/internal/source"
 )
 
 func probeJSON(t *testing.T, name string) (FileInfo, int64) {
@@ -66,5 +73,64 @@ func TestParseProbeJSONHLGAndInvalid(t *testing.T) {
 	}
 	if _, _, err := parseProbeJSON([]byte("not json")); err == nil {
 		t.Fatal("invalid JSON must fail")
+	}
+}
+
+// End to end with the real ffprobe (skipped without it): the header is read through the relay, and the size comes
+// with it.
+func TestProbeQualityThroughRelay(t *testing.T) {
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe absent")
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg absent")
+	}
+	in := filepath.Join(t.TempDir(), "in.mkv")
+	gen := exec.Command("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25",
+		"-t", "2", "-c:v", "libx264", in)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Skipf("test file not made: %v %s", err, out)
+	}
+	data, err := os.ReadFile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, size, err := New().ProbeQuality(context.Background(), &fakeDirect{data: string(data)}, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.VideoCodec != "h264" || f.Width != 320 || size != int64(len(data)) {
+		t.Fatalf("got %+v, size %d (file %d)", f, size, len(data))
+	}
+}
+
+// A probe that never asked the provider for the file says so (ErrNotOpened): its connection was not used.
+func TestProbeQualityNotOpened(t *testing.T) {
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe absent")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	src := &openCounter{Source: &fakeDirect{data: "0123456789"}}
+	_, _, err := New().ProbeQuality(ctx, src, movie)
+	if !errors.Is(err, ErrNotOpened) || src.n.Load() != 0 {
+		t.Fatalf("err %v, opens %d", err, src.n.Load())
+	}
+}
+
+// The file description of a conversion comes with the size the relay learnt, so the bitrate can be measured.
+func TestRememberPassesSize(t *testing.T) {
+	p := New()
+	got := make(chan int64, 1)
+	p.OnFile = func(_ source.Ref, _ FileInfo, size int64) { got <- size }
+	head := "Input #0, matroska,webm, from 'x':\n  Duration: 01:30:00.00, start: 0.000000, bitrate: 5000 kb/s\n  Stream #0:0: Video: hevc (Main 10), yuv420p10le(tv), 3840x2160\n"
+	p.remember(movie, func() int64 { return 4_500_000_000 })(head)
+	select {
+	case size := <-got:
+		if size != 4_500_000_000 {
+			t.Fatalf("size %d", size)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnFile not called")
 	}
 }

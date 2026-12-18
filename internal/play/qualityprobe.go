@@ -3,6 +3,8 @@ package play
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"os/exec"
 	"strconv"
@@ -11,23 +13,35 @@ import (
 	"kinoria/internal/source"
 )
 
+// ErrNotOpened: the probe failed before asking the provider for the file; its connection was not used.
+var ErrNotOpened = errors.New("provider not asked for the file")
+
 // ProbeQuality reads the header of a version through the relay with ffprobe: what the file really is (resolution,
-// HDR, tracks, duration) and its size in bytes (0 if the provider does not give it).
+// HDR, tracks, duration) and its size in bytes (ffprobe's, else the one the relay learnt; 0 if the provider does not
+// give it). An error that came before the provider was asked for the file wraps ErrNotOpened (or is ErrNoFFmpeg).
+// When it returns, the relay's provider responses are closed (the registration's end waits for them).
 func (p *Player) ProbeQuality(ctx context.Context, src source.Source, t source.Ref) (FileInfo, int64, error) {
-	input, done, err := p.relay.register(src, t)
-	if err != nil {
-		return FileInfo{}, 0, err
-	}
-	defer done()
 	bin, err := exec.LookPath("ffprobe")
 	if err != nil {
 		return FileInfo{}, 0, ErrNoFFmpeg
 	}
+	input, target, done, err := p.relay.registerTarget(src, t)
+	if err != nil {
+		return FileInfo{}, 0, fmt.Errorf("%w: %v", ErrNotOpened, err)
+	}
+	defer done()
 	out, err := exec.CommandContext(ctx, bin, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", input).Output() // #nosec G204 -- fixed arguments, local relay address
 	if err != nil {
+		if !target.opened.Load() {
+			return FileInfo{}, 0, fmt.Errorf("%w: %v", ErrNotOpened, err)
+		}
 		return FileInfo{}, 0, err
 	}
-	return parseProbeJSON(out)
+	f, size, err := parseProbeJSON(out)
+	if err == nil && size <= 0 {
+		size = target.fileSize() // no format.size: the Content-Length (or Content-Range total) seen by the relay
+	}
+	return f, size, err
 }
 
 type probeStream struct {

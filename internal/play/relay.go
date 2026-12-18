@@ -1,6 +1,7 @@
 package play
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kinoria/internal/source"
@@ -33,9 +35,25 @@ type relayTarget struct {
 	stream source.Stream // keeps the source session between partial requests (seeks)
 	ref    source.Ref    // what is played (audio tap of episodes, tap.go)
 
+	// ctx ends with the registration: the requests still in flight are cut, their provider responses closed.
+	ctx    context.Context
+	cancel context.CancelFunc
+	busy   sync.WaitGroup // requests in flight
+	opened atomic.Bool    // the provider was asked for the file at least once
+
 	mu   sync.Mutex
 	size int64 // total file size, learnt from a source response (0: unknown)
 }
+
+// fileSize returns the total size learnt from the provider (0: unknown).
+func (t *relayTarget) fileSize() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.size
+}
+
+// relayEndWait: how long the end of a registration waits for its requests in flight to close their provider response.
+const relayEndWait = 2 * time.Second
 
 func (rl *relay) start() error {
 	rl.once.Do(func() {
@@ -54,39 +72,81 @@ func (rl *relay) start() error {
 
 // register returns the local address of a movie, valid until the end function is called.
 func (rl *relay) register(src source.Source, target source.Ref) (string, func(), error) {
+	url, _, end, err := rl.registerTarget(src, target)
+	return url, end, err
+}
+
+// registerTarget is register that also returns the target (size learnt, whether the provider was asked). The end
+// function cuts the requests still in flight and waits (relayEndWait at most) until their provider responses are
+// closed: the caller gives back its connection lease next, and nothing must still hold the provider's connection then.
+func (rl *relay) registerTarget(src source.Source, target source.Ref) (string, *relayTarget, func(), error) {
 	if err := rl.start(); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	key := hex.EncodeToString(b)
+	ctx, cancel := context.WithCancel(context.Background())
+	t := &relayTarget{stream: src.Stream(target), ref: target, ctx: ctx, cancel: cancel}
 	rl.mu.Lock()
 	if rl.targets == nil {
 		rl.targets = map[string]*relayTarget{}
 	}
-	rl.targets[key] = &relayTarget{stream: src.Stream(target), ref: target}
+	rl.targets[key] = t
 	rl.mu.Unlock()
-	return rl.base + key, func() {
+	return rl.base + key, t, func() {
 		rl.mu.Lock()
 		delete(rl.targets, key)
 		rl.mu.Unlock()
+		// No request can join now (they are counted under rl.mu): cut those in flight and wait for them.
+		cancel()
+		ended := make(chan struct{})
+		go func() { t.busy.Wait(); close(ended) }()
+		select {
+		case <-ended:
+		case <-time.After(relayEndWait):
+		}
 	}, nil
+}
+
+// clientWriter records a write error: the client (ffmpeg, ffprobe) went away, which is not a provider cut.
+type clientWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (c *clientWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	if err != nil && c.err == nil {
+		c.err = err
+	}
+	return n, err
 }
 
 func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rl.mu.Lock()
 	t := rl.targets[strings.TrimPrefix(r.URL.Path, "/")]
+	if t != nil {
+		t.busy.Add(1)
+	}
 	rl.mu.Unlock()
 	if t == nil {
 		http.NotFound(w, r)
 		return
 	}
+	defer t.busy.Done()
+	// The request ends with the client or with the registration, whichever comes first.
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	stop := context.AfterFunc(t.ctx, cancel)
+	defer stop()
 	rng := r.Header.Get("Range")
-	resp, err := t.stream.Open(r.Context(), rng)
+	t.opened.Store(true)
+	resp, err := t.stream.Open(ctx, rng)
 	if err != nil {
-		if r.Context().Err() == nil {
+		if ctx.Err() == nil {
 			slog.Warn("relay: open refused", "range", rng, "err", err)
 		}
 		code := http.StatusBadGateway
@@ -137,11 +197,13 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status == http.StatusOK {
 		off = 0 // whole file
 	}
-	out := tapWriter(t.ref, off, w) // the episode's audio heard on the way (tap.go)
+	client := &clientWriter{w: w}
+	out := tapWriter(t.ref, off, client) // the episode's audio heard on the way (tap.go)
 	n, err := io.Copy(out, resp.Body)
 	// Partial response cut midway by the provider: we request the rest (same connection freed first),
-	// so that ffmpeg gets all the announced bytes without restarting playback itself.
-	if status != http.StatusPartialContent || length <= 0 || r.Context().Err() != nil {
+	// so that ffmpeg gets all the announced bytes without restarting playback itself. A client that went away (ffprobe
+	// done with the header, ffmpeg stopped) is no cut: nothing is reopened at the provider.
+	if status != http.StatusPartialContent || length <= 0 || ctx.Err() != nil || client.err != nil {
 		return
 	}
 	pos, end := from+n, from+length-1
@@ -153,10 +215,10 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("relay: provider response cut, resuming", "byte", pos, "err", err)
 		RecordRelay(RelayEvent{Kind: EventVODCut})
 		body.Close()
-		if !resumeWait(r.Context(), tries) {
+		if !resumeWait(ctx, tries) {
 			return
 		}
-		next, oerr := t.stream.Open(r.Context(), fmt.Sprintf("bytes=%d-%d", pos, end))
+		next, oerr := t.stream.Open(ctx, fmt.Sprintf("bytes=%d-%d", pos, end))
 		if oerr != nil {
 			slog.Warn("relay: resume impossible", "byte", pos, "err", oerr)
 			return
@@ -170,6 +232,9 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var m int64
 		m, err = io.Copy(out, io.LimitReader(body, end-pos+1))
 		pos += m
+		if client.err != nil || ctx.Err() != nil {
+			break
+		}
 	}
 	body.Close()
 }

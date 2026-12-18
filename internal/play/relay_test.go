@@ -1,9 +1,17 @@
 package play
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"kinoria/internal/source"
 )
 
 func relayGet(t *testing.T, url, rng string) (*http.Response, string) {
@@ -82,5 +90,125 @@ func TestRelayResumesCutResponse(t *testing.T) {
 	resp, body := relayGet(t, url, "bytes=4-")
 	if resp.StatusCode != http.StatusPartialContent || body != "456789abcdefghij" {
 		t.Fatalf("read cut then resumed = %d %q", resp.StatusCode, body)
+	}
+}
+
+// openCounter counts the provider opens of a source.
+type openCounter struct {
+	source.Source
+	n atomic.Int32
+}
+
+func (c *openCounter) Stream(r source.Ref) source.Stream {
+	return countStream{c.Source.Stream(r), &c.n}
+}
+
+type countStream struct {
+	source.Stream
+	n *atomic.Int32
+}
+
+func (s countStream) Open(ctx context.Context, rng string) (*http.Response, error) {
+	s.n.Add(1)
+	return s.Stream.Open(ctx, rng)
+}
+
+// hangUpWriter: a client (ffprobe done with the header) that hangs up after n bytes, while its request context is
+// still alive (the server has not noticed yet).
+type hangUpWriter struct {
+	h http.Header
+	n int
+}
+
+func (w *hangUpWriter) Header() http.Header { return w.h }
+func (w *hangUpWriter) WriteHeader(int)     {}
+func (w *hangUpWriter) Write(b []byte) (int, error) {
+	if len(b) > w.n {
+		k := w.n
+		w.n = 0
+		return k, errors.New("broken pipe")
+	}
+	w.n -= len(b)
+	return len(b), nil
+}
+
+// A client that hangs up is not a provider cut: nothing is reopened at the provider and no cut is recorded.
+func TestRelayClientHangUpIsNotACut(t *testing.T) {
+	fastResume(t)
+	src := &openCounter{Source: &fakeDirect{data: "0123456789abcdefghij"}}
+	p := New()
+	url, done, err := p.relay.register(src, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	before := Relay().Resumes
+	req := httptest.NewRequest("GET", url, nil)
+	req.Header.Set("Range", "bytes=4-")
+	p.relay.ServeHTTP(&hangUpWriter{h: http.Header{}, n: 3}, req)
+	if n := src.n.Load(); n != 1 {
+		t.Fatalf("provider opened %d times, want 1", n)
+	}
+	if got := Relay().Resumes; got != before {
+		t.Fatalf("%d cut(s) recorded for a client that hung up", got-before)
+	}
+}
+
+// blockingSource answers with a body that never ends until its request is cancelled, and tells when it is closed.
+type blockingSource struct {
+	source.Source
+	opened, closed chan struct{}
+	once           sync.Once
+}
+
+func (b *blockingSource) Stream(source.Ref) source.Stream { return b }
+
+func (b *blockingSource) Open(ctx context.Context, _ string) (*http.Response, error) {
+	close(b.opened)
+	h := http.Header{"Content-Length": {"1000"}, "Content-Range": {"bytes 0-999/1000"}}
+	return &http.Response{StatusCode: http.StatusPartialContent, Header: h, Body: &blockingBody{ctx: ctx, b: b}}, nil
+}
+
+type blockingBody struct {
+	ctx context.Context
+	b   *blockingSource
+}
+
+func (r *blockingBody) Read([]byte) (int, error) {
+	<-r.ctx.Done()
+	return 0, r.ctx.Err()
+}
+
+func (r *blockingBody) Close() error {
+	r.b.once.Do(func() { close(r.b.closed) })
+	return nil
+}
+
+// The end of a registration closes the provider responses still in flight before returning: the caller gives back
+// its lease next, and a playback must not find a second provider connection open.
+func TestRelayDoneClosesInFlight(t *testing.T) {
+	src := &blockingSource{opened: make(chan struct{}), closed: make(chan struct{})}
+	url, done, err := New().relay.register(src, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		req, _ := http.NewRequest("GET", url, nil)
+		req.Header.Set("Range", "bytes=0-")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+	}()
+	select {
+	case <-src.opened:
+	case <-time.After(5 * time.Second):
+		t.Fatal("never opened")
+	}
+	done()
+	select {
+	case <-src.closed:
+	default:
+		t.Fatal("provider response still open after the registration ended")
 	}
 }

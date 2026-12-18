@@ -13,9 +13,10 @@ import (
 	"kinoria/internal/source"
 )
 
-// fileSeen is the hook for a conversion that started (see play.Player.OnFile): the file size is not known there.
-func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
-	s.fileChecked(t, f, 0)
+// fileSeen is the hook for a conversion that started (see play.Player.OnFile): size is the file size the relay learnt
+// from the provider (0: unknown), which measures the bitrate.
+func (s *Server) fileSeen(t source.Ref, f play.FileInfo, size int64) {
+	s.fileChecked(t, f, size)
 }
 
 // fileChecked corrects the technical details of a movie or episode version from what ffmpeg or ffprobe described of

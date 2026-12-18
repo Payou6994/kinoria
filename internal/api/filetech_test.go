@@ -188,3 +188,19 @@ func TestSeriesVersionUsesCheckedEpisode(t *testing.T) {
 		t.Fatalf("tech: %+v %v", tc, ok)
 	}
 }
+
+// A web conversion knows the file size from the relay: the bitrate is measured from it.
+func TestFileSeenMeasuresBitrate(t *testing.T) {
+	st := movieStore(t)
+	s := &Server{st: st}
+	s.fileSeen(movieRef, play.FileInfo{VideoCodec: "hevc", Width: 3840, Height: 2160, Duration: 7200}, 4_500_000_000)
+	_, raw, _, err := st.StreamTech(context.Background(), "movie", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tc source.Tech
+	_ = json.Unmarshal([]byte(raw), &tc)
+	if tc.Checked == 0 || tc.MeasuredBitrate != 5000 {
+		t.Fatalf("sheet: %s", raw)
+	}
+}
