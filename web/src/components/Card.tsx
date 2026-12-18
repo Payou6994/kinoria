@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState } from "react";
-import { episodeCode, img, type ResumeItem, type Title } from "../api";
+import { episodeCode, img, type NewEpisodeItem, type ResumeItem, type Title } from "../api";
 import { Icon } from "../icons";
 import { navigate } from "../router";
 import { playPath, titlePath } from "../paths";
@@ -142,6 +142,28 @@ export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () 
       <button className="resume-forget" onClick={onForget} aria-label={t("Retirer {name} de « Reprendre »", { name: title.name })} title={t("Retirer de la rangée")}>
         <Icon name="close" size={16} />
       </button>
+    </div>
+  );
+}
+
+/** "New episodes" tile (ticket #289): a click plays the first new episode; the badge says how many are new. */
+export function NewEpisodeCard({ item }: { item: NewEpisodeItem }) {
+  const { title, episode, count } = item;
+  const code = `${title.name} ${episodeCode(episode)}`;
+  const label = t("Regarder {name}", { name: code });
+  return (
+    <div className="resume-card">
+      <button className="card card-landscape" data-nav-item onClick={() => navigate(playPath(title.id, episode.id))} aria-label={label} title={label}>
+        <CardArt title={{ ...title, new: false }} />
+        <span className="card-new">{count > 1 ? t("{n} nouveaux", { n: count }) : t("Nouveau")}</span>
+        <span className="resume-play" aria-hidden="true">
+          <Icon name="play" size={28} />
+        </span>
+      </button>
+      <span className="resume-episode">
+        {episodeCode(episode)}
+        {episode.name ? ` · ${episode.name}` : ""}
+      </span>
     </div>
   );
 }

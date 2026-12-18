@@ -2239,6 +2239,36 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/profiles/{pid}/new-episodes:
+    get:
+      tags: [Profiles]
+      operationId: newEpisodes
+      summary: New episodes
+      description: |
+        Series the profile follows (started, or in My List) with episodes the provider added in the last 30 days that
+        the profile has not finished, the most recent first (20 at most). Each item offers the first new episode in
+        series order. Episodes are found after each catalogue sync, by reading again the episode list of the followed
+        series the provider changed.
+      parameters:
+        - $ref: "#/components/parameters/ProfileID"
+      responses:
+        "200":
+          description: New episodes thumbnails.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewEpisodeItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/profiles/{pid}/credits-events:
     post:
       tags: [Profiles]
@@ -3814,6 +3844,22 @@ components:
         duration:
           type: integer
           description: Duration in seconds.
+
+    NewEpisodeItem:
+      type: object
+      required: [title, episode, count, foundAt]
+      properties:
+        title:
+          $ref: "#/components/schemas/Title"
+        episode:
+          $ref: "#/components/schemas/Episode"
+        count:
+          type: integer
+          description: New episodes of the series not finished yet.
+        foundAt:
+          type: integer
+          format: int64
+          description: When the most recent of them was found (milliseconds).
 
     Slot:
       type: object

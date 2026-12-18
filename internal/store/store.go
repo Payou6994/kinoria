@@ -339,6 +339,9 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE credits_seasons ADD COLUMN credits_offset REAL NOT NULL DEFAULT 0`,
 		`ALTER TABLE credits_episodes ADD COLUMN learned_intro REAL NOT NULL DEFAULT -1`,
 		`ALTER TABLE credits_episodes ADD COLUMN learned_credits REAL NOT NULL DEFAULT -1`,
+		// #289: episodes added to a series after its first listing (home page row).
+		newEpisodesSchema,
+		`ALTER TABLE titles ADD COLUMN episodes_modified INTEGER NOT NULL DEFAULT 0`,
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {

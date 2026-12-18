@@ -41,6 +41,8 @@ type Server struct {
 	tokens   playTokens   // playback tokens of the iOS native player
 	learning learning     // credits learned ahead (credits_learn.go), stopped by any playback
 
+	refreshing atomic.Bool // followed series being read again after a sync (newepisodes.go)
+
 	mu          sync.Mutex
 	cache       map[string]cached
 	featuredIDs map[string]featuredSet // banner candidates, per page
@@ -68,6 +70,7 @@ const (
 func Start(ctx context.Context, st *store.Store, a *app.App, web fs.FS) http.Handler {
 	h, s := build(st, a, web)
 	go s.learnLoop(ctx)
+	a.Syncer.OnSynced(s.afterSync(ctx))
 	return h
 }
 
@@ -166,6 +169,7 @@ func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	mux.HandleFunc("PUT /api/profiles/{pid}/list/{id}", s.setInList(true))
 	mux.HandleFunc("DELETE /api/profiles/{pid}/list/{id}", s.setInList(false))
 	mux.HandleFunc("GET /api/profiles/{pid}/continue", s.continueWatching)
+	mux.HandleFunc("GET /api/profiles/{pid}/new-episodes", s.newEpisodes)
 	mux.HandleFunc("GET /api/profiles/{pid}/recommendations", s.recommendations)
 	mux.HandleFunc("GET /api/profiles/{pid}/progress/{id}", s.titleProgress)
 	mux.HandleFunc("PUT /api/profiles/{pid}/progress/{id}", s.saveProgress)
