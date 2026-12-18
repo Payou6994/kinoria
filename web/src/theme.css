@@ -1158,3 +1158,10 @@ p.error::before, span.error::before, small.error::before {
 .live-resume-logo { flex: none; width: 72px; height: 40px; display: grid; place-items: center; background: var(--panel-2); }
 .live-resume-text { display: grid; gap: 0.2rem; flex: 1; min-width: 0; }
 .live-resume-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Checked quality on version chips */
+.season-tab em { font-style: normal; margin-left: 8px; font-weight: 700; font-size: 0.66rem; text-transform: uppercase; }
+.season-tab em.vf { color: var(--q4k); }
+.season-tab em.vf::before { content: "✓ "; }
+.season-tab.active em.vf { color: inherit; }
+.season-tab em.dbt { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0.02em; }
+.season-tab.active em.dbt { color: inherit; }

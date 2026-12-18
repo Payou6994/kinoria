@@ -175,7 +175,15 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
         [t("Images/s"), tech.frameRate],
         ...audioRows(tech),
         [t("Débit"), tech.bitrate ? t("{rate} Mb/s", { rate: (tech.bitrate / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : undefined],
+        [t("Débit mesuré"), tech.measuredBitrate ? t("{rate} Mb/s", { rate: (tech.measuredBitrate / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : undefined],
         [t("Durée"), duration(tech.duration)],
+        [
+          t("Qualité"),
+          tech.checked
+            ? t("Vérifiée le {date}", { date: new Date(tech.checked * 1000).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) })
+            : t("Non vérifiée"),
+        ],
+        [t("HDR annoncé"), tech.claimedHdr ? t("{hdr} (absent du fichier)", { hdr: tech.claimedHdr }) : undefined],
       ]
     : [];
 
