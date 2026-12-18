@@ -103,8 +103,7 @@ func mergeFileTech(tc source.Tech, f play.FileInfo, container string, size int64
 		tc.Duration = f.Duration
 	}
 	tc.Checked = now.Unix()
-	tc.MeasuredBitrate = 0
-	if size > 0 && tc.Duration > 0 {
+	if size > 0 && tc.Duration > 0 { // without a size, the bitrate measured earlier is kept
 		tc.MeasuredBitrate = int(size * 8 / int64(tc.Duration) / 1000)
 	}
 	var audio []source.AudioTrack

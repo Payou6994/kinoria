@@ -122,3 +122,13 @@ func TestEpisodeFileSeen(t *testing.T) {
 		t.Fatal("entry dropped: the episode's audio needs it too")
 	}
 }
+
+// A check made without a size (web conversion) keeps the bitrate measured earlier.
+func TestMergeFileTechKeepsMeasuredWithoutSize(t *testing.T) {
+	f := play.FileInfo{VideoCodec: "hevc", Width: 3840, Height: 2160, Duration: 7200}
+	old := mergeFileTech(source.Tech{}, f, "mkv", 4_500_000_000, time.Unix(1, 0))
+	tc := mergeFileTech(old, f, "mkv", 0, time.Unix(2, 0))
+	if tc.MeasuredBitrate != 5000 || tc.Checked != 2 {
+		t.Fatalf("measured lost: %+v", tc)
+	}
+}
