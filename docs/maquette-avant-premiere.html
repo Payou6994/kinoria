@@ -239,6 +239,19 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .menu-item.on{background:var(--fg);color:var(--bg)}
 .menu-demo .note{flex:1;min-width:220px}
 
+/* Tester mon installation (mires de test) */
+.tp{display:flex;flex-direction:column;gap:18px;padding:18px;background:var(--bg);max-width:980px}
+.tp .state{align-self:flex-start}
+.tp-g{display:flex;flex-direction:column;gap:10px}
+.tp-g h3{margin:0;font:800 .72rem var(--ft);letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.tp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.tp-b{display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:14px 16px;background:transparent;color:var(--fg);box-shadow:inset 0 0 0 2px var(--fg);cursor:pointer}
+.tp-b b{font:800 .95rem var(--ft);font-stretch:85%;letter-spacing:.04em;text-transform:uppercase}
+.tp-b small{color:var(--mu);font-size:.82rem}
+.tp-b em{font:500 .8rem/1.4 var(--ft);font-style:normal;color:var(--fg)}
+.tp-b.on-focus{outline:4px solid var(--focus);outline-offset:3px}
+.tp-b:focus-visible{outline:4px solid var(--focus);outline-offset:3px}
+
 /* États vides */
 .empties{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
 .empty{position:relative;display:flex;flex-direction:column;gap:6px;padding:18px;background:var(--s1);border:1px solid var(--line)}
@@ -819,6 +832,31 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
    </div>
   </div>
   <p class="note">Mêmes champs que le réglage du serveur : libellé au-dessus, focus ivoire. L'erreur reste rose avec son icône, la réussite verte avec ✓. Le lien d'invitation se crée dans Administration › Comptes. « Applications tierces » (ticket #230) : Kinoria répond comme un serveur Xtream Codes ; films et séries rangés par genres, une version par titre (la meilleure), chaînes et guide des programmes. Le mot de passe d'application n'est montré qu'à sa création ; « Retirer » le révoque.</p>
+ </section>
+
+ <section aria-labelledby="t-tp">
+  <div class="sec-h"><h2 id="t-tp">Tester mon installation</h2><span class="eyebrow">mon compte › réglages · mires fournies avec Kinoria</span></div>
+  <div class="screen">
+   <div class="tp">
+    <div class="state" role="note"><svg><use href="#i-warn"/></svg>Sur navigateur, l'image et le son peuvent être convertis : ce test est fiable sur la TV et l'iPhone.</div>
+    <div class="tp-g"><h3>Son</h3><div class="tp-list">
+     <button type="button" class="tp-b on-focus"><b>Son 5.1 · Dolby Digital Plus</b><small><span class="q">E-AC3</span> 5.1 · 640 kb/s</small><em>Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby Digital Plus.</em></button>
+     <button type="button" class="tp-b"><b>Son 5.1 · Dolby Digital</b><small><span class="q">AC3</span> 5.1 · 640 kb/s</small><em>Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby Digital.</em></button>
+     <button type="button" class="tp-b"><b>Son 5.1 · Dolby TrueHD</b><small><span class="q">TrueHD</span> 5.1 · sans perte</small><em>Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby TrueHD, ou PCM multicanal si la TV décode le son.</em></button>
+    </div></div>
+    <div class="tp-g"><h3>Image</h3><div class="tp-list">
+     <button type="button" class="tp-b"><b>Image · HDR10</b><small><span class="q">4K HEVC</span> 10 bits · 1000 nits</small><em>Les cases restent distinctes jusqu'à 1000 nits (ou jusqu'au maximum de l'écran) ; en SDR, tout devient blanc dès 100.</em></button>
+     <button type="button" class="tp-b"><b>Image · Dolby Vision</b><small><span class="q">4K</span> profil 8.1</small><em>Même image que la mire HDR10, en Dolby Vision ; les cases restent distinctes jusqu'au maximum de l'écran. Certaines TV n'affichent aucun bandeau.</em></button>
+    </div></div>
+    <div class="tp-g"><h3>Fluidité</h3><div class="tp-list">
+     <button type="button" class="tp-b"><b>Fluidité 23,976 i/s</b><small><span class="q">1080p</span> 23,976 i/s</small><em>La barre défile sans à-coups ; la TV passe à 24 Hz.</em></button>
+     <button type="button" class="tp-b"><b>Fluidité 25 i/s</b><small><span class="q">1080p</span> 25 i/s</small><em>La barre défile sans à-coups ; la TV passe à 50 Hz.</em></button>
+     <button type="button" class="tp-b"><b>Fluidité 50 i/s</b><small><span class="q">1080p</span> 50 i/s</small><em>La barre défile sans à-coups ; la TV passe à 50 Hz.</em></button>
+     <button type="button" class="tp-b"><b>Fluidité 60 i/s</b><small><span class="q">1080p</span> 60 i/s</small><em>La barre défile sans à-coups ; la TV passe à 60 Hz.</em></button>
+    </div></div>
+   </div>
+  </div>
+  <p class="note">Les mires sont fournies avec Kinoria (synthèse, aucun contenu tiers) et lues sans connexion au fournisseur : une mire peut tourner pendant qu'un autre profil regarde. Sur la TV et l'iPhone, la lecture est native, sur le fichier d'origine, sans conversion. Sur l'iPhone, les mires de fluidité sont absentes : l'écran ne change pas de fréquence. Pas de « Reprendre » ni de progression pour une mire ; tous les profils y ont accès, enfants compris (ticket #288).</p>
  </section>
 
  <section aria-labelledby="t-wizard">

@@ -1500,6 +1500,134 @@ paths:
         "503":
           $ref: "#/components/responses/NoSource"
 
+  /api/patterns:
+    get:
+      tags: [Playback]
+      operationId: patternList
+      summary: Test patterns
+      description: Test patterns bundled with Kinoria (5.1 sound, HDR10, Dolby Vision, frame rates), in display order. Open to every profile, kids included; no provider is involved.
+      responses:
+        "200":
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      example: sound-eac3
+                    group:
+                      type: string
+                      enum: [sound, picture, motion]
+                    title:
+                      type: string
+                    chip:
+                      type: string
+                      description: Short badge shown before the detail (for example E-AC3).
+                    detail:
+                      type: string
+                    look:
+                      type: string
+                      description: What to see or hear.
+                    container:
+                      type: string
+                    duration:
+                      type: integer
+                      description: Seconds.
+                    resolution:
+                      type: string
+                    hdr:
+                      type: string
+                    frameRate:
+                      type: string
+                    audio:
+                      type: string
+                    notOnPhone:
+                      type: boolean
+                      description: Not offered on the iPhone.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/patterns/{id}/play:
+    get:
+      tags: [Playback]
+      operationId: patternPlay
+      summary: Prepare a test pattern's playback
+      description: Same shape as a movie's playback information (`title` is `{id: 0, name}`). The mode is picked like for a movie.
+      parameters:
+        - $ref: "#/components/parameters/PatternID"
+        - $ref: "#/components/parameters/Hevc"
+        - $ref: "#/components/parameters/Ac3"
+        - $ref: "#/components/parameters/Direct"
+      responses:
+        "200":
+          description: Playback information.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /api/patterns/{id}/tracks:
+    get:
+      tags: [Playback]
+      operationId: patternTracks
+      summary: Tracks of a test pattern
+      description: Same shape as a movie's tracks; the duration is also sent in `X-Duration` once known.
+      parameters:
+        - $ref: "#/components/parameters/PatternID"
+      responses:
+        "200":
+          $ref: "#/components/responses/Tracks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/patterns/{id}/stream:
+    get:
+      tags: [Playback]
+      operationId: patternStream
+      summary: Video stream of a test pattern
+      description: |
+        Direct play (`Range` requests answered with 206, or 416 with `Content-Range: bytes */SIZE`), on-the-fly remux or
+        hardware transcoding, like a movie. Takes no connection lease and registers no activity or progress. A playback
+        token (`GET /api/play-token`) opens it.
+      parameters:
+        - $ref: "#/components/parameters/HLS"
+        - $ref: "#/components/parameters/PatternID"
+        - $ref: "#/components/parameters/Hevc"
+        - $ref: "#/components/parameters/Ac3"
+        - $ref: "#/components/parameters/Direct"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/Range"
+      responses:
+        "200":
+          $ref: "#/components/responses/Video"
+        "206":
+          $ref: "#/components/responses/VideoPartial"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "416":
+          description: Range past the end of the file; `Content-Range` gives its size.
+          headers:
+            Content-Range:
+              schema:
+                type: string
+              example: bytes */123456
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
   /api/titles/{id}/tech:
     get:
       tags: [Playback]
@@ -3033,6 +3161,13 @@ components:
         type: string
 
   parameters:
+    PatternID:
+      name: id
+      in: path
+      required: true
+      description: Id of the test pattern (`sound-eac3`, `picture-hdr10`, `motion-25`…).
+      schema:
+        type: string
     TitleID:
       name: id
       in: path

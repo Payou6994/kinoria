@@ -16,6 +16,9 @@ import (
 // fileSeen is the hook for a conversion that started (see play.Player.OnFile): size is the file size the relay learnt
 // from the provider (0: unknown), which measures the bitrate.
 func (s *Server) fileSeen(t source.Ref, f play.FileInfo, size int64) {
+	if t.Kind == "pattern" {
+		return // bundled test pattern: not a catalogue file
+	}
 	s.fileChecked(t, f, size)
 }
 
@@ -24,6 +27,9 @@ func (s *Server) fileSeen(t source.Ref, f play.FileInfo, size int64) {
 // measured from size (bytes, 0 when unknown). Provider details are often missing (some 4K ones have none) or guessed
 // from the category name; version ranking, badges and the Quality filter then rely on the file itself.
 func (s *Server) fileChecked(t source.Ref, f play.FileInfo, size int64) {
+	if t.Kind == "pattern" {
+		return
+	}
 	if t.Kind == "episode" {
 		s.episodeChecked(t, f, size)
 		return

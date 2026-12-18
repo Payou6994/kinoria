@@ -139,6 +139,15 @@ function SignedIn({ user }: { user: User }) {
       </Suspense>
     );
   }
+  // Bundled test pattern (#288), opened from the account page.
+  const mire = path.match(/^\/mire\/([\w-]+)$/);
+  if (mire && profile) {
+    return (
+      <Suspense fallback={<Loading />}>
+        <Player key={path} id={0} pattern={mire[1]} onExit={() => navigate("/compte", { replace: true })} />
+      </Suspense>
+    );
+  }
   return <Shell user={user} />;
 }
 

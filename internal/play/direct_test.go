@@ -140,3 +140,40 @@ func TestServeDirectUnknownSizeResume(t *testing.T) {
 		t.Fatalf("body %q", rec.Body.String())
 	}
 }
+
+// pastEnd answers every request with a 416 carrying the given Content-Range.
+type pastEnd struct {
+	source.Source
+	cr string
+}
+
+func (p pastEnd) Stream(source.Ref) source.Stream { return p }
+
+func (p pastEnd) Open(context.Context, string) (*http.Response, error) {
+	h := http.Header{}
+	if p.cr != "" {
+		h.Set("Content-Range", p.cr)
+	}
+	return &http.Response{StatusCode: 416, Header: h, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
+
+// On a source 416 only a well-formed "bytes */SIZE" reaches the player.
+func TestServeDirect416ContentRange(t *testing.T) {
+	for cr, want := range map[string]string{
+		"bytes */20":         "bytes */20",
+		"bytes 0-5/20":       "",
+		"garbage\r\nX: y":    "",
+		"bytes */20 trailer": "",
+		"":                   "",
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Header.Set("Range", "bytes=30-")
+		w := httptest.NewRecorder()
+		if err := ServeDirect(w, r, pastEnd{cr: cr}, source.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != 416 || w.Header().Get("Content-Range") != want {
+			t.Errorf("source %q: %d, Content-Range %q, want %q", cr, w.Code, w.Header().Get("Content-Range"), want)
+		}
+	}
+}

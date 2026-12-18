@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,15 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	pos, end := int64(0), int64(-1) // range to deliver (end < 0: relayed as is, no resume)
 	defer func() { body.Close() }() // the body changes at each resume
 	switch {
+	case status == http.StatusRequestedRangeNotSatisfiable:
+		// Range past the end: the standard answer, with the size so the player can recover; no body.
+		w.Header().Del("Content-Type")
+		// Only a well-formed "bytes */SIZE" is relayed: anything else is dropped.
+		if v := h.Get("Content-Range"); unsatisfiedRange.MatchString(v) {
+			w.Header().Set("Content-Range", v)
+		}
+		w.WriteHeader(status)
+		return nil
 	case status != http.StatusOK && status != http.StatusPartialContent:
 		// Error response from the provider: its status code only, never its body (some servers copy
 		// the stream address into it, account credentials included).
@@ -176,6 +186,9 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 		body = resp.Body
 	}
 }
+
+// unsatisfiedRange is the only Content-Range a 416 may carry.
+var unsatisfiedRange = regexp.MustCompile(`^bytes \*/\d+$`)
 
 // directRetries: maximum resumes when the provider cuts a response midway.
 const directRetries = 5

@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Test patterns (internal/patterns/files): media, never converted.
+internal/patterns/files/** binary

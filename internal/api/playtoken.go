@@ -94,6 +94,7 @@ func (p *playTokens) check(tok, path string) (uid, pid int64, ok bool) {
 // streamPath tells whether path is a stream address a token can open (movie, episode, channel).
 func streamPath(path string) bool {
 	return strings.HasPrefix(path, "/api/titles/") && strings.HasSuffix(path, "/stream") ||
+		strings.HasPrefix(path, "/api/patterns/") && strings.HasSuffix(path, "/stream") ||
 		strings.HasPrefix(path, "/api/live/") && (strings.HasSuffix(path, "/stream") || strings.HasSuffix(path, "/replay"))
 }
 
