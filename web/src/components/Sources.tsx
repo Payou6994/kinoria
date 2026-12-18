@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type Source } from "../api";
 import { nativeBest, nativePlayer } from "../device";
 import { capsParam, hevcParam } from "../hevc";
-import { locale, t } from "../i18n";
+import { mbps, t } from "../i18n";
 
 /** Loads the versions of a movie (qualities), cached by the server. */
 export function useSources(id: number, enabled: boolean): Source[] | null {
@@ -64,8 +64,8 @@ function VersionVerdict({ s }: { s: Source }) {
 function sourceDetail(s: Source): string | undefined {
   const parts = [
     s.audio ? t("Son : {audio}", { audio: s.audio }) : "",
-    s.bitrate ? t("Débit : {rate} Mb/s", { rate: (s.bitrate / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : "",
-    s.measuredBitrate ? t("Débit mesuré : {rate} Mb/s", { rate: (s.measuredBitrate / 1000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : "",
+    s.bitrate ? t("Débit : {rate} Mb/s", { rate: mbps(s.bitrate) }) : "",
+    s.measuredBitrate ? t("Débit mesuré : {rate} Mb/s", { rate: mbps(s.measuredBitrate) }) : "",
     s.category ? t("Catégorie du fournisseur : {category}", { category: s.category }) : "",
   ].filter(Boolean);
   return parts.length ? parts.join("\n") : undefined;

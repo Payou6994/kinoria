@@ -4,7 +4,7 @@ import { nativePlayer } from "../device";
 import { browserPlaysHEVC } from "../hevc";
 import { Icon } from "../icons";
 import { audioName, languageName, premiumAudio } from "../tracks";
-import { locale, t } from "../i18n";
+import { locale, mbps, t } from "../i18n";
 import { useBackClose } from "../useBackClose";
 import { useFocusTrap } from "../useFocusTrap";
 
@@ -141,6 +141,8 @@ export function QualityChips({ quality }: { quality?: string[] }) {
   );
 }
 
+const checkedDate = (unix: number) => new Date(unix * 1000).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" });
+
 /** ⋯ button and "Technical information" panel. */
 export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
   const tech = state === "error" ? null : state;
@@ -174,14 +176,12 @@ export function TechButton({ tech: state }: { tech: Tech | null | "error" }) {
         ["HDR", tech.hdr],
         [t("Images/s"), tech.frameRate],
         ...audioRows(tech),
-        [t("Débit"), tech.bitrate ? t("{rate} Mb/s", { rate: (tech.bitrate / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : undefined],
-        [t("Débit mesuré"), tech.measuredBitrate ? t("{rate} Mb/s", { rate: (tech.measuredBitrate / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }) }) : undefined],
+        [t("Débit"), tech.bitrate ? t("{rate} Mb/s", { rate: mbps(tech.bitrate) }) : undefined],
+        [t("Débit mesuré"), tech.measuredBitrate ? t("{rate} Mb/s", { rate: mbps(tech.measuredBitrate) }) : undefined],
         [t("Durée"), duration(tech.duration)],
         [
           t("Qualité"),
-          tech.checked
-            ? t("Vérifiée le {date}", { date: new Date(tech.checked * 1000).toLocaleDateString(locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) })
-            : t("Non vérifiée"),
+          tech.checked ? t("Vérifiée le {date}", { date: checkedDate(tech.checked) }) : t("Non vérifiée"),
         ],
         [t("HDR annoncé"), tech.claimedHdr ? t("{hdr} (absent du fichier)", { hdr: tech.claimedHdr }) : undefined],
       ]
