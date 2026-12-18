@@ -125,57 +125,109 @@ type episodeList struct {
 	key     int64
 }
 
-// episodeChecked corrects an episode's technical details in its cached list, like fileChecked for a movie (ticket
-// #157): provider details of episodes are often missing; version ranking (cachedEpisodeTech), the conversion plan
-// and the native players' frame rate then rely on the file. The correction lasts until the list is fetched again.
+// episodeChecked corrects an episode's technical details like fileChecked for a movie (ticket #157): provider details
+// of episodes are often missing; version ranking (cachedEpisodeTech), the conversion plan and the native players' frame
+// rate then rely on the file. The sheet is kept in the episode checks, so it outlives the cached list (#287), and
+// written in that list when the episode was played from one. It then also describes the series' publication, for the
+// Quality filter.
 func (s *Server) episodeChecked(t source.Ref, f play.FileInfo, size int64) {
-	v, ok := s.episodeLists.Load(t.ID) // kept: the episode's audio needs it too (intro.go)
-	if !ok {
-		return
-	}
-	at := v.(episodeList)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var raw string
-	var when time.Time
-	if at.key == 0 {
-		raw, when, _ = s.st.Episodes(ctx, at.titleID)
-	} else {
-		raw, when, _ = s.st.StreamEpisodes(ctx, at.key)
-	}
+	var at episodeList
 	var eps []source.Episode
-	if raw == "" || json.Unmarshal([]byte(raw), &eps) != nil {
+	var when time.Time
+	idx := -1
+	if v, ok := s.episodeLists.Load(t.ID); ok { // kept: the episode's audio needs it too (intro.go)
+		at = v.(episodeList)
+		var raw string
+		if at.key == 0 {
+			raw, when, _ = s.st.Episodes(ctx, at.titleID)
+		} else {
+			raw, when, _ = s.st.StreamEpisodes(ctx, at.key)
+		}
+		if raw != "" && json.Unmarshal([]byte(raw), &eps) == nil {
+			for i := range eps {
+				if eps[i].UUID == t.ID {
+					idx = i
+				}
+			}
+		}
+	}
+	var old source.Tech
+	if idx >= 0 && eps[idx].Tech != nil {
+		old = *eps[idx].Tech
+	} else if kept, _ := s.st.EpisodeChecks(ctx, []string{t.ID}); kept[t.ID] != "" {
+		_ = json.Unmarshal([]byte(kept[t.ID]), &old)
+	}
+	tc := mergeFileTech(old, f, t.Container, size, time.Now())
+	if !sheetChanged(old, tc) && (idx < 0 || (eps[idx].Tech != nil && eps[idx].Tech.Checked != 0)) {
+		return // nothing new, in the checks nor in the list
+	}
+	b, err := json.Marshal(tc)
+	if err != nil {
 		return
 	}
+	if err := s.st.SetEpisodeCheck(ctx, t.ID, string(b), time.Now()); err != nil {
+		slog.Warn("episode check not kept", "err", err)
+	}
+	if idx < 0 {
+		return
+	}
+	eps[idx].Tech = &tc
+	lb, err := json.Marshal(eps)
+	if err != nil {
+		return
+	}
+	if at.key == 0 {
+		err = s.st.SetEpisodes(ctx, at.titleID, string(lb), when)
+	} else {
+		err = s.st.SetStreamEpisodes(ctx, at.key, string(lb), when)
+	}
+	if err != nil {
+		slog.Warn("episode technical details not corrected", "err", err)
+		return
+	}
+	// The checked file also describes the publication: the Quality filter follows it.
+	key := at.key
+	if key == 0 {
+		if title, err := s.st.Get(ctx, at.titleID); err == nil && title != nil {
+			key = title.SourceID
+		}
+	}
+	if key != 0 {
+		if err := s.st.SetStreamTech(ctx, "series", key, string(b)); err == nil {
+			_ = s.st.RefreshQuality(ctx, at.titleID, catalog.StreamQuality)
+		}
+	}
+	if old.HDR != tc.HDR || old.Width != tc.Width {
+		slog.Info("episode technical details corrected from the file", "title", at.titleID, "resolution", resolution(tc.Width, tc.Height), "hdr", tc.HDR)
+	}
+}
+
+// applyEpisodeChecks puts the sheets read from the files over those of a list just received from the provider, which
+// has none or only declared ones; true if an episode changed.
+func (s *Server) applyEpisodeChecks(ctx context.Context, eps []source.Episode) bool {
+	uuids := make([]string, 0, len(eps))
+	for _, e := range eps {
+		if e.UUID != "" {
+			uuids = append(uuids, e.UUID)
+		}
+	}
+	kept, err := s.st.EpisodeChecks(ctx, uuids)
+	if err != nil || len(kept) == 0 {
+		return false
+	}
+	changed := false
 	for i := range eps {
-		if eps[i].UUID != t.ID {
+		raw := kept[eps[i].UUID]
+		var tc source.Tech
+		if raw == "" || json.Unmarshal([]byte(raw), &tc) != nil {
 			continue
 		}
-		var old source.Tech
-		if eps[i].Tech != nil {
-			old = *eps[i].Tech
+		if eps[i].Tech == nil || !reflect.DeepEqual(*eps[i].Tech, tc) {
+			eps[i].Tech = &tc
+			changed = true
 		}
-		tc := mergeFileTech(old, f, t.Container, size, time.Now())
-		if !sheetChanged(old, tc) {
-			return
-		}
-		eps[i].Tech = &tc
-		b, err := json.Marshal(eps)
-		if err != nil {
-			return
-		}
-		if at.key == 0 {
-			err = s.st.SetEpisodes(ctx, at.titleID, string(b), when)
-		} else {
-			err = s.st.SetStreamEpisodes(ctx, at.key, string(b), when)
-		}
-		if err != nil {
-			slog.Warn("episode technical details not corrected", "err", err)
-			return
-		}
-		if old.HDR != tc.HDR || old.Width != tc.Width {
-			slog.Info("episode technical details corrected from the file", "title", at.titleID, "resolution", resolution(tc.Width, tc.Height), "hdr", tc.HDR)
-		}
-		return
 	}
+	return changed
 }

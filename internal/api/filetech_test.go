@@ -132,3 +132,59 @@ func TestMergeFileTechKeepsMeasuredWithoutSize(t *testing.T) {
 		t.Fatalf("measured lost: %+v", tc)
 	}
 }
+
+// A probed episode keeps its sheet when the provider's list is fetched again without one.
+func TestEpisodeCheckSurvivesRefetch(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Server{st: st}
+	f := play.FileInfo{VideoCodec: "hevc", Width: 1920, Height: 1080, Duration: 3000}
+	// Played from no cached list: the check is kept all the same.
+	s.fileChecked(source.Ref{Kind: "episode", ID: "102", Container: "mkv"}, f, 1_500_000_000)
+	fresh := []source.Episode{{ID: 1, UUID: "101"}, {ID: 2, UUID: "102", Tech: &source.Tech{Width: 3840, Height: 2160}}}
+	if !s.applyEpisodeChecks(ctx, fresh) {
+		t.Fatal("nothing applied")
+	}
+	if fresh[0].Tech != nil {
+		t.Fatalf("unchecked episode changed: %+v", fresh[0].Tech)
+	}
+	tc := fresh[1].Tech
+	if tc == nil || tc.Checked == 0 || tc.MeasuredBitrate != 4000 || tc.Width != 1920 {
+		t.Fatalf("check lost: %+v", tc)
+	}
+	if s.applyEpisodeChecks(ctx, fresh) {
+		t.Fatal("applied twice")
+	}
+}
+
+// A series publication is described by its checked episode rather than the first one that has a sheet.
+func TestSeriesVersionUsesCheckedEpisode(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.Upsert(ctx, []store.Title{{Kind: "series", SourceID: 7, Name: "Série Test"}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	id := titleID(t, st, "Série Test")
+	eps := []source.Episode{
+		{ID: 1, UUID: "101", Tech: &source.Tech{Width: 3840, Height: 2160}},
+		{ID: 2, UUID: "102"},
+		{ID: 3, UUID: "103", Tech: &source.Tech{Width: 1920, Height: 1080, Checked: 5}},
+	}
+	b, _ := json.Marshal(eps)
+	if err := st.SetEpisodes(ctx, id, string(b), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{st: st}
+	tc, ok := s.cachedEpisodeTech(ctx, &store.Title{ID: id, SourceID: 7}, 7)
+	if !ok || tc.Width != 1920 {
+		t.Fatalf("tech: %+v %v", tc, ok)
+	}
+}

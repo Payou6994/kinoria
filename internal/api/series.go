@@ -53,12 +53,18 @@ func (s *Server) cachedEpisodeTech(ctx context.Context, t *store.Title, key int6
 	if raw == "" || json.Unmarshal([]byte(raw), &eps) != nil {
 		return source.Tech{}, false
 	}
+	// The most recently checked episode describes the publication (its sheet comes from the file); otherwise the
+	// first one that has a sheet.
+	var best *source.Tech
 	for _, e := range eps {
-		if e.Tech != nil {
-			return *e.Tech, true
+		if e.Tech != nil && (best == nil || (e.Tech.Checked > best.Checked)) {
+			best = e.Tech
 		}
 	}
-	return source.Tech{}, false
+	if best == nil {
+		return source.Tech{}, false
+	}
+	return *best, true
 }
 
 // versionEpisodes returns the episodes of another publication of the series (chosen version): from the cache if it
@@ -80,6 +86,7 @@ func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Sour
 		}
 		return nil, err
 	}
+	s.applyEpisodeChecks(ctx, eps)
 	if b, err := json.Marshal(eps); err == nil && len(eps) > 0 {
 		_ = s.st.SetStreamEpisodes(ctx, key, string(b), time.Now())
 	}
@@ -138,6 +145,7 @@ func (s *Server) fetchEpisodes(ctx context.Context, t *store.Title, src source.S
 		return nil, err
 	}
 	if len(eps) > 0 {
+		s.applyEpisodeChecks(ctx, eps)
 		s.tmdbEpisodes(ctx, t, eps)
 		s.saveEpisodes(ctx, t, eps, time.Now())
 		s.noteNewEpisodes(ctx, t, cached, eps)
