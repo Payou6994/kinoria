@@ -45,7 +45,7 @@ func (s *Server) probeStep(ctx context.Context) probeResult {
 	if src == nil || !s.creditsSettings(ctx).allows(time.Now()) {
 		return probeNone
 	}
-	cands, err := s.st.QualityCandidates(ctx, probeRecent, probeBatch)
+	cands, err := s.st.QualityCandidates(ctx, probeRecent, probeBatch, s.probeSkip())
 	if err != nil {
 		return probeNone
 	}
@@ -64,6 +64,9 @@ func (s *Server) probeStep(ctx context.Context) probeResult {
 			targets = s.seriesProbes(ctx, t, src, c.Episode)
 		}
 		if len(targets) == 0 {
+			if t.Kind != "movie" { // a movie with nothing left is left out by the query itself once checked
+				s.setAside(t.ID)
+			}
 			continue
 		}
 		return s.probeVersion(ctx, src, t, targets[0])
@@ -123,6 +126,32 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 func techChecked(raw string) bool {
 	var tc source.Tech
 	return raw != "" && json.Unmarshal([]byte(raw), &tc) == nil && tc.Checked != 0
+}
+
+// setAside records a series with nothing left to probe: it is not looked at again before learnRecheck (a finished
+// series' episode lists are not loaded at every step).
+func (s *Server) setAside(id int64) {
+	s.learning.mu.Lock()
+	defer s.learning.mu.Unlock()
+	if s.learning.probeSettled == nil {
+		s.learning.probeSettled = map[int64]time.Time{}
+	}
+	s.learning.probeSettled[id] = time.Now()
+}
+
+// probeSkip returns the titles set aside less than learnRecheck ago (and forgets the older ones).
+func (s *Server) probeSkip() []int64 {
+	s.learning.mu.Lock()
+	defer s.learning.mu.Unlock()
+	var out []int64
+	for id, at := range s.learning.probeSettled {
+		if time.Since(at) >= learnRecheck {
+			delete(s.learning.probeSettled, id)
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 // markTried records that a version was tried (not again before probeRetry).

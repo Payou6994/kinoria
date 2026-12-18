@@ -423,3 +423,24 @@ func TestProbeNextSeriesReachesTitle(t *testing.T) {
 		t.Fatalf("qualities not refreshed: %v", title.Quality)
 	}
 }
+
+// A title found with nothing left to probe is set aside for learnRecheck: the next steps do not load its versions
+// (a finished series' episode lists) again.
+func TestProbeStepSetsAsideFinishedTitles(t *testing.T) {
+	f := newProbeFixture(t)
+	ctx := context.Background()
+	for f.s.probeNext(ctx) {
+	}
+	// The movie, all checked, is left out by the candidates query itself; the series needs its lists to know.
+	if skip := f.s.probeSkip(); !slices.Equal(skip, []int64{titleID(t, f.st, "Série Test")}) {
+		t.Fatalf("set aside: %v", skip)
+	}
+	f.s.learning.mu.Lock()
+	for id := range f.s.learning.probeSettled {
+		f.s.learning.probeSettled[id] = time.Now().Add(-learnRecheck - time.Minute)
+	}
+	f.s.learning.mu.Unlock()
+	if len(f.s.probeSkip()) != 0 {
+		t.Fatal("still set aside after learnRecheck")
+	}
+}

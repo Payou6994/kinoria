@@ -56,6 +56,8 @@ type learning struct {
 	// probeTried: versions whose header probe was tried, and when (a failed one is tried again after probeRetry; one that
 	// succeeded is not repeated even if its sheet could not be kept).
 	probeTried map[string]time.Time
+	// probeSettled: titles found with nothing left to probe, and when (looked at again after learnRecheck).
+	probeSettled map[int64]time.Time
 	// starting: playbacks between their yield and their lease; background work does not take the connection then.
 	starting int
 	queue    []int64       // series to learn first ("learn now" in the administration)
