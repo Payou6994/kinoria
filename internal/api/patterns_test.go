@@ -205,9 +205,20 @@ func TestPatternKidProfile(t *testing.T) {
 	}
 }
 
+// The tracks route answers like a movie's: a JSON array (never null).
+func TestPatternTracks(t *testing.T) {
+	_, _, c := patternServer(t)
+	code, body := c.do("GET", "/api/patterns/sound-truehd/tracks", "")
+	expect(t, "tracks", code, http.StatusOK, body)
+	var tr []any
+	if err := json.Unmarshal([]byte(body), &tr); err != nil || tr == nil {
+		t.Fatalf("tracks: %v %q", err, body)
+	}
+}
+
 func TestPatternUnknown(t *testing.T) {
 	_, _, c := patternServer(t)
-	for _, p := range []string{"/api/patterns/nope/play", "/api/patterns/nope/stream", "/api/patterns/nope/stream?direct=1"} {
+	for _, p := range []string{"/api/patterns/nope/play", "/api/patterns/nope/tracks", "/api/patterns/nope/stream", "/api/patterns/nope/stream?direct=1"} {
 		if code, _ := c.do("GET", p, ""); code != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", p, code)
 		}

@@ -79,6 +79,19 @@ func (s *Server) patternPlay(w http.ResponseWriter, r *http.Request) {
 		"tracks": s.tracksOf(target), "resolution": resolution(tc.Width, tc.Height), "hdr": tc.HDR, "frameRate": fps(tc.FrameRate)})
 }
 
+// patternTracks: GET /api/patterns/{id}/tracks — same shape as a movie's tracks (the player polls it during a conversion).
+func (s *Server) patternTracks(w http.ResponseWriter, r *http.Request) {
+	p, ok := patternOf(w, r)
+	if !ok {
+		return
+	}
+	target := source.Ref{Kind: "pattern", ID: p.ID, Container: p.Container}
+	if d := s.play.Duration(target); d > 0 {
+		w.Header().Set("X-Duration", strconv.Itoa(d))
+	}
+	writeJSON(w, s.tracksOf(target))
+}
+
 // patternStream: GET /api/patterns/{id}/stream — direct, remux or conversion of the embedded file.
 func (s *Server) patternStream(w http.ResponseWriter, r *http.Request) {
 	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}

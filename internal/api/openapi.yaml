@@ -1573,6 +1573,22 @@ paths:
         "501":
           $ref: "#/components/responses/NotImplemented"
 
+  /api/patterns/{id}/tracks:
+    get:
+      tags: [Playback]
+      operationId: patternTracks
+      summary: Tracks of a test pattern
+      description: Same shape as a movie's tracks; the duration is also sent in `X-Duration` once known.
+      parameters:
+        - $ref: "#/components/parameters/PatternID"
+      responses:
+        "200":
+          $ref: "#/components/responses/Tracks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/patterns/{id}/stream:
     get:
       tags: [Playback]

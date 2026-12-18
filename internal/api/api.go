@@ -189,6 +189,7 @@ func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	mux.HandleFunc("GET /api/play-token", s.playTokenHandler)
 	mux.HandleFunc("GET /api/patterns", s.patternList)
 	mux.HandleFunc("GET /api/patterns/{id}/play", s.patternPlay)
+	mux.HandleFunc("GET /api/patterns/{id}/tracks", s.patternTracks)
 	mux.HandleFunc("GET /api/patterns/{id}/stream", s.hlsable(s.patternStream, false))
 	mux.HandleFunc("DELETE /api/hls/{sid}", s.hlsStop)
 	mux.HandleFunc("GET /api/live/{id}/guide", s.channelGuide)

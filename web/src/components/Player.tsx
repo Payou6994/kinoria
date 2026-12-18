@@ -368,7 +368,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   // Their times start at the beginning of the converted stream, like currentTime.
   useEffect(() => {
     const v = video.current;
-    if (!v || !sid || sub < 0 || !src) return;
+    if (!v || !sid || sub < 0 || !src || pattern) return;
     const tt = v.addTextTrack("subtitles", t("Sous-titres"));
     tt.mode = "showing";
     let from = 0;
@@ -400,7 +400,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       window.clearInterval(timer);
       tt.mode = "disabled";
     };
-  }, [src, sid, sub, base]);
+  }, [src, sid, sub, base, pattern]);
 
   const toggle = useCallback(() => {
     const v = video.current;
