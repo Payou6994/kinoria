@@ -36,7 +36,11 @@ type sourceView struct {
 	Container  string   `json:"container"`
 	Category   string   `json:"category,omitempty"`
 	Bitrate    int      `json:"bitrate,omitempty"` // kb/s
-	Default    bool     `json:"default,omitempty"`
+	// MeasuredBitrate: kb/s computed from the probed file size, 0 if the file was not checked or no size was given.
+	MeasuredBitrate int `json:"measuredBitrate,omitempty"`
+	// Verdict: what the checked file says against its name ("4k-ok", "hdr-ok", "fake-4k", "no-hdr", "low-bitrate").
+	Verdict []string `json:"verdict,omitempty"`
+	Default bool     `json:"default,omitempty"`
 
 	res, hdr, sound, channels int    // ranking ranks (higher = more faithful)
 	duration                  int    // seconds, from the details (0 if unknown)
@@ -159,8 +163,11 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 		codec: ver.Tech.Clean().VideoCodec, dvProfile: ver.Tech.DVProfile}
 	tc := ver.Tech.Clean()
 	text := " " + strings.ToUpper(ver.Category+" "+ver.Name) + " "
+	// A checked sheet comes from the file itself: the name only promises, so it is not read for resolution or HDR.
+	checked := tc.Checked != 0
+	v.MeasuredBitrate = tc.MeasuredBitrate
 	v.Resolution = resolution(tc.Width, tc.Height)
-	if v.Resolution == "" {
+	if v.Resolution == "" && !checked {
 		switch {
 		case hasAny(text, words4K):
 			v.Resolution = "4K"
@@ -172,15 +179,18 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	}
 	v.HDR = tc.HDR
 	v.pqBase = tc.HDR == "HDR10" || tc.HDR == "HDR10+" || tc.HDR == "HLG"
-	switch {
-	case v.HDR == "Dolby Vision":
-	case hasAny(text, []string{"DOLBY VISION", " DV ", "DOVI"}):
-		v.HDR = "Dolby Vision"
-	case v.HDR == "" && strings.Contains(text, "HDR10+"):
-		v.HDR = "HDR10+"
-	case v.HDR == "" && strings.Contains(text, "HDR"):
-		v.HDR = "HDR"
+	if !checked && catalog.NamedHDR(text) {
+		switch {
+		case v.HDR == "Dolby Vision":
+		case catalog.NamedDV(text):
+			v.HDR = "Dolby Vision"
+		case v.HDR == "" && strings.Contains(text, "HDR10+"):
+			v.HDR = "HDR10+"
+		case v.HDR == "":
+			v.HDR = "HDR"
+		}
 	}
+	verdict := catalog.Judge(tc, text)
 	v.Flags = catalog.Labels(rules, ver.Category+" "+ver.Name)
 	switch v.Resolution {
 	case "4K":
@@ -194,7 +204,21 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	default:
 		v.res = 25 // unknown: most often HD
 	}
+	if verdict.Fake4K {
+		v.res = 30 // a 2160p frame without the bitrate of real 4K ranks as 1080p
+	}
 	v.hdr = hdrRank(v.HDR)
+	if verdict.NoHDR {
+		v.hdr = 0
+	}
+	for _, x := range []struct {
+		on   bool
+		name string
+	}{{verdict.Real4K, "4k-ok"}, {verdict.RealHDR, "hdr-ok"}, {verdict.Fake4K, "fake-4k"}, {verdict.NoHDR, "no-hdr"}, {verdict.LowBitrate, "low-bitrate"}} {
+		if x.on {
+			v.Verdict = append(v.Verdict, x.name)
+		}
+	}
 	var name string
 	name, v.sound = audioName(tc.AudioCodec, tc.AudioProfile)
 	v.lossless = losslessAudio(tc.AudioCodec, tc.AudioProfile)
@@ -237,9 +261,18 @@ func closeBitrate(a, b int) bool {
 	return d*20 <= max(a, b)
 }
 
+// rate gives the two bitrates to compare: the measured ones when both versions have one (the declared bitrate is
+// the provider's word), the declared ones otherwise.
+func (v sourceView) rate(o sourceView) (int, int) {
+	if v.MeasuredBitrate > 0 && o.MeasuredBitrate > 0 {
+		return v.MeasuredBitrate, o.MeasuredBitrate
+	}
+	return v.Bitrate, o.Bitrate
+}
+
 // same: the same file published twice (genre category…): same picture, same audio, same bitrate within 5%.
 func same(a, b sourceView) bool {
-	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.Bitrate, b.Bitrate)
+	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.rate(b))
 }
 
 // better tells whether a is more faithful than b: resolution, then HDR, then lossless audio, then bitrate (gap over
@@ -259,8 +292,8 @@ func better(a, b sourceView) bool {
 	if a.lossless != b.lossless {
 		return a.lossless
 	}
-	if !closeBitrate(a.Bitrate, b.Bitrate) {
-		return a.Bitrate > b.Bitrate
+	if x, y := a.rate(b); !closeBitrate(x, y) {
+		return x > y
 	}
 	if a.sound != b.sound {
 		return a.sound > b.sound

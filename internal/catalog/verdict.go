@@ -45,10 +45,14 @@ func LowBitrate(height int, codec string, kbps int) bool {
 	return false
 }
 
-// NamedHDR reports whether the upper-cased name and category promise HDR. The words are the ones describe uses.
+// NamedDV reports whether the upper-cased name and category promise Dolby Vision.
+func NamedDV(named string) bool {
+	return strings.Contains(named, "DOLBY VISION") || strings.Contains(named, " DV ") || strings.Contains(named, "DOVI")
+}
+
+// NamedHDR reports whether the upper-cased name and category promise any HDR (Dolby Vision included).
 func NamedHDR(named string) bool {
-	return strings.Contains(named, "DOLBY VISION") || strings.Contains(named, " DV ") ||
-		strings.Contains(named, "DOVI") || strings.Contains(named, "HDR")
+	return NamedDV(named) || strings.Contains(named, "HDR")
 }
 
 // Judge gives the verdict of a checked sheet; named is the upper-cased name and category. Without a probe

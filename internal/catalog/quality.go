@@ -24,23 +24,29 @@ var Qualities = []string{Quality4K, QualityDV, QualityHDR, QualityAtmos}
 // of source.Tech, empty if unknown). Dolby Vision also counts as HDR.
 func StreamQuality(name, category, tech string) []string {
 	text := " " + strings.ToUpper(category+" "+name) + " "
+	var tc source.Tech
+	if tech != "" && json.Unmarshal([]byte(tech), &tc) == nil {
+		tc = tc.Clean()
+	}
+	// A checked sheet comes from the file: the name's 4K / HDR / DV words are only promises then.
+	checked := tc.Checked != 0
 	has := map[string]bool{}
-	if containsAny(text, "4K", "UHD", "2160") {
-		has[Quality4K] = true
-	}
-	if containsAny(text, "DOLBY VISION", " DV ", "DOVI") {
-		has[QualityDV] = true
-	}
-	if strings.Contains(text, "HDR") {
-		has[QualityHDR] = true
+	if !checked {
+		if containsAny(text, "4K", "UHD", "2160") {
+			has[Quality4K] = true
+		}
+		if NamedDV(text) {
+			has[QualityDV] = true
+		}
+		if strings.Contains(text, "HDR") {
+			has[QualityHDR] = true
+		}
 	}
 	if strings.Contains(text, "ATMOS") {
 		has[QualityAtmos] = true
 	}
-	var tc source.Tech
-	if tech != "" && json.Unmarshal([]byte(tech), &tc) == nil {
-		tc = tc.Clean()
-		if tc.Width >= 3200 || tc.Height >= 1800 {
+	if tech != "" {
+		if (tc.Width >= 3200 || tc.Height >= 1800) && !Judge(tc, text).Fake4K {
 			has[Quality4K] = true
 		}
 		switch tc.HDR {

@@ -3803,6 +3803,15 @@ components:
         bitrate:
           type: integer
           description: Bitrate in kb/s.
+        measuredBitrate:
+          type: integer
+          description: Bitrate in kb/s computed from the probed file size; absent if the file was not checked or no size was given.
+        verdict:
+          type: array
+          items:
+            type: string
+            enum: ["4k-ok", "hdr-ok", "fake-4k", "no-hdr", "low-bitrate"]
+          description: What the checked file says against its name; absent if the file was not checked.
         default:
           type: boolean
           description: Version played by default.
