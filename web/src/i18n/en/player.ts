@@ -7,6 +7,7 @@ export const player: Record<string, string> = {
     "This browser can't play this file's video (often HEVC/H.265). Try Safari, Edge or Chrome on Windows.",
   "La lecture s'est interrompue.": "Playback stopped.",
   "Sous-titres": "Subtitles",
+  "Mire de test": "Test pattern",
   "Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.":
     "Picture re-encoded to H.264 by the server's GPU, but the HDR could not be converted: washed-out colours. An H.264 version or a device that plays HEVC will give an accurate picture.",
   "Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR":

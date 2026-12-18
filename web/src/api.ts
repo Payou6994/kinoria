@@ -499,7 +499,28 @@ export const admin = {
   deleteInvite: (id: number) => send("DELETE", `/api/admin/invites/${id}`),
 };
 
+/** A test pattern bundled with Kinoria (#288). */
+export type PatternInfo = {
+  id: string;
+  group: "sound" | "picture" | "motion";
+  title: string;
+  detail: string;
+  look: string;
+  container: string;
+  duration: number;
+  width: number;
+  height: number;
+  resolution: string;
+  hdr?: string;
+  frameRate?: string;
+  audio?: string;
+  channels?: number;
+  notOnPhone?: boolean;
+};
+
 export const api = {
+  /** Bundled test patterns, in display order. */
+  patterns: (signal?: AbortSignal) => get<PatternInfo[]>("/api/patterns", {}, signal),
   home: (q: HomeQuery, signal?: AbortSignal) => get<Home>("/api/home", { ...q }, signal),
   genres: (kind: Kind, signal?: AbortSignal) => get<Genre[]>("/api/genres", { kind }, signal),
   browse: (q: BrowseQuery, offset: number, signal?: AbortSignal) =>

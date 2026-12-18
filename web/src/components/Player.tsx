@@ -26,15 +26,18 @@ import { PlayerCredits } from "./PlayerCredits";
 import { PlayerPanel } from "./PlayerPanel";
 import { useTech } from "./TechInfo";
 
-/** Full-screen player for a movie, or for a series episode when episode (id at the source) is given. */
-export function Player({ id, episode, onExit }: { id: number; episode?: number; onExit: () => void }) {
-  const base = episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
+/**
+ * Full-screen player for a movie, or for a series episode when episode (id at the source) is given.
+ * With pattern (a bundled test pattern, #288) it plays that pattern: no version, no resume, no progress, no credits.
+ */
+export function Player({ id, episode, pattern, onExit }: { id: number; episode?: number; pattern?: string; onExit: () => void }) {
+  const base = pattern ? `/api/patterns/${pattern}` : episode ? `/api/titles/${id}/episodes/${episode}` : `/api/titles/${id}`;
   // Version chosen on the movie page (?source=), passed on every call; otherwise the server picks the default one.
   // Series: version chosen for the whole series, the episode is played from that release.
-  const source = new URLSearchParams(window.location.search).get("source") ?? "";
+  const source = pattern ? "" : (new URLSearchParams(window.location.search).get("source") ?? "");
   // Native player: default version = the best (4K, Dolby Vision), which the TV decodes itself.
-  const best = !source && !!nativePlayer();
-  const caps = !source && !best ? capsParam() : "";
+  const best = !pattern && !source && !!nativePlayer();
+  const caps = !pattern && !source && !best ? capsParam() : "";
   const hevc = [hevcParam(), source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -63,7 +66,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const [rate, setRate] = useState(1);
   const menuOpen = useRef(false);
   menuOpen.current = menu;
-  const techState = useTech(id, !episode, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
+  const techState = useTech(id, !episode && !pattern, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
   const tech = techState === "error" ? null : techState;
   const pid = useProfile()?.id ?? 0;
   // Start position: forced ?t= ("Start over": t=0), otherwise the profile's saved position.
@@ -74,6 +77,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   const started = useRef(false);
 
   useEffect(() => {
+    if (pattern) return setResume(0);
     if (startParam !== null) return setResume(Math.max(0, Number(startParam) || 0));
     if (!pid) return setResume(0);
     const ac = new AbortController();
@@ -83,7 +87,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       .then((rows) => setResume(resumeAt(rows.find((r) => (r.episode ?? "") === key))))
       .catch(() => !ac.signal.aborted && setResume(0));
     return () => ac.abort();
-  }, [pid, id, episode, startParam]);
+  }, [pid, id, episode, startParam, pattern]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -168,16 +172,16 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       : Promise.resolve("");
     const credits = nativeHas("credits");
     const events = nativeHas("creditsEvents");
-    void token.then((t) =>
+    void token.then((tok) =>
     native.play(
       JSON.stringify({
-        url: `${location.origin}${base}/stream?${q}${t}`,
+        url: `${location.origin}${base}/stream?${q}${tok}`,
         title: info.title.name,
-        subtitle: info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
+        subtitle: pattern ? t("Mire de test") : info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
         quality: [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter(Boolean).join(" · "),
         startMs: Math.round(resume * 1000),
         durationMs: Math.round((info.duration || 0) * 1000),
-        progressUrl: pid ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",
+        progressUrl: pid && !pattern ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",
         episode: episode ?? 0,
         audioLang: preferredAudioLang() ?? "",
         subtitleLang: preferredSubtitleLang() ?? "",
@@ -198,7 +202,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
       }),
     ),
     );
-  }, [native, info, resume, base, source, best, pid, id, episode, reload]);
+  }, [native, info, resume, base, source, best, pid, id, episode, pattern, reload]);
 
   // Back from the native player: next episode at the end of an episode, message on error, otherwise back to the page.
   const nativeDone = useRef<(r: NativeResult) => void>(() => {});
@@ -562,7 +566,7 @@ export function Player({ id, episode, onExit }: { id: number; episode?: number; 
   // leaving the player. Nothing is sent until the video has started.
   const saveRef = useRef<(keepalive?: boolean) => void>(() => {});
   saveRef.current = (keepalive = false) => {
-    if (!pid || !info || !started.current) return;
+    if (!pid || !info || !started.current || pattern) return;
     saveProgress(pid, id, { episode, position: current, duration: total }, keepalive);
   };
   // Kinoria TV in the background (Home key): save the position and cut the stream; on return, playback
