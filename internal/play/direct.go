@@ -60,6 +60,14 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	pos, end := int64(0), int64(-1) // range to deliver (end < 0: relayed as is, no resume)
 	defer func() { body.Close() }() // the body changes at each resume
 	switch {
+	case status == http.StatusRequestedRangeNotSatisfiable:
+		// Range past the end: the standard answer, with the size so the player can recover; no body.
+		w.Header().Del("Content-Type")
+		if v := h.Get("Content-Range"); v != "" {
+			w.Header().Set("Content-Range", v)
+		}
+		w.WriteHeader(status)
+		return nil
 	case status != http.StatusOK && status != http.StatusPartialContent:
 		// Error response from the provider: its status code only, never its body (some servers copy
 		// the stream address into it, account credentials included).

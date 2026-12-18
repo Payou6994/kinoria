@@ -4,11 +4,12 @@
 package patterns
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"time"
@@ -102,14 +103,14 @@ func Tech(p Pattern) source.Tech {
 
 var audioProfiles = map[string]string{"eac3": "Dolby Digital Plus", "ac3": "Dolby Digital", "truehd": "Dolby TrueHD"}
 
-// file returns the embedded file of a pattern.
-func file(id string) ([]byte, Pattern, error) {
+// openFile returns the embedded file of a pattern (an io.ReadSeeker: nothing is copied per request).
+func openFile(id string) (fs.File, Pattern, error) {
 	p, ok := Get(id)
 	if !ok {
 		return nil, Pattern{}, fmt.Errorf("mire inconnue : %q", id)
 	}
-	b, err := files.ReadFile("files/" + p.ID + "." + p.Container)
-	return b, p, err
+	f, err := files.Open("files/" + p.ID + "." + p.Container)
+	return f, p, err
 }
 
 // Source serves the patterns as a source.Source: only Stream is supported, the catalogue methods are not.
@@ -156,9 +157,14 @@ var modTime = time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
 // Open answers like an HTTP server holding the file: 200 with the whole file, 206 for a satisfiable range (with
 // Content-Range and Content-Length), 416 otherwise.
 func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, error) {
-	b, p, err := file(s.id)
+	f, p, err := openFile(s.id)
 	if err != nil {
 		return nil, err
+	}
+	defer f.Close()
+	rs, ok := f.(io.ReadSeeker)
+	if !ok {
+		return nil, errors.New("fichier de mire illisible par plages")
 	}
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/"+p.ID+"."+p.Container, nil)
 	if rangeHeader != "" {
@@ -166,7 +172,7 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 	}
 	rec := httptest.NewRecorder()
 	rec.Header().Set("Content-Type", contentTypes[p.Container])
-	http.ServeContent(rec, req, p.ID+"."+p.Container, modTime, bytes.NewReader(b))
+	http.ServeContent(rec, req, p.ID+"."+p.Container, modTime, rs)
 	resp := rec.Result()
 	resp.Request = req
 	return resp, nil
