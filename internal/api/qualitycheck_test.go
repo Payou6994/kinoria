@@ -101,12 +101,12 @@ func TestCheckAtLaunchSkipsWhenBusy(t *testing.T) {
 		return calls.Load() - before
 	}
 	// Another check of the same version.
-	s.streams.acquire("0:check:5", 1, holder{sid: 1, user: "Kinoria", what: "x"})
+	s.streams.acquire("0:check:1", 1, holder{sid: 1, user: "Kinoria", what: "x"})
 	if run() != 0 {
 		t.Fatal("probed during another check")
 	}
-	s.streams.release("0:check:5", 0)
-	delete(s.streams.recent, "0:check:5")
+	s.streams.release("0:check:1", 0)
+	delete(s.streams.recent, "0:check:1")
 	// A playback of the same source (one connection).
 	s.streams.acquire("7:1:movie:9", 1, holder{sid: 1, user: "bob", what: "y"})
 	if run() != 0 {
@@ -245,5 +245,65 @@ func TestNativeEpisodeStreamChecks(t *testing.T) {
 	}
 	if code, _ := c.do("GET", path, ""); code != 200 || calls.Load() != 1 {
 		t.Fatalf("seek: %d probes", calls.Load())
+	}
+}
+
+// Launch probes share one lease key per source, and only a probe that reached the provider is discounted from its
+// lagging counter: missing ffprobe opens nothing, and two checked versions leave a single entry.
+func TestLaunchCheckLeaseKey(t *testing.T) {
+	var keys []string
+	var probeErr error
+	s := &Server{st: movieStore(t)}
+	s.probeQuality = func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
+		s.streams.mu.Lock()
+		for k := range s.streams.who {
+			keys = append(keys, k)
+		}
+		s.streams.mu.Unlock()
+		return play.FileInfo{VideoCodec: "h264"}, 0, probeErr
+	}
+	title := &store.Title{ID: 1, SourceID: 5, Name: "M"}
+	run := func(ref source.Ref) {
+		s.launchCheck(context.Background(), nil, "movie:1", title, nil, ref, false)
+		s.streams.mu.Lock()
+		for k := range s.streams.recent { // past the grace period
+			s.streams.recent[k] = time.Now().Add(-leaseGrace)
+		}
+		s.streams.mu.Unlock()
+	}
+	probeErr = play.ErrNoFFmpeg
+	run(movieRef)
+	if len(keys) != 1 || keys[0] != "0:check:1" {
+		t.Fatalf("lease keys %v, want [0:check:1]", keys)
+	}
+	if n := s.streams.recentlyClosed(1); n != 0 {
+		t.Fatalf("missing ffprobe counted as a served connection: %d", n)
+	}
+	probeErr = nil
+	run(source.Ref{Kind: "movie", ID: "6", Container: "mkv"})
+	run(source.Ref{Kind: "movie", ID: "7", Container: "mkv"})
+	if n := s.streams.recentlyClosed(1); n != 1 {
+		t.Fatalf("recentlyClosed = %d, want 1 (one key per source)", n)
+	}
+}
+
+// A version whose launch probe failed or timed out is not probed again at every resume: it waits for probeRetry.
+func TestLaunchCheckRemembersFailure(t *testing.T) {
+	var calls atomic.Int32
+	s := &Server{st: movieStore(t), probeQuality: func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
+		calls.Add(1)
+		return play.FileInfo{}, 0, errors.New("unreadable")
+	}}
+	title := &store.Title{ID: 1, SourceID: 5, Name: "M"}
+	for range 2 {
+		s.launchCheck(context.Background(), nil, "movie:1", title, nil, movieRef, false)
+		s.streams.mu.Lock()
+		for k := range s.streams.recent { // a pause longer than the grace period
+			s.streams.recent[k] = time.Now().Add(-leaseGrace)
+		}
+		s.streams.mu.Unlock()
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("probed %d times, want 1", n)
 	}
 }

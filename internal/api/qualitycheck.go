@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -25,12 +26,19 @@ func (s *Server) prober() probeFunc {
 	return s.play.ProbeQuality
 }
 
+// probeServed tells whether a probe that ended with err used the provider's connection: anything but a probe that
+// never asked for the file (ffprobe missing, failure before the first request) counts, a cancelled one included.
+func probeServed(err error) bool {
+	return err == nil || !errors.Is(err, play.ErrNoFFmpeg) && !errors.Is(err, play.ErrNotOpened)
+}
+
 // checkAtLaunch probes a version that was never checked and records what the file says (fileChecked). It does
 // nothing when the version is already checked, never waits longer than launchCheckTimeout, and gives up silently:
-// the playback goes on whatever happens here.
-func (s *Server) checkAtLaunch(ctx context.Context, src source.Source, t source.Ref, checked bool) {
+// the playback goes on whatever happens here. served: the probe used the provider's connection (or may have: one that
+// timed out); failed: it ran without result (error or timeout).
+func (s *Server) checkAtLaunch(ctx context.Context, src source.Source, t source.Ref, checked bool) (served, failed bool) {
 	if checked {
-		return
+		return false, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, launchCheckTimeout)
 	defer cancel()
@@ -49,16 +57,19 @@ func (s *Server) checkAtLaunch(ctx context.Context, src source.Source, t source.
 	case res := <-done:
 		if res.err != nil {
 			slog.Debug("launch check failed", "ref", t.ID, "err", res.err)
-			return
+			return probeServed(res.err), true
 		}
 		s.fileChecked(t, res.f, res.size)
+		return true, false
 	case <-ctx.Done():
 		slog.Debug("launch check timed out", "ref", t.ID)
 		// The caller releases its lease next: ffprobe, cancelled with ctx, must be gone before the playback opens
 		// its own connection (bounded: a probe that ignores its context is not waited for).
 		select {
-		case <-done:
+		case res := <-done:
+			return probeServed(res.err), true
 		case <-time.After(time.Second):
+			return true, true // unknown: counted as served, the safe side for the provider's lagging counter
 		}
 	}
 }
@@ -68,13 +79,16 @@ func (s *Server) checkAtLaunch(ctx context.Context, src source.Source, t source.
 // free: the subscription allows one, and the player is about to open it. It skips when the playback is already
 // running or just closed (a seek reopens its request within leaseGrace), when any lease of the source is held or
 // was just given back, and when the subscription's active connections or Kinoria's limit are reached. Learning gives
-// way first. A short lease is held while probing so that nothing else takes the connection, and released before
-// returning; the connection it used counts as served (the provider's counter lags). A skipped probe is made later by
-// the background loop.
+// way first. A short lease (one key per source, like the background probe's) is held while probing so that nothing
+// else takes the connection, and released before returning; when the probe reached the provider it counts as served
+// (the provider's counter lags). A skipped probe is made later by the background loop; one that failed or timed out
+// is not tried again before probeRetry (it would delay every resume by its timeout).
 func (s *Server) launchCheck(ctx context.Context, u *store.User, what string, t *store.Title, src source.Source, ref source.Ref, checked bool) {
-	if checked || t == nil {
+	if checked || t == nil || s.recentlyTried(ref) {
 		return
 	}
+	// The native player's playback follows: background work must not take the connection in between.
+	defer s.learning.playbackStarting()()
 	ctx, cancel := context.WithTimeout(ctx, launchCheckTimeout)
 	defer cancel()
 	// yield can wait up to 5 s for learning to give its connection back: the 3 s budget must not wait for it, so it
@@ -104,13 +118,20 @@ func (s *Server) launchCheck(ctx context.Context, u *store.User, what string, t 
 		}
 		max = s.app.StreamLimitFor(ctx, sid)
 	}
-	key := fmt.Sprintf("0:check:%s", ref.ID)
+	key := fmt.Sprintf("%s%d", checkKeyPrefix, sid)
 	if !s.streams.acquire(key, max, holder{sid: sid, user: viewerName(u), what: fmt.Sprintf("la vérification de la qualité de « %s »", t.Name)}) {
 		slog.Debug("launch check skipped, no free connection", "title", t.ID)
 		return
 	}
-	defer s.streams.releaseServed(key)
-	s.checkAtLaunch(ctx, src, ref, checked)
+	served, failed := s.checkAtLaunch(ctx, src, ref, checked)
+	if served {
+		s.streams.releaseServed(key)
+	} else {
+		s.streams.release(key, 0)
+	}
+	if failed {
+		s.markTried(ref)
+	}
 }
 
 // viewerName is the name shown for a lease taken on behalf of the request's account.

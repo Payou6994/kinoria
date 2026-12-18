@@ -80,14 +80,12 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 	// counter discounts for accountLag, and a sweep of versions would pile them up, blinding the check that spots a
 	// connection used outside Kinoria (ActiveCons - recentlyClosed >= max).
 	sid := refSource(ref)
-	err := s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("0:probe:%d", sid), "",
+	err := s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("%s%d", probeKeyPrefix, sid), "",
 		fmt.Sprintf("la vérification de la qualité de « %s »", t.Name), func(j *learnJob) error {
 			f, size, err := s.prober()(j.ctx, j.src, ref)
-			if err == nil || j.ctx.Err() != nil {
-				// The provider's connection was used, however briefly, also when the probe was cut short: the playback
-				// that stopped it must not find the account full because its counter lags.
-				j.served = true
-			}
+			// The provider's connection was used, however briefly, also when the probe was cut short or failed after
+			// asking for the file: the playback that follows must not find the account full because its counter lags.
+			j.served = probeServed(err)
 			if j.ctx.Err() != nil {
 				return j.ctx.Err() // a playback needs the connection: nothing is saved
 			}
@@ -102,17 +100,7 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 	if err != nil {
 		return probeStopped // the connection is busy, or a playback stopped the probe
 	}
-	s.learning.mu.Lock()
-	if s.learning.probeTried == nil {
-		s.learning.probeTried = map[string]time.Time{}
-	}
-	for k, at := range s.learning.probeTried {
-		if time.Since(at) >= probeRetry {
-			delete(s.learning.probeTried, k)
-		}
-	}
-	s.learning.probeTried[key] = time.Now()
-	s.learning.mu.Unlock()
+	s.markTried(ref)
 	if failed {
 		slog.Info("quality: version not probed", "title", t.Name, "ref", key)
 	}
@@ -123,6 +111,21 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 func techChecked(raw string) bool {
 	var tc source.Tech
 	return raw != "" && json.Unmarshal([]byte(raw), &tc) == nil && tc.Checked != 0
+}
+
+// markTried records that a version was tried (not again before probeRetry).
+func (s *Server) markTried(ref source.Ref) {
+	s.learning.mu.Lock()
+	defer s.learning.mu.Unlock()
+	if s.learning.probeTried == nil {
+		s.learning.probeTried = map[string]time.Time{}
+	}
+	for k, at := range s.learning.probeTried {
+		if time.Since(at) >= probeRetry {
+			delete(s.learning.probeTried, k)
+		}
+	}
+	s.learning.probeTried[ref.Kind+":"+ref.ID] = time.Now()
 }
 
 // recentlyTried tells whether a version was tried less than probeRetry ago.
