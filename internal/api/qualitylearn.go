@@ -16,7 +16,8 @@ import (
 // Versions checked in the background (ticket #287): the header of each version of a film or an episode worth
 // choosing between is probed (probeQuality) while the provider connection is free, so that the sheet and the quality
 // shown are those of the file, not the provider's declaration. It shares the learning's connection, lease and
-// settings (creditsSettings: on/off and hours; no data budget of its own: a header is a few hundred kilobytes), and
+// settings (creditsSettings: on/off and hours; no data budget of its own: a header is a few hundred kilobytes, which
+// are counted in the learning's day budget through withBackgroundLease, as the budget is only a cap), and
 // gives way to any playback the same way (learning.yield).
 const (
 	probeRecent = 50             // latest additions considered, after those being watched and in a list
@@ -24,21 +25,33 @@ const (
 	probeRetry  = 24 * time.Hour // a version tried is not tried again before this
 )
 
-// probeNext checks one version (a film's, or an episode of a series' publication) of the first title that has one
-// left. It answers whether a probe was made, failed ones included (the next step follows soon); false when nothing
-// is left, the connection is busy, the settings forbid it or a playback stopped the probe.
-func (s *Server) probeNext(ctx context.Context) bool {
+// probeResult is what a probe step found.
+type probeResult int
+
+const (
+	probeNone    probeResult = iota // nothing left to probe (or the settings forbid it)
+	probeDone                       // a version was probed (or tried: a failure counts)
+	probeStopped                    // interrupted by a playback, or the provider connection is busy: stand back
+)
+
+// probeNext is probeStep as a yes/no: whether a probe was made.
+func (s *Server) probeNext(ctx context.Context) bool { return s.probeStep(ctx) == probeDone }
+
+// probeStep checks one version (a film's, or an episode of a series' publication) of the first title that has one
+// left. It answers probeDone when a probe was made, failed ones included (the next step follows soon), probeNone when
+// nothing is left or the settings forbid it, probeStopped when the connection is busy or a playback stopped the probe.
+func (s *Server) probeStep(ctx context.Context) probeResult {
 	src := s.app.Source()
 	if src == nil || !s.creditsSettings(ctx).allows(time.Now()) {
-		return false
+		return probeNone
 	}
 	cands, err := s.st.QualityCandidates(ctx, probeRecent, probeBatch)
 	if err != nil {
-		return false
+		return probeNone
 	}
 	for _, c := range cands {
 		if ctx.Err() != nil {
-			return false
+			return probeStopped
 		}
 		t, err := s.st.Get(ctx, c.TitleID)
 		if err != nil || t == nil {
@@ -55,19 +68,25 @@ func (s *Server) probeNext(ctx context.Context) bool {
 		}
 		return s.probeVersion(ctx, src, t, targets[0])
 	}
-	return false
+	return probeNone
 }
 
 // probeVersion probes one version on the provider connection, if it is free, and records what the file says. It
-// answers whether the probe was made.
-func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.Title, ref source.Ref) bool {
+// answers probeDone when the probe was made, probeStopped when it could not be or was cut short.
+func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.Title, ref source.Ref) probeResult {
 	key := ref.Kind + ":" + ref.ID
 	failed := false
-	err := s.withBackgroundLease(ctx, src, refSource(ref), "0:probe:"+key, t.Name,
+	// One lease key per source, not per version: every lease given back as served leaves an entry that the provider's
+	// counter discounts for accountLag, and a sweep of versions would pile them up, blinding the check that spots a
+	// connection used outside Kinoria (ActiveCons - recentlyClosed >= max).
+	sid := refSource(ref)
+	err := s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("0:probe:%d", sid), "",
 		fmt.Sprintf("la vérification de la qualité de « %s »", t.Name), func(j *learnJob) error {
 			f, size, err := s.prober()(j.ctx, j.src, ref)
-			if err == nil {
-				j.served = true // the provider's connection was used, however briefly
+			if err == nil || j.ctx.Err() != nil {
+				// The provider's connection was used, however briefly, also when the probe was cut short: the playback
+				// that stopped it must not find the account full because its counter lags.
+				j.served = true
 			}
 			if j.ctx.Err() != nil {
 				return j.ctx.Err() // a playback needs the connection: nothing is saved
@@ -81,7 +100,7 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 			return nil
 		})
 	if err != nil {
-		return false // the connection is busy, or a playback stopped the probe
+		return probeStopped // the connection is busy, or a playback stopped the probe
 	}
 	s.learning.mu.Lock()
 	if s.learning.probeTried == nil {
@@ -97,7 +116,7 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 	if failed {
 		slog.Info("quality: version not probed", "title", t.Name, "ref", key)
 	}
-	return true
+	return probeDone
 }
 
 // techChecked tells whether a stored technical sheet (JSON) was read from the file.

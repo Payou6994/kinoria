@@ -202,6 +202,7 @@ func (s *Server) learnLoop(ctx context.Context) {
 		}
 	}()
 	wait := 2 * time.Minute // the server starts first
+	probedLast := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -210,13 +211,34 @@ func (s *Server) learnLoop(ctx context.Context) {
 		case <-s.learning.wakeup():
 		}
 		wait = learnIdle
-		// The versions' header probes (qualitylearn.go) come first, in this goroutine: the two background jobs never
-		// use the provider connection at once. A round that probed does not learn: the learning follows as soon as
-		// no version is left to check.
-		if s.probeNext(ctx) || s.learnNext(ctx) {
+		if s.backgroundRound(ctx, &probedLast) {
 			wait = 5 * time.Second
 		}
 	}
+}
+
+// backgroundRound does one round of background work, in the loop's goroutine so that the two jobs never use the
+// provider connection at once: a version's header probe (qualitylearn.go), or a learning step. A round that probed
+// gives the learning its turn in the next one (probedLast), so that a long sweep of versions never starves it. A
+// round whose probe was interrupted by a playback, or found the connection busy, does nothing else: the loop waits,
+// the playback is about to open its connection. It answers whether something was done (the next round follows soon).
+func (s *Server) backgroundRound(ctx context.Context, probedLast *bool) bool {
+	res := probeNone
+	if !*probedLast {
+		res = s.probeStep(ctx)
+	}
+	*probedLast = res == probeDone
+	switch res {
+	case probeDone:
+		return true
+	case probeStopped:
+		return false
+	}
+	learn := s.learnFn
+	if learn == nil {
+		learn = s.learnNext
+	}
+	return learn(ctx)
 }
 
 // learnNext learns one step (a season's first two episodes, or one more episode) of the first series that needs it.
@@ -403,7 +425,7 @@ func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store
 }
 
 // withBackgroundLease is withLearnLease for any background job: key names the lease, name is the title the job is
-// about and what its user-facing description (dashboard), sid the source whose connection fn uses. A job that
+// about (empty: not a learning, so not shown as one in the administration) and what its user-facing description (dashboard), sid the source whose connection fn uses. A job that
 // reached the provider sets j.served: its lease is then released as a served connection (releaseServed).
 func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid int64, key, name, what string,
 	fn func(*learnJob) error) error {
@@ -415,14 +437,6 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 		return errLearnBusy
 	}
 	j := &learnJob{play: s.play, blacks: map[string][]play.Span{}}
-	defer func() {
-		if j.served {
-			s.streams.releaseServed(key)
-		} else {
-			s.streams.release(key, 0)
-		}
-	}()
-
 	jctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	s.learning.mu.Lock()
@@ -431,6 +445,12 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 	s.learning.mu.Unlock()
 	defer func() {
 		cancel()
+		// The lease goes before done is closed: yield returns once the connection is really free.
+		if j.served {
+			s.streams.releaseServed(key)
+		} else {
+			s.streams.release(key, 0)
+		}
 		s.learning.mu.Lock()
 		s.learning.cancel, s.learning.done, s.learning.current, s.learning.what = nil, nil, "", ""
 		s.learning.mu.Unlock()

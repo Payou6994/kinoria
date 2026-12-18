@@ -104,8 +104,8 @@ func TestProbeNextMovie(t *testing.T) {
 	if got := f.probed(); len(got) != 2 || got[0] != "movie:101" || got[1] != "movie:102" {
 		t.Fatalf("asked %v", got)
 	}
-	// Both probes' leases are gone and counted as served connections (the provider's counter lags).
-	if f.s.streams.active() != 0 || f.s.streams.recentlyClosed(1) != 2 {
+	// The probes' leases are gone and count as one served connection (one lease key per source) (the provider's counter lags).
+	if f.s.streams.active() != 0 || f.s.streams.recentlyClosed(1) != 1 {
 		t.Fatalf("lease: active %d, recently closed %d", f.s.streams.active(), f.s.streams.recentlyClosed(1))
 	}
 }
@@ -144,38 +144,112 @@ func TestProbeNextSeries(t *testing.T) {
 	}
 }
 
-// A playback that starts stops the probe: its context is cancelled and nothing is saved.
+// A playback that starts stops the probe: its context is cancelled, nothing is saved, the version is not marked as
+// tried, and the connection it opened counts as served (the provider's counter lags: the playback must not be refused).
 func TestProbeNextYields(t *testing.T) {
-	f := newProbeFixture(t)
-	id := titleID(t, f.st, "Film Test")
-	entered, cancelled := make(chan struct{}), make(chan struct{})
-	f.s.probeQuality = func(ctx context.Context, _ source.Source, _ source.Ref) (play.FileInfo, int64, error) {
-		close(entered)
-		<-ctx.Done()
-		close(cancelled)
-		// A prober that still answers: the cancelled result must not be saved.
-		return play.FileInfo{VideoCodec: "hevc", Width: 3840, Height: 2160, Duration: 5400}, 4_000_000_000, nil
-	}
-	res := make(chan bool, 1)
-	go func() { res <- f.s.probeNext(context.Background()) }()
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("prober never called")
-	}
-	f.s.learning.yield()
-	select {
-	case <-cancelled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("prober context not cancelled")
-	}
-	if <-res {
-		t.Fatal("a cancelled probe counted as probed")
-	}
-	for k, c := range f.movieChecks(t, id) {
-		if c {
-			t.Fatalf("version %d saved after the yield", k)
+	for _, answers := range []bool{false, true} { // ffprobe killed by the context returns an error; a fake may still answer
+		f := newProbeFixture(t)
+		id := titleID(t, f.st, "Film Test")
+		entered, cancelled := make(chan struct{}), make(chan struct{})
+		f.s.probeQuality = func(ctx context.Context, _ source.Source, _ source.Ref) (play.FileInfo, int64, error) {
+			close(entered)
+			<-ctx.Done()
+			close(cancelled)
+			if answers {
+				return play.FileInfo{VideoCodec: "hevc", Width: 3840, Height: 2160, Duration: 5400}, 4_000_000_000, nil
+			}
+			return play.FileInfo{}, 0, ctx.Err()
 		}
+		res := make(chan probeResult, 1)
+		go func() { res <- f.s.probeStep(context.Background()) }()
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("prober never called")
+		}
+		f.s.learning.yield()
+		select {
+		case <-cancelled:
+		case <-time.After(5 * time.Second):
+			t.Fatal("prober context not cancelled")
+		}
+		if r := <-res; r != probeStopped {
+			t.Fatalf("answers=%v: result %v, want probeStopped", answers, r)
+		}
+		for k, c := range f.movieChecks(t, id) {
+			if c {
+				t.Fatalf("answers=%v: version %d saved after the yield", answers, k)
+			}
+		}
+		if f.s.streams.active() != 0 || f.s.streams.recentlyClosed(1) != 1 {
+			t.Fatalf("answers=%v: lease: active %d, recently closed %d, want 0 and 1", answers, f.s.streams.active(), f.s.streams.recentlyClosed(1))
+		}
+		f.s.learning.mu.Lock()
+		tried := len(f.s.learning.probeTried)
+		f.s.learning.mu.Unlock()
+		if tried != 0 {
+			t.Fatalf("answers=%v: the interrupted version was marked as tried", answers)
+		}
+	}
+}
+
+// A probe is not a learning: the administration's "learning in progress" stays empty, the activity line says what it does.
+func TestProbeDoesNotShowAsLearning(t *testing.T) {
+	f := newProbeFixture(t)
+	var current, what string
+	f.s.probeQuality = func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
+		f.s.learning.mu.Lock()
+		current, what = f.s.learning.current, f.s.learning.what
+		f.s.learning.mu.Unlock()
+		return play.FileInfo{}, 0, errors.New("x")
+	}
+	f.s.probeNext(context.Background())
+	if current != "" || what != "la vérification de la qualité de « Film Test »" && what != "la vérification de la qualité de « Série Test »" {
+		t.Fatalf("current %q, what %q", current, what)
+	}
+}
+
+// With both pending, a round that probed gives the learning its turn; one that was interrupted or found the
+// connection busy waits, and does not learn in the same round.
+func TestBackgroundRoundAlternates(t *testing.T) {
+	f := newProbeFixture(t)
+	ctx := context.Background()
+	learns := 0
+	f.s.learnFn = func(context.Context) bool { learns++; return true }
+	probedLast := false
+	for i, want := range []struct{ probes, learns int }{{1, 0}, {1, 1}, {2, 1}, {2, 2}} {
+		if !f.s.backgroundRound(ctx, &probedLast) {
+			t.Fatalf("round %d: nothing done", i)
+		}
+		if got := len(f.probed()); got != want.probes || learns != want.learns {
+			t.Fatalf("round %d: %d probes and %d learnings, want %d and %d", i, got, learns, want.probes, want.learns)
+		}
+	}
+}
+
+func TestBackgroundRoundWaitsAfterInterruption(t *testing.T) {
+	f := newProbeFixture(t)
+	learns := 0
+	f.s.learnFn = func(context.Context) bool { learns++; return true }
+	// The connection is taken by a playback: the probe is busy.
+	f.s.streams.acquire("7:1:movie:9", 0, holder{sid: 1, user: "bob", what: "y"})
+	f.s.streams.acquire("8:1:movie:8", 0, holder{sid: 1, user: "eve", what: "z"})
+	probedLast := false
+	if f.s.backgroundRound(context.Background(), &probedLast) || learns != 0 || len(f.probed()) != 0 {
+		t.Fatalf("busy round: learnings %d, probes %v", learns, f.probed())
+	}
+	// Nothing left to probe: the learning runs.
+	f.s.streams.release("7:1:movie:9", 7)
+	f.s.streams.release("8:1:movie:8", 8)
+	f.checkEpisodes(t, "9001", "9101")
+	tc, _ := json.Marshal(source.Tech{Checked: 1})
+	for _, k := range []int64{101, 102} {
+		_ = f.st.SetStreamTech(context.Background(), "movie", k, string(tc))
+	}
+	delete(f.s.streams.recent, "7:1:movie:9")
+	delete(f.s.streams.recent, "8:1:movie:8")
+	if !f.s.backgroundRound(context.Background(), &probedLast) || learns != 1 {
+		t.Fatalf("idle probe round: learnings %d", learns)
 	}
 }
 
