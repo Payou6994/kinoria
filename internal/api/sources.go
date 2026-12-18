@@ -49,6 +49,7 @@ type sourceView struct {
 	// pqBase: the stream itself signals HDR10 or HLG (colour transfer read by the provider or ffmpeg) while its name
 	// says Dolby Vision. Profile 5 signals no transfer: such a version has a base layer any HDR screen shows.
 	pqBase   bool
+	checked  bool // the sheet comes from a probed file
 	off      bool // duration very different from the movie's: probably another movie or a cut version
 	lossless bool // lossless audio (TrueHD, DTS-HD MA, DTS:X, PCM, FLAC)
 }
@@ -166,6 +167,7 @@ func describe(ver movieSource, rules []catalog.Rule) sourceView {
 	// A checked sheet comes from the file itself: the name only promises, so it is not read for resolution or HDR.
 	checked := tc.Checked != 0
 	v.MeasuredBitrate = tc.MeasuredBitrate
+	v.checked = checked
 	v.Resolution = resolution(tc.Width, tc.Height)
 	if v.Resolution == "" && !checked {
 		switch {
@@ -261,18 +263,18 @@ func closeBitrate(a, b int) bool {
 	return d*20 <= max(a, b)
 }
 
-// rate gives the two bitrates to compare: the measured ones when both versions have one (the declared bitrate is
-// the provider's word), the declared ones otherwise.
-func (v sourceView) rate(o sourceView) (int, int) {
-	if v.MeasuredBitrate > 0 && o.MeasuredBitrate > 0 {
-		return v.MeasuredBitrate, o.MeasuredBitrate
+// rate is the one bitrate of a version, for ranking and labels: the measured one when known, the provider's
+// declared one otherwise. Comparing a single value per version keeps the ranking transitive.
+func (v sourceView) rate() int {
+	if v.MeasuredBitrate > 0 {
+		return v.MeasuredBitrate
 	}
-	return v.Bitrate, o.Bitrate
+	return v.Bitrate
 }
 
 // same: the same file published twice (genre category…): same picture, same audio, same bitrate within 5%.
 func same(a, b sourceView) bool {
-	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.rate(b))
+	return a.baseLabel() == b.baseLabel() && a.Container == b.Container && a.Audio == b.Audio && closeBitrate(a.rate(), b.rate())
 }
 
 // better tells whether a is more faithful than b: resolution, then HDR, then lossless audio, then bitrate (gap over
@@ -292,8 +294,8 @@ func better(a, b sourceView) bool {
 	if a.lossless != b.lossless {
 		return a.lossless
 	}
-	if x, y := a.rate(b); !closeBitrate(x, y) {
-		return x > y
+	if !closeBitrate(a.rate(), b.rate()) {
+		return a.rate() > b.rate()
 	}
 	if a.sound != b.sound {
 		return a.sound > b.sound
@@ -316,8 +318,8 @@ next:
 		}
 		for i := range out {
 			if same(out[i], v) {
-				// Same file: keep the best described source (known bitrate).
-				if out[i].Bitrate == 0 && v.Bitrate > 0 {
+				// Same file: keep the best described source (checked sheet first, then known bitrate).
+				if (v.checked && !out[i].checked) || (v.checked == out[i].checked && out[i].rate() == 0 && v.rate() > 0) {
 					out[i] = v
 				}
 				continue next
@@ -382,8 +384,8 @@ func distinguish(views []sourceView) {
 		n[v.Label]++
 	}
 	for i := range views {
-		if n[views[i].Label] > 1 && views[i].Bitrate > 0 {
-			views[i].Label += " · " + strings.Replace(strconv.FormatFloat(float64(views[i].Bitrate)/1000, 'f', 1, 64), ".", ",", 1) + " Mb/s"
+		if n[views[i].Label] > 1 && views[i].rate() > 0 {
+			views[i].Label += " · " + strings.Replace(strconv.FormatFloat(float64(views[i].rate())/1000, 'f', 1, 64), ".", ",", 1) + " Mb/s"
 		}
 	}
 }

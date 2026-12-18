@@ -279,6 +279,35 @@ func TestBetterMeasuredBitrate(t *testing.T) {
 	}
 }
 
+func TestBetterTransitiveMixedChecks(t *testing.T) {
+	a := checkedVer("A", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 10000, MeasuredBitrate: 4000})
+	a.ID = 1
+	b := checkedVer("B", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 5000, MeasuredBitrate: 8000})
+	b.ID = 2
+	c := movieSource{Version: source.Version{ID: 3, Name: "C", Container: "mkv"}, Tech: source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 7000}, HasTech: true}
+	for _, in := range [][]movieSource{{a, b, c}, {c, b, a}, {b, a, c}, {a, c, b}} {
+		got := sourceViews(in, nil, deviceCaps{}, 0)
+		if len(got) != 3 || got[0].ID != 2 || got[1].ID != 3 || got[2].ID != 1 {
+			t.Errorf("order must be B, C, A: %+v", got)
+		}
+	}
+}
+
+func TestSameFilePrefersChecked(t *testing.T) {
+	tc := source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, MeasuredBitrate: 5000, Bitrate: 5000}
+	chk := checkedVer("A", tc)
+	chk.ID = 1
+	unTc := tc
+	unTc.MeasuredBitrate = 0
+	un := movieSource{Version: source.Version{ID: 2, Name: "A", Container: "mkv"}, Tech: unTc, HasTech: true}
+	for _, in := range [][]movieSource{{chk, un}, {un, chk}} {
+		got := sourceViews(in, nil, deviceCaps{}, 0)
+		if len(got) != 1 || got[0].ID != 1 || !hasVerdict(got[0], "fake-4k") {
+			t.Errorf("the checked copy must be kept: %+v", got)
+		}
+	}
+}
+
 func TestDescribeUncheckedUnchanged(t *testing.T) {
 	v := describe(movieSource{Version: source.Version{ID: 1, Name: "FILM 4K HDR", Container: "mkv"}}, nil)
 	if v.Resolution != "4K" || v.HDR != "HDR" || len(v.Verdict) != 0 {

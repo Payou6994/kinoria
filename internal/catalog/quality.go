@@ -25,7 +25,8 @@ var Qualities = []string{Quality4K, QualityDV, QualityHDR, QualityAtmos}
 func StreamQuality(name, category, tech string) []string {
 	text := " " + strings.ToUpper(category+" "+name) + " "
 	var tc source.Tech
-	if tech != "" && json.Unmarshal([]byte(tech), &tc) == nil {
+	parsed := tech != "" && json.Unmarshal([]byte(tech), &tc) == nil
+	if parsed {
 		tc = tc.Clean()
 	}
 	// A checked sheet comes from the file: the name's 4K / HDR / DV words are only promises then.
@@ -45,7 +46,7 @@ func StreamQuality(name, category, tech string) []string {
 	if strings.Contains(text, "ATMOS") {
 		has[QualityAtmos] = true
 	}
-	if tech != "" {
+	if parsed {
 		if (tc.Width >= 3200 || tc.Height >= 1800) && !Judge(tc, text).Fake4K {
 			has[Quality4K] = true
 		}
