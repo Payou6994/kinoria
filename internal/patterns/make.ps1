@@ -13,6 +13,8 @@
 # The file is saved as UTF-8 with a BOM: Windows PowerShell 5.1 reads a script without one in the ANSI code page
 # and would garble the accented texts drawn on screen and spoken by the voice.
 
+param([switch]$SoundOnly) # -SoundOnly rebuilds only the three sound patterns
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
@@ -76,7 +78,8 @@ function Assert-That([bool]$ok, [string]$what) {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# Sound: six segments of 3 s, one per 5.1 channel, each on its own channel only.
+# Sound: a silent lead-in of 4 s (a receiver needs a moment to lock onto the Dolby bitstream), then six segments of
+# 4 s, one per 5.1 channel, each on its own channel only. Each voice is spoken twice in its segment.
 # ---------------------------------------------------------------------------------------------------------------
 
 Add-Type -AssemblyName System.Speech
@@ -89,7 +92,8 @@ $wavFormat = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(48000, [
 
 # Announcement order, then for each channel: ffmpeg channel name, French and English names, short label and the
 # position of its box in the speaker diagram (x, y on a 1920x1080 picture).
-$segment = 3
+$lead = 4
+$segment = 4
 $channels = @(
 	@{ Ch = 'FL'; Fr = 'Avant gauche'; En = 'Front left'; Say = 'Avant gauche'; Label = 'FL'; X = 560; Y = 600 },
 	@{ Ch = 'FC'; Fr = 'Centre'; En = 'Centre'; Say = 'Centre'; Label = 'C'; X = 890; Y = 560 },
@@ -98,7 +102,7 @@ $channels = @(
 	@{ Ch = 'SL'; Fr = 'Arrière gauche'; En = 'Surround left'; Say = 'Arrière gauche'; Label = 'SL'; X = 460; Y = 860 },
 	@{ Ch = 'LFE'; Fr = 'Caisson de basses'; En = 'Subwoofer (LFE)'; Say = 'Caisson de basses'; Label = 'LFE'; X = 890; Y = 860 }
 )
-$total = $segment * $channels.Count
+$total = $lead + $segment * $channels.Count
 
 for ($i = 0; $i -lt $channels.Count; $i++) {
 	$synth.SetOutputToWaveFile((Join-Path $work "voice$i.wav"), $wavFormat)
@@ -111,11 +115,15 @@ $synth.Dispose()
 # layout. The subwoofer also gets a 50 Hz tone, since receivers low-pass that channel and the voice alone is faint.
 $graph = @()
 for ($i = 0; $i -lt $channels.Count; $i++) {
-	$delay = $i * $segment * 1000
-	$chain = "[$($i):a]aresample=48000,aformat=channel_layouts=mono,adelay=$($delay):all=1,apad=whole_dur=$total,atrim=end=$total"
+	$start = $lead + $i * $segment
+	$d1 = [int](($start + 0.3) * 1000); $d2 = [int](($start + 2.3) * 1000)
+	$graph += "[$($i):a]aresample=48000,aformat=channel_layouts=mono,asplit=2[s$($i)a][s$($i)b]"
+	$graph += "[s$($i)a]adelay=$($d1):all=1,apad=whole_dur=$total[d$($i)a]"
+	$graph += "[s$($i)b]adelay=$($d2):all=1,apad=whole_dur=$total[d$($i)b]"
+	$chain = "[d$($i)a][d$($i)b]amix=inputs=2:normalize=0:duration=first,atrim=end=$total"
 	if ($channels[$i].Ch -eq 'LFE') {
 		# The tone is generated over the whole length, faded in and out around the segment (no clicks).
-		$from = $i * $segment; $to = $from + $segment - 0.5
+		$from = $start; $to = $from + $segment - 0.5
 		$graph += "$chain,volume=0.6[v$i]"
 		$graph += "aevalsrc='0.5*sin(2*PI*50*t)*max(0,min(1,min((t-$from)/0.1,($to-t)/0.2)))':s=48000:d=$($total):c=mono[t$i]"
 		$graph += "[v$i][t$i]amix=inputs=2:normalize=0:duration=first[c$i]"
@@ -140,7 +148,7 @@ function New-SoundVideo([string]$name, [string]$title) {
 	}
 	for ($i = 0; $i -lt $channels.Count; $i++) {
 		$c = $channels[$i]
-		$on = "between(t,$($i * $segment),$(($i + 1) * $segment - 0.001))"
+		$on = "between(t,$($lead + $i * $segment),$($lead + ($i + 1) * $segment - 0.001))"
 		$f += "drawbox=x=$($c.X):y=$($c.Y):w=140:h=110:color=$($vermilion):t=fill:enable='$on'"
 		$f += Get-DrawText $c.Fr 110 '300' $light '(w-text_w)/2' $on
 		$f += Get-DrawText $c.En 64 '430' '0x9A9A9A' '(w-text_w)/2' $on
@@ -148,6 +156,9 @@ function New-SoundVideo([string]$name, [string]$title) {
 	foreach ($c in $channels) {
 		$f += Get-DrawText $c.Label 44 "$($c.Y + 32)" $light "$($c.X)+(140-text_w)/2"
 	}
+	$intro = "lt(t,$lead)"
+	$f += Get-DrawText 'Le test commence…' 110 '300' $light '(w-text_w)/2' $intro
+	$f += Get-DrawText 'Starting…' 64 '430' '0x9A9A9A' '(w-text_w)/2' $intro
 	$f += Get-DrawText 'Chaque haut-parleur doit parler seul, à sa place · Each speaker should speak alone, in its place' 34 '1010' '0x9A9A9A'
 	$f += $sdr
 	[IO.File]::WriteAllText((Join-Path $work "$name-video.txt"), ($f -join ",`n"), $utf8)
@@ -176,6 +187,11 @@ foreach ($s in $sounds) {
 	Assert-That ([double]$p.format.duration -ge $total - 0.1) "$($s.ID): $total s long (got $($p.format.duration))"
 	Assert-That ($v[0].color_primaries -eq 'bt709') "$($s.ID): BT.709 picture"
 	Write-Host "ok $file"
+}
+
+if ($SoundOnly) {
+	Remove-Item -Recurse -Force $work
+	return
 }
 
 # ---------------------------------------------------------------------------------------------------------------
