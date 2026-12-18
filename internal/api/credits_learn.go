@@ -219,14 +219,24 @@ func (s *Server) learnLoop(ctx context.Context) {
 
 // backgroundRound does one round of background work, in the loop's goroutine so that the two jobs never use the
 // provider connection at once: a version's header probe (qualitylearn.go), or a learning step. A round that probed
-// gives the learning its turn in the next one (probedLast), so that a long sweep of versions never starves it. A
+// gives the learning its turn in the next one (probedLast), so that a long sweep of versions never starves it; when
+// the learning has nothing to do, the round probes the next version at once. A
 // round whose probe was interrupted by a playback, or found the connection busy, does nothing else: the loop waits,
 // the playback is about to open its connection. It answers whether something was done (the next round follows soon).
 func (s *Server) backgroundRound(ctx context.Context, probedLast *bool) bool {
-	res := probeNone
-	if !*probedLast {
-		res = s.probeStep(ctx)
+	learn := s.learnFn
+	if learn == nil {
+		learn = s.learnNext
 	}
+	learnt := false // the learning already had its turn in this round and found nothing
+	if *probedLast {
+		*probedLast = false
+		if learn(ctx) {
+			return true
+		}
+		learnt = true // nothing to learn (the usual case): go on to the next version at once
+	}
+	res := s.probeStep(ctx)
 	*probedLast = res == probeDone
 	switch res {
 	case probeDone:
@@ -234,11 +244,7 @@ func (s *Server) backgroundRound(ctx context.Context, probedLast *bool) bool {
 	case probeStopped:
 		return false
 	}
-	learn := s.learnFn
-	if learn == nil {
-		learn = s.learnNext
-	}
-	return learn(ctx)
+	return !learnt && learn(ctx)
 }
 
 // learnNext learns one step (a season's first two episodes, or one more episode) of the first series that needs it.

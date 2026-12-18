@@ -286,3 +286,20 @@ func TestProbeNextRetryAfterFailure(t *testing.T) {
 		t.Fatalf("not retried after probeRetry: %v", f.probed())
 	}
 }
+
+// Nothing to learn (the usual steady state): the learning's turn finds nothing and the round goes on to probe, so
+// consecutive rounds all probe instead of waiting learnIdle between versions.
+func TestBackgroundRoundProbesWhenNothingToLearn(t *testing.T) {
+	f := newProbeFixture(t)
+	learns := 0
+	f.s.learnFn = func(context.Context) bool { learns++; return false }
+	probedLast := false
+	for i := 1; i <= 2; i++ {
+		if !f.s.backgroundRound(context.Background(), &probedLast) || len(f.probed()) != i {
+			t.Fatalf("round %d: probes %v", i, f.probed())
+		}
+	}
+	if learns != 1 {
+		t.Fatalf("learning asked %d times, want 1 (its turn after the first probe)", learns)
+	}
+}
