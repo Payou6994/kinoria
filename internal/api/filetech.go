@@ -195,8 +195,10 @@ func (s *Server) episodeChecked(t source.Ref, f play.FileInfo, size int64) {
 		}
 	}
 	if key != 0 {
-		if err := s.st.SetStreamTech(ctx, "series", key, string(b)); err == nil {
-			_ = s.st.RefreshQuality(ctx, at.titleID, catalog.StreamQuality)
+		if err := s.st.SetStreamTech(ctx, "series", key, string(b)); err != nil {
+			slog.Warn("series technical details not corrected", "err", err)
+		} else if err := s.st.RefreshQuality(ctx, at.titleID, catalog.StreamQuality); err != nil {
+			slog.Warn("series qualities not refreshed", "err", err)
 		}
 	}
 	if old.HDR != tc.HDR || old.Width != tc.Width {
@@ -214,7 +216,11 @@ func (s *Server) applyEpisodeChecks(ctx context.Context, eps []source.Episode) b
 		}
 	}
 	kept, err := s.st.EpisodeChecks(ctx, uuids)
-	if err != nil || len(kept) == 0 {
+	if err != nil {
+		slog.Warn("episode checks not read", "err", err)
+		return false
+	}
+	if len(kept) == 0 {
 		return false
 	}
 	changed := false
