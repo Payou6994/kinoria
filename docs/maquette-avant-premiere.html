@@ -382,6 +382,10 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .versions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font:700 .74rem var(--ft);text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
 .versions span{height:30px;display:inline-flex;align-items:center;padding:0 10px;box-shadow:inset 0 0 0 1px var(--line);color:var(--fg)}
 .versions span.on{background:var(--fg);color:var(--bg);box-shadow:none}
+.versions span em{font-style:normal;margin-left:8px;font-weight:700;font-size:.66rem}
+.versions span em.vf{color:var(--q4k)}.versions span em.vf::before{content:"✓ "}
+.versions span.on em.vf{color:inherit}
+.versions span em.dbt{color:var(--mu);font-weight:500;text-transform:none;letter-spacing:.02em}
 .remain{display:flex;align-items:center;gap:10px;font:600 .82rem var(--ft);color:var(--mu)}
 .remain i{display:block;width:140px;height:4px;background:rgba(245,242,233,.2)}
 .remain i::before{content:"";display:block;width:20%;height:100%;background:var(--ac)}
@@ -842,16 +846,16 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
      <p class="syn">En 1947, Andy Dufresne, un jeune banquier, est condamné à la prison à vie pour le meurtre de sa femme et de son amant.</p>
      <div class="btns"><span class="mbtn play">▶ Reprendre</span><span class="sq" title="Recommencer">↺</span><span class="sq" title="Ma liste">+</span><span class="sq" title="Marquer comme vu">◉</span><span class="sq" title="Informations techniques">⋯</span></div>
      <div class="remain"><i></i>Il reste 116 min</div>
-     <div class="versions">Version <span>4K · HDR10</span><span class="on">HD 1080p</span><span>HD 1080p · 4,2 Mb/s</span><span>HD 1080p · 1 h 30</span></div>
+     <div class="versions">Version <span class="on">4K · HDR10<em class="vf">4K vérifiée</em><em class="vf">HDR vérifié</em></span><span>4K · HDR10<em class="dbt">4K douteuse · débit faible</em></span><span>4K · HDR10<em class="dbt">HDR absent</em></span><span>HD 1080p · 4,2 Mb/s</span><span>HD 1080p · 1 h 30</span></div>
      <div class="cast"><b>Distribution :</b> Tim Robbins, Morgan Freeman, Bob Gunton · <b>Réalisation :</b> Frank Darabont · <b>Genres :</b> Drame, Crime</div>
     </div>
     <div class="tech" role="dialog" aria-label="Informations techniques">
      <h3>Informations techniques</h3>
-     <dl><dt>Format</dt><dd>MKV</dd><dt>Lecture</dt><dd>Vidéo d'origine, son converti</dd><dt>Vidéo</dt><dd>H.264 · 1920×1080 · 1080p</dd><dt>Images/s</dt><dd>24</dd><dt>Audio 1</dt><dd>Anglais [VO] · Dolby Digital 5.1</dd><dt>Audio 2</dt><dd>Français · Dolby Digital 5.1</dd><dt>Débit</dt><dd>4,2 Mb/s</dd><dt>Durée</dt><dd>2 h 23</dd></dl>
+     <dl><dt>Format</dt><dd>MKV</dd><dt>Lecture</dt><dd>Vidéo d'origine, son converti</dd><dt>Vidéo</dt><dd>HEVC · 3840×2160 · 2160p · HDR10</dd><dt>Images/s</dt><dd>24</dd><dt>Audio 1</dt><dd>Anglais [VO] · Dolby Digital 5.1</dd><dt>Audio 2</dt><dd>Français · Dolby Digital 5.1</dd><dt>Débit</dt><dd>38 Mb/s</dd><dt>Débit mesuré</dt><dd>36,4 Mb/s</dd><dt>Qualité</dt><dd>Vérifiée le 18/12/2026</dd><dt>Durée</dt><dd>2 h 23</dd></dl>
     </div>
    </div>
   </div>
-  <p class="note">Plusieurs publications du même film : une puce par version, la version jouée en bloc ivoire (la meilleure par défaut, selon l'appareil). Boutons secondaires carrés, contour fin. Le panneau ⋯ dit ce qui sera lu et comment (copié ou converti), Échap ou Retour le ferme.</p>
+  <p class="note">Plusieurs publications du même film : une puce par version, la version jouée en bloc ivoire (la meilleure par défaut, selon l'appareil). Boutons secondaires carrés, contour fin. Le panneau ⋯ dit ce qui sera lu et comment (copié ou converti), Échap ou Retour le ferme. Les versions sont vérifiées sur l'en-tête du fichier : en tâche de fond quand la connexion est libre, sinon au démarrage de la lecture native. « 4K vérifiée » et « HDR vérifié » confirment ce que le fichier contient vraiment ; une version douteuse (« 4K douteuse », « débit faible », « HDR absent ») est classée plus bas mais reste sélectionnable. Le panneau ⋯ montre le débit annoncé, le débit mesuré et la date de vérification (« Non vérifiée » tant que le fichier n'a pas été sondé). Un titre sort du filtre 4K ou HDR quand aucune de ses versions ne l'a vraiment.</p>
  </section>
 
  <section aria-labelledby="t-saga">
