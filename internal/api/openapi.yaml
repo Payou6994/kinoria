@@ -1524,6 +1524,9 @@ paths:
                       enum: [sound, picture, motion]
                     title:
                       type: string
+                    chip:
+                      type: string
+                      description: Short badge shown before the detail (for example E-AC3).
                     detail:
                       type: string
                     look:

@@ -38,6 +38,7 @@ export function TestPatterns() {
         </div>
       )}
       {failed && <p className="muted">{t("Les mires ne sont pas disponibles pour le moment.")}</p>}
+      {patterns && !failed && !shown.length && <p className="muted">{t("Aucune mire disponible.")}</p>}
       {!failed && !patterns && <p className="muted">{t("Chargement…")}</p>}
       {GROUPS.map((g) => {
         const list = shown.filter((p) => p.group === g);
@@ -50,7 +51,9 @@ export function TestPatterns() {
                 <button key={p.id} type="button" className="tp-b" data-nav-item onClick={() => navigate(`/mire/${p.id}`)}>
                   {/* Titles, details and looks come from the server in French: the dictionary translates them. */}
                   <b>{t(p.title)}</b>
-                  <small>{t(p.detail)}</small>
+                  <small>
+                    <span className="q">{p.chip}</span> {t(p.detail)}
+                  </small>
                   <em>{t(p.look)}</em>
                 </button>
               ))}

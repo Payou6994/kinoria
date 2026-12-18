@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"kinoria/internal/source"
@@ -150,5 +153,22 @@ func TestSourceKindAndTech(t *testing.T) {
 	m, _ := Get("motion-23976")
 	if tech := Tech(m); tech.FrameRate != "23,976" {
 		t.Errorf("motion-23976 frame rate %q", tech.FrameRate)
+	}
+}
+
+// The web app translates the catalogue's French texts through its English dictionary: every title, detail and look
+// must be a key there. Chips (E-AC3, 4K HEVC, 1080p…) are rendered as is, not translated, so they are exempt.
+func TestCatalogTextsTranslated(t *testing.T) {
+	b, err := os.ReadFile("../../web/src/i18n/en/account.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dict := string(b)
+	for _, p := range All() {
+		for _, text := range []string{p.Title, p.Detail, p.Look} {
+			if !strings.Contains(dict, strconv.Quote(text)+":") {
+				t.Errorf("%s: no English entry for %q in web/src/i18n/en/account.ts", p.ID, text)
+			}
+		}
 	}
 }

@@ -20,12 +20,13 @@ import (
 //go:embed files
 var files embed.FS
 
-// Pattern describes a test pattern. Title, Detail and Look are shown as is (French).
+// Pattern describes a test pattern. Title, Chip, Detail and Look are shown as is (French).
 type Pattern struct {
 	ID        string `json:"id"`
 	Group     string `json:"group"`  // "sound", "picture" or "motion"
-	Title     string `json:"title"`  // e.g. "Dolby Digital Plus 5.1"
-	Detail    string `json:"detail"` // technical line, e.g. "E-AC3 5.1 · 640 kb/s"
+	Title     string `json:"title"`  // e.g. "Son 5.1 · Dolby Digital Plus"
+	Chip      string `json:"chip"`   // short badge before the detail, e.g. "E-AC3"
+	Detail    string `json:"detail"` // technical line after the chip, e.g. "5.1 · 640 kb/s"
 	Look      string `json:"look"`   // what the user should see or hear
 	Container string `json:"container"`
 	Duration  int    `json:"duration"` // seconds
@@ -39,32 +40,33 @@ type Pattern struct {
 	NotOnPhone bool `json:"notOnPhone,omitempty"`
 }
 
-// catalog lists the patterns in display order.
+// catalog lists the patterns in display order. Texts follow the mock-up (docs/maquette-avant-premiere.html, « Tester
+// mon installation »); each one needs its English entry in web/src/i18n/en/account.ts (checked by a test).
 var catalog = []Pattern{
-	{ID: "sound-eac3", Group: "sound", Title: "Dolby Digital Plus 5.1", Detail: "E-AC3 5.1 · 640 kb/s",
-		Look:      "Une voix annonce chaque haut-parleur : chacun doit parler seul, à sa place. L'ampli affiche Dolby Digital Plus.",
+	{ID: "sound-eac3", Group: "sound", Title: "Son 5.1 · Dolby Digital Plus", Chip: "E-AC3", Detail: "5.1 · 640 kb/s",
+		Look:      "Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby Digital Plus.",
 		Container: "mkv", Duration: 18, Width: 1920, Height: 1080, FrameRate: "25", Audio: "eac3", Channels: 6},
-	{ID: "sound-ac3", Group: "sound", Title: "Dolby Digital 5.1", Detail: "AC3 5.1 · 640 kb/s",
-		Look:      "Une voix annonce chaque haut-parleur : chacun doit parler seul, à sa place. L'ampli affiche Dolby Digital.",
+	{ID: "sound-ac3", Group: "sound", Title: "Son 5.1 · Dolby Digital", Chip: "AC3", Detail: "5.1 · 640 kb/s",
+		Look:      "Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby Digital.",
 		Container: "mkv", Duration: 18, Width: 1920, Height: 1080, FrameRate: "25", Audio: "ac3", Channels: 6},
-	{ID: "sound-truehd", Group: "sound", Title: "Dolby TrueHD 5.1", Detail: "TrueHD 5.1 · sans perte",
-		Look:      "Une voix annonce chaque haut-parleur : chacun doit parler seul, à sa place. L'ampli affiche Dolby TrueHD.",
+	{ID: "sound-truehd", Group: "sound", Title: "Son 5.1 · Dolby TrueHD", Chip: "TrueHD", Detail: "5.1 · sans perte",
+		Look:      "Chaque canal annoncé sort du bon haut-parleur ; l'ampli affiche Dolby TrueHD.",
 		Container: "mkv", Duration: 18, Width: 1920, Height: 1080, FrameRate: "25", Audio: "truehd", Channels: 6},
-	{ID: "picture-hdr10", Group: "picture", Title: "HDR10", Detail: "4K HEVC 10 bits · PQ · 1000 nits",
-		Look:      "La TV passe en HDR. Le dégradé monte sans palier et chaque case est plus claire que la précédente jusqu'à 1000.",
+	{ID: "picture-hdr10", Group: "picture", Title: "Image · HDR10", Chip: "4K HEVC", Detail: "10 bits · 1000 nits",
+		Look:      "Le haut du dégradé reste nuancé jusqu'à 1000 nits ; la TV signale HDR.",
 		Container: "mp4", Duration: 10, Width: 3840, Height: 2160, HDR: "HDR10", FrameRate: "24"},
-	{ID: "picture-dv", Group: "picture", Title: "Dolby Vision", Detail: "4K HEVC 10 bits · profil 8.1",
-		Look:      "La TV affiche son indicateur Dolby Vision. Le dégradé monte sans palier jusqu'à 1000.",
+	{ID: "picture-dv", Group: "picture", Title: "Image · Dolby Vision", Chip: "4K", Detail: "profil 8.1",
+		Look:      "La TV affiche son indicateur Dolby Vision.",
 		Container: "mp4", Duration: 10, Width: 3840, Height: 2160, HDR: "Dolby Vision", FrameRate: "24"},
-	motion("motion-23976", "23,976"),
-	motion("motion-25", "25"),
-	motion("motion-50", "50"),
-	motion("motion-60", "60"),
+	motion("motion-23976", "23,976", "24"),
+	motion("motion-25", "25", "50"),
+	motion("motion-50", "50", "50"),
+	motion("motion-60", "60", "60"),
 }
 
-func motion(id, rate string) Pattern {
-	return Pattern{ID: id, Group: "motion", Title: rate + " i/s", Detail: "1080p H.264 · " + rate + " images par seconde",
-		Look:      "Les barres glissent sans à-coups. Une saccade régulière : la TV n'a pas pris la fréquence du film.",
+func motion(id, rate, hz string) Pattern {
+	return Pattern{ID: id, Group: "motion", Title: "Fluidité " + rate + " i/s", Chip: "1080p", Detail: rate + " i/s",
+		Look:      "La barre défile sans à-coups ; la TV passe à " + hz + " Hz.",
 		Container: "mp4", Duration: 10, Width: 1920, Height: 1080, FrameRate: rate, NotOnPhone: true}
 }
 

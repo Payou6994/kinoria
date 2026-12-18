@@ -504,6 +504,7 @@ export type PatternInfo = {
   id: string;
   group: "sound" | "picture" | "motion";
   title: string;
+  chip: string;
   detail: string;
   look: string;
   container: string;
