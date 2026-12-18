@@ -13,13 +13,18 @@ import (
 	"kinoria/internal/source"
 )
 
-// fileSeen corrects the technical details of a movie version from what ffmpeg described of the file when a
-// conversion started (see play.Player.OnFile): actual resolution, HDR and Dolby Vision, all audio tracks. Provider
-// details are often missing (some 4K ones have none) or guessed from the category name; version ranking, badges
-// and the Quality filter then rely on the file itself.
+// fileSeen is the hook for a conversion that started (see play.Player.OnFile): the file size is not known there.
 func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
+	s.fileChecked(t, f, 0)
+}
+
+// fileChecked corrects the technical details of a movie or episode version from what ffmpeg or ffprobe described of
+// the file: actual resolution, HDR and Dolby Vision, all audio tracks. The sheet is marked checked, with the bitrate
+// measured from size (bytes, 0 when unknown). Provider details are often missing (some 4K ones have none) or guessed
+// from the category name; version ranking, badges and the Quality filter then rely on the file itself.
+func (s *Server) fileChecked(t source.Ref, f play.FileInfo, size int64) {
 	if t.Kind == "episode" {
-		s.episodeFileSeen(t, f)
+		s.episodeChecked(t, f, size)
 		return
 	}
 	if t.Kind != "movie" {
@@ -39,8 +44,8 @@ func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
 	if raw != "" {
 		_ = json.Unmarshal([]byte(raw), &old)
 	}
-	tc := mergeFileTech(old, f, t.Container)
-	if reflect.DeepEqual(tc, old) {
+	tc := mergeFileTech(old, f, t.Container, size, time.Now())
+	if !sheetChanged(old, tc) {
 		return
 	}
 	b, err := json.Marshal(tc)
@@ -61,24 +66,46 @@ func (s *Server) fileSeen(t source.Ref, f play.FileInfo) {
 	}
 }
 
+// sheetChanged tells whether tc must be written over old: anything but the check date changed, or old was never
+// checked. A sheet that only got a newer date is not rewritten (no write loop).
+func sheetChanged(old, tc source.Tech) bool {
+	if old.Checked == 0 {
+		return true
+	}
+	tc.Checked = old.Checked
+	return !reflect.DeepEqual(tc, old)
+}
+
 // mergeFileTech keeps the declared details (bitrate, frame rate) and corrects them with the file: video, HDR,
-// duration and audio tracks, which are authoritative.
-func mergeFileTech(tc source.Tech, f play.FileInfo, container string) source.Tech {
+// duration and audio tracks, which are authoritative. It marks the sheet checked at now and measures the bitrate
+// from size (bytes) and the duration; without a size nothing is measured.
+func mergeFileTech(tc source.Tech, f play.FileInfo, container string, size int64, now time.Time) source.Tech {
 	if tc.Container == "" {
 		tc.Container = container
 	}
-	hdr10plus := tc.HDR == "HDR10+"
+	declared := tc.HDR
 	tc.VideoCodec, tc.HDR, tc.DVProfile = f.VideoCodec, f.HDR, f.DVProfile
-	if hdr10plus && f.HDR == "HDR10" {
+	if declared == "HDR10+" && f.HDR == "HDR10" {
 		// ffmpeg's description shows HDR10+ as HDR10 (its dynamic metadata is per frame): the declared HDR10+ is kept
 		// for the version ranking and the badges.
 		tc.HDR = "HDR10+"
+	}
+	switch {
+	case tc.HDR != "":
+		tc.ClaimedHDR = ""
+	case declared != "":
+		tc.ClaimedHDR = declared // announced by the provider, absent from the file
 	}
 	if f.Width > 0 && f.Height > 0 {
 		tc.Width, tc.Height = f.Width, f.Height
 	}
 	if f.Duration > 0 {
 		tc.Duration = f.Duration
+	}
+	tc.Checked = now.Unix()
+	tc.MeasuredBitrate = 0
+	if size > 0 && tc.Duration > 0 {
+		tc.MeasuredBitrate = int(size * 8 / int64(tc.Duration) / 1000)
 	}
 	var audio []source.AudioTrack
 	for _, tr := range f.Tracks {
@@ -99,10 +126,10 @@ type episodeList struct {
 	key     int64
 }
 
-// episodeFileSeen corrects an episode's technical details in its cached list, like fileSeen for a movie (ticket
+// episodeChecked corrects an episode's technical details in its cached list, like fileChecked for a movie (ticket
 // #157): provider details of episodes are often missing; version ranking (cachedEpisodeTech), the conversion plan
 // and the native players' frame rate then rely on the file. The correction lasts until the list is fetched again.
-func (s *Server) episodeFileSeen(t source.Ref, f play.FileInfo) {
+func (s *Server) episodeChecked(t source.Ref, f play.FileInfo, size int64) {
 	v, ok := s.episodeLists.Load(t.ID) // kept: the episode's audio needs it too (intro.go)
 	if !ok {
 		return
@@ -129,8 +156,8 @@ func (s *Server) episodeFileSeen(t source.Ref, f play.FileInfo) {
 		if eps[i].Tech != nil {
 			old = *eps[i].Tech
 		}
-		tc := mergeFileTech(old, f, t.Container)
-		if reflect.DeepEqual(tc, old) {
+		tc := mergeFileTech(old, f, t.Container, size, time.Now())
+		if !sheetChanged(old, tc) {
 			return
 		}
 		eps[i].Tech = &tc
