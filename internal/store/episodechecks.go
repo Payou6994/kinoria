@@ -33,7 +33,7 @@ func (s *Store) EpisodeChecks(ctx context.Context, uuids []string) (map[string]s
 		for i, u := range batch {
 			args[i] = u
 		}
-		rows, err := s.db.QueryContext(ctx, `SELECT episode_uuid, tech FROM episode_checks WHERE episode_uuid IN (?`+
+		rows, err := s.db.QueryContext(ctx, `SELECT episode_uuid, tech FROM episode_checks WHERE episode_uuid IN (?`+ // #nosec G202 -- placeholders only
 			strings.Repeat(",?", len(batch)-1)+`)`, args...)
 		if err != nil {
 			return nil, err
