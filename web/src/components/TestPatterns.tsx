@@ -34,7 +34,7 @@ export function TestPatterns() {
       {!nativePlayer() && (
         <div className="state" role="note">
           <Icon name="warning" size={18} />
-          {t("Sur navigateur, l'image et le son peuvent être convertis : ce test est fiable sur la TV et l'iPhone.")}
+          <span>{t("Sur navigateur, l'image et le son peuvent être convertis : ce test est fiable sur la TV et l'iPhone.")}</span>
         </div>
       )}
       {failed && <p className="muted">{t("Les mires ne sont pas disponibles pour le moment.")}</p>}
