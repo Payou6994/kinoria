@@ -144,7 +144,7 @@ function SignedIn({ user }: { user: User }) {
   if (mire && profile) {
     return (
       <Suspense fallback={<Loading />}>
-        <Player key={path} id={0} pattern={mire[1]} onExit={() => (history.length > 1 ? history.back() : navigate("/compte"))} />
+        <Player key={path} id={0} pattern={mire[1]} onExit={() => navigate("/compte", { replace: true })} />
       </Suspense>
     );
   }
