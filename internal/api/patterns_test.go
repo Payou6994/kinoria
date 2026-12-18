@@ -306,3 +306,37 @@ func TestRemuxVideoOnlyPattern(t *testing.T) {
 		t.Fatalf("remux of a video-only pattern: %d bytes", len(b))
 	}
 }
+
+// Pattern conversions (remux, transcode) are capped; direct plays are not.
+func TestPatternConversionsCapped(t *testing.T) {
+	_, _, c := patternServer(t)
+	for i := 0; i < cap(patternSlots); i++ {
+		patternSlots <- struct{}{}
+	}
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			for i := 0; i < cap(patternSlots); i++ {
+				<-patternSlots
+			}
+		}
+	}
+	defer release()
+	resp, b := c.fetch("/api/patterns/sound-ac3/stream", "")
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(b), "Trop de mires") {
+		t.Fatalf("conversion with the limit held: %d %q, want 503", resp.StatusCode, b)
+	}
+	resp, b = c.fetch("/api/patterns/sound-ac3/stream?direct=1", "bytes=0-99")
+	if resp.StatusCode != http.StatusPartialContent || len(b) != 100 {
+		t.Fatalf("direct with the limit held: %d, %d bytes", resp.StatusCode, len(b))
+	}
+	resp, _ = c.fetch("/api/patterns/picture-dv/stream", "bytes=0-9")
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("direct MP4 with the limit held: %d", resp.StatusCode)
+	}
+	release()
+	if len(patternSlots) != 0 {
+		t.Fatalf("%d slots still held", len(patternSlots))
+	}
+}

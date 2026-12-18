@@ -92,6 +92,22 @@ func (s *Server) patternTracks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.tracksOf(target))
 }
 
+// patternSlots caps the pattern conversions (remux, transcode) running at once, so that no profile can start
+// many ffmpeg processes on the server. Direct plays are not limited.
+var patternSlots = make(chan struct{}, 2)
+
+const patternsBusy = "Trop de mires en cours de lecture, réessayez dans un instant."
+
+// takePatternSlot reserves a conversion slot without waiting; the caller frees it with <-patternSlots.
+func takePatternSlot() bool {
+	select {
+	case patternSlots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
 // patternStream: GET /api/patterns/{id}/stream — direct, remux or conversion of the embedded file.
 func (s *Server) patternStream(w http.ResponseWriter, r *http.Request) {
 	w = &sentWriter{ResponseWriter: w, admin: isAdmin(r)}
@@ -111,12 +127,22 @@ func (s *Server) patternStream(w http.ResponseWriter, r *http.Request) {
 	case play.Direct:
 		err = play.ServeDirect(w, r, src, target)
 	case play.Transcode:
+		if !takePatternSlot() {
+			http.Error(w, patternsBusy, http.StatusServiceUnavailable)
+			return
+		}
+		defer func() { <-patternSlots }()
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())
 		err = s.play.ServeTranscode(w, r, src, target, s.hardware().Device, start,
 			play.TranscodeOpts{Width: tc.Width, Height: tc.Height, HDR: tc.HDR != "", Audio: audio, AudioOut: out, FPS: fps(tc.FrameRate)}, play.Subs{})
 	default:
+		if !takePatternSlot() {
+			http.Error(w, patternsBusy, http.StatusServiceUnavailable)
+			return
+		}
+		defer func() { <-patternSlots }()
 		audio := s.audioParam(r, target)
 		out := s.appleAudio(r, target, audio, tc)
 		w.Header().Set("Kinoria-Audio", out.String())

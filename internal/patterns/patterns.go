@@ -105,7 +105,8 @@ func Tech(p Pattern) source.Tech {
 
 var audioProfiles = map[string]string{"eac3": "Dolby Digital Plus", "ac3": "Dolby Digital", "truehd": "Dolby TrueHD"}
 
-// openFile returns the embedded file of a pattern (an io.ReadSeeker: nothing is copied per request).
+// openFile returns the embedded file of a pattern (an io.ReadSeeker). Note that Stream.Open buffers the requested range in memory (at most the file size,
+// fine for these small files).
 func openFile(id string) (fs.File, Pattern, error) {
 	p, ok := Get(id)
 	if !ok {
