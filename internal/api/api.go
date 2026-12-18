@@ -31,6 +31,7 @@ type Server struct {
 	web          fs.FS
 	limit        limiter
 	play         *play.Player
+	probeQuality probeFunc // header probe at native playback start; nil: play.ProbeQuality (tests inject)
 	hw           atomic.Pointer[play.HW]
 
 	streams  streamLeases // ongoing playbacks, for the simultaneous streams limit
