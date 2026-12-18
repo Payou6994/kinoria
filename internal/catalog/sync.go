@@ -37,7 +37,7 @@ type Source func() ([]Entry, Options)
 type Syncer struct {
 	source Source
 	st     *store.Store
-	enrich func(context.Context)
+	synced []func(context.Context) // steps run after each successful sync
 
 	mu      sync.Mutex
 	running bool
@@ -84,8 +84,9 @@ func NewSyncer(st *store.Store, source Source) *Syncer {
 	return &Syncer{st: st, source: source}
 }
 
-// OnSynced registers a step run after each successful sync (TMDb enrichment).
-func (s *Syncer) OnSynced(fn func(context.Context)) { s.enrich = fn }
+// OnSynced registers a step run after each successful sync (TMDb enrichment, new episodes of followed series). Each
+// step must return quickly: long work runs separately.
+func (s *Syncer) OnSynced(fn func(context.Context)) { s.synced = append(s.synced, fn) }
 
 func (s *Syncer) setPhase(p string) {
 	s.mu.Lock()
@@ -203,8 +204,8 @@ func (s *Syncer) run(ctx context.Context, res *Status) error {
 	if err := s.st.Optimize(ctx); err != nil {
 		slog.Warn("sync: database statistics", "err", err)
 	}
-	if s.enrich != nil {
-		s.enrich(ctx) // wakes up the TMDb enrichment, which runs separately
+	for _, fn := range s.synced {
+		fn(ctx)
 	}
 	return nil
 }

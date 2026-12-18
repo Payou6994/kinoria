@@ -124,6 +124,12 @@ func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.So
 		}
 		return cached, nil
 	}
+	return s.fetchEpisodes(ctx, t, src, cached)
+}
+
+// fetchEpisodes asks the provider for a series' episodes and caches them; episodes missing from the previous listing
+// (cached) are recorded as new (#289). On failure, the old cache is served if it exists.
+func (s *Server) fetchEpisodes(ctx context.Context, t *store.Title, src source.Source, cached []source.Episode) ([]source.Episode, error) {
 	eps, err := src.Episodes(ctx, t.SourceID)
 	if err != nil {
 		if len(cached) > 0 {
@@ -134,6 +140,7 @@ func (s *Server) loadEpisodes(ctx context.Context, t *store.Title, src source.So
 	if len(eps) > 0 {
 		s.tmdbEpisodes(ctx, t, eps)
 		s.saveEpisodes(ctx, t, eps, time.Now())
+		s.noteNewEpisodes(ctx, t, cached, eps)
 	}
 	return eps, nil
 }

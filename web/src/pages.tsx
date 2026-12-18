@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type BrowseQuery, type Facet, type Genre, type Home, type HomeQuery, type Kind, type ResumeItem, type Title } from "./api";
+import { api, type BrowseQuery, type Facet, type Genre, type Home, type HomeQuery, type Kind, type NewEpisodeItem, type ResumeItem, type Title } from "./api";
 import { languageName } from "./tracks";
-import { Card, ResumeCard } from "./components/Card";
+import { Card, NewEpisodeCard, ResumeCard } from "./components/Card";
 import { EmptyState, LoadError } from "./components/EmptyState";
 import { appVersion, nativePlayer } from "./device";
 import { Hero } from "./components/Hero";
@@ -62,6 +62,7 @@ export function Browse({ query }: { query: HomeQuery }) {
       {home?.featured && <Hero title={home.featured} />}
       <div className={`rows${home?.featured ? " over-hero" : ""}`}>
         {home && !kind && !genre && !view && <ContinueRow />}
+        {home && !kind && !genre && !view && <NewEpisodesRow />}
         {home && !kind && !genre && !view && <BecauseRows />}
         {home?.rows.map((r) => <Row key={r.id} row={r} />)}
         {home && home.rows.length === 0 && <p className="muted pad">{t("Aucun titre ici pour l'instant.")}</p>}
@@ -370,6 +371,28 @@ function ContinueRow() {
     <Row
       row={{ id: "continue", title: t("Reprendre avec {name}", { name: profile.name }), items: items.map((it) => it.title) }}
       renderItem={(_, i) => <ResumeCard item={items[i]} onForget={() => forget(items[i].title.id)} />}
+    />
+  );
+}
+
+/** "New episodes" row of the current profile (ticket #289): followed series the provider added episodes to. */
+function NewEpisodesRow() {
+  const profile = useProfile();
+  const [items, setItems] = useState<NewEpisodeItem[]>([]);
+  useEffect(() => {
+    if (!profile) return;
+    const ac = new AbortController();
+    api
+      .newEpisodes(profile.id, ac.signal)
+      .then(setItems)
+      .catch(() => {});
+    return () => ac.abort();
+  }, [profile]);
+  if (!profile || items.length === 0) return null;
+  return (
+    <Row
+      row={{ id: "new-episodes", title: t("Nouveaux épisodes"), items: items.map((it) => it.title) }}
+      renderItem={(_, i) => <NewEpisodeCard item={items[i]} />}
     />
   );
 }

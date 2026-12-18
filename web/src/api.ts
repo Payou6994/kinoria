@@ -552,6 +552,8 @@ export const api = {
   setInList: (pid: number, id: number, inList: boolean) =>
     send(inList ? "PUT" : "DELETE", `/api/profiles/${pid}/list/${id}`),
   continueWatching: (pid: number, signal?: AbortSignal) => get<ResumeItem[]>(`/api/profiles/${pid}/continue`, {}, signal),
+  /** "New episodes" row: followed series the provider added episodes to (ticket #289). */
+  newEpisodes: (pid: number, signal?: AbortSignal) => get<NewEpisodeItem[]>(`/api/profiles/${pid}/new-episodes`, {}, signal),
   /** "Because you watched…" rows of the profile (TMDb recommendations limited to the catalogue). */
   recommendations: (pid: number, signal?: AbortSignal) =>
     get<{ because: Title; items: Title[] }[]>(`/api/profiles/${pid}/recommendations`, {}, signal),
@@ -581,6 +583,15 @@ export interface ResumeItem {
   episode?: Episode;
   position: number;
   duration: number;
+}
+
+/** "New episodes" tile: the first new episode of a followed series, and how many are new (ticket #289). */
+export interface NewEpisodeItem {
+  title: Title;
+  episode: Episode;
+  count: number;
+  /** When the most recent was found (milliseconds). */
+  foundAt: number;
 }
 
 /**

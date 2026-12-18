@@ -48,6 +48,8 @@ export const browse: Record<string, string> = {
   "{n} titres": "{n} titles",
   "Afficher plus": "Show more",
   "Reprendre avec {name}": "Continue Watching for {name}",
+  "Nouveaux épisodes": "New Episodes",
+  "{n} nouveaux": "{n} new",
 
   // Search, My list, person
   "Recherche": "Search",

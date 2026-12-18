@@ -414,6 +414,8 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .tile em{font:800 .58rem var(--ft);font-style:normal;letter-spacing:.08em;padding:2px 5px;background:rgba(7,7,8,.72)}
 .tile em.new{background:var(--ac);color:var(--on-ac)}
 .tile em:empty{visibility:hidden}
+.new-eps{margin:10px clamp(16px,3vw,36px) 8px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.new-ep small{display:block;margin-top:6px;font:600 .74rem var(--ft);color:var(--mu)}
 .top10{display:flex;gap:6px;overflow:hidden}
 .top10 .rk{display:flex;align-items:flex-end;flex:0 0 auto}
 .top10 .rk b{font:900 5.2rem/.8 var(--ft);font-stretch:80%;color:var(--bg);-webkit-text-stroke:2px rgba(245,242,233,.45);margin-right:-10px}
@@ -550,6 +552,13 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <button class="card c6" type="button" role="option"><em></em><span>Atlas</span></button>
     <button class="card c7" type="button" role="option"><em class="has">DV</em><span>Orage</span></button>
    </div>
+   <div class="row-h">Nouveaux épisodes</div>
+   <div class="tiles new-eps" role="list" aria-label="Nouveaux épisodes">
+    <div class="new-ep" role="listitem"><div class="tile" style="--a:#2c4a5a;--b:#081014"><em class="new">2 nouveaux</em><span>Les Marées</span></div><small>S02E05 · La digue</small></div>
+    <div class="new-ep" role="listitem"><div class="tile" style="--a:#5a3a2c;--b:#140c08"><em class="new">Nouveau</em><span>Le Seigneur des anneaux : Les Anneaux de pouvoir</span></div><small>S03E01 · Le retour</small></div>
+    <div class="new-ep" role="listitem"><div class="tile" style="--a:#3a2c5a;--b:#0c0814"><em class="new">Nouveau</em><span>Orage</span></div><small>S01E08 · L'œil</small></div>
+   </div>
+   <p class="cap">Sous « Reprendre », « Nouveaux épisodes » : les séries que le profil suit (commencées ou dans Ma liste) auxquelles le fournisseur a ajouté des épisodes depuis moins de 30 jours, la plus récente d'abord. La pastille vermillon dit combien ; sous la vignette, le premier nouvel épisode, que le clic lance. Un épisode vu quitte la rangée ; sans nouveauté, la rangée n'apparaît pas (ticket #289).</p>
    <p class="cap">Sous « Reprendre », une rangée par titre récemment regardé : « Parce que vous avez regardé Heat », même style que les autres rangées (recommandations TMDb limitées au catalogue, sans ce que le profil a déjà commencé).</p>
    <p class="cap">Vignettes 16:9 : image de fond du titre et son logo, pastille de qualité en haut à gauche ; « Reprendre » ajoute la barre de progression. Focus : cadre blanc 4 px, agrandissement de 10 %, voisines éteintes par une seule couche sombre, filet vermillon. Cliquez une vignette ou utilisez <kbd>←</kbd> <kbd>→</kbd>.</p>
   </div>
