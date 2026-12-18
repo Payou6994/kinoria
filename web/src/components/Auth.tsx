@@ -3,6 +3,7 @@ import { auth } from "../api";
 import { errorText, t } from "../i18n";
 import { signedIn } from "../session";
 import { AppPasswords } from "./AppPasswords";
+import { TestPatterns } from "./TestPatterns";
 
 function Shell({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
@@ -203,6 +204,7 @@ export function AccountPage({ username }: { username: string }) {
         </button>
       </form>
       <AppPasswords username={username} />
+      <TestPatterns />
     </section>
   );
 }
