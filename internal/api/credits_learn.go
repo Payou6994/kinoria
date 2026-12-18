@@ -48,12 +48,16 @@ type learning struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	current string    // series being learned (dashboard)
+	what    string    // what the job in progress does, user-facing French text (dashboard)
 	since   time.Time // since when
 	day     string
 	used    int64
 	checked map[int64]time.Time // series with nothing left to learn, and when
-	queue   []int64             // series to learn first ("learn now" in the administration)
-	wake    chan struct{}       // wakes the loop up (a series queued, settings changed)
+	// probeTried: versions whose header probe was tried, and when (a failed one is tried again after probeRetry; one that
+	// succeeded is not repeated even if its sheet could not be kept).
+	probeTried map[string]time.Time
+	queue      []int64       // series to learn first ("learn now" in the administration)
+	wake       chan struct{} // wakes the loop up (a series queued, settings changed)
 }
 
 // yield stops a learning in progress and waits (a few seconds at most) until it has given back its connection.
@@ -206,7 +210,10 @@ func (s *Server) learnLoop(ctx context.Context) {
 		case <-s.learning.wakeup():
 		}
 		wait = learnIdle
-		if s.learnNext(ctx) {
+		// The versions' header probes (qualitylearn.go) come first, in this goroutine: the two background jobs never
+		// use the provider connection at once. A round that probed does not learn: the learning follows as soon as
+		// no version is left to check.
+		if s.probeNext(ctx) || s.learnNext(ctx) {
 			wait = 5 * time.Second
 		}
 	}
@@ -391,31 +398,45 @@ var errLearnBusy = errors.New("provider connection busy")
 // connections and Kinoria's limit, as for a playback), as the learning in progress that any playback stops.
 func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store.Title, fn func(*learnJob) error) error {
 	sid, _ := store.DecodeKey(t.SourceID)
+	return s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("0:learn:%d", t.ID), t.Name,
+		fmt.Sprintf("l'apprentissage du générique de « %s »", t.Name), fn)
+}
+
+// withBackgroundLease is withLearnLease for any background job: key names the lease, name is the title the job is
+// about and what its user-facing description (dashboard), sid the source whose connection fn uses. A job that
+// reached the provider sets j.served: its lease is then released as a served connection (releaseServed).
+func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid int64, key, name, what string,
+	fn func(*learnJob) error) error {
 	if acc, err := s.app.AccountFor(ctx, sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
 		acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
 		return errLearnBusy
 	}
-	key := fmt.Sprintf("0:learn:%d", t.ID)
-	if !s.streams.acquire(key, s.app.StreamLimitFor(ctx, sid), holder{sid: sid, user: "Kinoria",
-		what: fmt.Sprintf("l'apprentissage du générique de « %s »", t.Name)}) {
+	if !s.streams.acquire(key, s.app.StreamLimitFor(ctx, sid), holder{sid: sid, user: "Kinoria", what: what}) {
 		return errLearnBusy
 	}
-	defer s.streams.release(key, 0)
+	j := &learnJob{play: s.play, blacks: map[string][]play.Span{}}
+	defer func() {
+		if j.served {
+			s.streams.releaseServed(key)
+		} else {
+			s.streams.release(key, 0)
+		}
+	}()
 
 	jctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	s.learning.mu.Lock()
 	s.learning.cancel, s.learning.done = cancel, done
-	s.learning.current, s.learning.since = t.Name, time.Now()
+	s.learning.current, s.learning.what, s.learning.since = name, what, time.Now()
 	s.learning.mu.Unlock()
 	defer func() {
 		cancel()
 		s.learning.mu.Lock()
-		s.learning.cancel, s.learning.done, s.learning.current = nil, nil, ""
+		s.learning.cancel, s.learning.done, s.learning.current, s.learning.what = nil, nil, "", ""
 		s.learning.mu.Unlock()
 		close(done)
 	}()
-	j := &learnJob{ctx: jctx, play: s.play, blacks: map[string][]play.Span{}}
+	j.ctx = jctx
 	j.src = countingSource{Source: src, n: &j.bytes}
 	err := fn(j)
 	s.learning.spend(j.bytes.Load(), 0)
@@ -429,6 +450,7 @@ type learnJob struct {
 	src    source.Source
 	bytes  atomic.Int64
 	blacks map[string][]play.Span // per episode: stretches of black picture seen in its end
+	served bool                   // the job reached the provider: its connection counts as served when released
 }
 
 func episodeRef(e *source.Episode) source.Ref {

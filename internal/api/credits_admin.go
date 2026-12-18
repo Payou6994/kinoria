@@ -134,5 +134,5 @@ func (s *Server) learningActivity(r *http.Request) (playing, bool) {
 		return playing{}, false
 	}
 	return playing{ID: learningID, User: "Kinoria", Device: tr(r, "Serveur"), Since: s.learning.since,
-		What: tr(r, fmt.Sprintf("l'apprentissage du générique de « %s »", s.learning.current))}, true
+		What: tr(r, s.learning.what)}, true
 }

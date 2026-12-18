@@ -199,6 +199,7 @@ var patternsEN = []patternEN{
 	pattern(`la série « (.+) » \((.+)\)`, "the series “$1” ($2)"),
 	pattern(`la chaîne (.+)`, "the channel $1"),
 	pattern(`l'apprentissage du générique de « (.+) »`, "learning the credits of “$1”"),
+	pattern(`la vérification de la qualité de « (.+) »`, "checking the quality of “$1”"),
 	pattern(`envoi de la sauvegarde interrompu : (.+)`, "backup upload interrupted: $1"),
 
 	// Hardware (VAAPI transcoding)
