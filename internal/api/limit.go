@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -256,10 +257,18 @@ func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (relea
 		uid, name = u.ID, u.Username
 	}
 	key := fmt.Sprintf("%d:%d:%s", uid, sid, what)
-	s.learning.yield() // a playback always comes before learning credits ahead
+	// A playback always comes before background work (credits learned ahead, quality probes): raised before the yield,
+	// this makes a background job that takes the connection meanwhile give it back before opening anything.
+	defer s.learning.playbackStarting()()
+	s.learning.yield()
+	if s.afterYield != nil {
+		s.afterYield()
+	}
 	if msg := s.userLimit(r, key); msg != "" {
 		return nil, msg, false
 	}
+	// A launch probe of the same player (a parallel request) holds the connection for a few seconds: wait for it.
+	s.streams.waitChecks(r.Context(), sid)
 	if !s.streams.holds(key) {
 		// New playback with an Xtream source: the account counts every connection of the subscription, including
 		// those Kinoria does not see (live TV, other devices). We check that one is left.
@@ -269,10 +278,89 @@ func (s *Server) tryLease(r *http.Request, what, label string, sid int64) (relea
 		}
 	}
 	max := s.app.StreamLimitFor(r.Context(), sid)
-	if !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
-		return nil, s.streams.busyMessage(sid, max, isAdmin(r)), true
+	deadline := time.Now().Add(backgroundBackOff)
+	for !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
+		// Background work that took the connection after the yield gives it back at once (playbackStarting): wait for
+		// it instead of refusing the playback.
+		if !s.streams.freeWithoutBackground(sid, max) || time.Now().After(deadline) || r.Context().Err() != nil {
+			return nil, s.streams.busyMessage(sid, max, isAdmin(r)), true
+		}
+		s.learning.yield()
+		time.Sleep(50 * time.Millisecond)
 	}
 	return func() { s.streams.release(key, uid) }, "", false
+}
+
+// backgroundBackOff: the most a playback waits for background work to give the connection back.
+const backgroundBackOff = 2 * time.Second
+
+// checkWait: the most a playback waits for a launch probe holding the connection (it gives up after
+// launchCheckTimeout, and waits a second at most for ffprobe to be gone).
+const checkWait = launchCheckTimeout + time.Second
+
+// Lease keys of the work Kinoria does on its own, which a playback never loses to.
+const (
+	learnKeyPrefix = "0:learn:" // credits learned ahead
+	probeKeyPrefix = "0:probe:" // quality probe in the background
+	checkKeyPrefix = "0:check:" // quality probe at a native playback's start
+)
+
+func backgroundKey(key string) bool {
+	return strings.HasPrefix(key, learnKeyPrefix) || strings.HasPrefix(key, probeKeyPrefix)
+}
+
+// freeWithoutBackground tells whether source sid would have a free connection (limit max) without the background
+// leases, and holds at least one of them.
+func (l *streamLeases) freeWithoutBackground(sid int64, max int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	others, bg := 0, 0
+	for k, h := range l.who {
+		switch {
+		case h.sid != sid:
+		case backgroundKey(k):
+			bg++
+		default:
+			others++
+		}
+	}
+	return bg > 0 && (max <= 0 || others < max)
+}
+
+// checking tells whether a launch probe holds a connection of source sid.
+func (l *streamLeases) checking(sid int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, h := range l.who {
+		if h.sid == sid && strings.HasPrefix(k, checkKeyPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// waitChecks waits (checkWait at most) while a launch probe holds a connection of source sid.
+func (l *streamLeases) waitChecks(ctx context.Context, sid int64) {
+	deadline := time.Now().Add(checkWait)
+	for l.checking(sid) && time.Now().Before(deadline) && ctx.Err() == nil {
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// unacquire takes back an acquire that opened nothing: no grace period, nothing discounted from the provider's counter.
+func (l *streamLeases) unacquire(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.m[key] <= 1 {
+		delete(l.m, key)
+		delete(l.who, key)
+		delete(l.viewers, key)
+		return
+	}
+	l.m[key]--
+	if vs := l.viewers[key]; len(vs) > 0 {
+		l.viewers[key] = vs[:len(vs)-1]
+	}
 }
 
 // recentlyClosed counts the playbacks closed by Kinoria less than accountLag ago and not resumed since: the
@@ -310,13 +398,15 @@ func (s *Server) channelLease(r *http.Request, key string, channel int64, label 
 	if u := currentUser(r); u != nil {
 		name, uid = u.Username, u.ID
 	}
-	s.learning.yield() // a playback always comes before learning credits ahead
+	defer s.learning.playbackStarting()() // a playback always comes before background work (see tryLease)
+	s.learning.yield()
 	if msg := s.userLimit(r, key); msg != "" {
 		return nil, errLiveRefused{msg}
 	}
 	// We check that the subscription has a connection left (TV or another device outside Kinoria), without counting
 	// the playbacks Kinoria just closed (zapping, another movie): the provider still counts them for a while.
 	sid, _ := store.DecodeKey(channel)
+	s.streams.waitChecks(r.Context(), sid) // a launch probe holds the connection for a few seconds: wait for it
 	if !s.streams.holds(key) {
 		if acc, err := s.app.AccountFor(r.Context(), sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
 			acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
@@ -328,6 +418,9 @@ func (s *Server) channelLease(r *http.Request, key string, channel int64, label 
 	for !s.streams.acquire(key, max, holder{sid: sid, uid: uid, user: name, what: label}) {
 		if time.Now().After(deadline) || r.Context().Err() != nil {
 			return nil, errLiveRefused{s.streams.busyMessage(sid, max, isAdmin(r))}
+		}
+		if s.streams.freeWithoutBackground(sid, max) {
+			s.learning.yield()
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

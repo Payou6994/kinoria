@@ -56,8 +56,10 @@ type learning struct {
 	// probeTried: versions whose header probe was tried, and when (a failed one is tried again after probeRetry; one that
 	// succeeded is not repeated even if its sheet could not be kept).
 	probeTried map[string]time.Time
-	queue      []int64       // series to learn first ("learn now" in the administration)
-	wake       chan struct{} // wakes the loop up (a series queued, settings changed)
+	// starting: playbacks between their yield and their lease; background work does not take the connection then.
+	starting int
+	queue    []int64       // series to learn first ("learn now" in the administration)
+	wake     chan struct{} // wakes the loop up (a series queued, settings changed)
 }
 
 // yield stops a learning in progress and waits (a few seconds at most) until it has given back its connection.
@@ -73,6 +75,30 @@ func (l *learning) yield() {
 	case <-done:
 	case <-time.After(5 * time.Second):
 	}
+}
+
+// playbackStarting marks a playback starting until the returned function is called. It is raised before the
+// playback's yield: background work that takes the connection meanwhile (between the yield and the playback's acquire,
+// an account check away) gives it back before opening anything (withBackgroundLease).
+func (l *learning) playbackStarting() func() {
+	l.mu.Lock()
+	l.starting++
+	l.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			l.mu.Lock()
+			l.starting--
+			l.mu.Unlock()
+		})
+	}
+}
+
+// playbackPending tells whether a playback is starting.
+func (l *learning) playbackPending() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.starting > 0
 }
 
 // spend adds downloaded bytes to the day's budget and tells whether some is left (budget: bytes a day, 0: none).
@@ -426,7 +452,7 @@ var errLearnBusy = errors.New("provider connection busy")
 // connections and Kinoria's limit, as for a playback), as the learning in progress that any playback stops.
 func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store.Title, fn func(*learnJob) error) error {
 	sid, _ := store.DecodeKey(t.SourceID)
-	return s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("0:learn:%d", t.ID), t.Name,
+	return s.withBackgroundLease(ctx, src, sid, fmt.Sprintf("%s%d", learnKeyPrefix, t.ID), t.Name,
 		fmt.Sprintf("l'apprentissage du générique de « %s »", t.Name), fn)
 }
 
@@ -435,6 +461,9 @@ func (s *Server) withLearnLease(ctx context.Context, src source.Source, t *store
 // reached the provider sets j.served: its lease is then released as a served connection (releaseServed).
 func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid int64, key, name, what string,
 	fn func(*learnJob) error) error {
+	if s.learning.playbackPending() {
+		return errLearnBusy
+	}
 	if acc, err := s.app.AccountFor(ctx, sid, true); err == nil && acc != nil && acc.MaxConnections > 0 &&
 		acc.ActiveCons-s.streams.recentlyClosed(sid) >= acc.MaxConnections {
 		return errLearnBusy
@@ -446,6 +475,14 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 	jctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	s.learning.mu.Lock()
+	// Checked under the same lock a playback's yield reads cancel under: either the playback started before (it is
+	// pending: give the connection back, nothing was opened), or its yield will see this job and stop it.
+	if s.learning.starting > 0 {
+		s.learning.mu.Unlock()
+		cancel()
+		s.streams.unacquire(key)
+		return errLearnBusy
+	}
 	s.learning.cancel, s.learning.done = cancel, done
 	s.learning.current, s.learning.what, s.learning.since = name, what, time.Now()
 	s.learning.mu.Unlock()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -25,13 +26,17 @@ type probeFixture struct {
 	fail  bool
 }
 
-func newProbeFixture(t *testing.T) *probeFixture {
+func newProbeFixture(t *testing.T, mods ...func(*app.Settings)) *probeFixture {
 	t.Helper()
 	ctx := context.Background()
 	prov := fakeXtream(t)
 	t.Cleanup(prov.Close)
 	st := checkStore(t)
-	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	set := app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour}
+	for _, m := range mods {
+		m(&set)
+	}
+	a, err := app.New(ctx, st, set)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +306,86 @@ func TestBackgroundRoundProbesWhenNothingToLearn(t *testing.T) {
 	}
 	if learns != 1 {
 		t.Fatalf("learning asked %d times, want 1 (its turn after the first probe)", learns)
+	}
+}
+
+func oneConnection(s *app.Settings) { s.MaxStreams = 1 }
+
+// A background probe that takes the connection between a playback's yield and its acquire (the account check in
+// between is a provider round-trip) gives way at once: it never opens the provider, and the playback gets the lease.
+func TestPlaybackWinsInterleavedBackgroundLease(t *testing.T) {
+	f := newProbeFixture(t, oneConnection)
+	entered := make(chan struct{})
+	f.s.probeQuality = func(ctx context.Context, _ source.Source, _ source.Ref) (play.FileInfo, int64, error) {
+		close(entered)
+		<-ctx.Done()
+		return play.FileInfo{}, 0, ctx.Err()
+	}
+	res := make(chan probeResult, 1)
+	f.s.afterYield = func() {
+		go func() { res <- f.s.probeStep(context.Background()) }()
+		select { // the background step either opened the provider or gave up
+		case <-entered:
+		case r := <-res:
+			res <- r
+		case <-time.After(5 * time.Second):
+			t.Error("background step stuck")
+		}
+	}
+	release, msg, _ := f.s.tryLease(httptest.NewRequest("GET", "/", nil), "movie:1", "le film « Film Test »", 1)
+	if release == nil {
+		t.Fatalf("playback refused: %s", msg)
+	}
+	defer release()
+	select {
+	case <-entered:
+		t.Fatal("the background probe opened the provider while a playback was starting")
+	default:
+	}
+	if r := <-res; r != probeStopped {
+		t.Fatalf("background step: %v, want probeStopped", r)
+	}
+}
+
+// A background lease seen by a playback's acquire (it backs off a moment later) is waited for, not a refusal.
+func TestTryLeaseWaitsForBackgroundBackOff(t *testing.T) {
+	f := newProbeFixture(t, oneConnection)
+	for _, key := range []string{"0:probe:1", "0:learn:3"} {
+		f.s.streams.acquire(key, 1, holder{sid: 1, user: "Kinoria", what: "x"})
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			f.s.streams.release(key, 0)
+		}()
+		release, msg, _ := f.s.tryLease(httptest.NewRequest("GET", "/", nil), "movie:1", "le film « Film Test »", 1)
+		if release == nil {
+			t.Fatalf("%s: playback refused: %s", key, msg)
+		}
+		release()
+		delete(f.s.streams.recent, "0:1:movie:1")
+	}
+}
+
+// A parallel request of the same player while the launch probe holds the connection waits for it, then plays.
+func TestTryLeaseWaitsForLaunchCheck(t *testing.T) {
+	f := newProbeFixture(t, oneConnection)
+	f.s.streams.acquire("0:check:1", 1, holder{sid: 1, user: "Kinoria", what: "x"})
+	go func() {
+		time.Sleep(time.Second)
+		f.s.streams.releaseServed("0:check:1")
+	}()
+	start := time.Now()
+	release, msg, _ := f.s.tryLease(httptest.NewRequest("GET", "/", nil), "movie:1", "le film « Film Test »", 1)
+	if release == nil {
+		t.Fatalf("playback refused after %v: %s", time.Since(start), msg)
+	}
+	release()
+	// A playback holding the connection is not waited for that long: the refusal comes at once.
+	f.s.streams.acquire("7:1:movie:9", 1, holder{sid: 1, uid: 7, user: "bob", what: "y"})
+	start = time.Now()
+	if release, _, _ := f.s.tryLease(httptest.NewRequest("GET", "/", nil), "movie:2", "le film", 1); release != nil {
+		t.Fatal("playback allowed over another one")
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("refusal took %v", d)
 	}
 }
