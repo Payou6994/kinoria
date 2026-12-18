@@ -99,6 +99,11 @@ export function locale(): string {
   return lang === "fr" ? "fr-FR" : "en-GB";
 }
 
+/** kb/s as a Mb/s figure with at most one decimal, in the interface locale. */
+export function mbps(kbps: number): string {
+  return (kbps / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 });
+}
+
 // /api calls: the interface language goes with every request, for the server's messages. The current profile is kept
 // by the server in the session.
 const nativeFetch = window.fetch.bind(window);

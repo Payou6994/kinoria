@@ -57,6 +57,10 @@ export interface Source {
   container: string;
   category?: string;
   bitrate?: number;
+  /** What the checked file says against its name. Absent until the header was probed. */
+  verdict?: ("4k-ok" | "hdr-ok" | "fake-4k" | "no-hdr" | "low-bitrate")[];
+  /** Bitrate computed from the probed file size (kb/s). */
+  measuredBitrate?: number;
   default?: boolean;
 }
 
@@ -77,6 +81,12 @@ export interface Tech {
   bitrate?: number;
   duration?: number;
   resolution?: string;
+  /** Unix time (s) of the header probe; absent when the file was not checked. */
+  checked?: number;
+  /** Bitrate computed from the probed file size (kb/s). */
+  measuredBitrate?: number;
+  /** HDR announced by the provider but absent from the file. */
+  claimedHdr?: string;
   mode: "direct" | "remux" | "transcode";
 }
 

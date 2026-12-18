@@ -130,9 +130,9 @@ const learningID = "credits-learning"
 func (s *Server) learningActivity(r *http.Request) (playing, bool) {
 	s.learning.mu.Lock()
 	defer s.learning.mu.Unlock()
-	if s.learning.current == "" {
+	if s.learning.what == "" {
 		return playing{}, false
 	}
 	return playing{ID: learningID, User: "Kinoria", Device: tr(r, "Serveur"), Since: s.learning.since,
-		What: tr(r, fmt.Sprintf("l'apprentissage du générique de « %s »", s.learning.current))}, true
+		What: tr(r, s.learning.what)}, true
 }

@@ -1,0 +1,13 @@
+{
+  "streams": [
+    {"index": 0, "codec_name": "hevc", "profile": "Main 10", "codec_type": "video", "width": 3840, "height": 2160,
+     "color_transfer": "smpte2084", "disposition": {"default": 1, "attached_pic": 0}},
+    {"index": 1, "codec_name": "truehd", "codec_type": "audio", "channels": 8, "channel_layout": "7.1",
+     "tags": {"language": "eng", "title": "TrueHD Atmos"}, "disposition": {"default": 1, "forced": 0}},
+    {"index": 2, "codec_name": "subrip", "codec_type": "subtitle",
+     "tags": {"language": "fre"}, "disposition": {"default": 0, "forced": 1}},
+    {"index": 3, "codec_name": "mjpeg", "codec_type": "video", "width": 600, "height": 900,
+     "disposition": {"default": 0, "attached_pic": 1}}
+  ],
+  "format": {"format_name": "matroska,webm", "duration": "7265.520000", "size": "58123456789", "bit_rate": "63998000"}
+}

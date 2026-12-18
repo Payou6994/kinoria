@@ -31,15 +31,18 @@ type Server struct {
 	web          fs.FS
 	limit        limiter
 	play         *play.Player
+	probeQuality probeFunc // header probe at native playback start; nil: play.ProbeQuality (tests inject)
 	hw           atomic.Pointer[play.HW]
 
-	streams  streamLeases // ongoing playbacks, for the simultaneous streams limit
-	hidden   hiddenCache  // titles hidden by denied categories (account rights)
-	logos    logoCache    // channel logos (third-party sites)
-	activity activity     // ongoing playbacks (dashboard), stoppable by the administrator
-	hls      hlsManager   // HLS sessions (Safari, iOS app)
-	tokens   playTokens   // playback tokens of the iOS native player
-	learning learning     // credits learned ahead (credits_learn.go), stopped by any playback
+	streams    streamLeases               // ongoing playbacks, for the simultaneous streams limit
+	hidden     hiddenCache                // titles hidden by denied categories (account rights)
+	logos      logoCache                  // channel logos (third-party sites)
+	activity   activity                   // ongoing playbacks (dashboard), stoppable by the administrator
+	hls        hlsManager                 // HLS sessions (Safari, iOS app)
+	tokens     playTokens                 // playback tokens of the iOS native player
+	learnFn    func(context.Context) bool // one learning step (default learnNext); injected in tests
+	learning   learning                   // credits learned ahead (credits_learn.go), stopped by any playback
+	afterYield func()                     // tests: runs in tryLease between the yield and the acquire (nil in production)
 
 	refreshing atomic.Bool // followed series being read again after a sync (newepisodes.go)
 

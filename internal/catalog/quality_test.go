@@ -18,3 +18,17 @@ func TestStreamQuality(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamQualityChecked(t *testing.T) {
+	cases := []struct{ name, tech, want string }{
+		{"FILM 4K HDR", `{"videoCodec":"h264","width":1920,"height":1080,"checked":1700000000}`, ""},
+		{"FILM", `{"videoCodec":"hevc","width":3840,"height":2160,"measuredBitrate":5000,"checked":1700000000}`, ""},
+		{"FILM", `{"videoCodec":"hevc","width":3840,"height":2160,"hdr":"HDR10","measuredBitrate":20000,"checked":1700000000}`, "4k,hdr"},
+		{"FILM ATMOS 4K", `{"videoCodec":"h264","width":1920,"height":1080,"checked":1700000000}`, "atmos"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(StreamQuality(c.name, "", c.tech), ","); got != c.want {
+			t.Errorf("%s / %s: %q, want %q", c.name, c.tech, got, c.want)
+		}
+	}
+}

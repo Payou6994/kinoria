@@ -53,8 +53,9 @@ type Player struct {
 	seeks     seekStarts
 
 	// OnFile, if set, receives the file description made by ffmpeg when a conversion starts
-	// (called separately, once per conversion): enough to correct the technical details of the version played.
-	OnFile func(t source.Ref, f FileInfo)
+	// (called separately, once per conversion): enough to correct the technical details of the version played. size is
+	// the file size the provider announced (bytes, 0: unknown), for the measured bitrate.
+	OnFile func(t source.Ref, f FileInfo, size int64)
 }
 
 type cachedInfo struct {
@@ -290,7 +291,7 @@ type Subs struct{ SID, Owner string }
 
 // ServeRemux converts the stream on the fly (video copied). ffmpeg stops with the request, which frees the provider connection.
 func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, out AudioOut, subs Subs) error {
-	input, done, err := p.relay.register(src, t)
+	input, target, done, err := p.relay.registerTarget(src, t)
 	if err != nil {
 		return err
 	}
@@ -301,12 +302,13 @@ func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.S
 	if token := r.URL.Query().Get("seek"); start > 0 && ValidSeekToken(token) {
 		onMux = func(dts float64) { p.seeks.set(token, max(start+dts, 0)) }
 	}
-	_, err = runFFmpegInput(w, r, "remux", start, append(RemuxArgs(input, start, audio, out), extra...), p.remember(t), nil, onMux)
+	_, err = runFFmpegInput(w, r, "remux", start, append(RemuxArgs(input, start, audio, out), extra...), p.remember(t, target.fileSize), nil, onMux)
 	return err
 }
 
-// remember records the tracks ffmpeg describes when a conversion starts.
-func (p *Player) remember(t source.Ref) func(string) {
+// remember records the tracks ffmpeg describes when a conversion starts; size gives the file size the relay learnt
+// (ffmpeg has read the start of the file when it describes it).
+func (p *Player) remember(t source.Ref, size func() int64) func(string) {
 	return func(head string) {
 		f := parseFile(head)
 		if len(f.Tracks) > 0 || f.Duration > 0 {
@@ -315,7 +317,7 @@ func (p *Player) remember(t source.Ref) func(string) {
 		if f.VideoCodec != "" {
 			p.formats.Store(trackKey(t), f)
 			if p.OnFile != nil {
-				go p.OnFile(t, f)
+				go p.OnFile(t, f, size())
 			}
 		}
 	}
@@ -324,7 +326,7 @@ func (p *Player) remember(t source.Ref) func(string) {
 // ServeTranscode transcodes the stream to H.264 with the GPU. If hardware tone mapping fails before the first
 // frame, it starts again without it (less accurate colours, but playback possible).
 func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts, subs Subs) error {
-	input, done, err := p.relay.register(src, t)
+	input, target, done, err := p.relay.registerTarget(src, t)
 	if err != nil {
 		return err
 	}
@@ -337,11 +339,11 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 		o.HDR = f.HDR != ""
 	}
 	o.Tonemap = o.HDR
-	wrote, err := runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
+	wrote, err := runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t, target.fileSize))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
 		slog.Warn("transcode: retrying without tone mapping", "err", err)
 		o.Tonemap = false
-		_, err = runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t))
+		_, err = runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t, target.fileSize))
 		if f, ok := p.Format(t); err == nil && (!ok || f.HDR != "") {
 			p.noTonemap.Store(trackKey(t), true) // HDR passed without conversion: washed-out colours, reported to the player
 		}

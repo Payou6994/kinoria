@@ -221,3 +221,96 @@ func TestLosslessBeforeBitrate(t *testing.T) {
 		t.Fatal("1080p lossless before 4K")
 	}
 }
+
+func checkedVer(name string, tc source.Tech) movieSource {
+	tc.Checked = 1700000000
+	return movieSource{Version: source.Version{ID: 1, Name: name, Container: "mkv"}, Tech: tc, HasTech: true}
+}
+
+func hasVerdict(v sourceView, want string) bool {
+	for _, x := range v.Verdict {
+		if x == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestDescribeCheckedIgnoresName(t *testing.T) {
+	v := describe(checkedVer("FILM 4K HDR", source.Tech{VideoCodec: "h264", Width: 1920, Height: 1080}), nil)
+	if v.Resolution != "1080p" || v.HDR != "" {
+		t.Errorf("name must not count once checked: %q %q", v.Resolution, v.HDR)
+	}
+	if !hasVerdict(v, "no-hdr") {
+		t.Errorf("no-hdr verdict expected: %v", v.Verdict)
+	}
+}
+
+func TestDescribeFake4K(t *testing.T) {
+	v := describe(checkedVer("FILM", source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, MeasuredBitrate: 5000}), nil)
+	if v.Resolution != "4K" || v.res != 30 {
+		t.Errorf("fake 4K keeps its label but ranks as 1080p: %q %d", v.Resolution, v.res)
+	}
+	if !hasVerdict(v, "fake-4k") || !hasVerdict(v, "low-bitrate") || v.MeasuredBitrate != 5000 {
+		t.Errorf("verdict: %v, measured %d", v.Verdict, v.MeasuredBitrate)
+	}
+}
+
+func TestDescribeRealVerdicts(t *testing.T) {
+	v := describe(checkedVer("FILM", source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, HDR: "HDR10", MeasuredBitrate: 20000}), nil)
+	if !hasVerdict(v, "4k-ok") || !hasVerdict(v, "hdr-ok") || v.res != 40 {
+		t.Errorf("verdict: %v res %d", v.Verdict, v.res)
+	}
+}
+
+func TestBetterRealOverFake4K(t *testing.T) {
+	fake := describe(checkedVer("A", source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, MeasuredBitrate: 5000}), nil)
+	real := describe(checkedVer("B", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, MeasuredBitrate: 9000}), nil)
+	if !better(real, fake) || better(fake, real) {
+		t.Error("a real 1080p must beat a fake 4K")
+	}
+}
+
+func TestBetterMeasuredBitrate(t *testing.T) {
+	a := describe(checkedVer("A", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 10000, MeasuredBitrate: 4000}), nil)
+	b := describe(checkedVer("B", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 5000, MeasuredBitrate: 8000}), nil)
+	if !better(b, a) || better(a, b) {
+		t.Error("the measured bitrate must win over the declared one")
+	}
+}
+
+func TestBetterTransitiveMixedChecks(t *testing.T) {
+	a := checkedVer("A", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 10000, MeasuredBitrate: 4000})
+	a.ID = 1
+	b := checkedVer("B", source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 5000, MeasuredBitrate: 8000})
+	b.ID = 2
+	c := movieSource{Version: source.Version{ID: 3, Name: "C", Container: "mkv"}, Tech: source.Tech{VideoCodec: "hevc", Width: 1920, Height: 1080, Bitrate: 7000}, HasTech: true}
+	for _, in := range [][]movieSource{{a, b, c}, {c, b, a}, {b, a, c}, {a, c, b}} {
+		got := sourceViews(in, nil, deviceCaps{}, 0)
+		if len(got) != 3 || got[0].ID != 2 || got[1].ID != 3 || got[2].ID != 1 {
+			t.Errorf("order must be B, C, A: %+v", got)
+		}
+	}
+}
+
+func TestSameFilePrefersChecked(t *testing.T) {
+	tc := source.Tech{VideoCodec: "hevc", Width: 3840, Height: 2160, MeasuredBitrate: 5000, Bitrate: 5000}
+	chk := checkedVer("A", tc)
+	chk.ID = 1
+	unTc := tc
+	unTc.MeasuredBitrate = 0
+	un := movieSource{Version: source.Version{ID: 2, Name: "A", Container: "mkv"}, Tech: unTc, HasTech: true}
+	for _, in := range [][]movieSource{{chk, un}, {un, chk}} {
+		got := sourceViews(in, nil, deviceCaps{}, 0)
+		if len(got) != 1 || got[0].ID != 1 || !hasVerdict(got[0], "fake-4k") {
+			t.Errorf("the checked copy must be kept: %+v", got)
+		}
+	}
+}
+
+func TestDescribeUncheckedUnchanged(t *testing.T) {
+	v := describe(movieSource{Version: source.Version{ID: 1, Name: "FILM 4K HDR", Container: "mkv"}}, nil)
+	if v.Resolution != "4K" || v.HDR != "HDR" || len(v.Verdict) != 0 {
+		t.Errorf("unchecked keeps the name words: %q %q %v", v.Resolution, v.HDR, v.Verdict)
+	}
+}

@@ -53,12 +53,18 @@ func (s *Server) cachedEpisodeTech(ctx context.Context, t *store.Title, key int6
 	if raw == "" || json.Unmarshal([]byte(raw), &eps) != nil {
 		return source.Tech{}, false
 	}
+	// The most recently checked episode describes the publication (its sheet comes from the file); otherwise the
+	// first one that has a sheet.
+	var best *source.Tech
 	for _, e := range eps {
-		if e.Tech != nil {
-			return *e.Tech, true
+		if e.Tech != nil && (best == nil || (e.Tech.Checked > best.Checked)) {
+			best = e.Tech
 		}
 	}
-	return source.Tech{}, false
+	if best == nil {
+		return source.Tech{}, false
+	}
+	return *best, true
 }
 
 // versionEpisodes returns the episodes of another publication of the series (chosen version): from the cache if it
@@ -80,6 +86,7 @@ func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Sour
 		}
 		return nil, err
 	}
+	s.applyEpisodeChecks(ctx, eps)
 	if b, err := json.Marshal(eps); err == nil && len(eps) > 0 {
 		_ = s.st.SetStreamEpisodes(ctx, key, string(b), time.Now())
 	}
@@ -138,6 +145,7 @@ func (s *Server) fetchEpisodes(ctx context.Context, t *store.Title, src source.S
 		return nil, err
 	}
 	if len(eps) > 0 {
+		s.applyEpisodeChecks(ctx, eps)
 		s.tmdbEpisodes(ctx, t, eps)
 		s.saveEpisodes(ctx, t, eps, time.Now())
 		s.noteNewEpisodes(ctx, t, cached, eps)
@@ -379,6 +387,15 @@ func (s *Server) episodePlan(r *http.Request, ep *source.Episode) (play.Mode, er
 	return mode, nil
 }
 
+// episodeLaunchCheck probes an episode a native player (?direct=1) is about to stream when nobody checked it yet,
+// from episodeStream's prepare step (before the playback's lease); the result is saved for the next listing.
+func (s *Server) episodeLaunchCheck(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) {
+	if r.URL.Query().Get("direct") != "1" {
+		return
+	}
+	s.launchCheck(r.Context(), currentUser(r), fmt.Sprintf("series:%d", t.ID), t, src, episodeTarget(ep), ep.Tech != nil && ep.Tech.Checked != 0)
+}
+
 // episodePlay: GET /api/titles/{id}/episodes/{eid}/play
 func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	t, src, ep, next, ok := s.episodeOf(w, r)
@@ -448,6 +465,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	s.failover(w, r, t, src, fmt.Sprintf("series:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
 		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: s.useVersion(r, t, src, &ep)})
+		s.episodeLaunchCheck(r, t, src, &ep) // before the playback takes its lease
 		return episodeTarget(&ep), func() error { return s.serveEpisode(w, r, t, src, &ep) }, nil
 	})
 }
