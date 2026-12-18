@@ -157,6 +157,13 @@ type Tech struct {
 	Channels int          `json:"channels,omitempty"`
 	Bitrate  int          `json:"bitrate,omitempty"`
 	Duration int          `json:"duration,omitempty"`
+	// Checked: unix time of the header probe. Once set, the sheet comes from the file itself and is trusted
+	// over the title and category.
+	Checked int64 `json:"checked,omitempty"`
+	// MeasuredBitrate: kb/s computed from the probed file size and duration. 0 when the provider gives no size.
+	MeasuredBitrate int `json:"measuredBitrate,omitempty"`
+	// ClaimedHDR: HDR announced by the provider when the file contradicts it.
+	ClaimedHDR string `json:"claimedHdr,omitempty"`
 }
 
 // AudioTrack is an audio track of the technical details.
