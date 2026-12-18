@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -85,30 +86,49 @@ func TestCheckAtLaunchSkipsChecked(t *testing.T) {
 	}
 }
 
-// The provider connection is the lease's: while it is held (a playback, learning, another check) nothing is probed.
+// The provider connection is the lease's: while it is held (a playback, learning, another check) or was just given
+// back by a playback, nothing is probed; once free, the probe runs, releases its lease and counts as a served connection.
 func TestCheckAtLaunchSkipsWhenBusy(t *testing.T) {
 	var calls atomic.Int32
-	st := movieStore(t)
-	s := &Server{st: st, probeQuality: func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
+	s := &Server{st: movieStore(t), probeQuality: func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
 		calls.Add(1)
 		return play.FileInfo{VideoCodec: "h264"}, 0, nil
 	}}
 	title := &store.Title{ID: 1, SourceID: 5, Name: "M"}
-	key := "0:check:5"
-	if !s.streams.acquire(key, 1, holder{sid: 1, user: "Kinoria", what: "x"}) {
-		t.Fatal("lease")
+	run := func() int32 {
+		before := calls.Load()
+		s.launchCheck(context.Background(), nil, "movie:1", title, nil, movieRef, false)
+		return calls.Load() - before
 	}
-	s.launchCheck(context.Background(), "", title, nil, movieRef, false)
-	if calls.Load() != 0 {
-		t.Fatal("probed while busy")
+	// Another check of the same version.
+	s.streams.acquire("0:check:5", 1, holder{sid: 1, user: "Kinoria", what: "x"})
+	if run() != 0 {
+		t.Fatal("probed during another check")
 	}
-	s.streams.release(key, 0)
-	s.launchCheck(context.Background(), "", title, nil, movieRef, false)
-	if calls.Load() != 1 {
-		t.Fatalf("free connection: %d calls", calls.Load())
+	s.streams.release("0:check:5", 0)
+	delete(s.streams.recent, "0:check:5")
+	// A playback of the same source (one connection).
+	s.streams.acquire("7:1:movie:9", 1, holder{sid: 1, user: "bob", what: "y"})
+	if run() != 0 {
+		t.Fatal("probed during a playback")
 	}
-	if s.streams.active() != 0 {
-		t.Fatal("lease not released")
+	// The same playback just closed: its connection is still in its grace period.
+	s.streams.release("7:1:movie:9", 7)
+	if run() != 0 {
+		t.Fatal("probed within the grace period of a playback")
+	}
+	// A playback of another source does not matter.
+	delete(s.streams.recent, "7:1:movie:9")
+	s.streams.acquire("7:2:movie:9", 1, holder{sid: 2, user: "bob", what: "y"})
+	if run() != 1 {
+		t.Fatal("not probed with a free connection")
+	}
+	if s.streams.active() != 1 {
+		t.Fatal("check lease not released")
+	}
+	// The probe used the connection: the provider's lagging counter is discounted for the playback that follows.
+	if n := s.streams.recentlyClosed(1); n != 1 {
+		t.Fatalf("recentlyClosed = %d, want 1", n)
 	}
 }
 
@@ -156,5 +176,74 @@ func TestWebPlayDoesNotCheck(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("native play: %d probes", calls.Load())
+	}
+}
+
+// nativeServer: a synced fake provider with a counting prober; calls records the probes and whether a playback lease
+// (movie:/series: key) was already held when the prober ran.
+func nativeServer(t *testing.T) (c *client, titles func(name string) int64, calls *atomic.Int32, early *atomic.Int32) {
+	t.Helper()
+	ctx := context.Background()
+	prov := fakeXtream(t)
+	t.Cleanup(prov.Close)
+	st := checkStore(t)
+	a, err := app.New(ctx, st, app.Settings{XtreamURL: prov.URL, XtreamUser: "u", XtreamPassword: "p", SyncInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Syncer.Run(ctx) {
+		t.Fatalf("sync: %+v", a.Syncer.Status())
+	}
+	h, s := build(st, a, fstest.MapFS{"index.html": {Data: []byte("x")}})
+	calls, early = new(atomic.Int32), new(atomic.Int32)
+	s.probeQuality = func(context.Context, source.Source, source.Ref) (play.FileInfo, int64, error) {
+		calls.Add(1)
+		s.streams.mu.Lock()
+		for k := range s.streams.who {
+			if strings.Contains(k, ":movie:") || strings.Contains(k, ":series:") {
+				early.Add(1)
+			}
+		}
+		s.streams.mu.Unlock()
+		return play.FileInfo{}, 0, errors.New("not saved")
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c = newClient(t, srv)
+	if code, body := c.do("POST", "/api/setup", `{"username":"admin","password":"motdepasse1"}`); code != 201 {
+		t.Fatalf("setup: %d %s", code, body)
+	}
+	return c, func(name string) int64 { return titleID(t, st, name) }, calls, early
+}
+
+// A native movie playback probes before taking its playback lease, once: a seek (second request) does not probe again.
+func TestNativeMovieStreamChecks(t *testing.T) {
+	c, id, calls, early := nativeServer(t)
+	path := fmt.Sprintf("/api/titles/%d/stream?direct=1", id("Film Test"))
+	if code, body := c.do("GET", path, ""); code != 200 || body != "MOVIE101" {
+		t.Fatalf("stream: %d %q", code, body)
+	}
+	if calls.Load() != 1 || early.Load() != 0 {
+		t.Fatalf("probes %d, with the playback lease held %d", calls.Load(), early.Load())
+	}
+	if code, body := c.do("GET", path, ""); code != 200 || body != "MOVIE101" {
+		t.Fatalf("seek: %d %q", code, body)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("seek probed again: %d", calls.Load())
+	}
+}
+
+func TestNativeEpisodeStreamChecks(t *testing.T) {
+	c, id, calls, early := nativeServer(t)
+	path := fmt.Sprintf("/api/titles/%d/episodes/9001/stream?direct=1", id("Série Test"))
+	if code, body := c.do("GET", path, ""); code != 200 || body != "EPISODE1" {
+		t.Fatalf("stream: %d %q", code, body)
+	}
+	if calls.Load() != 1 || early.Load() != 0 {
+		t.Fatalf("probes %d, with the playback lease held %d", calls.Load(), early.Load())
+	}
+	if code, _ := c.do("GET", path, ""); code != 200 || calls.Load() != 1 {
+		t.Fatalf("seek: %d probes", calls.Load())
 	}
 }

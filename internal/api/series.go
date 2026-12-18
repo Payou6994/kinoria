@@ -387,13 +387,13 @@ func (s *Server) episodePlan(r *http.Request, ep *source.Episode) (play.Mode, er
 	return mode, nil
 }
 
-// episodeLaunchCheck probes an episode a native player (?direct=1) is about to play when nobody checked it yet; the
-// episode's sheet is then read again so that this playback already shows what the file says.
+// episodeLaunchCheck probes an episode a native player (?direct=1) is about to stream when nobody checked it yet,
+// from episodeStream's prepare step (before the playback's lease); the result is saved for the next listing.
 func (s *Server) episodeLaunchCheck(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) {
 	if r.URL.Query().Get("direct") != "1" {
 		return
 	}
-	s.launchCheck(r.Context(), viewerName(currentUser(r)), t, src, episodeTarget(ep), ep.Tech != nil && ep.Tech.Checked != 0)
+	s.launchCheck(r.Context(), currentUser(r), fmt.Sprintf("series:%d", t.ID), t, src, episodeTarget(ep), ep.Tech != nil && ep.Tech.Checked != 0)
 }
 
 // episodePlay: GET /api/titles/{id}/episodes/{eid}/play
@@ -408,7 +408,6 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 		n := episodeView(t, *next)
 		nextView = &n
 	}
-	s.episodeLaunchCheck(r, t, src, ep)
 	mode, err := s.episodePlan(r, ep)
 	if err != nil {
 		playError(w, err)
@@ -466,6 +465,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	s.failover(w, r, t, src, fmt.Sprintf("series:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
 		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: s.useVersion(r, t, src, &ep)})
+		s.episodeLaunchCheck(r, t, src, &ep) // before the playback takes its lease
 		return episodeTarget(&ep), func() error { return s.serveEpisode(w, r, t, src, &ep) }, nil
 	})
 }
@@ -473,7 +473,6 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 // serveEpisode plays an episode: original file (native player, MP4), otherwise conversion.
 func (s *Server) serveEpisode(w http.ResponseWriter, r *http.Request, t *store.Title, src source.Source, ep *source.Episode) error {
 	// direct=1: native player (Kinoria TV), original file without conversion.
-	s.episodeLaunchCheck(r, t, src, ep)
 	mode, err := s.episodePlan(r, ep)
 	if err != nil {
 		return err

@@ -54,20 +54,31 @@ func (s *Server) checkAtLaunch(ctx context.Context, src source.Source, t source.
 		s.fileChecked(t, res.f, res.size)
 	case <-ctx.Done():
 		slog.Debug("launch check timed out", "ref", t.ID)
+		// The caller releases its lease next: ffprobe, cancelled with ctx, must be gone before the playback opens
+		// its own connection (bounded: a probe that ignores its context is not waited for).
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+		}
 	}
 }
 
-// launchCheck is checkAtLaunch for a native playback of title t, which only ever uses the provider's connection when
-// it is free: the subscription allows one, and the player is about to open it. Learning gives way first, the
-// subscription's active connections and Kinoria's limit are checked as for a playback, and a short lease is held while
-// probing so that nothing else takes the connection; it is released before returning. A busy connection skips the
-// probe: it is made by the background loop later.
-func (s *Server) launchCheck(ctx context.Context, user string, t *store.Title, src source.Source, ref source.Ref, checked bool) {
+// launchCheck is checkAtLaunch for the first request of a native playback (what: "movie:<id>", "series:<id>", as in
+// failover), made before the playback takes its own lease. It only ever uses the provider's connection when it is
+// free: the subscription allows one, and the player is about to open it. It skips when the playback is already
+// running or just closed (a seek reopens its request within leaseGrace), when any lease of the source is held or
+// was just given back, and when the subscription's active connections or Kinoria's limit are reached. Learning gives
+// way first. A short lease is held while probing so that nothing else takes the connection, and released before
+// returning; the connection it used counts as served (the provider's counter lags). A skipped probe is made later by
+// the background loop.
+func (s *Server) launchCheck(ctx context.Context, u *store.User, what string, t *store.Title, src source.Source, ref source.Ref, checked bool) {
 	if checked || t == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, launchCheckTimeout)
 	defer cancel()
+	// yield can wait up to 5 s for learning to give its connection back: the 3 s budget must not wait for it, so it
+	// runs on the side (a late return is harmless, it only reads the learning state).
 	yielded := make(chan struct{})
 	go func() { s.learning.yield(); close(yielded) }()
 	select {
@@ -75,10 +86,13 @@ func (s *Server) launchCheck(ctx context.Context, user string, t *store.Title, s
 	case <-ctx.Done():
 		return
 	}
-	sid, _ := store.DecodeKey(t.SourceID)
-	key := fmt.Sprintf("0:check:%s", ref.ID)
-	if s.streams.running(key) {
-		slog.Debug("launch check skipped, connection busy", "title", t.ID)
+	sid := refSource(ref)
+	uid := int64(0)
+	if u != nil {
+		uid = u.ID
+	}
+	if s.streams.holds(fmt.Sprintf("%d:%d:%s", uid, sid, what)) || s.streams.sourceBusy(sid) {
+		slog.Debug("launch check skipped, playback or connection busy", "title", t.ID)
 		return
 	}
 	max := 0
@@ -90,14 +104,12 @@ func (s *Server) launchCheck(ctx context.Context, user string, t *store.Title, s
 		}
 		max = s.app.StreamLimitFor(ctx, sid)
 	}
-	if user == "" {
-		user = "Kinoria"
-	}
-	if !s.streams.acquire(key, max, holder{sid: sid, user: user, what: fmt.Sprintf("la vérification de la qualité de « %s »", t.Name)}) {
+	key := fmt.Sprintf("0:check:%s", ref.ID)
+	if !s.streams.acquire(key, max, holder{sid: sid, user: viewerName(u), what: fmt.Sprintf("la vérification de la qualité de « %s »", t.Name)}) {
 		slog.Debug("launch check skipped, no free connection", "title", t.ID)
 		return
 	}
-	defer s.streams.release(key, 0)
+	defer s.streams.releaseServed(key)
 	s.checkAtLaunch(ctx, src, ref, checked)
 }
 
@@ -109,9 +121,32 @@ func viewerName(u *store.User) string {
 	return u.Username
 }
 
-// running tells whether a playback of that key is open right now (unlike holds, not for leaseGrace after it closed).
-func (l *streamLeases) running(key string) bool {
+// sourceBusy tells whether a playback of source sid is open, or was closed less than leaseGrace ago (its connection
+// is then still the provider's).
+func (l *streamLeases) sourceBusy(sid int64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.m[key] > 0
+	for _, h := range l.who {
+		if h.sid == sid {
+			return true
+		}
+	}
+	for k, at := range l.recent {
+		if l.sids[k] == sid && time.Since(at) < leaseGrace {
+			return true
+		}
+	}
+	return false
+}
+
+// releaseServed ends a lease that opened the provider's connection, however briefly: the provider's counter lags
+// behind (accountLag), so it must be discounted like a playback's even below minServed, or the playback that follows
+// would find the account full.
+func (l *streamLeases) releaseServed(key string) {
+	l.release(key, 0)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.m[key] == 0 {
+		l.closed[key] = time.Now()
+	}
 }
