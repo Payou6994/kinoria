@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -387,5 +388,38 @@ func TestTryLeaseWaitsForLaunchCheck(t *testing.T) {
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Fatalf("refusal took %v", d)
+	}
+}
+
+// A background episode probe reaches the series like a played episode: the cached list, the publication's sheet and
+// the title's qualities (the fixture's file is a fake 4K without HDR: the announced 4K is dropped).
+func TestProbeNextSeriesReachesTitle(t *testing.T) {
+	f := newProbeFixture(t)
+	ctx := context.Background()
+	tc, _ := json.Marshal(source.Tech{Checked: 1})
+	for _, k := range []int64{101, 102} {
+		_ = f.st.SetStreamTech(ctx, "movie", k, string(tc))
+	}
+	id := titleID(t, f.st, "Série Test")
+	if title, _ := f.st.Get(ctx, id); !slices.Contains(title.Quality, "4k") {
+		t.Fatalf("before the probes: %v", title.Quality)
+	}
+	for f.s.probeNext(ctx) {
+	}
+	if got := f.probed(); !slices.Contains(got, "episode:9101") {
+		t.Fatalf("asked %v", got)
+	}
+	_, raw, ok, err := f.st.StreamTech(ctx, "series", 501)
+	var sheet source.Tech
+	if err != nil || !ok || json.Unmarshal([]byte(raw), &sheet) != nil || sheet.Checked == 0 || sheet.MeasuredBitrate == 0 {
+		t.Fatalf("publication sheet: %q %v %v", raw, ok, err)
+	}
+	raw, _, err = f.st.StreamEpisodes(ctx, 501)
+	var eps []source.Episode
+	if err != nil || json.Unmarshal([]byte(raw), &eps) != nil || len(eps) != 1 || eps[0].Tech == nil || eps[0].Tech.Checked == 0 {
+		t.Fatalf("cached list: %q %v", raw, err)
+	}
+	if title, _ := f.st.Get(ctx, id); slices.Contains(title.Quality, "4k") || slices.Contains(title.Quality, "hdr") {
+		t.Fatalf("qualities not refreshed: %v", title.Quality)
 	}
 }

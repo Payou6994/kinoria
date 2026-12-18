@@ -57,7 +57,7 @@ func (s *Server) probeStep(ctx context.Context) probeResult {
 		if err != nil || t == nil {
 			continue
 		}
-		var targets []source.Ref
+		var targets []probeTarget
 		if t.Kind == "movie" {
 			targets = s.movieProbes(ctx, t)
 		} else {
@@ -71,9 +71,17 @@ func (s *Server) probeStep(ctx context.Context) probeResult {
 	return probeNone
 }
 
-// probeVersion probes one version on the provider connection, if it is free, and records what the file says. It
-// answers probeDone when the probe was made, probeStopped when it could not be or was cut short.
-func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.Title, ref source.Ref) probeResult {
+// probeTarget is a version to probe: a movie stream, or an episode with the cached list it comes from.
+type probeTarget struct {
+	ref  source.Ref
+	list *episodeList // episodes: the series' publication whose cached list holds it
+}
+
+// probeVersion probes one version on the provider connection, if it is free, and records what the file says (an
+// episode exactly as when it is played: its list, its publication's sheet, the title's qualities). It answers
+// probeDone when the probe was made, probeStopped when it could not be or was cut short.
+func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.Title, target probeTarget) probeResult {
+	ref := target.ref
 	key := ref.Kind + ":" + ref.ID
 	failed := false
 	// One lease key per source, not per version: every lease given back as served leaves an entry that the provider's
@@ -94,7 +102,11 @@ func (s *Server) probeVersion(ctx context.Context, src source.Source, t *store.T
 				failed = true
 				return nil
 			}
-			s.fileChecked(ref, f, size)
+			if target.list != nil {
+				s.episodeCheckedIn(ref, f, size, *target.list, true)
+			} else {
+				s.fileChecked(ref, f, size)
+			}
 			return nil
 		})
 	if err != nil {
@@ -137,19 +149,19 @@ func (s *Server) recentlyTried(ref source.Ref) bool {
 }
 
 // movieProbes returns the versions of a movie that nobody checked and that were not tried lately, in stream order.
-func (s *Server) movieProbes(ctx context.Context, t *store.Title) []source.Ref {
+func (s *Server) movieProbes(ctx context.Context, t *store.Title) []probeTarget {
 	streams, err := s.st.Streams(ctx, t.ID)
 	if err != nil {
 		return nil
 	}
-	var out []source.Ref
+	var out []probeTarget
 	for _, st := range streams {
 		if st.Kind != "movie" || techChecked(st.Tech) {
 			continue
 		}
 		ref := source.Ref{Kind: "movie", ID: strconv.FormatInt(st.Key, 10), Container: st.Container}
 		if !s.recentlyTried(ref) {
-			out = append(out, ref)
+			out = append(out, probeTarget{ref: ref})
 		}
 	}
 	return out
@@ -157,7 +169,7 @@ func (s *Server) movieProbes(ctx context.Context, t *store.Title) []source.Ref {
 
 // seriesProbes returns the episodes to probe for a series, publication by publication (the main one first): the
 // episode a profile is at (at: its id in the main publication), then one per season that has no checked episode yet.
-func (s *Server) seriesProbes(ctx context.Context, t *store.Title, src source.Source, at int64) []source.Ref {
+func (s *Server) seriesProbes(ctx context.Context, t *store.Title, src source.Source, at int64) []probeTarget {
 	streams, err := s.st.Streams(ctx, t.ID)
 	if err != nil {
 		return nil
@@ -190,14 +202,18 @@ func (s *Server) seriesProbes(ctx context.Context, t *store.Title, src source.So
 			}
 		}
 	}
-	var out []source.Ref
+	var out []probeTarget
 	for _, st := range streams {
 		if st.Kind != "series" {
 			continue
 		}
+		list := &episodeList{titleID: t.ID, key: st.Key} // as episodeStream: key 0 is the main publication's list
+		if st.Key == t.SourceID {
+			list.key = 0
+		}
 		for _, e := range episodesToProbe(load(st.Key), curSeason, curNumber) {
 			if ref := episodeRef(&e); !s.recentlyTried(ref) {
-				out = append(out, ref)
+				out = append(out, probeTarget{ref: ref, list: list})
 			}
 		}
 	}

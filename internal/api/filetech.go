@@ -132,14 +132,23 @@ type episodeList struct {
 // written in that list when the episode was played from one. It then also describes the series' publication, for the
 // Quality filter.
 func (s *Server) episodeChecked(t source.Ref, f play.FileInfo, size int64) {
+	var at episodeList
+	v, ok := s.episodeLists.Load(t.ID) // kept: the episode's audio needs it too (intro.go)
+	if ok {
+		at = v.(episodeList)
+	}
+	s.episodeCheckedIn(t, f, size, at, ok)
+}
+
+// episodeCheckedIn is episodeChecked for an episode of the cached list at (inList false: no list known, only the
+// episode checks are written). The background probe names the list itself: its episodes were never played.
+func (s *Server) episodeCheckedIn(t source.Ref, f play.FileInfo, size int64, at episodeList, inList bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var at episodeList
 	var eps []source.Episode
 	var when time.Time
 	idx := -1
-	if v, ok := s.episodeLists.Load(t.ID); ok { // kept: the episode's audio needs it too (intro.go)
-		at = v.(episodeList)
+	if inList {
 		var raw string
 		if at.key == 0 {
 			raw, when, _ = s.st.Episodes(ctx, at.titleID)
