@@ -1,13 +1,13 @@
 # Multi-architecture image (linux/amd64, linux/arm64): the front end and the Go binary are built on the build machine
 # ($BUILDPLATFORM, no emulation); Go cross-compiles directly for the target architecture.
-FROM --platform=$BUILDPLATFORM node:26.15.0-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
