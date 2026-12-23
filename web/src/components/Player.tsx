@@ -8,6 +8,8 @@ import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
 import { resumeAt } from "../progress";
+import { retryPosition } from "../retry";
+import { playerParam } from "../playerid";
 import { navigate } from "../router";
 import {
   isTextSubtitle,
@@ -145,7 +147,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   );
   const [startFix, setStartFix] = useState(0);
   useEffect(() => setStartFix(0), [seekToken]);
-  const query = [hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", seekToken ? `seek=${seekToken}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
+  const query = [playerParam, hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", seekToken ? `seek=${seekToken}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
     .filter(Boolean)
     .join("&");
   // TV application: playback is handed to the native player (original file), the page plays nothing itself.
@@ -159,10 +161,12 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   }, [hls.error]);
 
   const nativeStarted = useRef(false);
+  // Where the app's player stopped on an error: « Réessayer » starts there (the page itself has played nothing).
+  const nativeFrom = useRef<number>(undefined);
   useEffect(() => {
     if (!native || !info || resume === undefined || nativeStarted.current) return;
     nativeStarted.current = true;
-    const q = [source ? `source=${source}` : "", best ? nativeBest() : "", "direct=1"].filter(Boolean).join("&");
+    const q = [source ? `source=${source}` : "", best ? nativeBest() : "", "direct=1", playerParam].filter(Boolean).join("&");
     // iOS application: its player (VLC) doesn't send the session cookie, it gets a playback token.
     const token = iosApp
       ? fetch(`/api/play-token?path=${encodeURIComponent(`${base}/stream`)}`)
@@ -179,7 +183,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         title: info.title.name,
         subtitle: pattern ? t("Mire de test") : info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
         quality: [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter(Boolean).join(" · "),
-        startMs: Math.round(resume * 1000),
+        startMs: Math.round((nativeFrom.current ?? resume) * 1000),
         durationMs: Math.round((info.duration || 0) * 1000),
         progressUrl: pid && !pattern ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",
         episode: episode ?? 0,
@@ -210,8 +214,10 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     // Where the viewer left; « next » is reported by apps that report their own actions (creditsEvents).
     if (!r.error && !r.ended && r.position !== undefined && !(r.next && nativeHas("creditsEvents")))
       report.current(r.next ? "skip-credits" : "leave", r.position);
-    if (r.error) setError(r.error);
-    else if ((r.ended || r.next) && next) playNext();
+    if (r.error) {
+      nativeFrom.current = retryPosition(nativeFrom.current ?? resume ?? 0, r.position);
+      setError(r.error);
+    } else if ((r.ended || r.next) && next) playNext();
     else onExit();
   };
   useEffect(() => {
