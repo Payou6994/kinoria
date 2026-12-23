@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"runtime/debug"
 	"slices"
@@ -40,6 +41,7 @@ const (
 	learnBatch   = 60               // series looked at per pass
 	learnIdle    = 10 * time.Minute // wait when there is nothing to learn or the connection is busy
 	learnRecheck = 6 * time.Hour    // a series with nothing left to learn is looked at again after this
+	learnRetry   = 24 * time.Hour   // an episode the provider refused, or cut, is tried again after this
 )
 
 // learning: the learning in progress, if any, so that a playback can stop it; and the day's data budget.
@@ -53,6 +55,8 @@ type learning struct {
 	day     string
 	used    int64
 	checked map[int64]time.Time // series with nothing left to learn, and when
+	// failed: episodes (UUID) that could not be read, and when: nothing is known of them, they are left out for a while.
+	failed map[string]time.Time
 	// probeTried: versions whose header probe was tried, and when (a failed one is tried again after probeRetry; one that
 	// succeeded is not repeated even if its sheet could not be kept).
 	probeTried map[string]time.Time
@@ -152,8 +156,35 @@ func (l *learning) enqueue(id int64) {
 	l.mu.Lock()
 	l.queue = append([]int64{id}, slices.DeleteFunc(l.queue, func(v int64) bool { return v == id })...)
 	delete(l.checked, id)
+	clear(l.failed)
 	l.mu.Unlock()
 	l.nudge()
+}
+
+// fail leaves an episode that could not be read out of the learning for learnRetry.
+func (l *learning) fail(uuid string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.failed == nil {
+		l.failed = map[string]time.Time{}
+	}
+	l.failed[uuid] = time.Now()
+}
+
+// readable returns eps without the episodes that recently failed; without: the seasons these belong to.
+func (l *learning) readable(eps []source.Episode) (out []source.Episode, without map[int]bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	maps.DeleteFunc(l.failed, func(_ string, at time.Time) bool { return time.Since(at) >= learnRetry })
+	without = map[int]bool{}
+	for _, e := range eps {
+		if _, failed := l.failed[e.UUID]; failed {
+			without[e.Season] = true
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, without
 }
 
 // forget removes a series from what the loop remembers.
@@ -321,7 +352,14 @@ func (s *Server) learnNext(ctx context.Context) bool {
 		if err != nil {
 			continue
 		}
+		eps, without := s.learning.readable(eps)
 		season := seasonToLearn(eps, c.Episode, learned)
+		if len(season) == 1 && without[season[0].Season] {
+			// Alone only because the others could not be read: it is not given up on (learnStep), unless the season is known.
+			if ref, err := s.st.CreditsSeason(ctx, t.ID, season[0].Season); err != nil || ref == nil {
+				season = nil
+			}
+		}
 		if season == nil {
 			s.learning.mu.Lock()
 			s.learning.queue = slices.DeleteFunc(s.learning.queue, func(v int64) bool { return v == t.ID })
@@ -382,7 +420,8 @@ func seasonToLearn(eps []source.Episode, at int64, learned map[string]bool) []so
 }
 
 // learnStep learns the season's first two episodes when the season was never learned, otherwise its next episode not
-// learned yet. done: something was learned; busy: the provider connection was not free.
+// learned yet. done: something was learned; busy: the provider connection was not free, or a file could not be read
+// (nothing is recorded then: the loop waits, and the episode is left out for a while).
 func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Title, season []source.Episode,
 	learned map[string]bool) (done, busy bool) {
 	n := season[0].Season
@@ -397,8 +436,8 @@ func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Titl
 	err = s.withLearnLease(ctx, src, t, func(j *learnJob) error {
 		if ref == nil {
 			learnt, m := j.learnSeason(t.ID, &season[0], &season[1])
-			if j.ctx.Err() != nil {
-				return j.ctx.Err()
+			if err := j.err(); err != nil {
+				return err
 			}
 			if err := s.st.SaveCreditsSeason(ctx, learnt); err != nil {
 				return err
@@ -416,22 +455,36 @@ func (s *Server) learnStep(ctx context.Context, src source.Source, t *store.Titl
 				continue
 			}
 			m := j.learnEpisode(*ref, e)
-			if j.ctx.Err() != nil {
-				return j.ctx.Err()
+			if err := j.err(); err != nil {
+				return err
 			}
 			s.saveLearned(ctx, t, e, m)
 			return nil
 		}
 		return nil
 	})
+	var unread *unreadError
 	switch {
 	case errors.Is(err, errLearnBusy):
+		return false, true
+	case errors.As(err, &unread):
+		slog.Warn("credits: episode not read, tried again later", "series", t.Name, "episode", unread.uuid, "err", unread.err)
+		s.learning.fail(unread.uuid)
 		return false, true
 	case err != nil:
 		return false, false
 	}
 	return true, false
 }
+
+// unreadError: an episode the provider refused, or cut short, during a learning step.
+type unreadError struct {
+	uuid string
+	err  error
+}
+
+func (e *unreadError) Error() string { return "episode " + e.uuid + ": " + e.err.Error() }
+func (e *unreadError) Unwrap() error { return e.err }
 
 // saveLearned records an episode's learned markers, and that it was learned (found or not).
 // The gap found between what was learned and how the season is watched (ticket #273) is applied.
@@ -473,7 +526,11 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 	if !s.streams.acquire(key, s.app.StreamLimitFor(ctx, sid), holder{sid: sid, user: "Kinoria", what: what}) {
 		return errLearnBusy
 	}
-	j := &learnJob{play: s.play, blacks: map[string][]play.Span{}}
+	var ear listener = s.play
+	if s.ear != nil {
+		ear = s.ear
+	}
+	j := &learnJob{play: ear, blacks: map[string][]play.Span{}, dur: map[string]float64{}}
 	jctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	s.learning.mu.Lock()
@@ -508,15 +565,43 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 	return err
 }
 
+// listener reads parts of an episode at the provider (play.Player).
+type listener interface {
+	ListenPart(ctx context.Context, src source.Source, t source.Ref, start, seconds float64, pictures bool) (play.Fingerprints, []play.Span, error)
+	ProbeFile(ctx context.Context, src source.Source, t source.Ref) (string, error)
+}
+
 // learnJob is one learning step on the provider connection.
 type learnJob struct {
 	ctx    context.Context
-	play   *play.Player
+	play   listener
 	src    source.Source
 	bytes  atomic.Int64
 	blacks map[string][]play.Span // per episode: stretches of black picture seen in its end
 	served bool                   // the job reached the provider: its connection counts as served when released
+	dur    map[string]float64     // per episode: duration, once known (chapters)
+	unread *unreadError           // first file that could not be read: what the step found is worth nothing
 }
+
+// err tells why what the step found must not be recorded: it was stopped, or a file could not be read.
+func (j *learnJob) err() error {
+	if err := j.ctx.Err(); err != nil {
+		return err
+	}
+	if j.unread != nil {
+		return j.unread
+	}
+	return nil
+}
+
+func (j *learnJob) fail(e *source.Episode, err error) {
+	if j.unread == nil && j.ctx.Err() == nil {
+		j.unread = &unreadError{uuid: e.UUID, err: err}
+	}
+}
+
+// errCutShort: the provider ended a part of a file before its end.
+var errCutShort = errors.New("cut short by the provider")
 
 func episodeRef(e *source.Episode) source.Ref {
 	return source.Ref{Kind: "episode", ID: e.UUID, Container: e.Container}
@@ -526,15 +611,22 @@ func episodeRef(e *source.Episode) source.Ref {
 // second more than it keeps, so that the fingerprints of two pieces join exactly.
 func (j *learnJob) piece(e *source.Episode, from, secs float64, end bool) play.Fingerprints {
 	var fp play.Fingerprints
-	if j.ctx.Err() != nil {
+	if j.err() != nil {
 		return fp
 	}
 	fp, blacks, err := j.play.ListenPart(j.ctx, j.src, episodeRef(e), from, secs+1, end)
 	if err != nil {
+		j.fail(e, err)
+		return play.Fingerprints{}
+	}
+	n := int(secs / play.FingerprintHop)
+	// A part that ends early would shift everything joined after it. The one that reaches the end of the episode may:
+	// the announced duration is rarely exact.
+	if d := j.dur[e.UUID]; d > 0 && from+secs < d-10 && float64(n-len(fp[0]))*play.FingerprintHop > 1 {
+		j.fail(e, errCutShort)
 		return play.Fingerprints{}
 	}
 	j.blacks[e.UUID] = append(j.blacks[e.UUID], blacks...)
-	n := int(secs / play.FingerprintHop)
 	for k := range fp {
 		if len(fp[k]) > n {
 			fp[k] = fp[k][:n]
@@ -556,12 +648,14 @@ func joined(a, b play.Fingerprints) play.Fingerprints {
 func (j *learnJob) chapters(e *source.Episode) ([]play.Chapter, float64) {
 	out, err := j.play.ProbeFile(j.ctx, j.src, episodeRef(e))
 	if err != nil {
+		j.fail(e, err)
 		return nil, float64(e.Duration)
 	}
 	d := float64(e.Duration)
 	if d <= 0 {
 		d = play.ProbeDuration(out)
 	}
+	j.dur[e.UUID] = d
 	return play.ParseProbe(out), d
 }
 
@@ -621,7 +715,7 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 		a = joined(a, j.piece(e0, heard, upto-heard, false))
 		b = joined(b, j.piece(e1, heard, upto-heard, false))
 		heard = upto
-		if j.ctx.Err() != nil {
+		if j.err() != nil {
 			return learnt, m
 		}
 		if mm, ok := play.CommonPhases(a[0], b, introMin); ok && mm.Length <= introMax {
@@ -662,7 +756,7 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 		a = joined(j.piece(e0, from[0], upto-heard, true), a)
 		b = joined(j.piece(e1, from[1], upto-heard, true), b)
 		heard = upto
-		if j.ctx.Err() != nil {
+		if j.err() != nil {
 			return learnt, m
 		}
 		mm, ok := play.CommonPhases(a[0], b, creditsMin)
@@ -699,7 +793,7 @@ func (j *learnJob) learnSeasonByEar(titleID int64, eps [2]*source.Episode, chs [
 func (j *learnJob) endPages(e *source.Episode, dur, heardFrom float64) (float64, bool) {
 	for {
 		start, ok, further := creditsEndPages(j.blacks[e.UUID], dur, heardFrom)
-		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.ctx.Err() != nil {
+		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.err() != nil {
 			return start, ok
 		}
 		j.piece(e, heardFrom-120, 120, true)
@@ -749,7 +843,7 @@ func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) s
 		var tail play.Fingerprints
 		heard := 0.0
 		for _, upto := range tailSteps[:2] {
-			if dur <= upto+60 || j.ctx.Err() != nil {
+			if dur <= upto+60 || j.err() != nil {
 				break
 			}
 			from := dur - upto
@@ -773,7 +867,7 @@ func (j *learnJob) learnEpisode(season store.CreditsSeason, e *source.Episode) s
 func (j *learnJob) refine(e *source.Episode, dur, audioStart, heardFrom float64) float64 {
 	for {
 		start, ok, further := creditsByPicture(j.blacks[e.UUID], audioStart, heardFrom)
-		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.ctx.Err() != nil {
+		if !further || heardFrom-120 < dur-tailSteps[len(tailSteps)-1] || j.err() != nil {
 			if ok {
 				return start
 			}

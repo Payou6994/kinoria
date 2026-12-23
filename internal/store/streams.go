@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -53,6 +54,7 @@ func (s *Store) UpsertGroups(ctx context.Context, groups []Group, seen time.Time
 	// rewritten at every sync, its large columns, episodes, sources and details, with it). Presence is tracked by the
 	// streams.
 	stored := map[string]Title{}
+	byID := map[int64]Title{}
 	if len(groups) > 0 {
 		rows, err := s.db.QueryContext(ctx, `SELECT id, ident, source_id, name, year, description, genres, rating, poster, duration, tmdb_id
 FROM titles WHERE kind = ? AND ident <> ''`, groups[0].Title.Kind)
@@ -66,7 +68,7 @@ FROM titles WHERE kind = ? AND ident <> ''`, groups[0].Title.Kind)
 				rows.Close()
 				return err
 			}
-			stored[t.Ident] = t
+			stored[t.Ident], byID[t.ID] = t, t
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -114,6 +116,11 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 		return err
 	}
 	defer stream.Close()
+	owner, err := tx.PrepareContext(ctx, `SELECT title_id FROM streams WHERE kind = ? AND stream_key = ?`)
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
 	ts := seen.Unix()
 	for _, g := range groups {
 		t := g.Title
@@ -127,8 +134,45 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 		if added == 0 {
 			added = ts
 		}
+		// The same work stored under another identity until now (the provider added its TMDb ID, its year…): the titles
+		// its publications belonged to.
+		var former []int64
+		for _, st := range g.Streams {
+			var id int64
+			err := owner.QueryRowContext(ctx, t.Kind, st.Key).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if o, ok := byID[id]; ok && o.Ident != t.Ident && !slices.Contains(former, id) && sameWork(o, t) {
+				former = append(former, id)
+			}
+		}
 		old, known := stored[t.Ident]
 		known = known && t.Kind == groups[0].Title.Kind // stored titles were read for the first group's type
+		if !known {
+			// It takes its new identity in place, with everything attached to it.
+			for i, id := range former {
+				left, err := streamsLeft(ctx, tx, id, g.Streams)
+				if err != nil {
+					return err
+				}
+				if left {
+					continue // still published under its former identity
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE titles SET ident = ? WHERE id = ?`, t.Ident, id); err != nil {
+					return err
+				}
+				old, known = byID[id], true
+				delete(stored, old.Ident)
+				old.Ident = t.Ident
+				stored[t.Ident], byID[id] = old, old
+				former = slices.Delete(former, i, i+1)
+				break
+			}
+		}
 		id := old.ID
 		if !known || titleChanged(old, t) {
 			if err := title.QueryRowContext(ctx, t.Kind, t.SourceID, t.Ident, t.Name, t.Year, t.Description, t.Genres, t.Rating,
@@ -142,8 +186,50 @@ ON CONFLICT (kind, stream_key) DO UPDATE SET
 				return fmt.Errorf("flux %s %d : %w", t.Kind, st.Key, err)
 			}
 		}
+		for _, from := range former {
+			left, err := streamsLeft(ctx, tx, from, nil)
+			if err != nil {
+				return err
+			}
+			if !left {
+				if err := moveUserData(ctx, tx, from, id); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return tx.Commit()
+}
+
+// sameWork tells whether a stored title and one from the source, sharing a publication, are the same work: same TMDb
+// ID, or same name without contradictory years. A provider can also give a number to another film.
+func sameWork(old, t Title) bool {
+	if old.TMDBID != "" && old.TMDBID == t.TMDBID {
+		return true
+	}
+	if fold(old.Name) != fold(t.Name) {
+		return false
+	}
+	return old.Year == 0 || t.Year == 0 || max(old.Year, t.Year)-min(old.Year, t.Year) <= 1
+}
+
+// streamsLeft tells whether a title has publications other than these.
+func streamsLeft(ctx context.Context, tx *sql.Tx, title int64, but []Stream) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT stream_key FROM streams WHERE title_id = ?`, title)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key int64
+		if err := rows.Scan(&key); err != nil {
+			return false, err
+		}
+		if !slices.ContainsFunc(but, func(s Stream) bool { return s.Key == key }) {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // titleChanged tells whether the sync brings something new to a stored title, with the upsert's own rules (empty
@@ -265,8 +351,11 @@ func (s *Store) DropStreams(ctx context.Context, kind string, keys []int64) (int
 			return 0, err
 		}
 	}
-	r, err := tx.ExecContext(ctx, `DELETE FROM titles WHERE kind = ? AND ident <> ''
-		AND NOT EXISTS (SELECT 1 FROM streams WHERE streams.title_id = titles.id)`, kind)
+	const gone = orphanTitles + ` AND t.ident <> ''`
+	if err := pendUserData(ctx, tx, 0, gone, kind); err != nil { // the category may be shown again
+		return 0, err
+	}
+	r, err := tx.ExecContext(ctx, `DELETE FROM titles AS t WHERE `+gone, kind)
 	if err != nil {
 		return 0, err
 	}

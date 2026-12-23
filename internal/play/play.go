@@ -124,6 +124,7 @@ func RemuxArgs(input string, start float64, audio int, out AudioOut) []string {
 	args = append(args, out.args()...)
 	return append(args,
 		"-sn", "-dn", "-map_chapters", "-1", // MKV chapters: in MP4, one more text track
+		"-strict", "unofficial", // keeps the Dolby Vision description (dvcC, dvvC), dropped by default
 		"-movflags", out.movflags(),
 		"-f", "mp4", "pipe:1")
 }

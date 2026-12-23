@@ -83,7 +83,7 @@ func started(w http.ResponseWriter) bool {
 	return ok && sw.sent
 }
 
-// failover reserves a connection for a movie or a series (what: "movie:<id>", "series:<id>") and plays it; a
+// failover reserves a connection for a movie or a series (what: playbackKey) and plays it; a
 // source that is busy or refuses the stream before anything was sent hands over to the same work at another source.
 // prepare is called for each source tried (the request then carries ?source=): it gives the stream to play and the
 // function that plays it, or the error to show.

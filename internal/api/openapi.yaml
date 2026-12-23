@@ -1680,6 +1680,7 @@ paths:
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/Audio"
         - $ref: "#/components/parameters/Sid"
+        - $ref: "#/components/parameters/Player"
         - $ref: "#/components/parameters/Range"
       responses:
         "200":
@@ -1771,7 +1772,7 @@ paths:
       summary: Video stream of an episode
       description: |
         Direct play (MP4 or `direct=1`, `Range` requests relayed) or on-the-fly remux (fragmented MP4).
-        A single playback per series and per account.
+        A single playback per series and per device.
       parameters:
         - $ref: "#/components/parameters/HLS"
         - $ref: "#/components/parameters/TitleID"
@@ -1783,6 +1784,7 @@ paths:
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/Audio"
         - $ref: "#/components/parameters/Sid"
+        - $ref: "#/components/parameters/Player"
         - $ref: "#/components/parameters/Range"
       responses:
         "200":
@@ -3239,6 +3241,12 @@ components:
       schema:
         type: string
         enum: [movie, series]
+    Player:
+      name: player
+      in: query
+      description: "Identifier of the device, chosen by it: requests with the same one are the same playback (seek, next episode); without it, the device is told by its address and `User-Agent`."
+      schema:
+        type: string
     SourceVersion:
       name: source
       in: query

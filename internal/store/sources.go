@@ -149,17 +149,26 @@ WHERE kind = ? AND stream_key BETWEEN ? AND ?`, before.Unix(), kind, lo, hi).Sca
 }
 
 // PurgeSourceStreams removes a source's publications missing since before, then the titles that have no
-// publication left (all sources combined).
+// publication left (all sources combined). Their positions and My List are set aside: the title may come back.
 func (s *Store) PurgeSourceStreams(ctx context.Context, kind string, lo, hi int64, before time.Time) (titles int64, err error) {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM streams WHERE kind = ? AND stream_key BETWEEN ? AND ? AND seen_at < ?`,
-		kind, lo, hi, before.Unix()); err != nil {
-		return 0, err
-	}
-	r, err := s.db.ExecContext(ctx, `DELETE FROM titles WHERE kind = ? AND NOT EXISTS (SELECT 1 FROM streams WHERE streams.title_id = titles.id)`, kind)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	return r.RowsAffected()
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM streams WHERE kind = ? AND stream_key BETWEEN ? AND ? AND seen_at < ?`,
+		kind, lo, hi, before.Unix()); err != nil {
+		return 0, err
+	}
+	if err := pendUserData(ctx, tx, 0, orphanTitles, kind); err != nil {
+		return 0, err
+	}
+	r, err := tx.ExecContext(ctx, `DELETE FROM titles AS t WHERE `+orphanTitles, kind)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := r.RowsAffected()
+	return n, tx.Commit()
 }
 
 // StaleSourceChannels counts a source's channels and those missing since before.

@@ -7,18 +7,23 @@ import { appVersion, nativePlayer } from "./device";
 import { Hero } from "./components/Hero";
 import { Row, RowSkeleton } from "./components/Row";
 import { useMyList } from "./mylist";
+import { homeKey } from "./homecache";
 import { useProfile } from "./profile";
+import { useSession } from "./session";
 import { useWatched } from "./watched";
 import { navigate } from "./router";
-import { locale, t, tn } from "./i18n";
+import { currentLang, locale, t, tn } from "./i18n";
 
-// Pages already loaded: shown immediately on return, refreshed after 10 min.
+// Pages already loaded: shown immediately on return, refreshed after 10 min. Kept apart per account, profile and
+// language (homeKey): a kids profile was shown the page of the adult before it.
 const homeCache = new Map<string, { home: Home; at: number }>();
 const HOME_TTL = 10 * 60 * 1000;
 
 export function Browse({ query }: { query: HomeQuery }) {
   const { kind, genre, view } = query;
-  const key = `${kind ?? ""}|${genre ?? ""}|${view ?? ""}`;
+  const session = useSession();
+  const profile = useProfile()?.id ?? 0;
+  const key = homeKey({ user: session.state === "ready" ? session.user.id : 0, profile, lang: currentLang(), kind, genre, view });
   const [home, setHome] = useState<Home | null>(() => homeCache.get(key)?.home ?? null);
   const [error, setError] = useState<unknown>();
   const [attempt, setAttempt] = useState(0); // « Réessayer » after a failed load

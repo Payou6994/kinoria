@@ -154,8 +154,8 @@ func (b *broadcast) run() {
 	for {
 		var n int
 		n, err = b.body.Read(buf)
-		if n > 0 {
-			b.publish(buf[:n])
+		if n > 0 && !b.publish(buf[:n]) {
+			break
 		}
 		if err != nil {
 			break
@@ -164,7 +164,10 @@ func (b *broadcast) run() {
 	b.stop(err)
 }
 
-func (b *broadcast) publish(p []byte) {
+// publish gives a chunk to every viewer. It answers false once the broadcast is over because its last viewer was too
+// slow and has just been dropped: nobody is left to close it (Sub.Close only does it for a viewer still registered), and
+// the provider's connection would stay held.
+func (b *broadcast) publish(p []byte) bool {
 	chunk := append([]byte(nil), p...)
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -177,10 +180,12 @@ func (b *broadcast) publish(p []byte) {
 		over := tsSync(b.backlog, len(b.backlog)-hubBacklog)
 		b.backlog = append(make([]byte, 0, 2*hubBacklog), b.backlog[min(over, len(b.backlog)):]...)
 	}
+	dropped := false
 	for s := range b.subs {
 		if s.queued.Load()+int64(len(chunk)) > hubMaxPending {
 			delete(b.subs, s)
 			s.finish(ErrSlowViewer)
+			dropped = true
 			continue
 		}
 		select {
@@ -189,8 +194,13 @@ func (b *broadcast) publish(p []byte) {
 		default:
 			delete(b.subs, s)
 			s.finish(ErrSlowViewer)
+			dropped = true
 		}
 	}
+	if dropped && len(b.subs) == 0 {
+		b.done = true // a newcomer opens the channel again (add) while run gives the connection back
+	}
+	return !b.done
 }
 
 // stop ends the broadcast: viewers notified, connection freed.
@@ -201,7 +211,7 @@ func (b *broadcast) stop(err error) {
 	}
 	b.hub.mu.Unlock()
 	b.mu.Lock()
-	left := b.done // closed by the departure of the last viewer (Sub.Close), not by the provider
+	left := b.done // closed by the departure of the last viewer (Sub.Close, publish), not by the provider
 	b.done = true
 	for s := range b.subs {
 		delete(b.subs, s)
