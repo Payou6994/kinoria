@@ -120,6 +120,24 @@ func TestHLSMasterDolbyVision(t *testing.T) {
 	}
 }
 
+// ffmpeg writes a copied Dolby Vision video under the names of ordinary HEVC (hev1, or hvc1 from an MP4): its
+// description alone tells what it is.
+func TestHLSMasterDolbyVisionUnderHEVCName(t *testing.T) {
+	hvcc := []byte{0, 0, 0, 21, 'h', 'v', 'c', 'C', 1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153}
+	for _, name := range []string{"hev1", "hvc1"} {
+		dv := func(profile, compat byte) []byte {
+			head := append([]byte("....stsd...."+name), hvcc...)
+			return append(head, 0, 0, 0, 16, 'd', 'v', 'c', 'C', 1, 0, profile<<1, 0x30, compat<<4, 0, 0, 0)
+		}
+		if m := hlsMaster(dv(8, 1), 0); !strings.Contains(m, `SUPPLEMENTAL-CODECS="dvh1.08.06/db1p"`) {
+			t.Errorf("%s, profile 8.1: %q", name, m)
+		}
+		if got := appleVideoTag(dv(5, 0)); got != "dvh1" {
+			t.Errorf("%s, profile 5: tag %q", name, got)
+		}
+	}
+}
+
 // Known file bitrate: BANDWIDTH of the master playlist (+10 % for the container).
 func TestHLSMasterBandwidth(t *testing.T) {
 	hvcc := []byte{0, 0, 0, 21, 'h', 'v', 'c', 'C', 1, 0x02, 0x20, 0, 0, 0, 0xB0, 0, 0, 0, 0, 0, 153}

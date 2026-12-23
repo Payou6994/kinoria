@@ -250,3 +250,41 @@ func TestTSSync(t *testing.T) {
 		t.Fatalf("sync at %d, expected 100", got)
 	}
 }
+
+// The only viewer of a channel dropped for being too slow (a paused browser): the broadcast ends and the provider's
+// connection is given back. It used to stay open with nobody watching, and every other playback was refused.
+func TestHubDroppedLastViewerFreesConnection(t *testing.T) {
+	var h Hub
+	up := newUpstream()
+	released := make(chan struct{})
+	s, err := h.Join("9001", func() (io.ReadCloser, func(), error) {
+		return up, func() { close(released) }, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		big := make([]byte, 1<<20)
+		for range hubMaxPending>>20 + 2 {
+			if _, err := up.pw.Write(big); err != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-released:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the connection is still held after its only viewer was dropped")
+	}
+	_ = s.Close()
+	// The channel can be opened again.
+	again := newUpstream()
+	s2, err := h.Join("9001", func() (io.ReadCloser, func(), error) { return again, nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s2.Joined() || h.Viewers("9001") != 1 {
+		t.Fatal("the channel was not opened again")
+	}
+	_ = s2.Close()
+}
