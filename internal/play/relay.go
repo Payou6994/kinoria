@@ -35,6 +35,8 @@ type relayTarget struct {
 	stream source.Stream // keeps the source session between partial requests (seeks)
 	ref    source.Ref    // what is played (audio tap of episodes, tap.go)
 
+	background bool // read by Kinoria for itself (learning, probe), not for a viewer
+
 	// ctx ends with the registration: the requests still in flight are cut, their provider responses closed.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -70,16 +72,18 @@ func (rl *relay) start() error {
 	return rl.err
 }
 
-// register returns the local address of a movie, valid until the end function is called.
+// register returns the local address of a movie for a background read (no viewer), valid until the end function is
+// called.
 func (rl *relay) register(src source.Source, target source.Ref) (string, func(), error) {
-	url, _, end, err := rl.registerTarget(src, target)
+	url, _, end, err := rl.registerTarget(src, target, true)
 	return url, end, err
 }
 
-// registerTarget is register that also returns the target (size learnt, whether the provider was asked). The end
+// registerTarget is register for a viewing or a background read; it also returns the target (size learnt, whether the
+// provider was asked). The end
 // function cuts the requests still in flight and waits (relayEndWait at most) until their provider responses are
 // closed: the caller gives back its connection lease next, and nothing must still hold the provider's connection then.
-func (rl *relay) registerTarget(src source.Source, target source.Ref) (string, *relayTarget, func(), error) {
+func (rl *relay) registerTarget(src source.Source, target source.Ref, background bool) (string, *relayTarget, func(), error) {
 	if err := rl.start(); err != nil {
 		return "", nil, nil, err
 	}
@@ -89,7 +93,7 @@ func (rl *relay) registerTarget(src source.Source, target source.Ref) (string, *
 	}
 	key := hex.EncodeToString(b)
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &relayTarget{stream: src.Stream(target), ref: target, ctx: ctx, cancel: cancel}
+	t := &relayTarget{stream: src.Stream(target), ref: target, background: background, ctx: ctx, cancel: cancel}
 	rl.mu.Lock()
 	if rl.targets == nil {
 		rl.targets = map[string]*relayTarget{}
@@ -198,7 +202,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		off = 0 // whole file
 	}
 	client := &clientWriter{w: w}
-	out := tapWriter(t.ref, off, client) // the episode's audio heard on the way (tap.go)
+	out := tapFor(t.ref, off, client, t.background) // the episode's audio heard on the way (tap.go)
 	n, err := io.Copy(out, resp.Body)
 	// Partial response cut midway by the provider: we request the rest (same connection freed first),
 	// so that ffmpeg gets all the announced bytes without restarting playback itself. A client that went away (ffprobe

@@ -39,6 +39,11 @@ func TestMeasurerEmitsOneVectorPerSecond(t *testing.T) {
 	if vecs[1][measureBands+loud] > 10 || vecs[1][49] > 10 || vecs[1][50] != 0 {
 		t.Fatalf("steady tone: deviation %d flux %d silence %d", vecs[1][measureBands+loud], vecs[1][49], vecs[1][50])
 	}
+	// The scales are absolute: half scale is -6 dB for the band, -9 dB for the level (a full-scale sine is -3 dB there).
+	near := func(got byte, want int) bool { return int(got) >= want-3 && int(got) <= want+3 }
+	if !near(vecs[1][loud], 240) || !near(vecs[1][48], 232) {
+		t.Fatalf("half-scale sine: band %d, level %d", vecs[1][loud], vecs[1][48])
+	}
 }
 
 func TestMeasurerSilence(t *testing.T) {
@@ -46,6 +51,10 @@ func TestMeasurerSilence(t *testing.T) {
 	m := newMeasurer(0, func(_ int, v []byte) { last = v })
 	m.push(make([]float64, 2*tapRate+fpWindow))
 	if last == nil || last[48] != 0 || last[50] != 255 {
+		t.Fatalf("silence: %v", last)
+	}
+	// Bands, their deviations and the flux are at the bottom of their scales.
+	if slices.Max(last[:2*measureBands]) != 0 || last[49] != 0 {
 		t.Fatalf("silence: %v", last)
 	}
 }

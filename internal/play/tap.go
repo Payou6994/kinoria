@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -28,6 +29,9 @@ import (
 // the file, a seek) are set aside until there are enough of them to say that playback has moved there: the run then
 // ends with what it has heard, and in a Matroska file a new one follows, its ffmpeg being given the header of the file
 // first. Such a resumed run only gives measures: fingerprints and chapters need the file from its start.
+//
+// Kinoria's own reads (learning, probes) are not viewings: a tap of their own hears them from the first byte for the
+// fingerprints alone, and ends with its only run.
 
 // EpisodeAudio is what a tap heard of an episode: fingerprints of its first and last minutes, and its chapters.
 type EpisodeAudio struct {
@@ -54,7 +58,13 @@ const (
 	tapAsideMax   = 4 // places of the file with bytes set aside at a time, tapRunCommit each at most
 	tapReplayWait = 8 // from byte 0, tapRunCommit times this: a replay may have to wait for its turn
 
-	measureBatch = 10 // seconds handed to OnMeasures at a time
+	tapOverflowMax = 3 // runs ffmpeg could not keep up with before the tap lets go
+
+	measureBatch = 10  // seconds handed to OnMeasures at a time
+	tapBatches   = 300 // batches waiting for OnMeasures (50 minutes of audio, 150 kB): beyond, they are dropped
+
+	// tapStartSlack: a first sample this close to second 0 is at second 0 (encoder delay, rounded timestamps).
+	tapStartSlack = 0.1
 
 	// tapPositionWait: samples of a resumed run kept until ffmpeg has said where they are (a minute; it says so before
 	// giving the first one).
@@ -99,6 +109,8 @@ type tap struct {
 	t   source.Ref
 	key string
 
+	background bool // a read of Kinoria's own, not a viewing
+
 	follows sync.WaitGroup // goroutines of the runs, callbacks included
 
 	mu      sync.Mutex // everything below; never held while waiting
@@ -111,9 +123,12 @@ type tap struct {
 	live    int     // runs whose ffmpeg has not ended: the active one and at most one that is finishing
 	started int     // runs started so far
 
-	overflows int // runs ended because ffmpeg could not keep up
+	overflows int // runs ended because ffmpeg could not keep up, since the file was last started from byte 0
 
-	deaf bool // ffmpeg cannot read this file: no resume is followed any more
+	// deaf: ffmpeg cannot read this file, or not fast enough. No resume is followed until it is played from byte 0 again.
+	deaf bool
+
+	fileStart float64 // timestamp the file starts at, in seconds, as told by a run from byte 0
 
 	// The start of the file, up to its first Cluster: what ffmpeg needs before bytes from the middle.
 	header     []byte
@@ -129,9 +144,18 @@ type tapRun struct {
 	closed     bool // no more bytes: queue is closed
 	idle       *time.Timer
 
-	finished   chan struct{} // closed once ffmpeg has ended and the measures are given
+	batches  chan tapBatch // measures on their way to OnMeasures
+	decoded  chan struct{} // closed once ffmpeg has ended: the next run may start its own
+	finished chan struct{} // closed once the measures are given too: those of the next run may be
+
 	onAudio    func(t source.Ref, a EpisodeAudio)
 	onMeasures func(t source.Ref, container string, from int, vectors []byte)
+}
+
+// tapBatch is a few consecutive seconds of measures, the first one being second from.
+type tapBatch struct {
+	from    int
+	vectors []byte
 }
 
 // tapAside is a stretch of the file received away from the active run. It belongs to the tap, not to a response: some
@@ -149,20 +173,29 @@ func (r *tapRun) resumed() bool { return r.start != 0 }
 
 // tapWriter wraps the writer of a response that sends the bytes of an episode from offset on: the bytes still reach
 // w unchanged, and also feed the episode's tap. Other targets: w as is.
-func tapWriter(t source.Ref, offset int64, w io.Writer) io.Writer {
-	if t.Kind != "episode" || OnAudio == nil && OnMeasures == nil || offset < 0 {
+func tapWriter(t source.Ref, offset int64, w io.Writer) io.Writer { return tapFor(t, offset, w, false) }
+
+// tapFor is tapWriter for a viewing or, background set, for a read of Kinoria's own.
+func tapFor(t source.Ref, offset int64, w io.Writer, background bool) io.Writer {
+	if t.Kind != "episode" || OnAudio == nil && (background || OnMeasures == nil) || offset < 0 {
 		return w
 	}
 	key := trackKey(t)
 	taps.Lock()
 	defer taps.Unlock()
+	if background {
+		if v := taps.m[key]; v != nil && v.listening() {
+			return w // a viewing is being heard already
+		}
+		key += " background"
+	}
 	tp := taps.m[key]
 	if tp == nil || !tp.touch() {
 		if offset != 0 {
 			return w // a file not read from its start: nothing to follow
 		}
-		tp = &tap{t: t, key: key, used: time.Now()}
-		tp.idle = time.AfterFunc(tapKeep, tp.retire)
+		tp = &tap{t: t, key: key, background: background, used: time.Now()}
+		tp.idle = time.AfterFunc(tp.keep(), tp.retire)
 		taps.m[key] = tp
 	}
 	return &tapTee{w: w, tap: tp, off: offset}
@@ -196,7 +229,22 @@ func (tp *tap) touch() bool {
 
 func (tp *tap) usedLocked() {
 	tp.used = time.Now()
-	tp.idle.Reset(tapKeep)
+	tp.idle.Reset(tp.keep())
+}
+
+// keep is how long the tap lives without bytes: that of a background read has no pause to wait for.
+func (tp *tap) keep() time.Duration {
+	if tp.background {
+		return tapIdle
+	}
+	return tapKeep
+}
+
+// listening: a run is active.
+func (tp *tap) listening() bool {
+	tp.mu.Lock()
+	defer tp.mu.Unlock()
+	return tp.run != nil
 }
 
 // retire ends the tap: its run gives what it has heard, and the next playback starts another tap.
@@ -205,7 +253,7 @@ func (tp *tap) retire() {
 	defer taps.Unlock()
 	tp.mu.Lock()
 	defer tp.mu.Unlock()
-	if left := tapKeep - time.Since(tp.used); left > 0 {
+	if left := tp.keep() - time.Since(tp.used); left > 0 {
 		tp.idle.Reset(left) // used again while the timer was firing
 		return
 	}
@@ -242,6 +290,8 @@ func (tp *tap) feed(off int64, p []byte) {
 			return
 		case r != nil && off >= r.start && off < r.pos: // already heard
 			n = min(n, r.pos-off)
+		case tp.background: // a jump: only what follows the first byte without a gap is heard
+			return
 		default: // a jump
 			if r != nil && off < r.start {
 				n = min(n, r.start-off)
@@ -261,8 +311,11 @@ func (tp *tap) pushLocked(r *tapRun, p []byte) {
 		case r.queue <- append([]byte(nil), c...):
 		default:
 			// ffmpeg cannot keep up (player reading far ahead): the run stops rather than hold playback back.
-			tp.overflows++
 			tp.closeLocked(r)
+			if tp.overflows++; tp.overflows >= tapOverflowMax {
+				tp.deaf = true // it never will: the tap lets go
+				tp.releaseLocked()
+			}
 			return
 		}
 		r.pos += int64(len(c))
@@ -333,6 +386,11 @@ func (tp *tap) dropLocked(a *tapAside) {
 	tp.asides = slices.DeleteFunc(tp.asides, func(o *tapAside) bool { return o == a })
 }
 
+// releaseLocked drops what is set aside, except a replay from byte 0 that may be waiting for its turn.
+func (tp *tap) releaseLocked() {
+	tp.asides = slices.DeleteFunc(tp.asides, func(a *tapAside) bool { return a.off != 0 })
+}
+
 // headerLocked keeps the start of the file up to its first Cluster, if it is a Matroska file.
 func (tp *tap) headerLocked(off int64, p []byte) {
 	have := int64(len(tp.header))
@@ -390,22 +448,25 @@ func (tp *tap) container() string {
 
 // startLocked starts a run at start; lead is what its ffmpeg reads before the queue, the file being heard up to pos.
 func (tp *tap) startLocked(start, pos int64, lead ...[]byte) {
-	r := &tapRun{start: start, pos: pos, queue: make(chan []byte, tapQueue), finished: make(chan struct{}),
-		onAudio: OnAudio, onMeasures: OnMeasures}
+	r := &tapRun{start: start, pos: pos, queue: make(chan []byte, tapQueue), batches: make(chan tapBatch, tapBatches),
+		decoded: make(chan struct{}), finished: make(chan struct{}), onAudio: OnAudio, onMeasures: OnMeasures}
+	if tp.background {
+		r.onMeasures = nil
+	}
 	r.idle = time.AfterFunc(tapIdle, func() {
 		tp.mu.Lock()
 		defer tp.mu.Unlock()
-		tp.closeLocked(r)
+		if !r.closed {
+			tp.closeLocked(r)
+			tp.releaseLocked()
+		}
 	})
-	var previous chan struct{}
-	if tp.last != nil {
-		previous = tp.last.finished
-	}
+	previous := tp.last
 	tp.run, tp.last = r, r
 	tp.live++
 	tp.started++
 	if start == 0 {
-		tp.deaf = false // a new playback of the file: tried again
+		tp.deaf, tp.overflows = false, 0 // a new playback of the file: tried again
 	}
 	in := make([]io.Reader, 0, len(lead)+1)
 	for _, b := range lead {
@@ -414,6 +475,7 @@ func (tp *tap) startLocked(start, pos int64, lead ...[]byte) {
 	tp.follows.Go(func() {
 		tp.follow(r, io.MultiReader(append(in, &queueReader{q: r.queue})...), previous)
 	})
+	tp.follows.Go(func() { tp.giveMeasures(r, previous) })
 }
 
 // closeLocked ends the run: ffmpeg finishes what is queued, then its result is given.
@@ -426,14 +488,30 @@ func (tp *tap) closeLocked(r *tapRun) {
 	if tp.run == r {
 		tp.run = nil
 	}
+	if tp.background {
+		tp.retired = true // read again from its start, the file gets another tap
+	}
 }
 
-// follow listens to a run until its end. One ffmpeg at a time: the run waits for the previous one to finish.
-func (tp *tap) follow(r *tapRun, in io.Reader, previous chan struct{}) {
+// giveMeasures hands the measures of a run to OnMeasures, after those of the previous one. It has its goroutine: a slow
+// callback (a busy database) holds neither ffmpeg nor OnAudio.
+func (tp *tap) giveMeasures(r, previous *tapRun) {
+	defer close(r.finished)
 	if previous != nil {
-		<-previous
+		<-previous.finished
+	}
+	for b := range r.batches {
+		r.onMeasures(tp.t, tp.container(), b.from, b.vectors)
+	}
+}
+
+// follow listens to a run until its end. One ffmpeg at a time: the run waits for the one of the previous run to end.
+func (tp *tap) follow(r *tapRun, in io.Reader, previous *tapRun) {
+	if previous != nil {
+		<-previous.decoded
 	}
 	a, heard, err := tp.listen(r, in)
+	close(r.batches) // listen was the only one to fill it
 	tp.mu.Lock()
 	// ffmpeg gone before the end of the bytes, or silent on a long resumed run: another one would do no better. (A short
 	// one may just not have reached a Cluster.)
@@ -445,7 +523,7 @@ func (tp *tap) follow(r *tapRun, in io.Reader, previous chan struct{}) {
 	tp.mu.Unlock()
 	for range r.queue { // what ffmpeg did not read
 	}
-	close(r.finished)
+	close(r.decoded)
 	switch {
 	case err != nil && !heard:
 		slog.Info("audio tap: nothing heard", "episode", tp.t.ID, "byte", r.start, "err", err)
@@ -478,6 +556,10 @@ func (r *queueReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// tapFilter: ashowinfo tells where the audio starts. It comes last, on frames of one second (aresample gives 8 kHz
+// already): a line per frame of the file would cost more than the decoding (TrueHD: 1200 a second).
+const tapFilter = "aresample=async=1,asetnsamples=8000:p=0,ashowinfo"
+
 // listen decodes a run with ffmpeg (first audio track, mono, 8 kHz) and measures the audio as it comes; the audio of a
 // run from the start of the file is also fingerprinted. heard: ffmpeg gave some audio.
 func (tp *tap) listen(r *tapRun, in io.Reader) (a EpisodeAudio, heard bool, err error) {
@@ -489,9 +571,11 @@ func (tp *tap) listen(r *tapRun, in io.Reader) (a EpisodeAudio, heard bool, err 
 	defer cancel()
 	args := []string{"-hide_banner", "-loglevel", "info", "-nostats"}
 	if r.resumed() {
-		args = append(args, "-copyts") // ashowinfo then gives the position in the episode
+		// ashowinfo then gives the timestamp in the file. Without it, times count from the first one ffmpeg reads: the start
+		// of the file for a run from byte 0, anywhere for this one.
+		args = append(args, "-copyts")
 	}
-	args = append(args, "-i", "pipe:0", "-map", "0:a:0", "-vn", "-sn", "-dn", "-af", "ashowinfo,aresample=async=1",
+	args = append(args, "-i", "pipe:0", "-map", "0:a:0", "-vn", "-sn", "-dn", "-af", tapFilter,
 		"-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1")
 	// Arguments built here, no shell; the input is standard input.
 	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- fixed arguments
@@ -537,6 +621,11 @@ func (tp *tap) listen(r *tapRun, in io.Reader) (a EpisodeAudio, heard bool, err 
 	werr := cmd.Wait() // ffmpeg's messages are all read once it returns
 	ms.end()
 	if fp != nil {
+		if at, ok := parseFileStart(stderr.String()); ok {
+			tp.mu.Lock()
+			tp.fileStart = at
+			tp.mu.Unlock()
+		}
 		a = fp.result()
 		a.Chapters = parseChapters(stderr.String())
 		heard = a.Heard > 0
@@ -554,37 +643,60 @@ type runMeasures struct {
 	stderr  *tapStderr
 	m       *measurer // nil until the position of the first sample is known
 	waiting []float64 // samples received before that
-	lost    bool      // position never given: nothing can be measured
+	lost    bool      // nothing to measure, or position never given
 	from    int       // second of the first vector of batch
 	batch   []byte
+	dropped int // batches OnMeasures was too slow to take
 }
 
 func (tp *tap) newRunMeasures(r *tapRun, stderr *tapStderr) *runMeasures {
-	ms := &runMeasures{tap: tp, run: r, stderr: stderr, lost: r.onMeasures == nil}
-	if !r.resumed() {
-		ms.m = newMeasurer(0, ms.add)
-	}
-	return ms
+	return &runMeasures{tap: tp, run: r, stderr: stderr, lost: r.onMeasures == nil}
 }
 
 func (ms *runMeasures) push(s []float64) {
 	if ms.lost {
 		return
 	}
-	if ms.m == nil {
-		at, ok := ms.stderr.position()
-		if !ok {
-			ms.waiting = append(ms.waiting, s...)
-			if len(ms.waiting) > tapPositionWait {
-				ms.waiting, ms.lost = nil, true
-			}
-			return
-		}
-		ms.m = newMeasurer(max(0, at), ms.add)
-		ms.m.push(ms.waiting)
-		ms.waiting = nil
+	if ms.m != nil {
+		ms.m.push(s)
+		return
 	}
-	ms.m.push(s)
+	ms.waiting = append(ms.waiting, s...)
+	if at, ok := ms.position(); ok {
+		ms.begin(at)
+	} else if len(ms.waiting) > tapPositionWait {
+		ms.giveUp()
+	}
+}
+
+// position is where the first sample of the run is in the episode, in seconds from the start of the file.
+func (ms *runMeasures) position() (float64, bool) {
+	at, ok := ms.stderr.position()
+	if ms.run.resumed() { // the raw timestamp; a run from byte 0 is given it from the start of the file
+		ms.tap.mu.Lock()
+		at -= ms.tap.fileStart
+		ms.tap.mu.Unlock()
+	}
+	if math.Abs(at) <= tapStartSlack {
+		at = 0
+	}
+	return max(0, at), ok
+}
+
+func (ms *runMeasures) begin(at float64) {
+	ms.m = newMeasurer(at, ms.add)
+	ms.m.push(ms.waiting)
+	ms.waiting = nil
+}
+
+// giveUp: ffmpeg does not say where the audio is. A run from byte 0 is taken to start with it; elsewhere, nothing can be
+// measured.
+func (ms *runMeasures) giveUp() {
+	if !ms.run.resumed() {
+		ms.begin(0)
+		return
+	}
+	ms.waiting, ms.lost = nil, true
 }
 
 func (ms *runMeasures) add(second int, v []byte) {
@@ -598,20 +710,31 @@ func (ms *runMeasures) add(second int, v []byte) {
 }
 
 func (ms *runMeasures) flush() {
-	if len(ms.batch) > 0 {
-		ms.run.onMeasures(ms.tap.t, ms.tap.container(), ms.from, ms.batch)
-		ms.batch = nil
+	if len(ms.batch) == 0 {
+		return
 	}
+	select {
+	case ms.run.batches <- tapBatch{from: ms.from, vectors: ms.batch}:
+	default:
+		ms.dropped++
+	}
+	ms.batch = nil
 }
 
 // end gives what is left once ffmpeg has ended.
 func (ms *runMeasures) end() {
 	ms.push(nil) // samples still waiting for their position
+	if len(ms.waiting) > 0 {
+		ms.giveUp()
+	}
 	ms.flush()
+	if ms.dropped > 0 {
+		slog.Warn("audio tap: measures dropped, not kept fast enough", "episode", ms.tap.t.ID, "batches", ms.dropped)
+	}
 }
 
 // tapStderr reads ffmpeg's messages: it keeps their beginning (inputs, chapters) and the first position ashowinfo
-// gives. The rest, a line per audio frame, is thrown away.
+// gives. The rest, a line per second of audio, is thrown away.
 type tapStderr struct {
 	mu    sync.Mutex // written by the goroutine that copies ffmpeg's output, read by the one that listens
 	head  []byte
@@ -626,6 +749,18 @@ const (
 )
 
 var positionLine = regexp.MustCompile(`^\[Parsed_ashowinfo.* pts_time:(-?[\d.]+)`)
+
+var fileStartLine = regexp.MustCompile(`(?m)^\s*Duration: [^,]*, start: (-?[\d.]+)`)
+
+// parseFileStart reads in ffmpeg's messages the timestamp the file starts at, the one it counts times from.
+func parseFileStart(head string) (float64, bool) {
+	m := fileStartLine.FindStringSubmatch(head)
+	if m == nil {
+		return 0, false
+	}
+	at, err := strconv.ParseFloat(m[1], 64)
+	return at, err == nil
+}
 
 func newTapStderr() *tapStderr { return &tapStderr{} }
 

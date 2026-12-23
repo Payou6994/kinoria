@@ -11,8 +11,9 @@ import "math"
 //	49     mean spectral flux (band rises between two frames)  0..25.5 dB on 0..255
 //	50     share of frames under -50 dB                        none..all on 0..255
 //
-// 0 dB is 16-bit full scale. Frames are those of the fingerprint (fpWindow, fpStep); a frame belongs to the second its
-// first sample falls in.
+// 0 dB is 16-bit full scale: for the bands (0-47) that of a sine, for the level and the silence (48, 50) that of a
+// square, a full-scale sine reading -3 dB there. Frames are those of the fingerprint (fpWindow, fpStep); a frame belongs
+// to the second its first sample falls in.
 
 const (
 	// MeasureSchema versions the content of a vector: it changes with anything that changes the bytes.

@@ -291,7 +291,7 @@ type Subs struct{ SID, Owner string }
 
 // ServeRemux converts the stream on the fly (video copied). ffmpeg stops with the request, which frees the provider connection.
 func (p *Player) ServeRemux(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, start float64, audio int, out AudioOut, subs Subs) error {
-	input, target, done, err := p.relay.registerTarget(src, t)
+	input, target, done, err := p.relay.registerTarget(src, t, false)
 	if err != nil {
 		return err
 	}
@@ -326,7 +326,7 @@ func (p *Player) remember(t source.Ref, size func() int64) func(string) {
 // ServeTranscode transcodes the stream to H.264 with the GPU. If hardware tone mapping fails before the first
 // frame, it starts again without it (less accurate colours, but playback possible).
 func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src source.Source, t source.Ref, device string, start float64, o TranscodeOpts, subs Subs) error {
-	input, target, done, err := p.relay.registerTarget(src, t)
+	input, target, done, err := p.relay.registerTarget(src, t, false)
 	if err != nil {
 		return err
 	}
