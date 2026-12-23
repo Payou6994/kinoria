@@ -72,6 +72,7 @@ const (
 // (credits_learn.go).
 func Start(ctx context.Context, st *store.Store, a *app.App, web fs.FS) http.Handler {
 	h, s := build(st, a, web)
+	go s.purgeMeasures(ctx)
 	go s.learnLoop(ctx)
 	a.Syncer.OnSynced(s.afterSync(ctx))
 	return h
@@ -85,8 +86,9 @@ func New(st *store.Store, a *app.App, web fs.FS) http.Handler {
 
 func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	s := &Server{st: st, app: a, web: web, cache: map[string]cached{}, limit: limiter{fail: map[string]*attempts{}}, play: play.New()}
-	s.play.OnFile = s.fileSeen    // technical details corrected from the converted file
-	play.OnAudio = s.episodeHeard // opening and end credits found in the episodes' audio (intro.go)
+	s.play.OnFile = s.fileSeen        // technical details corrected from the converted file
+	play.OnAudio = s.episodeHeard     // opening and end credits found in the episodes' audio (intro.go)
+	play.OnMeasures = s.measuresHeard // per-second measures kept while episodes play (measures.go)
 	s.activity.done = s.recordHistory
 	go s.detectHardware()
 	mux := http.NewServeMux()

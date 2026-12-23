@@ -45,6 +45,14 @@ export const admin: Record<string, string> = {
   "Saison": "Season",
   "Son et image": "Sound and picture",
   "Oublier": "Forget",
+  "Recensement": "Census",
+  "Ce que Kinoria sait des épisodes déjà lus ou appris, pas de tout le catalogue.": "What Kinoria knows of the episodes already played or learned, not of the whole catalogue.",
+  "Épisodes à chapitres nommés": "Episodes with named chapters",
+  "Saisons apprises avec chapitres": "Seasons learned with chapters",
+  "Épisodes écoutés": "Episodes listened to",
+  "{mkv} en MKV, {other} dans un autre format": "{mkv} in MKV, {other} in another format",
+  "Son mesuré": "Sound measured",
+  "{n} h": "{n} h",
 
   // Playback in progress, history
   "Lectures en cours": "Now playing",

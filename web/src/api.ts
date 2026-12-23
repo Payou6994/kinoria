@@ -400,6 +400,16 @@ export interface CreditsStatus {
     credits: number;
     learnedAt: string;
   }[];
+  /** What is known of the episodes already played or learned. */
+  census?: {
+    /** Episodes with markers, by source. */
+    markers: Record<string, number>;
+    seasonsLearned: number;
+    seasonsChaptered: number;
+    /** Episodes measured, by container ("mkv" or "other"). */
+    heard: Record<string, number>;
+    heardSeconds: number;
+  };
 }
 
 export interface Playing {

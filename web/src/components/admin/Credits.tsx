@@ -42,6 +42,7 @@ export function CreditsPage() {
       <NowPanel status={status} />
       <SettingsPanel settings={status.settings} onSaved={load} />
       <LearnNowPanel status={status} onChange={load} />
+      <CensusPanel census={status.census} />
       <LearnedPanel status={status} onChange={load} />
     </>
   );
@@ -64,6 +65,27 @@ function NowPanel({ status }: { status: CreditsStatus }) {
           ? t("Téléchargé aujourd'hui : {used} sur {budget}.", { used: gigabytes(status.used), budget: gigabytes(s.budgetGB * 2 ** 30) })
           : t("Téléchargé aujourd'hui : {used}.", { used: gigabytes(status.used) })}
       </p>
+    </div>
+  );
+}
+
+/** Census: the figures that tell what the next step of the detection can count on. */
+function CensusPanel({ census }: { census: CreditsStatus["census"] }) {
+  const hoursHeard = ((census?.heardSeconds ?? 0) / 3600).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return (
+    <div className="panel">
+      <h3>{t("Recensement")}</h3>
+      <p className="muted">{t("Ce que Kinoria sait des épisodes déjà lus ou appris, pas de tout le catalogue.")}</p>
+      <dl className="facts">
+        <dt>{t("Épisodes à chapitres nommés")}</dt>
+        <dd>{(census?.markers.chapters ?? 0).toLocaleString(locale())}</dd>
+        <dt>{t("Saisons apprises avec chapitres")}</dt>
+        <dd>{t("{n} sur {total}", { n: census?.seasonsChaptered ?? 0, total: census?.seasonsLearned ?? 0 })}</dd>
+        <dt>{t("Épisodes écoutés")}</dt>
+        <dd>{t("{mkv} en MKV, {other} dans un autre format", { mkv: census?.heard.mkv ?? 0, other: census?.heard.other ?? 0 })}</dd>
+        <dt>{t("Son mesuré")}</dt>
+        <dd>{t("{n} h", { n: hoursHeard })}</dd>
+      </dl>
     </div>
   );
 }

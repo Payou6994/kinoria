@@ -19,6 +19,7 @@ type creditsStatus struct {
 	Allowed  bool                  `json:"allowed"` // the settings let it run now
 	Queued   []creditsQueued       `json:"queued"`  // series to learn first
 	Learned  []store.LearnedSeason `json:"learned"`
+	Census   creditsCensus         `json:"census"`
 }
 
 type creditsQueued struct {
@@ -52,6 +53,7 @@ func (s *Server) creditsAdmin(w http.ResponseWriter, r *http.Request) {
 	if st.Learned == nil {
 		st.Learned = []store.LearnedSeason{}
 	}
+	st.Census = s.census(r.Context())
 	writeJSON(w, st)
 }
 
