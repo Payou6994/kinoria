@@ -112,10 +112,23 @@ class PlayerActivity : Activity() {
     private val creditsTick = object : Runnable {
         override fun run() {
             val p = player ?: return
-            credits?.update(p.currentPosition, shown)
+            credits?.update(p.currentPosition, shown, p.playWhenReady)
             handler.postDelayed(this, 500)
         }
     }
+
+    /**
+     * Long pause: the file is closed, which frees the subscription's connection for the other devices (it stayed held
+     * as long as the pause); the position is kept, and saved.
+     */
+    private val freeConnection = Runnable {
+        val p = player ?: return@Runnable
+        if (p.playWhenReady || done) return@Runnable
+        save(ended = false)
+        freed = true
+        p.stop()
+    }
+    private var freed = false
 
     private var player: ExoPlayer? = null
     private lateinit var args: JSONObject
@@ -215,7 +228,6 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.fonts(this)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         args = JSONObject(intent.getStringExtra(EXTRA_JSON) ?: "{}")
         val url = args.optString("url")
         cookie = CookieManager.getInstance().getCookie(url)
@@ -223,6 +235,7 @@ class PlayerActivity : Activity() {
         view = PlayerView(this).apply {
             setBackgroundColor(Color.BLACK)
             useController = false
+            // Paused, the screensaver may come: a still picture marks an OLED panel (see onPlayWhenReadyChanged).
             keepScreenOn = true
             setShutterBackgroundColor(Color.BLACK)
         }
@@ -295,6 +308,14 @@ class PlayerActivity : Activity() {
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 refreshPlayIcons()
+                view.keepScreenOn = playWhenReady || live
+                handler.removeCallbacks(freeConnection)
+                if (!playWhenReady && !live) handler.postDelayed(freeConnection, PAUSE_FREES_MS)
+                // Playing again after a long pause: the file is opened again where it was.
+                if (playWhenReady && freed) {
+                    freed = false
+                    p.prepare()
+                }
                 // Paused: the controls stay on screen; playing again: they hide after 4 s.
                 if (playWhenReady) scheduleHide() else if (started && !live && !isInPip() && !done) showControls(keepFocus = true)
             }
@@ -302,10 +323,22 @@ class PlayerActivity : Activity() {
             override fun onTracksChanged(tracks: Tracks) {
                 refreshChip()
                 if (panelOpen) trackPanel.fill()
+                // Picture the device cannot decode (Dolby Vision profile 7 without its decoder, VC-1…): the sound played on a
+                // black screen, without a word.
+                val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val noPicture = video.isNotEmpty() && video.none { it.isSupported }
                 // No playable audio track (neither by the TV nor by the fallback decoder): say so instead of a silent film.
                 val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 // It stays on screen while the film is silent (it used to vanish after 6 s).
-                if (audio.isNotEmpty() && audio.none { it.isSupported }) {
+                if (noPicture) {
+                    showStatus(
+                        t(
+                            "L'image de ce fichier n'est pas lisible sur ${if (tv) "cette TV" else "cet appareil"}. Essayez une autre version.",
+                            "The picture of this file cannot be played on this ${if (tv) "TV" else "device"}. Try another version.",
+                        ),
+                        sticky = true,
+                    )
+                } else if (audio.isNotEmpty() && audio.none { it.isSupported }) {
                     showStatus(
                         t(
                             "Aucune piste son de ce fichier n'est lisible sur ${if (tv) "cette TV" else "cet appareil"}.",
@@ -1157,6 +1190,8 @@ class PlayerActivity : Activity() {
     companion object {
         const val EXTRA_JSON = "json"
         const val EXTRA_RESULT = "result"
+        /** Pause after which the file is closed (freeConnection). */
+        private const val PAUSE_FREES_MS = 5 * 60_000L
         private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
     }
 }

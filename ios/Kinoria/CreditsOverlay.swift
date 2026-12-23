@@ -28,6 +28,8 @@ final class CreditsOverlay: PassthroughView {
     private var left = CreditsOverlay.nextIn
     private var cardClosed = false
     private var cardShown = false
+    /// The film plays: told by update.
+    private var running = true
 
     private func t(_ fr: String, _ en: String) -> String { tr(fr, en, lang: lang) }
 
@@ -125,8 +127,9 @@ final class CreditsOverlay: PassthroughView {
 
     private var skipButton: UIButton?
 
-    /// Position of the playback, in seconds.
-    func update(position: Double) {
+    /// Position of the playback, in seconds; playing: not paused.
+    func update(position: Double, playing: Bool) {
+        running = playing
         let inIntro = introStart >= 0 && introEnd > introStart && position >= introStart && position < introEnd - 1
         let inCredits = hasNext && creditsStart > 0 && position >= creditsStart
         if !inCredits {
@@ -150,7 +153,7 @@ final class CreditsOverlay: PassthroughView {
     }
 
     private func tick() {
-        guard cardShown else { return }
+        guard cardShown, running else { return } // paused (to read a name): the countdown waits
         left -= 1
         refreshCountdown()
         if left <= 0 {

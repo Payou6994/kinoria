@@ -79,9 +79,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (tv) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } else {
+        if (!tv) {
             // Phone: system bars visible, in the theatre black.
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.statusBarColor = Color.parseColor("#070708")
@@ -121,6 +119,17 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     // External links (trailers, TMDb…): stay in Kinoria.
                     return Uri.parse(request.url.toString()).host != Uri.parse(currentServer()).host
+                }
+
+                // Page killed by the system (memory, during a 4K film): not handled, it takes the whole app down, player
+                // included. The page is made again when it is next on screen.
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    if (view !== web) return false
+                    root.removeView(view)
+                    view.destroy()
+                    web = null
+                    if (resumed) open(currentServer()) else pageLost = true
+                    return true
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -364,6 +373,10 @@ class MainActivity : Activity() {
     /** Native features of this app (Bridge.features); keep in step with NATIVE_FEATURES in device.ts. */
     private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update", "creditsEvents")
 
+    private var resumed = false
+    /** The page was killed while the player was on screen. */
+    private var pageLost = false
+
     /** The system installer was opened on an update. */
     private var installerOpen = false
 
@@ -601,12 +614,18 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         web?.onPause()
     }
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         web?.onResume()
+        if (pageLost) {
+            pageLost = false
+            open(currentServer())
+        }
         if (installerOpen) {
             // Back without having installed: the page offers the update again instead of waiting for the installer.
             installerOpen = false

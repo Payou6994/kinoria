@@ -416,12 +416,12 @@ func capsOf(r *http.Request) deviceCaps {
 	return c
 }
 
-// allows tells whether the device plays this version. A screen without Dolby Vision shows profiles 7 and 8 through
-// their HDR10 / HLG base layer, but profile 5 has none (green and purple picture): a Dolby Vision version whose
-// profile is not known to be 7 or 8 is avoided there whenever another version exists.
+// allows tells whether the device plays this version. A screen without Dolby Vision shows profile 8 through
+// its HDR10 / HLG base layer, but profile 5 has none (green and purple picture), and Android players do not fall back to
+// the one of profile 7 (sound on a black picture): a Dolby Vision version whose profile is not known to be 8 is avoided there whenever another version exists.
 func (c deviceCaps) allows(v sourceView) bool {
 	if c.all {
-		return !c.noDV || v.HDR != "Dolby Vision" || v.dvProfile == 7 || v.dvProfile == 8 || v.dvProfile == 0 && v.pqBase
+		return !c.noDV || v.HDR != "Dolby Vision" || v.dvProfile == 8 || v.dvProfile == 0 && v.pqBase
 	}
 	return (v.Resolution != "4K" || c.uhd) && (v.HDR != "Dolby Vision" || c.dv)
 }

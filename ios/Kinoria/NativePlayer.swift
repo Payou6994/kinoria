@@ -52,6 +52,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     private var saveTimer: Timer?
     private var hideTimer: Timer?
     private var finished = false
+    private var restoring = false
     private var started = false
     private var shown = true
     private var panelOpen = false
@@ -173,8 +174,29 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
             }
         }
         let detail = error.localizedDescription
+        if let refusal = refusal(detail) { return refusal }
         return t("Cet iPhone n'a pas pu lire ce fichier. Essayez une autre version. Détail : \(detail)",
                  "This iPhone could not play this file. Try another version. Detail: \(detail)")
+    }
+
+    /// The server's refusal: the engine only tells its HTTP status, not the sentence that came with it.
+    private func refusal(_ detail: String) -> String? {
+        if detail.contains("HTTP 409") || detail.contains("HTTP 503") {
+            return t("La connexion de l'abonnement est déjà utilisée par une autre lecture. Réessayez quand elle se libère.",
+                     "The subscription's connection is already used by another playback. Try again when it is free.")
+        }
+        if detail.contains("HTTP 401") || detail.contains("HTTP 403") {
+            return t("Le serveur refuse cette lecture. Reconnectez-vous, puis réessayez.",
+                     "The server refuses this playback. Sign in again, then try again.")
+        }
+        if detail.contains("HTTP 404") {
+            return t("Ce fichier n'est plus disponible.", "This file is no longer available.")
+        }
+        if detail.contains("HTTP 502") || detail.contains("HTTP 504") {
+            return t("Le fournisseur ne répond pas pour ce fichier. Réessayez dans un instant.",
+                     "The provider is not answering for this file. Try again in a moment.")
+        }
+        return nil
     }
 
     private func bind(_ engine: AetherEngine) {
@@ -197,9 +219,9 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
                     }
                 case .error(let message):
                     // The engine's own text is technical: a sentence first, its detail after.
-                    self.finish(error: message.isEmpty
+                    self.finish(error: self.refusal(message) ?? (message.isEmpty
                         ? self.t("La lecture s'est interrompue.", "Playback stopped.")
-                        : self.t("La lecture s'est interrompue. Détail : \(message)", "Playback stopped. Detail: \(message)"))
+                        : self.t("La lecture s'est interrompue. Détail : \(message)", "Playback stopped. Detail: \(message)")))
                 case .paused:
                     if self.started, !self.request.live { self.showControls() }
                 case .playing:
@@ -382,7 +404,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         track.onScrub = { [weak self] s in self?.showTime(s) }
         track.onSeek = { [weak self] s in
             self?.report("seek", target: s)
-            Task { await Playback.engine?.seek(to: s) }
+            self?.go(to: s)
             self?.scheduleHide()
         }
         timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)
@@ -583,15 +605,50 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
     }
 
     private func togglePlay() {
-        Playback.engine?.togglePlayPause()
+        guard let engine = Playback.engine else { return }
+        if engine.needsForegroundVideoRestore {
+            restore { $0.play() }
+        } else {
+            engine.togglePlayPause()
+        }
         scheduleHide()
+    }
+
+    /// A film paused in the background is closed by the engine after a while, which also frees the subscription's
+    /// connection. It is opened again where it was before going on: « play » alone showed it as playing, on a still picture.
+    private func restore(then action: @escaping @MainActor (AetherEngine) async -> Void) {
+        guard let engine = Playback.engine, !restoring else { return }
+        restoring = true
+        Task { @MainActor [weak self] in
+            do {
+                try await engine.reloadAtCurrentPosition()
+                self?.restoring = false
+                await action(engine)
+            } catch is CancellationError {
+                self?.restoring = false
+            } catch {
+                guard let self else { return }
+                self.restoring = false
+                self.finish(error: self.describe(error))
+            }
+        }
+    }
+
+    /// Goes to a position, whatever became of the film in the background.
+    private func go(to target: Double) {
+        guard let engine = Playback.engine else { return }
+        if engine.needsForegroundVideoRestore {
+            restore { await $0.seek(to: target) }
+        } else {
+            Task { await engine.seek(to: target) }
+        }
     }
 
     private func seek(by delta: Double) {
         guard let engine = Playback.engine else { return }
         let target = max(0, min(engine.clock.currentTime + delta, engine.duration > 0 ? engine.duration : .greatestFiniteMagnitude))
         report("seek", target: target)
-        Task { await engine.seek(to: target) }
+        go(to: target)
         scheduleHide()
     }
 
@@ -608,7 +665,7 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
         track.update(position: engine.clock.currentTime, buffered: engine.clock.bufferedPosition, duration: duration)
         if !track.dragging { showTime(engine.clock.currentTime) }
-        credits?.update(position: engine.clock.currentTime)
+        credits?.update(position: engine.clock.currentTime, playing: engine.state != .paused)
     }
 
     /// Opening and end credits of an episode, when the server knows them (CreditsOverlay.swift).
@@ -616,9 +673,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     private func buildCredits() {
         let c = CreditsOverlay(request: request, onSkip: { [weak self] to in
-            guard let engine = Playback.engine else { return }
             self?.report("skip-intro", target: to)
-            Task { await engine.seek(to: to) }
+            self?.go(to: to)
         }, onNext: { [weak self] byViewer in
             if byViewer { self?.report("skip-credits") }
             self?.playNext()
@@ -826,7 +882,8 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
 
     /// Saves the position (the page's session cookie); at the end of playback, the position is the duration.
     private func saveProgress(ended: Bool = false) {
-        guard let engine = Playback.engine, started, let url = URL(string: request.progressUrl) else { return }
+        // Closed in the background (see restore): its position was saved while it was open.
+        guard let engine = Playback.engine, started, !engine.needsForegroundVideoRestore, let url = URL(string: request.progressUrl) else { return }
         let duration = engine.duration > 0 ? engine.duration : request.durationMs / 1000
         let position = ended && duration > 0 ? duration : engine.clock.currentTime
         var body: [String: Any] = ["position": position, "duration": duration]
@@ -876,7 +933,14 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         banner?.stop()
         bag.removeAll()
         let json = (try? JSONSerialization.data(withJSONObject: result)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-        if presentingViewController != nil && !isBeingDismissed {
+        if isBeingPresented, let coordinator = transitionCoordinator {
+            // Refused while the player was still appearing (connection busy…): UIKit ignores a dismissal then, and the
+            // black screen stayed, its Back button without effect.
+            coordinator.animate(alongsideTransition: nil) { [weak self, onDone] _ in
+                guard let self else { return onDone(json) }
+                self.dismiss(animated: true) { onDone(json) }
+            }
+        } else if presentingViewController != nil && !isBeingDismissed {
             dismiss(animated: true) { [onDone] in onDone(json) }
         } else {
             onDone(json)

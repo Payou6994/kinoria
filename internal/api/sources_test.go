@@ -168,7 +168,7 @@ func TestPickPrefersH264WithoutHEVC(t *testing.T) {
 }
 
 // A native player on a screen without Dolby Vision: profile 5 (no HDR10 base) is avoided when another
-// version exists, profiles 7 and 8 stay allowed, and a Dolby Vision screen keeps the best version.
+// version exists, and so is profile 7 (Android has no decoder for it there: black picture); profile 8 stays allowed, and a Dolby Vision screen keeps the best version.
 func TestNoDolbyVisionScreen(t *testing.T) {
 	dv5 := sourceView{ID: 1, Resolution: "4K", HDR: "Dolby Vision", dvProfile: 5}
 	dvUnknown := sourceView{ID: 2, Resolution: "4K", HDR: "Dolby Vision"}
@@ -183,6 +183,10 @@ func TestNoDolbyVisionScreen(t *testing.T) {
 	}
 	if i := (deviceCaps{all: true}).pick([]sourceView{dv5, hdr10}); i != 0 {
 		t.Fatalf("Dolby Vision screen: picked %d", i)
+	}
+	dv7 := sourceView{ID: 7, Resolution: "4K", HDR: "Dolby Vision", dvProfile: 7}
+	if i := noDV.pick([]sourceView{dv7, hdr10}); i != 1 {
+		t.Fatalf("profile 7 without its decoder: picked %d", i)
 	}
 	if i := noDV.pick([]sourceView{dv5}); i != 0 {
 		t.Fatalf("only version: picked %d", i)
