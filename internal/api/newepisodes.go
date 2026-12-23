@@ -27,12 +27,16 @@ func (s *Server) noteNewEpisodes(ctx context.Context, t *store.Title, old, fresh
 		return
 	}
 	known := make(map[int64]bool, len(old))
+	seen := make(map[episodeAt]bool, len(old))
 	for _, e := range old {
 		known[e.ID] = true
+		if e.Number > 0 {
+			seen[episodeAt{e.Season, e.Number}] = true
+		}
 	}
 	var added []int64
 	for _, e := range fresh {
-		if !known[e.ID] {
+		if !known[e.ID] && !seen[episodeAt{e.Season, e.Number}] { // an episode under another number is not new
 			added = append(added, e.ID)
 		}
 	}
@@ -159,4 +163,32 @@ func (s *Server) newEpisodes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, out)
+}
+
+// episodeAt: what an episode is, whatever its number at the provider.
+type episodeAt struct{ season, number int }
+
+// renumberedEpisodes finds the episodes of a series that the provider now gives under another number (uploaded again,
+// other main publication): old number to new one, by season and episode. Left out: those without an episode number, or
+// with several candidates.
+func renumberedEpisodes(old, fresh []source.Episode) map[int64]int64 {
+	kept := make(map[int64]bool, len(fresh))
+	at := make(map[episodeAt][]int64, len(fresh))
+	for _, e := range fresh {
+		kept[e.ID] = true
+		if e.Number > 0 {
+			k := episodeAt{e.Season, e.Number}
+			at[k] = append(at[k], e.ID)
+		}
+	}
+	ids := map[int64]int64{}
+	for _, e := range old {
+		if kept[e.ID] || e.Number <= 0 {
+			continue
+		}
+		if c := at[episodeAt{e.Season, e.Number}]; len(c) == 1 {
+			ids[e.ID] = c[0]
+		}
+	}
+	return ids
 }

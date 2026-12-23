@@ -31,6 +31,7 @@ type Server struct {
 	web          fs.FS
 	limit        limiter
 	play         *play.Player
+	ear          listener  // what credits learning listens with; nil: play (tests inject)
 	probeQuality probeFunc // header probe at native playback start; nil: play.ProbeQuality (tests inject)
 	hw           atomic.Pointer[play.HW]
 

@@ -205,7 +205,7 @@ func (s *Server) hlsStart(w http.ResponseWriter, r *http.Request, h http.Handler
 	m := &s.hls
 	m.startReaper()
 	uid := userID(r)
-	key := strconv.FormatInt(uid, 10) + "|" + r.URL.Path
+	key := strconv.FormatInt(uid, 10) + "|" + playerID(r) + "|" + r.URL.Path // another device keeps its own session
 	m.stopKey(key)
 
 	dir, err := os.MkdirTemp("", "kinoria-hls-")

@@ -2,6 +2,7 @@
 // A row carries data-nav-row, its focusable elements data-nav-item.
 
 import { tvApp } from "./device";
+import { erasesText } from "./textfield";
 
 /**
  * Scrolling: instant on the TV. An animated scroll on every key press (key held: about ten per second)
@@ -253,6 +254,7 @@ export function installKeyboardNav(onBack: () => void) {
     // cursor and ↑/↓ go to the neighbouring field; text areas keep all their arrows.
     if (t.matches("textarea, [contenteditable]")) return;
     if (t.matches("input") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+    if (e.key === "Backspace" && erasesText(t as HTMLInputElement)) return;
     switch (e.key) {
       case "ArrowLeft":
       case "ArrowRight":

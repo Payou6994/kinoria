@@ -46,6 +46,7 @@ func HLSArgs(live bool, videoTag string) []string {
 		args = append(args, "-tag:v", videoTag)
 	}
 	args = append(args,
+		"-strict", "unofficial", // keeps the Dolby Vision description (dvcC, dvvC), dropped by default
 		"-f", "hls", "-hls_time", "4", "-hls_segment_type", "fmp4",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_segment_filename", "seg%05d.m4s")
@@ -98,14 +99,12 @@ func appleVideoTag(head []byte) string {
 	// Only the track description, before the first fragment: no false positive in the pictures.
 	head = trackHeader(head)
 	switch {
-	case bytes.Contains(head, []byte("dvhe")):
-		// Dolby Vision: profiles 7 and 8 carry an HDR10 base layer, played everywhere as "hvc1" (iOS does not
-		// always play profile 8 as Dolby Vision); profile 5 only exists as Dolby Vision.
-		if dvProfile(head) == 5 {
-			return "dvh1"
-		}
-		return "hvc1"
-	case bytes.Contains(head, []byte("hev1")):
+	case dvProfile(head) == 5:
+		// Dolby Vision profile 5 only exists as Dolby Vision, whatever name ffmpeg copied it under (often hev1).
+		return "dvh1"
+	case bytes.Contains(head, []byte("dvhe")), bytes.Contains(head, []byte("hev1")):
+		// Dolby Vision profiles 7 and 8 carry an HDR10 base layer, played everywhere as "hvc1" (iOS does not
+		// always play profile 8 as Dolby Vision).
 		return "hvc1"
 	}
 	return ""
@@ -175,7 +174,7 @@ func hlsMaster(head []byte, bandwidth int) string {
 	switch {
 	case tag == "dvh1" && dv != nil:
 		codec = fmt.Sprintf("dvh1.%02d.%02d", dvProfile(head), dvLevel(dv))
-	case tag == "hvc1" && dv != nil && dvProfile(head) == 8:
+	case dv != nil && dvProfile(head) == 8:
 		// Dolby Vision 8.1 (HDR10 base) or 8.4 (HLG base): base layer as hvc1, Dolby Vision announced as well for
 		// devices that play it (the others ignore it and keep HDR10 or HLG).
 		switch compat := dv[4] >> 4; compat {

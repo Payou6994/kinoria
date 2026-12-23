@@ -30,14 +30,12 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := pendProgress(ctx, tx); err != nil {
+	if err := pendUserData(ctx, tx, 0, `1`); err != nil {
 		return err
 	}
 	for _, q := range []string{
-		`INSERT OR IGNORE INTO mylist_pending (profile_id, kind, tmdb_id, name, year, added_at, pended_at)
-		 SELECT m.profile_id, t.kind, t.tmdb_id, t.name, t.year, m.added_at, unixepoch() FROM mylist m JOIN titles t ON t.id = m.title_id`,
 		`DELETE FROM streams`,
-		`DELETE FROM titles`,           // playback positions deleted along with them (set aside just before: pendProgress)
+		`DELETE FROM titles`,           // playback positions deleted along with them (set aside just before: pendUserData)
 		`DELETE FROM episode_measures`, // kept by episode ID, which another provider gives to other episodes
 		`DELETE FROM channels`,         // favorites stay: reattached by name after the sync (RelinkFavorites)
 		`DELETE FROM programmes`,
