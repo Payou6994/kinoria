@@ -63,7 +63,7 @@ func pendUserData(ctx context.Context, tx *sql.Tx, as int64, where string, args 
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO mylist_pending (profile_id, kind, tmdb_id, name, year, added_at, pended_at)
 		SELECT m.profile_id, n.kind, n.tmdb_id, n.name, n.year, m.added_at, unixepoch()
 		FROM mylist m JOIN titles t ON t.id = m.title_id JOIN titles n ON n.id = CASE WHEN ? > 0 THEN ? ELSE t.id END
-		WHERE `+where, append([]any{as, as}, args...)...)
+		WHERE `+where, append([]any{as, as}, args...)...) // #nosec G202 -- where is a constant of this package, values are bound
 	return err
 }
 
@@ -149,7 +149,7 @@ func (s *Store) RemapEpisodes(ctx context.Context, title int64, ids map[int64]in
 func pendProgress(ctx context.Context, tx *sql.Tx, as int64, where string, args ...any) error {
 	rows, err := tx.QueryContext(ctx, `SELECT p.profile_id, n.kind, n.tmdb_id, n.name, n.year, t.episodes, p.episode_key,
 		p.position_s, p.duration_s, p.updated_at FROM progress p JOIN titles t ON t.id = p.title_id
-		JOIN titles n ON n.id = CASE WHEN ? > 0 THEN ? ELSE t.id END WHERE `+where, append([]any{as, as}, args...)...)
+		JOIN titles n ON n.id = CASE WHEN ? > 0 THEN ? ELSE t.id END WHERE `+where, append([]any{as, as}, args...)...) // #nosec G202 -- where is a constant of this package, values are bound
 	if err != nil {
 		return err
 	}
