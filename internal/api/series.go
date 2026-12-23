@@ -96,9 +96,9 @@ func (s *Server) versionEpisodes(ctx context.Context, key int64, src source.Sour
 // seriesVersion returns the publication to play: the requested one (?source=), otherwise the most faithful one the
 // device plays (?best=1, ?caps=). 0: the main publication.
 func (s *Server) seriesVersion(r *http.Request, t *store.Title, src source.Source) int64 {
-	srcs, err := s.loadSources(r.Context(), t, src)
-	srcs = s.viewer(r).filterSources(srcs)
-	if err != nil || len(srcs) < 2 {
+	all, err := s.loadSources(r.Context(), t, src)
+	srcs := s.viewer(r).filterSources(all)
+	if err != nil || len(srcs) == 0 || len(all) < 2 {
 		return 0
 	}
 	if want, _ := strconv.ParseInt(r.URL.Query().Get("source"), 10, 64); want != 0 {
@@ -336,9 +336,36 @@ func (s *Server) episodeOf(w http.ResponseWriter, r *http.Request) (*store.Title
 
 // useVersion plays the episode in the chosen version: same season and same number in the other publication.
 // The episode keeps its id (progress, "watched"); only the stream, the format and the details change. Without
-// a match, the main publication is played. Returns the publication whose episode list holds the stream played
-// (0: the main one).
-func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) int64 {
+// a match, the main publication is played, unless the account may not see it (error). Returns the publication whose
+// episode list holds the stream played (0: the main one).
+func (s *Server) useVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) (int64, error) {
+	key := s.matchVersion(r, t, src, ep)
+	if key == 0 && s.mainDenied(r, t, src) {
+		return 0, source.Unavailable{Msg: "cet épisode n'existe pas dans les versions autorisées pour ce compte"}
+	}
+	return key, nil
+}
+
+// mainDenied tells whether the series' main publication is in a category denied to the account.
+func (s *Server) mainDenied(r *http.Request, t *store.Title, src source.Source) bool {
+	v := s.viewer(r)
+	if len(v.denied) == 0 {
+		return false
+	}
+	all, err := s.loadSources(r.Context(), t, src)
+	if err != nil {
+		return true
+	}
+	for _, p := range all {
+		if p.ID == t.SourceID {
+			return v.denied[p.Category]
+		}
+	}
+	return false
+}
+
+// matchVersion switches the episode to the chosen version, see useVersion (0: it stays on the main publication).
+func (s *Server) matchVersion(r *http.Request, t *store.Title, src source.Source, ep *source.Episode) int64 {
 	key := s.seriesVersion(r, t, src)
 	if key == 0 || key == t.SourceID || ep.Season <= 0 || ep.Number <= 0 {
 		return 0
@@ -407,7 +434,10 @@ func (s *Server) episodePlay(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.useVersion(r, t, src, ep)
+	if _, err := s.useVersion(r, t, src, ep); err != nil {
+		playError(w, err)
+		return
+	}
 	var nextView *source.Episode
 	if next != nil {
 		n := episodeView(t, *next)
@@ -445,7 +475,10 @@ func (s *Server) episodeTracks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.useVersion(r, t, src, ep)
+	if _, err := s.useVersion(r, t, src, ep); err != nil {
+		playError(w, err)
+		return
+	}
 	if d := s.play.Duration(episodeTarget(ep)); d > 0 {
 		w.Header().Set("X-Duration", strconv.Itoa(d))
 	}
@@ -469,7 +502,11 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	s.failover(w, r, t, src, playbackKey(r, "series", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
-		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: s.useVersion(r, t, src, &ep)})
+		key, err := s.useVersion(r, t, src, &ep)
+		if err != nil {
+			return source.Ref{}, nil, err
+		}
+		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: key})
 		s.episodeLaunchCheck(r, t, src, &ep) // before the playback takes its lease
 		return episodeTarget(&ep), func() error { return s.serveEpisode(w, r, t, src, &ep) }, nil
 	})

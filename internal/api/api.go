@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"mime"
 	"net/http"
@@ -57,6 +58,9 @@ type cached struct {
 	rows []row
 	at   time.Time
 }
+
+// maxCached: most responses each of these caches keeps.
+const maxCached = 200
 
 // memoEntry: response kept by memo (genres, filters of the Movies and Series pages).
 type memoEntry struct {
@@ -405,7 +409,9 @@ func (s *Server) memo(key string, fn func() (any, error)) (any, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	if len(s.memos) > 200 { // old syncs, rare filters: start from scratch
+	// Expired responses dropped: the key changes at every sync, and a third-party player's catalogue weighs tens of MB.
+	maps.DeleteFunc(s.memos, func(_ string, e memoEntry) bool { return time.Since(e.at) > cacheTTL })
+	if len(s.memos) > maxCached { // rare filters: start from scratch
 		s.memos = map[string]memoEntry{}
 	}
 	s.memos[key] = memoEntry{v: v, at: time.Now()}
@@ -447,6 +453,9 @@ func (s *Server) storeRows(key string, rows []row) {
 		if time.Since(c.at) > cacheTTL {
 			delete(s.cache, k)
 		}
+	}
+	if len(s.cache) > maxCached { // the genre is free text
+		s.cache = map[string]cached{}
 	}
 	s.cache[key] = cached{rows: rows, at: time.Now()}
 }
@@ -586,7 +595,8 @@ func (s *Server) featured(ctx context.Context, kind, genre string) (*store.Title
 		}
 		set = featuredSet{withLogo: withLogo, others: others, at: time.Now()}
 		s.mu.Lock()
-		if s.featuredIDs == nil {
+		maps.DeleteFunc(s.featuredIDs, func(_ string, f featuredSet) bool { return time.Since(f.at) > cacheTTL })
+		if s.featuredIDs == nil || len(s.featuredIDs) > maxCached {
 			s.featuredIDs = map[string]featuredSet{}
 		}
 		s.featuredIDs[key] = set

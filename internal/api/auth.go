@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
@@ -130,9 +132,13 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.U
 
 // limiter slows down password attempts: 5 failures per username, then an increasing lockout.
 type limiter struct {
-	mu   sync.Mutex
-	fail map[string]*attempts
+	mu      sync.Mutex
+	fail    map[string]*attempts
+	pruneAt int // number of keys at which the map is next cleaned
 }
+
+// maxAttemptKeys: keys kept before the oldest and the least used ones are forgotten.
+const maxAttemptKeys = 10_000
 
 type attempts struct {
 	n     int
@@ -147,11 +153,59 @@ const failForget = time.Hour
 func (l *limiter) blocked(key string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	a := l.fail[key]
+	a := l.fail[shortKey(key)]
 	if a == nil {
 		return 0
 	}
 	return time.Until(a.until)
+}
+
+// attempt: a key an attempt counts for, and the number of failures that locks it.
+type attempt struct {
+	key   string
+	limit int
+}
+
+// reserve counts an attempt for all these keys before the password is checked, or answers how long to wait when one of
+// them is locked (nothing is counted then). Counted afterwards, attempts sent together all went through while the first
+// ones were still being checked. A success clears the keys (reset); refund takes back an attempt that was not made.
+func (l *limiter) reserve(as ...attempt) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var wait time.Duration
+	for _, a := range as {
+		if f := l.fail[shortKey(a.key)]; f != nil {
+			wait = max(wait, time.Until(f.until))
+		}
+	}
+	if wait > 0 {
+		return wait
+	}
+	for _, a := range as {
+		l.count(shortKey(a.key), a.limit)
+	}
+	return 0
+}
+
+func (l *limiter) refund(as ...attempt) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, a := range as {
+		if f := l.fail[shortKey(a.key)]; f != nil && f.n > 0 {
+			if f.n--; f.n < a.limit {
+				f.until = time.Time{}
+			}
+		}
+	}
+}
+
+// shortKey: a key holds what a stranger sent (username): a long one is replaced by its hash.
+func shortKey(key string) string {
+	if len(key) <= 100 {
+		return key
+	}
+	h := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(h[:])
 }
 
 // loginSlots: maximum simultaneous password checks.
@@ -163,13 +217,20 @@ func (l *limiter) failed(key string) { l.failedN(key, 5) }
 func (l *limiter) failedN(key string, limit int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.fail) > 10000 {
-		// Many usernames tried: forget those that are no longer locked.
+	l.count(shortKey(key), limit)
+}
+
+// count adds a failure to a key (lock held).
+func (l *limiter) count(key string, limit int) {
+	if len(l.fail) >= max(l.pruneAt, maxAttemptKeys) {
+		// Many names tried: forget the old failures and those that happened once. An account under attack keeps its
+		// count: a flood of made-up names used to erase it.
 		for k, a := range l.fail {
-			if time.Now().After(a.until) {
+			if time.Since(a.last) > failForget || a.n <= 1 && time.Now().After(a.until) {
 				delete(l.fail, k)
 			}
 		}
+		l.pruneAt = 2 * len(l.fail)
 	}
 	a := l.fail[key]
 	if a == nil || time.Since(a.last) > failForget {
@@ -186,7 +247,7 @@ func (l *limiter) failedN(key string, limit int) {
 func (l *limiter) reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.fail, key)
+	delete(l.fail, shortKey(key))
 }
 
 type credentials struct {
@@ -248,25 +309,21 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Lockout per device and username: a stranger cannot lock the administrator's account from elsewhere;
 	// a device that tries many usernames is slowed down separately.
-	ip := clientIP(r)
-	key := ip + "|" + strings.ToLower(strings.TrimSpace(in.Username))
-	user := "user:" + strings.ToLower(strings.TrimSpace(in.Username))
-	if d := max(s.limit.blocked(key), s.limit.blocked("ip:"+ip), s.limit.blocked(user)); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
-		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
+	ip, name := clientIP(r), strings.ToLower(strings.TrimSpace(in.Username))
+	tries := []attempt{{ip + "|" + name, 5}, {"ip:" + ip, 20},
+		{"user:" + name, 50}} // per username, all addresses combined: attempts coming from many addresses are slowed down too
+	if d := s.limit.reserve(tries...); d > 0 {
+		tooManyAttempts(w, d)
 		return
 	}
 	// Password checks (bcrypt, expensive) limited in parallel: a flood of attempts does not saturate the NAS.
 	if !takeSlot(r) {
+		s.limit.refund(tries...)
 		return
 	}
 	defer releaseSlot()
 	u, err := s.st.Authenticate(r.Context(), in.Username, in.Password)
 	if errors.Is(err, store.ErrBadCredential) {
-		s.limit.failed(key)
-		s.limit.failedN("ip:"+ip, 20)
-		// Per username, all addresses combined: attempts coming from many addresses are slowed down too.
-		s.limit.failedN(user, 50)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
@@ -274,9 +331,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.limit.reset(key)
-	s.limit.reset("ip:" + ip)
-	s.limit.reset(user)
+	for _, a := range tries {
+		s.limit.reset(a.key)
+	}
 	if err := s.startSession(w, r, u); err != nil {
 		fail(w, err)
 		return
@@ -311,26 +368,9 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	// Attempts at the current password are limited (stolen session: no password guessing this way).
-	key := "pwd:" + strconv.FormatInt(u.ID, 10)
-	if d := s.limit.blocked(key); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
-		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
+	if !s.askPassword(w, r, in.Current, "mot de passe actuel incorrect") {
 		return
 	}
-	if !takeSlot(r) {
-		return
-	}
-	_, err := s.st.Authenticate(r.Context(), u.Username, in.Current)
-	releaseSlot()
-	if err != nil {
-		s.limit.failed(key)
-		http.Error(w, "mot de passe actuel incorrect", http.StatusForbidden)
-		return
-	}
-	s.limit.reset(key)
-	s.tokens.revoke(u.ID)
-	s.hls.stopUser(u.ID, "")
 	if err := s.st.SetPassword(r.Context(), u.ID, in.New); err != nil {
 		if errors.Is(err, store.ErrWeakPassword) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -339,11 +379,42 @@ func (s *Server) changeMyPassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// After the change: no new token can be obtained with a session that is now closed.
+	s.tokens.revoke(u.ID)
+	s.hls.stopUser(u.ID, "")
 	if err := s.startSession(w, r, u); err != nil {
 		fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func tooManyAttempts(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Round(time.Second)/time.Second)))
+	http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
+}
+
+// askPassword checks the signed-in account's password, or answers the error (wrong: its message). Attempts are
+// limited: neither a stolen session nor a kids profile guesses it this way.
+func (s *Server) askPassword(w http.ResponseWriter, r *http.Request, password, wrong string) bool {
+	u := currentUser(r)
+	try := attempt{"pwd:" + strconv.FormatInt(u.ID, 10), 5}
+	if d := s.limit.reserve(try); d > 0 {
+		tooManyAttempts(w, d)
+		return false
+	}
+	if !takeSlot(r) {
+		s.limit.refund(try)
+		return false
+	}
+	_, err := s.st.Authenticate(r.Context(), u.Username, password)
+	releaseSlot()
+	if err != nil {
+		http.Error(w, wrong, http.StatusForbidden)
+		return false
+	}
+	s.limit.reset(try.key)
+	return true
 }
 
 // takeSlot reserves one of the password hashing slots (bcrypt, expensive); false if the request is abandoned.

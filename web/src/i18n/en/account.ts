@@ -18,8 +18,8 @@ export const account: Record<string, string> = {
   "Créer mon compte": "Create my account",
   "Connexion": "Sign in",
   "Mot de passe": "Password",
-  "Mot de passe modifié. Les autres appareils ont été déconnectés.":
-    "Password changed. Your other devices have been signed out.",
+  "Mot de passe modifié. Les autres appareils ont été déconnectés et les mots de passe d'application retirés.":
+    "Password changed. Other devices were signed out and app passwords removed.",
   "Mon compte": "My account",
   "Connecté en tant que {username}.": "Signed in as {username}.",
   "Changer de mot de passe": "Change password",

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -32,7 +34,12 @@ type viewer struct {
 	maxAge int            // kids profile: maximum content age (0: adult)
 	hidden map[int64]bool // titles whose versions are all in denied categories
 	denied map[string]bool
+	// unknown: what the denied categories hide could not be computed: nothing is shown.
+	unknown bool
 }
+
+// hiddenTimeout bounds the computation of the hidden titles.
+const hiddenTimeout = 30 * time.Second
 
 func (s *Server) viewer(r *http.Request) viewer {
 	rights := currentUser(r).Effective()
@@ -48,9 +55,14 @@ func (s *Server) viewer(r *http.Request) viewer {
 	e, ok := s.hidden.m[key]
 	s.hidden.mu.Unlock()
 	if !ok || time.Since(e.at) > hiddenTTL {
-		ids, err := s.st.HiddenTitles(r.Context(), rights.DeniedCategories)
+		// Not tied to the request: one that is abandoned must not decide for the next ones.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), hiddenTimeout)
+		ids, err := s.st.HiddenTitles(ctx, rights.DeniedCategories)
+		cancel()
 		if err != nil {
-			ids = map[int64]bool{}
+			slog.Warn("rights: hidden titles not computed", "err", err)
+			v.hidden, v.unknown = e.ids, !ok // the previous answer, if any; tried again at the next request
+			return v
 		}
 		e = hiddenEntry{ids: ids, at: time.Now()}
 		s.hidden.mu.Lock()
@@ -67,7 +79,7 @@ func (s *Server) viewer(r *http.Request) viewer {
 // allows tells whether the account can see and play this title.
 func (v viewer) allows(t *store.Title) bool {
 	switch {
-	case t == nil:
+	case t == nil, v.unknown:
 		return false
 	case t.Kind == "movie" && v.rights.NoMovies, t.Kind == "series" && v.rights.NoSeries:
 		return false

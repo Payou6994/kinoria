@@ -25,6 +25,14 @@ func TestBackupRestore(t *testing.T) {
 	a.SetChannelFavorite(ctx, ps[0].ID, 1, true)
 	a.AddHistory(ctx, HistoryEntry{Key: "k", UserID: u.ID, Username: "maman", Kind: "live", Name: "TF1", StartedAt: 1, EndedAt: 100})
 	a.SaveSettings(ctx, map[string]string{"xtream_url": "http://fournisseur"})
+	session, _, err := a.CreateSession(ctx, admin.ID, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, _, err := a.CreateInvite(ctx, admin.ID, "", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 	backup := filepath.Join(dir, "sauvegarde.db")
 	if err := a.Backup(ctx, backup); err != nil {
 		t.Fatal(err)
@@ -61,7 +69,13 @@ func TestBackupRestore(t *testing.T) {
 	if set, _ := b.Settings(ctx); set["xtream_url"] != "http://fournisseur" {
 		t.Fatalf("settings: %v", set)
 	}
-	_ = admin
+	// Sign-ins and invitations of the time are not brought back: they may have been revoked or used since.
+	if u, _ := b.SessionUser(ctx, session); u != nil {
+		t.Fatal("a session of the backup is open again")
+	}
+	if ok, _, _ := b.InviteValid(ctx, invite); ok {
+		t.Fatal("an invitation of the backup is valid again")
+	}
 
 	// File that is not a backup: rejected, data intact.
 	junk := filepath.Join(dir, "junk.db")
