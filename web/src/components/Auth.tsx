@@ -184,7 +184,7 @@ export function AccountPage({ username }: { username: string }) {
       await auth.changePassword(current, next);
       setCurrent("");
       setNext("");
-      setMsg({ ok: true, text: t("Mot de passe modifié. Les autres appareils ont été déconnectés.") });
+      setMsg({ ok: true, text: t("Mot de passe modifié. Les autres appareils ont été déconnectés et les mots de passe d'application retirés.") });
     } catch (err) {
       setMsg({ ok: false, text: errorText(err) });
     }
