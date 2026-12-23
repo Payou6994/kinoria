@@ -376,14 +376,14 @@ func (s *Server) liveStream(w http.ResponseWriter, r *http.Request) {
 		}
 		slices.SortStableFunc(candidates[1:], func(a, b store.Channel) int { return qualityRank(a.Name) - qualityRank(b.Name) })
 		ch := c
-		open := func() (io.ReadCloser, func(), error) {
-			release, err := s.liveLease(r, ch.Key, "la chaîne "+ch.Name)
+		open := func(ctx context.Context) (io.ReadCloser, func(), error) {
+			release, err := s.liveLease(r.WithContext(ctx), ch.Key, "la chaîne "+ch.Name)
 			if err != nil {
 				return nil, nil, err
 			}
 			// The connection lives with the broadcast, not with the request of whoever opened it. Cut or blocked by the
 			// provider, the channel is reopened under the same reservation (play.Resilient: never two connections).
-			body, err := play.NewResilient(ch.Name, versionOpener(src, candidates))
+			body, err := play.NewResilient(ctx, ch.Name, versionOpener(src, candidates))
 			if err != nil {
 				release()
 				return nil, nil, err

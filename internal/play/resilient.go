@@ -60,11 +60,17 @@ func (r *Resilient) Reprises() int {
 }
 
 // NewResilient opens the stream a first time; an error at this opening is returned as is (channel refused,
-// connection busy…), only later cuts are resumed.
-func NewResilient(label string, open func(ctx context.Context) (io.ReadCloser, error)) (*Resilient, error) {
+// connection busy…), only later cuts are resumed. opening: gives up this first opening when it ends (nobody waits for the
+// channel any more); the stream, once open, lives until Close.
+func NewResilient(opening context.Context, label string, open func(ctx context.Context) (io.ReadCloser, error)) (*Resilient, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &Resilient{open: open, label: label, stall: liveStall, retry: liveRetryFor, ctx: ctx, cancel: cancel}
+	stop := context.AfterFunc(opening, cancel)
 	body, err := open(ctx)
+	if !stop() && err == nil { // given up just as it opened
+		_ = body.Close()
+		err = opening.Err()
+	}
 	if err != nil {
 		cancel()
 		return nil, err

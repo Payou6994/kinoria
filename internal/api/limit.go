@@ -67,6 +67,11 @@ func (l *streamLeases) active() int {
 func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.take(key, max, h)
+}
+
+// take is acquire with the lock held.
+func (l *streamLeases) take(key string, max int, h holder) bool {
 	if l.m == nil {
 		l.m, l.who, l.sids, l.viewers = map[string]int{}, map[string]holder{}, map[string]int64{}, map[string][]holder{}
 	}
@@ -81,6 +86,14 @@ func (l *streamLeases) acquire(key string, max int, h holder) bool {
 	l.viewers[key] = append(l.viewers[key], h)
 	l.m[key]++
 	return true
+}
+
+// acquireAlone is acquire for a job that must not join one already running under its key (it would open a second
+// connection): false then too.
+func (l *streamLeases) acquireAlone(key string, max int, h holder) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.m[key] == 0 && l.take(key, max, h)
 }
 
 // countSource counts the ongoing playbacks at a source (lock held).

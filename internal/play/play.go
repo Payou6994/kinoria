@@ -339,7 +339,7 @@ func (p *Player) ServeTranscode(w http.ResponseWriter, r *http.Request, src sour
 		// an HDR file listed as SDR no longer plays washed out, an SDR one listed as HDR no longer fails tonemap_vaapi.
 		o.HDR = f.HDR != ""
 	}
-	o.Tonemap = o.HDR
+	o.Tonemap = p.tonemaps(t, o.HDR)
 	wrote, err := runFFmpeg(w, r, "transcode", start, append(TranscodeArgs(input, device, start, o), extra...), p.remember(t, target.fileSize))
 	if err != nil && !wrote && o.Tonemap && r.Context().Err() == nil && !errors.Is(err, source.ErrBusy) {
 		slog.Warn("transcode: retrying without tone mapping", "err", err)
@@ -393,7 +393,9 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 		return false, ErrNoFFmpeg
 	}
 	// Arguments built by Kinoria (RemuxArgs, TranscodeArgs), no shell; the input is the local relay address.
-	cmd := exec.CommandContext(r.Context(), bin, args...) // #nosec G204 -- ffmpeg found in PATH, internal arguments
+	ctx, stop := context.WithCancel(r.Context())
+	defer stop()
+	cmd := exec.CommandContext(ctx, bin, args...) // #nosec G204 -- ffmpeg found in PATH, internal arguments
 	stderr := &stderrCapture{onHead: onHead, mux: muxStart{report: onMux}}
 	cmd.Stderr = stderr
 	cmd.Stdin = stdin
@@ -414,11 +416,19 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 		slog.Info(label+" started", "start", start, "wait", time.Since(began).Round(100*time.Millisecond))
 	}
 	n, copyErr := io.Copy(fw, out)
+	if copyErr != nil {
+		// The output takes nothing more (HLS segmenting stopped, viewer gone): ffmpeg would wait forever to write the
+		// rest, holding the provider's connection.
+		stop()
+	}
 	waitErr := cmd.Wait()
 	stderr.mux.flush()
 	slog.Info(label+" finished", "start", start, "duration", time.Since(began).Round(time.Second), "bytes", n)
 	if r.Context().Err() != nil {
 		return n > 0, nil
+	}
+	if copyErr != nil {
+		return true, copyErr // nothing to try again: there is nobody to send it to
 	}
 	if waitErr != nil {
 		msg := strings.TrimSpace(stderr.String())
@@ -433,7 +443,7 @@ func runFFmpegInput(w http.ResponseWriter, r *http.Request, label string, start 
 		}
 		return n > 0, &FFmpegError{Err: waitErr, Reason: reason}
 	}
-	return n > 0, copyErr
+	return n > 0, nil
 }
 
 // busyReply recognises a refusal from the local relay (saturated provider) in ffmpeg's output: "HTTP error 503",

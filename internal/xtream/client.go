@@ -783,6 +783,8 @@ func (c *Client) openOnce(ctx context.Context, u, rangeHeader string) (*http.Res
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		resp.Body.Close()
 		return nil, ErrAuth
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		return resp, nil // past the end of the file: the player recovers with the size it carries
 	case resp.StatusCode >= 300:
 		resp.Body.Close()
 		return nil, source.Unavailable{Msg: fmt.Sprintf("lecture Xtream : HTTP %d", resp.StatusCode)}

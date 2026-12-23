@@ -307,3 +307,16 @@ func TestLaunchCheckRemembersFailure(t *testing.T) {
 		t.Fatalf("probed %d times, want 1", n)
 	}
 }
+
+// Two first requests of a native player at once: one probe, not two connections.
+func TestLaunchCheckAlone(t *testing.T) {
+	var l streamLeases
+	h := holder{sid: 1, user: "Kinoria", what: "x"}
+	if !l.acquireAlone("0:check:1", 1, h) || l.acquireAlone("0:check:1", 1, h) {
+		t.Fatal("a second probe got the same connection")
+	}
+	l.release("0:check:1", 0)
+	if !l.acquireAlone("0:check:1", 1, h) {
+		t.Fatal("refused although the first probe is over")
+	}
+}

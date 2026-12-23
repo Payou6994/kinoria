@@ -19,6 +19,7 @@ type fakeDirect struct {
 	data      string
 	ignoreAll bool // always answers 200 with the whole file
 	cuts      int  // number of responses cut after 3 bytes
+	cutWhole  int  // number of whole-file responses cut after 3 bytes
 }
 
 type fakeDirectStream struct{ f *fakeDirect }
@@ -31,7 +32,12 @@ func (s fakeDirectStream) Open(_ context.Context, rng string) (*http.Response, e
 	h := http.Header{"Accept-Ranges": {fmt.Sprintf("0-%d", len(d))}}
 	if s.f.ignoreAll || !ok {
 		h.Set("Content-Length", fmt.Sprint(len(d)))
-		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(d))}, nil
+		var body io.Reader = strings.NewReader(d)
+		if s.f.cutWhole > 0 {
+			s.f.cutWhole--
+			body = io.LimitReader(body, 3)
+		}
+		return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(body)}, nil
 	}
 	if from < 0 { // like the provider: invalid header and bytes from the start
 		h.Set("Content-Range", fmt.Sprintf("bytes %d/%d", from, len(d)))

@@ -41,7 +41,7 @@ func TestResilientReopensAfterCut(t *testing.T) {
 	var opens, open atomic.Int32
 	parts := []string{"AAAA", "BBBB", "CCCC"}
 	var last *cutReader
-	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
+	r, err := NewResilient(context.Background(), "essai", func(ctx context.Context) (io.ReadCloser, error) {
 		if last != nil && !last.closed.Load() {
 			t.Error("new connection opened before the previous one was closed")
 		}
@@ -84,7 +84,7 @@ func (s *stuckReader) Close() error {
 func TestResilientReopensWhenStalled(t *testing.T) {
 	fastBackoff(t)
 	var opens atomic.Int32
-	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
+	r, err := NewResilient(context.Background(), "essai", func(ctx context.Context) (io.ReadCloser, error) {
 		if opens.Add(1) == 1 {
 			return &stuckReader{done: make(chan struct{})}, nil
 		}
@@ -106,7 +106,7 @@ func TestResilientReopensWhenStalled(t *testing.T) {
 // Close during a read: clean end, no resume.
 func TestResilientCloseStops(t *testing.T) {
 	var opens atomic.Int32
-	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
+	r, err := NewResilient(context.Background(), "essai", func(ctx context.Context) (io.ReadCloser, error) {
 		opens.Add(1)
 		return &stuckReader{done: make(chan struct{})}, nil
 	})
@@ -127,7 +127,7 @@ func TestResilientCloseStops(t *testing.T) {
 func TestResilientGivesUpOnFlappingChannel(t *testing.T) {
 	fastBackoff(t)
 	var opens atomic.Int32
-	r, err := NewResilient("essai", func(ctx context.Context) (io.ReadCloser, error) {
+	r, err := NewResilient(context.Background(), "essai", func(ctx context.Context) (io.ReadCloser, error) {
 		opens.Add(1)
 		return &cutReader{r: bytes.NewReader([]byte("x"))}, nil
 	})

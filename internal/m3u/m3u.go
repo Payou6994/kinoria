@@ -313,6 +313,8 @@ func (s stream) Open(ctx context.Context, rangeHeader string) (*http.Response, e
 		resp.StatusCode == 458 || resp.StatusCode == 509:
 		resp.Body.Close()
 		return nil, source.ErrBusy
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		return resp, nil // past the end of the file: the player recovers with the size it carries
 	case resp.StatusCode >= 300:
 		resp.Body.Close()
 		return nil, source.Unavailable{Msg: fmt.Sprintf("flux M3U : HTTP %d", resp.StatusCode)}
