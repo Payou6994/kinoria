@@ -56,8 +56,11 @@ const (
 	tapPositionWait = 60 * tapRate
 )
 
-// tapIdle: without new bytes for this long, the playback has stopped feeding the tap: what it heard is kept.
+// tapIdle: without new bytes for this long, the playback has stopped feeding the run: what it heard is given.
 var tapIdle = 2 * time.Minute
+
+// tapKeep: a tap outlives its run by this long without bytes, so that a playback paused for a while is followed again.
+var tapKeep = 30 * time.Minute
 
 var (
 	// tapRunCommit: contiguous bytes a response must send away from the active run for playback to have moved there.
@@ -83,9 +86,10 @@ var taps = struct {
 var (
 	matroskaMagic   = []byte{0x1A, 0x45, 0xDF, 0xA3}
 	matroskaCluster = []byte{0x1F, 0x43, 0xB6, 0x75}
+	matroskaSeekID  = []byte{0x53, 0xAB, 0x84} // SeekID of four bytes, in a SeekHead: an element ID follows, as data
 )
 
-// tap follows the playback of one episode; it leaves taps.m after tapIdle without bytes.
+// tap follows the playback of one episode; it leaves taps.m after tapKeep without bytes.
 type tap struct {
 	t   source.Ref
 	key string
@@ -136,7 +140,7 @@ func tapWriter(t source.Ref, offset int64, w io.Writer) io.Writer {
 			return w // a file not read from its start: nothing to follow
 		}
 		tp = &tap{t: t, key: key}
-		tp.idle = time.AfterFunc(tapIdle, tp.retire)
+		tp.idle = time.AfterFunc(tapKeep, tp.retire)
 		taps.m[key] = tp
 	}
 	return &tapTee{w: w, tap: tp, off: offset}
@@ -166,7 +170,7 @@ func (tp *tap) touch() bool {
 	if tp.retired {
 		return false
 	}
-	tp.idle.Reset(tapIdle)
+	tp.idle.Reset(tapKeep)
 	return true
 }
 
@@ -195,7 +199,7 @@ func (tp *tap) feed(tt *tapTee, off int64, p []byte) {
 		tt.aside = nil
 		return
 	}
-	tp.idle.Reset(tapIdle)
+	tp.idle.Reset(tapKeep)
 	tp.headerLocked(off, p)
 	for len(p) > 0 {
 		r := tp.run
@@ -288,15 +292,30 @@ func (tp *tap) headerLocked(off int64, p []byte) {
 				return
 			}
 		}
-		i := bytes.Index(tp.header[from:], matroskaCluster)
+		i := firstCluster(tp.header, from)
 		switch {
-		case i >= 0 && from+i <= tapHeaderMax:
-			tp.header, tp.headerDone = bytes.Clone(tp.header[:from+i]), true
+		case i >= 0 && i <= tapHeaderMax:
+			tp.header, tp.headerDone = bytes.Clone(tp.header[:i]), true
 			return
 		case len(tp.header) > tapHeaderMax:
 			tp.header, tp.headerDone = nil, true
 			return
 		}
+	}
+}
+
+// firstCluster is the position in b of the first Cluster starting at from or after, -1 if there is none. A Cluster ID
+// listed in a SeekHead is not one; the bytes before from tell it too.
+func firstCluster(b []byte, from int) int {
+	for {
+		i := bytes.Index(b[from:], matroskaCluster)
+		if i < 0 {
+			return -1
+		}
+		if !bytes.HasSuffix(b[:from+i], matroskaSeekID) {
+			return from + i
+		}
+		from += i + len(matroskaCluster)
 	}
 }
 
@@ -325,6 +344,9 @@ func (tp *tap) startLocked(start, pos int64, lead ...[]byte) {
 	tp.run, tp.last = r, r
 	tp.live++
 	tp.started++
+	if start == 0 {
+		tp.deaf = false // a new playback of the file: tried again
+	}
 	in := make([]io.Reader, 0, len(lead)+1)
 	for _, b := range lead {
 		in = append(in, bytes.NewReader(b))

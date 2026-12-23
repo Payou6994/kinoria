@@ -120,11 +120,11 @@ type tapProbe struct {
 
 func newTapProbe(t *testing.T, commit int) *tapProbe {
 	p := &tapProbe{t: t, ref: source.Ref{Kind: "episode", ID: t.Name()}, vectors: map[int][]byte{}, containers: map[string]bool{}}
-	oldAudio, oldMeasures, oldIdle, oldCommit, oldHeader := OnAudio, OnMeasures, tapIdle, tapRunCommit, tapHeaderMax
+	oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader := OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax
 	t.Cleanup(func() {
-		OnAudio, OnMeasures, tapIdle, tapRunCommit, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldCommit, oldHeader
+		OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader
 	})
-	tapIdle, tapRunCommit = 500*time.Millisecond, commit
+	tapIdle, tapKeep, tapRunCommit = 500*time.Millisecond, 500*time.Millisecond, commit
 	OnAudio = func(_ source.Ref, a EpisodeAudio) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -424,6 +424,97 @@ func TestTapStderrKeepsHeadAndFirstPosition(t *testing.T) {
 		_, _ = h.Write([]byte(text))
 		if len(h.String()) != n || !strings.HasPrefix(h.String(), "Input #0") {
 			t.Fatalf("writes of %d: head of %d then %d bytes", size, n, len(h.String()))
+		}
+	}
+}
+
+// waitRunsEnded waits until no run is live, the tap itself being kept.
+func (p *tapProbe) waitRunsEnded() {
+	p.t.Helper()
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		p.tap.mu.Lock()
+		live, retired := p.tap.live, p.tap.retired
+		p.tap.mu.Unlock()
+		if retired {
+			p.t.Fatal("tap retired while it should be kept")
+		}
+		if live == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			p.t.Fatal("run never ended")
+		}
+	}
+}
+
+// A pause longer than tapIdle ends the run, not the tap: the same response going on is heard again.
+func TestTapFollowsPlaybackAfterPause(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	tapIdle, tapKeep = 200*time.Millisecond, 3*time.Second
+	cut := len(data) / 2
+	w := tapWriter(p.ref, 0, &p.sink)
+	p.tap = w.(*tapTee).tap
+	p.sent.Write(data)
+	_, _ = w.Write(data[:cut])
+	p.waitRunsEnded()
+	if len(p.audio) != 1 {
+		t.Fatalf("audio %d times after the pause", len(p.audio))
+	}
+	before := len(p.seconds)
+	_, _ = w.Write(data[cut:])
+	p.finish()
+	if got := p.runs(); got != 2 {
+		t.Fatalf("%d runs", got)
+	}
+	if len(p.seconds) < before+20 {
+		t.Fatalf("seconds %v", p.seconds)
+	}
+	for _, s := range p.seconds[before:] {
+		if s < before {
+			t.Fatalf("second %d given again (%v)", s, p.seconds)
+		}
+	}
+	for s := 35; s < 59; s++ {
+		p.wantLoudest(s, 1760)
+	}
+	if len(p.audio) != 1 {
+		t.Fatalf("a resumed run gave its audio")
+	}
+}
+
+// Played again from its first byte while the tap is kept without a run: heard whole, OnAudio included.
+func TestTapReplayedWhileKept(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	tapIdle, tapKeep = 200*time.Millisecond, 3*time.Second
+	p.write(0, data[:len(data)/6], 32<<10)
+	first := p.tap
+	p.waitRunsEnded()
+	p.seconds = nil
+	p.write(0, data, 32<<10)
+	if p.tap != first {
+		t.Fatal("the kept tap was not used")
+	}
+	p.finish()
+	p.wantWhole()
+	if len(p.audio) != 2 || math.Abs(p.audio[1].Heard-60) > 1.5 {
+		t.Fatalf("audio %d times", len(p.audio))
+	}
+}
+
+// A SeekHead that lists a Cluster holds its ID as a SeekID: the header does not end there.
+func TestTapHeaderSkipsClusterSeekID(t *testing.T) {
+	header := slices.Concat(matroskaMagic, []byte("head"), []byte{0x53, 0xAB, 0x84}, clusterID, []byte("seek position"),
+		[]byte{0x53, 0xAB, 0x84}, clusterID, []byte("tracks"))
+	file := slices.Concat(header, clusterID, []byte("audio"), clusterID)
+	for size := 1; size <= len(file); size++ {
+		tp := &tap{}
+		for i := 0; i < len(file); i += size {
+			tp.headerLocked(int64(i), file[i:min(i+size, len(file))])
+		}
+		if !tp.headerDone || !tp.matroska || !bytes.Equal(tp.header, header) {
+			t.Fatalf("writes of %d: done %v, header %q", size, tp.headerDone, tp.header)
 		}
 	}
 }
