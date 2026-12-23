@@ -344,6 +344,8 @@ func migrate(db *sql.DB) error {
 		`ALTER TABLE titles ADD COLUMN episodes_modified INTEGER NOT NULL DEFAULT 0`,
 		// #287: episode sheets read from the file, kept across list refreshes.
 		episodeChecksSchema,
+		// #297: per-second audio measures of episodes, taken while they play.
+		episodeMeasuresSchema,
 	}
 	genresAt := slices.Index(steps, genresStep)
 	for _, q := range steps[min(done, len(steps)):] {
