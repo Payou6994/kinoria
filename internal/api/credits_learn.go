@@ -548,7 +548,7 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 	defer func() {
 		cancel()
 		// The lease goes before done is closed: yield returns once the connection is really free.
-		if j.served {
+		if j.served || j.opened.Load() {
 			s.streams.releaseServed(key)
 		} else {
 			s.streams.release(key, 0)
@@ -559,7 +559,7 @@ func (s *Server) withBackgroundLease(ctx context.Context, src source.Source, sid
 		close(done)
 	}()
 	j.ctx = jctx
-	j.src = countingSource{Source: src, n: &j.bytes}
+	j.src = countingSource{Source: src, n: &j.bytes, opened: &j.opened}
 	err := fn(j)
 	s.learning.spend(j.bytes.Load(), 0)
 	return err
@@ -578,6 +578,7 @@ type learnJob struct {
 	src    source.Source
 	bytes  atomic.Int64
 	blacks map[string][]play.Span // per episode: stretches of black picture seen in its end
+	opened atomic.Bool            // the provider answered a stream request
 	served bool                   // the job reached the provider: its connection counts as served when released
 	dur    map[string]float64     // per episode: duration, once known (chapters)
 	unread *unreadError           // first file that could not be read: what the step found is worth nothing
@@ -948,21 +949,24 @@ func creditsByPicture(spans []play.Span, audioStart, heardFrom float64) (start f
 // countingSource counts the bytes its streams deliver (the learning's data budget).
 type countingSource struct {
 	source.Source
-	n *atomic.Int64
+	n      *atomic.Int64
+	opened *atomic.Bool
 }
 
 func (c countingSource) Stream(r source.Ref) source.Stream {
-	return countingStream{c.Source.Stream(r), c.n}
+	return countingStream{c.Source.Stream(r), c.n, c.opened}
 }
 
 type countingStream struct {
 	source.Stream
-	n *atomic.Int64
+	n      *atomic.Int64
+	opened *atomic.Bool
 }
 
 func (c countingStream) Open(ctx context.Context, rng string) (*http.Response, error) {
 	resp, err := c.Stream.Open(ctx, rng)
 	if err == nil && resp != nil {
+		c.opened.Store(true)
 		resp.Body = countingBody{resp.Body, c.n}
 	}
 	return resp, err

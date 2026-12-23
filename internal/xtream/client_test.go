@@ -284,3 +284,23 @@ func TestTechOfDolbyVisionAndAudioProfile(t *testing.T) {
 		t.Fatalf("audio tracks: %+v", tc.Audio)
 	}
 }
+
+// A request past the end of the file: the provider's 416 reaches the player, which recovers with the size it carries.
+func TestOpenPastTheEnd(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.Header().Set("Content-Range", "bytes */100")
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	}))
+	defer srv.Close()
+	c := New(Config{URL: srv.URL, Username: "u", Password: "p"})
+	resp, err := c.Open(context.Background(), "movie", 1, "mkv", "bytes=200-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestedRangeNotSatisfiable || resp.Header.Get("Content-Range") != "bytes */100" || hits != 1 {
+		t.Fatalf("%d %q, %d requests", resp.StatusCode, resp.Header.Get("Content-Range"), hits)
+	}
+}

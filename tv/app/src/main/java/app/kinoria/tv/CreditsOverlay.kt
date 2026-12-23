@@ -42,6 +42,9 @@ internal class CreditsOverlay(
     private var left = NEXT_IN
     private var cardClosed = false
 
+    /** The film plays: told by update. */
+    private var running = true
+
     /** The skip button is on screen. */
     var skipShown = false
         private set
@@ -53,8 +56,11 @@ internal class CreditsOverlay(
     private val tick = object : Runnable {
         override fun run() {
             if (!cardShown) return
-            left--
-            refreshCountdown()
+            // Paused (to read a name): the countdown waits.
+            if (running) {
+                left--
+                refreshCountdown()
+            }
             if (left <= 0) onNext(false) else handler.postDelayed(this, 1000)
         }
     }
@@ -126,8 +132,9 @@ internal class CreditsOverlay(
         })
     }
 
-    /** Position of the playback, twice a second; controls: the player's controls are on screen. */
-    fun update(posMs: Long, controls: Boolean) {
+    /** Position of the playback, twice a second; controls: the player's controls are on screen; playing: not paused. */
+    fun update(posMs: Long, controls: Boolean, playing: Boolean) {
+        running = playing
         val inIntro = introStartMs >= 0 && introEndMs > introStartMs && posMs >= introStartMs && posMs < introEndMs - 1000
         val inCredits = creditsMs > 0 && nextTitle.isNotBlank() && posMs >= creditsMs
         if (!inCredits) {

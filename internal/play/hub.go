@@ -1,6 +1,7 @@
 package play
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -31,7 +32,33 @@ var ErrSlowViewer = errors.New("spectateur trop lent")
 type Hub struct {
 	mu      sync.Mutex
 	m       map[string]*broadcast
-	opening map[string]chan struct{} // channels being opened: a second viewer waits instead of opening it again
+	opening map[string]*opening // channels being opened: a second viewer waits instead of opening it again
+}
+
+// opening is a channel being opened, for the viewers who wait for it; given up when none is left.
+type opening struct {
+	done    chan struct{}
+	waiting int // under Hub.mu
+	cancel  context.CancelFunc
+}
+
+// expect counts a viewer waiting for the opening until the returned function is called or ctx ends (Hub.mu held).
+func (h *Hub) expect(ctx context.Context, o *opening) func() {
+	o.waiting++
+	var once sync.Once
+	leave := func() {
+		once.Do(func() {
+			h.mu.Lock()
+			o.waiting--
+			last := o.waiting == 0
+			h.mu.Unlock()
+			if last {
+				o.cancel()
+			}
+		})
+	}
+	context.AfterFunc(ctx, leave)
+	return leave
 }
 
 type broadcast struct {
@@ -70,9 +97,13 @@ func (h *Hub) Viewers(key string) int {
 	return len(b.subs)
 }
 
+// OpenLive opens a channel at the provider and returns the function that frees the connection. ctx ends when the
+// opening is given up; the stream itself outlives it.
+type OpenLive func(ctx context.Context) (io.ReadCloser, func(), error)
+
 // Join joins a channel's broadcast, or starts it with open (which opens the stream at the provider and returns the
 // function that frees the connection). open is only called if the channel is not already being broadcast.
-func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub, error) {
+func (h *Hub) Join(ctx context.Context, key string, open OpenLive) (*Sub, error) {
 	// Two viewers opening the same channel within the provider's opening time: the second waits for the first and
 	// joins its broadcast, instead of asking the provider for a second connection and being refused.
 	// If the first opening fails, the next viewer tries for itself.
@@ -84,27 +115,44 @@ func (h *Hub) Join(key string, open func() (io.ReadCloser, func(), error)) (*Sub
 				return s, nil
 			}
 		}
-		wait, busy := h.opening[key]
-		if !busy {
-			if h.opening == nil {
-				h.opening = map[string]chan struct{}{}
-			}
-			h.opening[key] = make(chan struct{})
+		if err := ctx.Err(); err != nil {
 			h.mu.Unlock()
-			break
+			return nil, err
 		}
+		o := h.opening[key]
+		if o == nil {
+			if h.opening == nil {
+				h.opening = map[string]*opening{}
+			}
+			octx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			o = &opening{done: make(chan struct{}), cancel: cancel}
+			h.opening[key] = o
+			leave := h.expect(ctx, o)
+			h.mu.Unlock()
+			defer func() {
+				h.mu.Lock()
+				close(o.done)
+				delete(h.opening, key)
+				h.mu.Unlock()
+				leave()
+			}()
+			return h.start(octx, key, open)
+		}
+		leave := h.expect(ctx, o)
 		h.mu.Unlock()
-		<-wait
+		select {
+		case <-o.done:
+		case <-ctx.Done():
+		}
+		leave()
 	}
-	defer func() {
-		h.mu.Lock()
-		close(h.opening[key])
-		delete(h.opening, key)
-		h.mu.Unlock()
-	}()
+}
+
+// start opens the channel and broadcasts it, with its first viewer.
+func (h *Hub) start(ctx context.Context, key string, open OpenLive) (*Sub, error) {
 	// Opening outside the lock: it may wait for another channel to free its connection (zapping), which needs
 	// precisely this lock.
-	body, release, err := open()
+	body, release, err := open(ctx)
 	if err != nil {
 		return nil, err
 	}

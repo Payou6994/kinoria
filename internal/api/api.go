@@ -189,7 +189,7 @@ func build(st *store.Store, a *app.App, web fs.FS) (http.Handler, *Server) {
 	mux.HandleFunc("GET /api/live/schedule", s.schedule)
 	mux.HandleFunc("GET /api/live/{id}/logo", s.channelLogo)
 	mux.HandleFunc("GET /api/live/{id}/stream", s.hlsable(s.liveStream, true))
-	mux.HandleFunc("GET /api/live/{id}/replay", s.hlsable(s.replayStream, true))
+	mux.HandleFunc("GET /api/live/{id}/replay", s.hlsable(s.replayStream, false))
 	mux.HandleFunc("GET /api/hls/{sid}/{file}", s.hlsFile)
 	mux.HandleFunc("GET /api/play-token", s.playTokenHandler)
 	mux.HandleFunc("GET /api/patterns", s.patternList)
@@ -565,6 +565,10 @@ func spa(web fs.FS) http.Handler {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				}
 				files.ServeHTTP(w, r)
+				return
+			}
+			if strings.HasPrefix(p, "assets/") {
+				http.NotFound(w, r) // script of an older version of the page: the page loads itself again (stale.ts)
 				return
 			}
 		}

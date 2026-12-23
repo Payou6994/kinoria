@@ -2,6 +2,7 @@ package play
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http/httptest"
 	"strings"
@@ -45,11 +46,11 @@ func TestHubSharesOneConnection(t *testing.T) {
 	var h Hub
 	var opens, releases atomic.Int32
 	up := newUpstream()
-	open := func() (io.ReadCloser, func(), error) {
+	open := func(context.Context) (io.ReadCloser, func(), error) {
 		opens.Add(1)
 		return up, func() { releases.Add(1) }, nil
 	}
-	a, err := h.Join("9001", open)
+	a, err := h.Join(context.Background(), "9001", open)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestHubSharesOneConnection(t *testing.T) {
 	}
 
 	// Second viewer: same connection, it first gets what was already broadcast, then the rest.
-	b, err := h.Join("9001", open)
+	b, err := h.Join(context.Background(), "9001", open)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestHubSharesOneConnection(t *testing.T) {
 
 	// New viewer afterwards: new connection.
 	up = newUpstream()
-	c, err := h.Join("9001", open)
+	c, err := h.Join(context.Background(), "9001", open)
 	if err != nil || opens.Load() != 2 {
 		t.Fatalf("reopening: %v, opens %d", err, opens.Load())
 	}
@@ -110,7 +111,7 @@ func TestHubSharesOneConnection(t *testing.T) {
 func TestHubBacklogKeepsWholePackets(t *testing.T) {
 	var h Hub
 	up := newUpstream()
-	s, _ := h.Join("x", func() (io.ReadCloser, func(), error) { return up, nil, nil })
+	s, _ := h.Join(context.Background(), "x", func(context.Context) (io.ReadCloser, func(), error) { return up, nil, nil })
 	defer s.Close()
 	go func() {
 		chunk := make([]byte, 100_000)
@@ -134,12 +135,12 @@ func TestHubBacklogKeepsWholePackets(t *testing.T) {
 func TestHubZapWaitsForRelease(t *testing.T) {
 	var h Hub
 	freed := make(chan struct{})
-	a, _ := h.Join("a", func() (io.ReadCloser, func(), error) {
+	a, _ := h.Join(context.Background(), "a", func(context.Context) (io.ReadCloser, func(), error) {
 		return newUpstream(), func() { close(freed) }, nil
 	})
 	joined := make(chan error, 1)
 	go func() {
-		s, err := h.Join("b", func() (io.ReadCloser, func(), error) {
+		s, err := h.Join(context.Background(), "b", func(context.Context) (io.ReadCloser, func(), error) {
 			select {
 			case <-freed: // the connection of "a" is given back
 				return newUpstream(), nil, nil
@@ -167,7 +168,7 @@ func TestHubZapWaitsForRelease(t *testing.T) {
 // Native player: the channel goes through as is (MPEG-TS), via the shared broadcast.
 func TestServeLiveDirect(t *testing.T) {
 	p := New()
-	open := func() (io.ReadCloser, func(), error) {
+	open := func(context.Context) (io.ReadCloser, func(), error) {
 		return io.NopCloser(strings.NewReader("TS-PAQUETS")), func() {}, nil
 	}
 	w := httptest.NewRecorder()
@@ -206,7 +207,7 @@ func TestHubSimultaneousOpensShareOneConnection(t *testing.T) {
 	var h Hub
 	up := newUpstream()
 	var opens atomic.Int32
-	open := func() (io.ReadCloser, func(), error) {
+	open := func(context.Context) (io.ReadCloser, func(), error) {
 		opens.Add(1)
 		time.Sleep(100 * time.Millisecond) // the provider takes a moment to answer
 		return up, nil, nil
@@ -217,7 +218,7 @@ func TestHubSimultaneousOpensShareOneConnection(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			s, err := h.Join("ch", open)
+			s, err := h.Join(context.Background(), "ch", open)
 			if err != nil {
 				t.Error(err)
 				return
@@ -257,7 +258,7 @@ func TestHubDroppedLastViewerFreesConnection(t *testing.T) {
 	var h Hub
 	up := newUpstream()
 	released := make(chan struct{})
-	s, err := h.Join("9001", func() (io.ReadCloser, func(), error) {
+	s, err := h.Join(context.Background(), "9001", func(context.Context) (io.ReadCloser, func(), error) {
 		return up, func() { close(released) }, nil
 	})
 	if err != nil {
@@ -279,7 +280,7 @@ func TestHubDroppedLastViewerFreesConnection(t *testing.T) {
 	_ = s.Close()
 	// The channel can be opened again.
 	again := newUpstream()
-	s2, err := h.Join("9001", func() (io.ReadCloser, func(), error) { return again, nil, nil })
+	s2, err := h.Join(context.Background(), "9001", func(context.Context) (io.ReadCloser, func(), error) { return again, nil, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

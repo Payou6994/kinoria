@@ -119,7 +119,7 @@ func (s *Server) launchCheck(ctx context.Context, u *store.User, what string, t 
 		max = s.app.StreamLimitFor(ctx, sid)
 	}
 	key := fmt.Sprintf("%s%d", checkKeyPrefix, sid)
-	if !s.streams.acquire(key, max, holder{sid: sid, user: viewerName(u), what: fmt.Sprintf("la vérification de la qualité de « %s »", t.Name)}) {
+	if !s.streams.acquireAlone(key, max, holder{sid: sid, user: viewerName(u), what: fmt.Sprintf("la vérification de la qualité de « %s »", t.Name)}) {
 		slog.Debug("launch check skipped, no free connection", "title", t.ID)
 		return
 	}

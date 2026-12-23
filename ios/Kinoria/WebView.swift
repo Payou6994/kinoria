@@ -73,6 +73,10 @@ struct WebView: UIViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        /// The native player is on screen.
+        private var playing = false
+        /// The page was killed under it.
+        private var pageLost = false
         var parent: WebView
         weak var web: WKWebView?
 
@@ -103,7 +107,16 @@ struct WebView: UIViewRepresentable {
                 }
                     .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
                 Task { @MainActor in
-                    let player = NativePlayerController(request: request, cookie: header.isEmpty ? nil : header) { [weak web] result in
+                    // One player at a time: they share one engine, a second one would stop the film under the first.
+                    guard !self.playing else { return }
+                    self.playing = true
+                    let player = NativePlayerController(request: request, cookie: header.isEmpty ? nil : header) { [weak self, weak web] result in
+                        self?.playing = false
+                        if self?.pageLost == true {
+                            self?.pageLost = false
+                            web?.reload()
+                            return
+                        }
                         let literal = (try? JSONSerialization.data(withJSONObject: [result], options: .fragmentsAllowed))
                             .flatMap { String(data: $0, encoding: .utf8) }
                             .map { String($0.dropFirst().dropLast()) } ?? "\"{}\""
@@ -162,9 +175,9 @@ struct WebView: UIViewRepresentable {
             parent.onLoaded()
         }
 
-        /// Page process killed by iOS (memory): reload it.
+        /// Page process killed by iOS (memory): reload it, once the player is closed (the page would start it again).
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            webView.reload()
+            if playing { pageLost = true } else { webView.reload() }
         }
     }
 }
