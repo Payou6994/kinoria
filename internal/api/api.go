@@ -567,6 +567,10 @@ func spa(web fs.FS) http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
+			if strings.HasPrefix(p, "assets/") {
+				http.NotFound(w, r) // script of an older version of the page: the page loads itself again (stale.ts)
+				return
+			}
 		}
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, web, "index.html")

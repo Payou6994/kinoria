@@ -152,6 +152,10 @@ function SignedIn({ user }: { user: User }) {
 }
 
 function Shell({ user }: { user: User }) {
+  // The whole page is put in full screen by the player, so that the next episode stays in it: back to the pages, it ends.
+  useEffect(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }, []);
   const { path, params } = useLocation();
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const shownAt = useRef(0);

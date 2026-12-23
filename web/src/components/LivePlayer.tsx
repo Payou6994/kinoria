@@ -134,13 +134,20 @@ export function LivePlayer({
   // deinterlacing by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
   const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
   const nativeFor = useRef("");
+  const [again, setAgain] = useState(0); // the app's player is started again on the same channel
   const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
   nativeDone.current = (r) => {
-    if (r.zap && channels.length > 1) {
+    if (r.zap && channels.length < 2) {
+      nativeFor.current = ""; // the only channel of its list: it goes on
+      setReplay(null);
+      setAgain((n) => n + 1);
+    } else if (r.zap) {
       const i = channels.findIndex((c) => c.id === playingId);
       const next = channels[(i + r.zap + channels.length) % channels.length];
       setShownId(next.id);
       setPlayingId(next.id);
+      setReplay(null); // another channel: its live broadcast, not its past at the time of the programme left
+      setPaused(null);
       navigate(livePath(next.id, list), { replace: true });
     } else if (r.error) {
       setWaiting(false);
@@ -182,7 +189,7 @@ export function LivePlayer({
         guideUrl: `${location.origin}/api/live/${playingId}/guide`,
       }),
     );
-  }, [native, playingChannel, playingId, guide.now?.title, replay]);
+  }, [native, playingChannel, playingId, guide.now?.title, replay, again]);
 
   // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
   // keep its request open for a while, and with it the provider connection).
@@ -291,7 +298,7 @@ export function LivePlayer({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       // OK on a button (banner, error, back) belongs to it; previously, « Réessayer » after an
       // error moved the focus to the favourite button instead.
-      const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top") != null;
+      const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top, .player-start") != null;
       switch (e.key) {
         case "ArrowUp":
         case "PageDown":
