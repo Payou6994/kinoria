@@ -29,3 +29,19 @@ func TestImageRefusesLocalElsewhere(t *testing.T) {
 	}
 	resp.Body.Close()
 }
+
+// The provider's own address cannot redirect a stream, an image or a catalogue call to the local network.
+func TestProviderRedirectsGuarded(t *testing.T) {
+	c := New(Config{URL: "http://203.0.113.7:8080", Username: "u", Password: "p"})
+	hit := false
+	local := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
+	defer local.Close()
+	for name, client := range map[string]*http.Client{"catalogue": c.api, "stream": c.stream, "image": c.images} {
+		if resp, err := client.Get(local.URL); !errors.Is(err, source.ErrLocalAddress) || hit {
+			if resp != nil {
+				resp.Body.Close()
+			}
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

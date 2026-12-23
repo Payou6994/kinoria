@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"path"
 	"regexp"
@@ -55,8 +56,8 @@ func New(url, userAgent string) *Client {
 	if userAgent == "" {
 		userAgent = "Kinoria"
 	}
-	return &Client{url: url, userAgent: userAgent, http: &http.Client{Timeout: 2 * time.Minute},
-		stream: source.StreamClient(), public: source.PublicStreamClient()}
+	return &Client{url: url, userAgent: userAgent, http: &http.Client{Transport: source.ProviderTransport(url), Timeout: 2 * time.Minute},
+		stream: source.ProviderClient(url), public: source.PublicStreamClient()}
 }
 
 func (c *Client) Kind() string { return "m3u" }
@@ -141,6 +142,9 @@ func keyOf(u string) int64 {
 	return int64(h.Sum64()&(1<<39-1)) | 1
 }
 
+// maxList: largest playlist read.
+const maxList = 512 << 20
+
 // fetch reads the playlist and keeps it in memory.
 func (c *Client) fetch(ctx context.Context) ([]Entry, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
@@ -156,7 +160,7 @@ func (c *Client) fetch(ctx context.Context) ([]Entry, error) {
 	if resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("liste M3U : HTTP %d", resp.StatusCode)
 	}
-	entries, err := Parse(resp.Body)
+	entries, err := Parse(source.Capped(resp.Body, maxList))
 	if err != nil {
 		return nil, err
 	}
@@ -358,12 +362,20 @@ func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) 
 	if err != nil {
 		return nil, errors.New("ffmpeg absent : chaînes HLS de la liste M3U illisibles")
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	// ffmpeg makes its own requests (playlist, segments, redirects): they go through a proxy that refuses the local
+	// network, as clientFor does for the other channels.
+	proxy, err := source.GuardedProxy(c.url)
+	if err != nil {
+		return nil, err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	cancel := func() { stop(); proxy.Close() }
 	cmd := exec.CommandContext(ctx, bin, "-hide_banner", "-loglevel", "error", "-nostdin", // #nosec G204 -- playlist address chosen by the administrator, passed as an argument (no shell)
 		"-user_agent", c.userAgent,
 		// Only the network protocols HLS needs: an entry of a third-party playlist must not reach files or other
 		// ffmpeg protocols.
-		"-protocol_whitelist", "http,https,tcp,tls,crypto", "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
+		"-protocol_whitelist", "http,https,httpproxy,tcp,tls,crypto", "-i", u, "-map", "0", "-c", "copy", "-f", "mpegts", "pipe:1")
+	cmd.Env = proxyEnv(os.Environ(), proxy.URL)
 	var stderr strings.Builder
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 2000}
 	out, err := cmd.StdoutPipe()
@@ -393,9 +405,21 @@ func (c *Client) openHLS(ctx context.Context, u string) (*http.Response, error) 
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"video/mp2t"}}, Body: body}, nil
 }
 
+// proxyEnv returns env with proxy as the only way out for ffmpeg (which reads http_proxy for https as well).
+func proxyEnv(env []string, proxy string) []string {
+	out := make([]string, 0, len(env)+1)
+	for _, v := range env {
+		k, _, _ := strings.Cut(v, "=")
+		if k = strings.ToLower(k); k != "http_proxy" && k != "https_proxy" && k != "no_proxy" && k != "all_proxy" {
+			out = append(out, v)
+		}
+	}
+	return append(out, "http_proxy="+proxy)
+}
+
 type procBody struct {
 	io.Reader
-	cancel context.CancelFunc
+	cancel func()
 	cmd    *exec.Cmd
 	once   sync.Once
 }

@@ -41,6 +41,7 @@ type Client struct {
 	userAgent string
 	api       *http.Client
 	stream    *http.Client
+	images    *http.Client // images served by the provider itself
 	gate      *gate
 
 	tzMu sync.Mutex
@@ -56,13 +57,16 @@ func New(c Config) *Client {
 	if ua == "" {
 		ua = "Kinoria"
 	}
+	// Three clients for the same rule (source.ProviderTransport): the provider does not send the server to its own network.
+	t := source.ProviderTransport(c.URL)
 	return &Client{
 		base:      strings.TrimRight(strings.TrimSpace(c.URL), "/"),
 		user:      c.Username,
 		pass:      c.Password,
 		userAgent: ua,
-		api:       &http.Client{Timeout: 90 * time.Second}, // the full movie list can weigh several tens of MB
-		stream:    source.StreamClient(),                   // no global timeout (a movie lasts hours), bounded wait for headers
+		api:       &http.Client{Transport: t, Timeout: 90 * time.Second}, // the full movie list can weigh several tens of MB
+		stream:    source.ProviderClient(c.URL),                          // no global timeout (a movie lasts hours), bounded wait for headers
+		images:    &http.Client{Transport: t, Timeout: 20 * time.Second},
 		gate:      newGate(delay),
 	}
 }
@@ -91,6 +95,9 @@ func (c *Client) apiURL(action string, params url.Values) string {
 	}
 	return c.base + "/player_api.php?" + q.Encode()
 }
+
+// maxAnswer: largest catalogue answer read (the longest movie lists weigh several tens of MB).
+const maxAnswer = 512 << 20
 
 // call queries player_api.php and decodes the response into out. Retries after a temporary refusal (429, 503).
 func (c *Client) call(ctx context.Context, action string, params url.Values, out any) error {
@@ -130,7 +137,7 @@ func (c *Client) call(ctx context.Context, action string, params url.Values, out
 			resp.Body.Close()
 			return fmt.Errorf("xtream %s : HTTP %d", actionName(action), resp.StatusCode)
 		}
-		body, err := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(source.Capped(resp.Body, maxAnswer))
 		resp.Body.Close()
 		if err != nil {
 			return fmt.Errorf("xtream %s : %s", actionName(action), c.redact(err.Error()))
