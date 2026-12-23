@@ -37,8 +37,9 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 		`INSERT OR IGNORE INTO mylist_pending (profile_id, kind, tmdb_id, name, year, added_at, pended_at)
 		 SELECT m.profile_id, t.kind, t.tmdb_id, t.name, t.year, m.added_at, unixepoch() FROM mylist m JOIN titles t ON t.id = m.title_id`,
 		`DELETE FROM streams`,
-		`DELETE FROM titles`,   // playback positions deleted along with them (set aside just before: pendProgress)
-		`DELETE FROM channels`, // favorites stay: reattached by name after the sync (RelinkFavorites)
+		`DELETE FROM titles`,           // playback positions deleted along with them (set aside just before: pendProgress)
+		`DELETE FROM episode_measures`, // kept by episode ID, which another provider gives to other episodes
+		`DELETE FROM channels`,         // favorites stay: reattached by name after the sync (RelinkFavorites)
 		`DELETE FROM programmes`,
 		`DELETE FROM settings WHERE key = 'guide_at'`,
 	} {

@@ -27,11 +27,17 @@ func TestResetCatalogKeepsMyList(t *testing.T) {
 	if _, err := st.db.ExecContext(ctx, `INSERT INTO mylist (profile_id, title_id, added_at) SELECT 1, id, 100 FROM titles`); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SaveMeasures(ctx, "e1", 1, 1, 1, "mkv", 0, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.ResetCatalog(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := st.Counts(ctx); c["movie"] != 0 {
 		t.Fatalf("catalog not emptied: %v", c)
+	}
+	if _, have, err := st.Measures(ctx, "e1", 1, 1); err != nil || len(have) != 0 {
+		t.Fatalf("measures of the former source's episodes left: %v, %v", have, err)
 	}
 	// New source: Dune comes back with its tmdb, Amélie by name + year (different case), under other IDs.
 	if err := st.UpsertGroups(ctx, []Group{

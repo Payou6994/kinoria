@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,54 @@ func TestSaveMeasuresMerges(t *testing.T) {
 	}
 	if !bytes.Equal(v[10:13], []byte{1, 9, 3}) || have[9] || !have[12] {
 		t.Fatalf("%v", v[9:])
+	}
+}
+
+// Whole minutes never heard, between two that were: zeros, told apart from what was measured.
+func TestMeasuresWithGap(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	for second, v := range map[int]byte{0: 7, 200: 9} {
+		if err := st.SaveMeasures(ctx, "e1", 7, 1, 2, "mkv", second, []byte{v, v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, have, err := st.Measures(ctx, "e1", 1, 2)
+	if err != nil || len(have) != 201 || len(v) != 201*2 {
+		t.Fatalf("%d seconds, %d bytes, %v", len(have), len(v), err)
+	}
+	for second, h := range have {
+		want := map[int]byte{0: 7, 200: 9}[second]
+		if h != (want != 0) || v[2*second] != want || v[2*second+1] != want {
+			t.Fatalf("second %d: %v %v", second, h, v[2*second:2*second+2])
+		}
+	}
+}
+
+// The administration polls the census: neither query reads the table.
+func TestCensusReadsIndexOnly(t *testing.T) {
+	st := newTestStore(t)
+	for _, q := range []string{censusHeard, censusSeconds} {
+		rows, err := st.db.Query("EXPLAIN QUERY PLAN "+q, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		if len(plan) == 0 || !strings.Contains(plan[0], "USING COVERING INDEX episode_measures_census") {
+			t.Fatalf("%s: %q", q, plan)
+		}
 	}
 }
 

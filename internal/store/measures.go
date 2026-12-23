@@ -21,7 +21,15 @@ const episodeMeasuresSchema = `CREATE TABLE IF NOT EXISTS episode_measures (
 	data        BLOB    NOT NULL,   -- 60 vectors, zeros where not measured
 	heard_at    INTEGER NOT NULL,
 	PRIMARY KEY (stream_uuid, schema, minute)
-)`
+);
+CREATE INDEX IF NOT EXISTS episode_measures_census ON episode_measures (schema, container, stream_uuid, mask)`
+
+// Census of the measures of a schema: read every few seconds by an open administration page, from the index alone (the
+// rows hold 3 kB each).
+const (
+	censusHeard   = `SELECT container, COUNT(DISTINCT stream_uuid) FROM episode_measures WHERE schema = ? GROUP BY container`
+	censusSeconds = `SELECT mask FROM episode_measures WHERE schema = ?`
+)
 
 // SaveMeasures records the vectors (size bytes each) of the seconds from, from+1... of an episode's file, in its
 // container ("mkv" or "other"). A second already measured is replaced, the others are kept.
@@ -45,6 +53,7 @@ func (s *Store) SaveMeasures(ctx context.Context, uuid string, titleID int64, sc
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		// Another length: discarded. A change of vector size needs a new schema number, or it would lose the measures.
 		if len(data) != 60*size {
 			mask, data = 0, make([]byte, 60*size)
 		}
@@ -120,12 +129,11 @@ func (s *Store) CreditsCensus(ctx context.Context, schema int) (CreditsCensus, e
 		Scan(&c.SeasonsLearned, &c.SeasonsChaptered); err != nil {
 		return CreditsCensus{}, err
 	}
-	if c.Heard, err = s.countBy(ctx, `SELECT container, COUNT(DISTINCT stream_uuid) FROM episode_measures
-WHERE schema = ? GROUP BY container`, schema); err != nil {
+	if c.Heard, err = s.countBy(ctx, censusHeard, schema); err != nil {
 		return CreditsCensus{}, err
 	}
 	// SQLite cannot count the bits of a mask: done here.
-	rows, err := s.db.QueryContext(ctx, `SELECT mask FROM episode_measures WHERE schema = ?`, schema)
+	rows, err := s.db.QueryContext(ctx, censusSeconds, schema)
 	if err != nil {
 		return CreditsCensus{}, err
 	}
