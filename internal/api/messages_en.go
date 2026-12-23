@@ -44,6 +44,8 @@ var messagesEN = map[string]string{
 	"ce nom de profil est déjà pris":                                                            "this profile name is already taken",
 	"nom invalide (1 à 30 caractères) ou langue inconnue":                                       "invalid name (1 to 30 characters) or unknown language",
 	"mot de passe actuel incorrect":                                                             "current password is incorrect",
+	"mot de passe trop long (72 octets maximum)":                                                "password too long (72 bytes maximum)",
+	"cet épisode n'existe pas dans les versions autorisées pour ce compte":                      "this episode does not exist in the versions this account may watch",
 	"mot de passe trop court (8 caractères minimum)":                                            "password too short (8 characters minimum)",
 	"identifiant invalide (1 à 40 caractères)":                                                  "invalid username (1 to 40 characters)",
 	"un administrateur existe déjà":                                                             "an admin already exists",

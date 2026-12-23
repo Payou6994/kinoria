@@ -96,6 +96,12 @@ func (s *Store) Restore(ctx context.Context, path string) error {
 			return fmt.Errorf("copie de %s : %w", t, err)
 		}
 	}
+	// Sign-ins and invitations of the time stay in the backup: they may have been closed, revoked or used since.
+	for _, q := range []string{`DELETE FROM main.sessions`, `DELETE FROM main.invites`} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO main.titles_fts (titles_fts) VALUES ('rebuild')`); err != nil {
 		return fmt.Errorf("index de recherche : %w", err)
 	}

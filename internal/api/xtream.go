@@ -26,20 +26,14 @@ import (
 // Movies and series are grouped by Kinoria's genres, one entry per title (its versions grouped); channels keep the
 // provider's categories. Images and streams carry the credentials in their address, as Xtream clients expect.
 
-// xtreamUser checks the credentials of an Xtream request; nil when they are wrong (attempts slowed down per username).
+// xtreamUser checks the credentials of an Xtream request; nil when they are wrong. Attempts are not limited: an app
+// password is random (about 79 bits) and cheap to check, while a lock per username let anyone who knows it cut the
+// account's players off.
 func (s *Server) xtreamUser(r *http.Request, username, password string) *store.User {
-	key := "xtream:" + strings.ToLower(username)
-	if s.limit.blocked(key) > 0 {
-		return nil
-	}
 	u, err := s.st.AppPasswordUser(r.Context(), username, password)
-	if err != nil || u == nil {
-		if err == nil {
-			s.limit.failed(key)
-		}
+	if err != nil {
 		return nil
 	}
-	s.limit.reset(key)
 	return u
 }
 

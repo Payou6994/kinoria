@@ -3,8 +3,6 @@ package api
 import (
 	"net/http"
 	"regexp"
-	"strconv"
-	"time"
 )
 
 // Kids profiles. The profile chosen is kept in the session by the server (selectProfile:
@@ -107,23 +105,5 @@ func (s *Server) verifyPassword(w http.ResponseWriter, r *http.Request) {
 
 // checkPassword checks the account password (slowed down after failures); false with the answer written otherwise.
 func (s *Server) checkPassword(w http.ResponseWriter, r *http.Request, password string) bool {
-	u := currentUser(r)
-	key := "pwd:" + strconv.FormatInt(u.ID, 10)
-	if d := s.limit.blocked(key); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Round(time.Second)/time.Second)))
-		http.Error(w, "trop d'essais, réessayez dans quelques instants", http.StatusTooManyRequests)
-		return false
-	}
-	if !takeSlot(r) {
-		return false
-	}
-	_, err := s.st.Authenticate(r.Context(), u.Username, password)
-	releaseSlot()
-	if err != nil {
-		s.limit.failed(key)
-		http.Error(w, "mot de passe incorrect", http.StatusForbidden)
-		return false
-	}
-	s.limit.reset(key)
-	return true
+	return s.askPassword(w, r, password, "mot de passe incorrect")
 }

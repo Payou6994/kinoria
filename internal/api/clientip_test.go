@@ -30,6 +30,17 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
+// A proxy that adds a second header line instead of extending the first: the line it wrote (the last) is believed.
+func TestClientIPSeveralHeaderLines(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "172.17.0.1:5000"
+	r.Header.Add("X-Forwarded-For", "6.6.6.6")
+	r.Header.Add("X-Forwarded-For", "198.51.100.7")
+	if got := clientIP(r); got != "198.51.100.7" {
+		t.Fatalf("got %s", got)
+	}
+}
+
 func TestMaskURL(t *testing.T) {
 	cases := map[string]string{
 		"":                                 "",
