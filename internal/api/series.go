@@ -147,6 +147,11 @@ func (s *Server) fetchEpisodes(ctx context.Context, t *store.Title, src source.S
 	if len(eps) > 0 {
 		s.applyEpisodeChecks(ctx, eps)
 		s.tmdbEpisodes(ctx, t, eps)
+		if err := s.st.RemapEpisodes(ctx, t.ID, renumberedEpisodes(cached, eps)); err != nil {
+			// The old list is kept: it is what finds the positions at the next try.
+			slog.Warn("episodes: positions not moved to the new numbers", "title", t.Name, "err", err)
+			return eps, nil
+		}
 		s.saveEpisodes(ctx, t, eps, time.Now())
 		s.noteNewEpisodes(ctx, t, cached, eps)
 	}
@@ -393,7 +398,7 @@ func (s *Server) episodeLaunchCheck(r *http.Request, t *store.Title, src source.
 	if r.URL.Query().Get("direct") != "1" {
 		return
 	}
-	s.launchCheck(r.Context(), currentUser(r), fmt.Sprintf("series:%d", t.ID), t, src, episodeTarget(ep), ep.Tech != nil && ep.Tech.Checked != 0)
+	s.launchCheck(r.Context(), currentUser(r), playbackKey(r, "series", t.ID), t, src, episodeTarget(ep), ep.Tech != nil && ep.Tech.Checked != 0)
 }
 
 // episodePlay: GET /api/titles/{id}/episodes/{eid}/play
@@ -454,7 +459,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// A single playback per series and per user: moving to the next episode does not count twice.
+	// A single playback per series and per device: moving to the next episode does not count twice.
 	label := fmt.Sprintf("la série « %s » (%s)", t.Name, episodeLabel(ep0))
 	r, done, ok := s.track(w, r, fmt.Sprintf("%d:series:%d", userID(r), t.ID), label,
 		store.HistoryEntry{Kind: "series", TitleID: t.ID, Name: t.Name, Detail: episodeLabel(ep0)})
@@ -462,7 +467,7 @@ func (s *Server) episodeStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	s.failover(w, r, t, src, fmt.Sprintf("series:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
+	s.failover(w, r, t, src, playbackKey(r, "series", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		ep := *ep0
 		s.episodeLists.Store(ep.UUID, episodeList{titleID: t.ID, key: s.useVersion(r, t, src, &ep)})
 		s.episodeLaunchCheck(r, t, src, &ep) // before the playback takes its lease
