@@ -43,7 +43,7 @@ re-encoding; the apps play the original file, conversion is for browsers only.
 gofmt -l .
 go vet ./...
 go test ./...
-cd web && npx tsc --noEmit && npm run i18n && npm run build
+cd web && npx tsc --noEmit && npm run i18n && npm test && npm run build
 ```
 
 ## Pull requests
