@@ -13,7 +13,7 @@ import (
 // request coming straight from the Internet cannot either.
 //
 // X-Forwarded-For is read from right to left: each proxy appends the address that contacted it, and whatever
-// the device may have written itself stays on the left. The first public address starting from the right is thus
+// the device may have written itself stays on the left (on an earlier line, when the proxy adds one of its own). The first public address starting from the right is thus
 // the one the proxy closest to the Internet saw (otherwise, on the local network, the rightmost one).
 func clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -22,7 +22,7 @@ func clientIP(r *http.Request) string {
 	}
 	ip := net.ParseIP(host)
 	if ip != nil && (ip.IsLoopback() || dockerNet.Contains(ip)) {
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
+		if f := strings.Join(r.Header.Values("X-Forwarded-For"), ","); f != "" {
 			var local string
 			parts := strings.Split(f, ",")
 			for i := len(parts) - 1; i >= 0; i-- {

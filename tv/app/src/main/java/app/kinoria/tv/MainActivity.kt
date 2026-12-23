@@ -364,6 +364,9 @@ class MainActivity : Activity() {
     /** Native features of this app (Bridge.features); keep in step with NATIVE_FEATURES in device.ts. */
     private val APP_FEATURES = listOf("player", "dolbyVision", "trailer", "nextEpisode", "speed", "livePanel", "credits", "update", "creditsEvents")
 
+    /** The system installer was opened on an update. */
+    private var installerOpen = false
+
     /** Tells the page how the update goes (window.kinoriaUpdate({progress} | {installing} | {permission} | {error})). */
     private fun updateState(state: JSONObject) {
         runOnUiThread { web?.evaluateJavascript("window.kinoriaUpdate && window.kinoriaUpdate(${state})", null) }
@@ -451,10 +454,22 @@ class MainActivity : Activity() {
                             }
                         }
                         conn.disconnect()
+                        // Android refuses an update of Kinoria signed by someone else, but would offer another application
+                        // as a new one: what was downloaded (often over http) must be Kinoria.
+                        val name = packageManager.getPackageArchiveInfo(out.path, 0)?.packageName
+                        if (name != packageName) {
+                            out.delete()
+                            throw java.io.IOException(tr("ce fichier n'est pas l'application Kinoria", "this file is not the Kinoria app"))
+                        }
                         runOnUiThread {
                             updateState(JSONObject(mapOf("installing" to true)))
-                            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.uri, "application/vnd.android.package-archive")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.uri, "application/vnd.android.package-archive")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                                installerOpen = true
+                            } catch (e: Exception) {
+                                updateState(JSONObject(mapOf("error" to (e.message ?: e.javaClass.simpleName))))
+                            }
                         }
                     } catch (e: Exception) {
                         updateState(JSONObject(mapOf("error" to (e.message ?: e.javaClass.simpleName))))
@@ -592,6 +607,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web?.onResume()
+        if (installerOpen) {
+            // Back without having installed: the page offers the update again instead of waiting for the installer.
+            installerOpen = false
+            updateState(JSONObject())
+        }
     }
 
     override fun onDestroy() {

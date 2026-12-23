@@ -110,8 +110,17 @@ func validUser(username, password string) (string, error) {
 	return username, nil
 }
 
+// longPassword: bcrypt reads 72 bytes at most. Handled everywhere like ErrWeakPassword: a password to choose again.
+type longPassword struct{}
+
+func (longPassword) Error() string        { return "mot de passe trop long (72 octets maximum)" }
+func (longPassword) Is(target error) bool { return target == ErrWeakPassword }
+
 func hashPassword(p string) (string, error) {
 	h, err := bcrypt.GenerateFromPassword([]byte(p), 12)
+	if errors.Is(err, bcrypt.ErrPasswordTooLong) {
+		return "", longPassword{}
+	}
 	return string(h), err
 }
 
@@ -275,7 +284,8 @@ func (s *Store) SetAdmin(ctx context.Context, id int64, admin bool) error {
 	return err
 }
 
-// SetPassword changes the password and closes all the account's sessions.
+// SetPassword changes the password, closes all the account's sessions and revokes its app passwords: whoever had the
+// old one keeps no access.
 func (s *Store) SetPassword(ctx context.Context, id int64, password string) error {
 	if utf8.RuneCountInString(password) < 8 {
 		return ErrWeakPassword
@@ -284,11 +294,20 @@ func (s *Store) SetPassword(ctx context.Context, id int64, password string) erro
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id)
-	return err
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, hash, id); err != nil {
+		return err
+	}
+	for _, q := range []string{`DELETE FROM sessions WHERE user_id = ?`, `DELETE FROM app_passwords WHERE user_id = ?`} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeleteUser(ctx context.Context, id int64) error {

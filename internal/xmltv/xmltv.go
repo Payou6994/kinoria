@@ -49,6 +49,9 @@ func Time(v string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// maxGuide: largest guide read (a week of a thousand channels weighs a few hundred MB).
+const maxGuide = 4 << 30
+
 // Parse decodes an XMLTV guide, gzip-compressed or not. Programmes without a channel, without a title or with
 // inconsistent dates are skipped.
 func Parse(r io.Reader, h Handler) error {
@@ -63,7 +66,7 @@ func Parse(r io.Reader, h Handler) error {
 	} else {
 		r = br
 	}
-	dec := xml.NewDecoder(r)
+	dec := xml.NewDecoder(source.Capped(r, maxGuide)) // once decompressed: a small file can unfold without end
 	dec.Strict = false
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil } // UTF-8 expected
 	for {

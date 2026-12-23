@@ -54,6 +54,7 @@ func run() error {
 		Addr:              cfg.Addr,
 		Handler:           api.Start(ctx, st, a, dist),
 		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    64 << 10, // address and headers of a request (1 MB by default)
 		// Idle connections closed; no global write timeout: a movie stream lasts for hours.
 		IdleTimeout: 2 * time.Minute,
 	}

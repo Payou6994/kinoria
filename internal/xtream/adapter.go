@@ -180,10 +180,6 @@ func (s *stream) Open(ctx context.Context, rng string) (*http.Response, error) {
 	return resp, nil
 }
 
-// imageClient: images served by the provider itself (same host as the account, possibly on the local
-// network: relay installed next to Kinoria).
-var imageClient = &http.Client{Timeout: 20 * time.Second}
-
 // publicImageClient: images from other sites (channel logos, posters given by the catalogue). These addresses
 // come from the provider: they must not be used to make the server probe its own local network. The
 // connection is refused to a local, private or reserved address, including after a redirect or a name that
@@ -216,7 +212,7 @@ func (c *Client) Image(ctx context.Context, u string) (*http.Response, error) {
 	req.Header.Set("User-Agent", c.userAgent)
 	client := publicImageClient
 	if c.sameHost(u) {
-		client = imageClient
+		client = c.images // possibly on the local network: relay installed next to Kinoria
 	}
 	resp, err := client.Do(req)
 	if errors.Is(err, source.ErrLocalAddress) {

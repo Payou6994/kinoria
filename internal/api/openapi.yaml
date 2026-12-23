@@ -364,7 +364,7 @@ paths:
       tags: [Account]
       operationId: changeMyPassword
       summary: Change one's password
-      description: Checks the current password, saves the new one and reopens a session.
+      description: Checks the current password, saves the new one, closes the other sessions, revokes the app passwords and reopens a session.
       requestBody:
         required: true
         content:
@@ -887,7 +887,7 @@ paths:
       tags: [Administration]
       operationId: restore
       summary: Restore a backup
-      description: Replaces all data with that of the uploaded file (raw body, 4 GiB at most).
+      description: Replaces all data with that of the uploaded file (raw body, 4 GiB at most). Sessions and invitations are not restored: everyone signs in again.
       requestBody:
         required: true
         content:

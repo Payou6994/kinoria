@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"math"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"kinoria/internal/source"
 	"kinoria/internal/store"
 )
 
@@ -62,7 +64,9 @@ func (s *Server) creditsEvent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "événement invalide", http.StatusBadRequest)
 		return
 	}
-	if t, err := s.st.Get(r.Context(), in.Title); err != nil || t == nil || t.Kind != "series" {
+	// The markers are shared by all accounts: only an episode that exists, of a series this one may watch.
+	if t, err := s.st.Get(r.Context(), in.Title); err != nil || t == nil || t.Kind != "series" || !s.viewer(r).allows(t) ||
+		!s.isEpisodeOf(r, t, in.UUID) {
 		http.NotFound(w, r)
 		return
 	}
@@ -79,6 +83,30 @@ func (s *Server) creditsEvent(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		s.correctFromUsage(ctx, in.Title, in.Season, in.UUID)
 	}()
+}
+
+// isEpisodeOf tells whether uuid is an episode of t, in any of its publications, from the lists already read.
+func (s *Server) isEpisodeOf(r *http.Request, t *store.Title, uuid string) bool {
+	if v, ok := s.episodeLists.Load(uuid); ok && v.(episodeList).titleID == t.ID {
+		return true
+	}
+	in := func(eps []source.Episode) bool {
+		return slices.ContainsFunc(eps, func(e source.Episode) bool { return e.UUID == uuid })
+	}
+	if in(s.cachedEpisodes(r, t)) {
+		return true
+	}
+	sts, err := s.st.Streams(r.Context(), t.ID)
+	if err != nil {
+		return false
+	}
+	for _, st := range sts {
+		var eps []source.Episode
+		if raw, _, err := s.st.StreamEpisodes(r.Context(), st.Key); err == nil && raw != "" && json.Unmarshal([]byte(raw), &eps) == nil && in(eps) {
+			return true
+		}
+	}
+	return false
 }
 
 // viewing is what one viewing says of an episode: where its end credits and its opening credits are (-1: nothing).
@@ -127,7 +155,7 @@ func readViewing(events []store.CreditsEvent) viewing {
 				v.introStart, v.introEnd = e.At, e.Target
 			}
 		case store.EventSkipIntro:
-			if e.Target > e.At && v.introStart < 0 {
+			if e.At <= usageIntroWin && e.Target > e.At && e.Target-e.At <= usageMaxJump && v.introStart < 0 {
 				v.introStart, v.introEnd = e.At, e.Target
 			}
 		}
