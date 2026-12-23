@@ -142,9 +142,9 @@ type tapGiven struct {
 func newTapProbe(t *testing.T, commit int) *tapProbe {
 	p := &tapProbe{t: t, ref: source.Ref{Kind: "episode", ID: t.Name()}}
 	p.forget()
-	oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader := OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax
+	oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldChunk, oldHeader := OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapChunkMax, tapHeaderMax
 	t.Cleanup(func() {
-		OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader
+		OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapChunkMax, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldChunk, oldHeader
 	})
 	tapIdle, tapKeep, tapRunCommit = 500*time.Millisecond, 500*time.Millisecond, commit
 	OnAudio = func(_ source.Ref, a EpisodeAudio) {
@@ -454,17 +454,38 @@ func (p *tapProbe) hold() (release func()) {
 	return sync.OnceFunc(func() { close(before.decoded) })
 }
 
+// The network brings a few kB at a time: what waits for ffmpeg is bounded by its size, not by the number of writes.
+func TestTapQueuesSmallWrites(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	release := p.hold() // ffmpeg slow to start
+	defer release()
+	p.write(0, data, 1400)
+	p.tap.mu.Lock()
+	overflows := p.tap.overflows
+	p.tap.mu.Unlock()
+	release()
+	p.finish()
+	if overflows != 0 {
+		t.Fatalf("%d overflows with %d kB waiting", overflows, len(data)>>10)
+	}
+	if len(p.audio) != 1 || math.Abs(p.audio[0].Heard-60) > 1.5 {
+		t.Fatalf("audio %+v", len(p.audio))
+	}
+}
+
 // A listener that hangs (ffmpeg not read, queue full) never holds the player back, and the tap recovers its runs.
 func TestTapNeverHoldsPlaybackBack(t *testing.T) {
 	data := makeEpisode(t, "mkv")
 	p := newTapProbe(t, 100_000)
+	tapChunkMax = 200 // small queues, so that they overflow
 	release := p.hold()
 	defer release()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for range 5 {
-			p.write(0, data, 200) // thousands of small writes: the queues overflow
+			p.write(0, data, 200)
 		}
 	}()
 	select {
@@ -491,8 +512,8 @@ func (p *tapProbe) overflow(off int) int {
 	defer release()
 	p.write(off, make([]byte, tapRunCommit), 32<<10)
 	off += tapRunCommit
-	p.write(off, make([]byte, 100*(tapQueue+50)), 100)
-	return off + 100*(tapQueue+50)
+	p.write(off, make([]byte, tapChunkMax*(tapQueue+50)), tapChunkMax)
+	return off + tapChunkMax*(tapQueue+50)
 }
 
 // ffmpeg cannot keep up: after tapOverflowMax times the tap lets go, until the file is played from its start again.
@@ -500,6 +521,7 @@ func TestTapLetsGoAfterOverflows(t *testing.T) {
 	data := makeEpisode(t, "mkv")
 	p := newTapProbe(t, 50_000)
 	tapIdle, tapKeep = 5*time.Second, time.Minute // the runs end by their queue, not by a pause
+	tapChunkMax = 200
 	mid := clusterAfter(t, data, len(data)/2)
 	release := p.hold()
 	p.write(0, data[:110_000], 200) // the header is known, and the first queue overflows
@@ -520,7 +542,7 @@ func TestTapLetsGoAfterOverflows(t *testing.T) {
 		t.Fatalf("%d asides kept by a tap that follows nothing", asides)
 	}
 	p.forget()
-	tapIdle = 500 * time.Millisecond
+	tapIdle, tapChunkMax = 500*time.Millisecond, 64<<10
 	p.write(0, data[:len(data)/6], 32<<10)
 	p.write(mid, data[mid:], 32<<10)
 	p.finishNow()

@@ -52,8 +52,7 @@ const (
 	// HeadSeconds: the opening credits are looked for in the first ten minutes, the end credits in the last ten.
 	HeadSeconds = 600
 	tapRate     = 8000 // Hz, mono: enough for the fingerprint, 16 kB per second of audio
-	tapQueue    = 512  // chunks waiting for ffmpeg (64 kB each at most): beyond, the tap gives up
-	tapChunkMax = 64 << 10
+	tapQueue    = 512  // chunks waiting for ffmpeg (tapChunkMax each): beyond, the tap gives up
 
 	tapAsideMax   = 4 // places of the file with bytes set aside at a time, tapRunCommit each at most
 	tapReplayWait = 8 // from byte 0, tapRunCommit times this: a replay may have to wait for its turn
@@ -80,6 +79,9 @@ var tapKeep = 30 * time.Minute
 var (
 	// tapRunCommit: contiguous bytes that must be sent away from the active run for playback to have moved there.
 	tapRunCommit = 2 << 20
+	// tapChunkMax: size of the chunks waiting for ffmpeg. The network brings a few kB at a time: they are put together,
+	// so that what may wait is 32 MB whatever the size of the writes.
+	tapChunkMax = 64 << 10
 	// tapHeaderMax: a Matroska header (attached fonts included) larger than this is not kept: no resume followed.
 	tapHeaderMax = 8 << 20
 )
@@ -141,7 +143,8 @@ type tap struct {
 type tapRun struct {
 	start, pos int64 // bytes of the file received: from start to pos
 	queue      chan []byte
-	closed     bool // no more bytes: queue is closed
+	part       []byte // received, not queued yet: less than a chunk, while ffmpeg has others to read
+	closed     bool   // no more bytes: queue is closed
 	idle       *time.Timer
 
 	batches  chan tapBatch // measures on their way to OnMeasures
@@ -167,6 +170,20 @@ type tapAside struct {
 }
 
 func (a *tapAside) end() int64 { return a.off + int64(len(a.b)) }
+
+// sendPart queues the chunk being put together; false if the queue is full.
+func (r *tapRun) sendPart() bool {
+	if len(r.part) == 0 {
+		return true
+	}
+	select {
+	case r.queue <- r.part:
+		r.part = nil
+		return true
+	default:
+		return false
+	}
+}
 
 // resumed: the run does not start at the first byte of the file.
 func (r *tapRun) resumed() bool { return r.start != 0 }
@@ -307,13 +324,16 @@ func (tp *tap) feed(off int64, p []byte) {
 	}
 }
 
-// pushLocked queues bytes continuing the run.
+// pushLocked queues bytes continuing the run: at once when ffmpeg waits for them, otherwise by full chunks.
 func (tp *tap) pushLocked(r *tapRun, p []byte) {
 	for len(p) > 0 {
-		c := p[:min(len(p), tapChunkMax)]
-		select {
-		case r.queue <- append([]byte(nil), c...):
-		default:
+		c := p[:min(len(p), tapChunkMax-len(r.part))]
+		r.part = append(r.part, c...)
+		if len(r.part) < tapChunkMax && len(r.queue) > 0 {
+			r.pos += int64(len(c))
+			break // all of p is taken
+		}
+		if !r.sendPart() {
 			// ffmpeg cannot keep up (player reading far ahead): the run stops rather than hold playback back.
 			tp.closeLocked(r)
 			if tp.overflows++; tp.overflows >= tapOverflowMax {
@@ -486,6 +506,7 @@ func (tp *tap) startLocked(start, pos int64, lead ...[]byte) {
 func (tp *tap) closeLocked(r *tapRun) {
 	if !r.closed {
 		r.closed = true
+		r.sendPart()
 		close(r.queue)
 		r.idle.Stop()
 	}
