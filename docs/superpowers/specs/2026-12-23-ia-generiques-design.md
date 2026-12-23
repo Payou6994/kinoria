@@ -1,6 +1,6 @@
 # IA des génériques de séries
 
-Date : 23/12/2026 · Version proposée : 1.8.0 « IA des génériques » (à confirmer) · Aucun ticket écrit pour l'instant
+Date : 23/12/2026 · Version : aucune pour l'instant, choisie une fois le travail fini (décision de l'utilisateur) · Ticket #297 (étape 1)
 
 ## Intention
 
