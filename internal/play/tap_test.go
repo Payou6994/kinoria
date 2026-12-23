@@ -2,6 +2,7 @@ package play
 
 import (
 	"bytes"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -110,7 +111,13 @@ type tapProbe struct {
 	sent bytes.Buffer // what was written
 	sink bytes.Buffer // what the player got
 
-	mu         sync.Mutex
+	mu    sync.Mutex
+	given tapGiven // filled by the callbacks, under mu
+
+	tapGiven // what the tests read: a copy of given, taken once the runs have ended
+}
+
+type tapGiven struct {
 	seconds    []int // in the order received
 	vectors    map[int][]byte
 	batches    []int // sizes, in seconds
@@ -119,7 +126,8 @@ type tapProbe struct {
 }
 
 func newTapProbe(t *testing.T, commit int) *tapProbe {
-	p := &tapProbe{t: t, ref: source.Ref{Kind: "episode", ID: t.Name()}, vectors: map[int][]byte{}, containers: map[string]bool{}}
+	p := &tapProbe{t: t, ref: source.Ref{Kind: "episode", ID: t.Name()}}
+	p.forget()
 	oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader := OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax
 	t.Cleanup(func() {
 		OnAudio, OnMeasures, tapIdle, tapKeep, tapRunCommit, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldKeep, oldCommit, oldHeader
@@ -128,19 +136,36 @@ func newTapProbe(t *testing.T, commit int) *tapProbe {
 	OnAudio = func(_ source.Ref, a EpisodeAudio) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.audio = append(p.audio, a)
+		p.given.audio = append(p.given.audio, a)
 	}
 	OnMeasures = func(_ source.Ref, container string, from int, v []byte) {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.containers[container] = true
-		p.batches = append(p.batches, len(v)/MeasureSize)
+		p.given.containers[container] = true
+		p.given.batches = append(p.given.batches, len(v)/MeasureSize)
 		for i := 0; i+MeasureSize <= len(v); i += MeasureSize {
-			p.seconds = append(p.seconds, from+i/MeasureSize)
-			p.vectors[from+i/MeasureSize] = v[i : i+MeasureSize]
+			p.given.seconds = append(p.given.seconds, from+i/MeasureSize)
+			p.given.vectors[from+i/MeasureSize] = v[i : i+MeasureSize]
 		}
 	}
 	return p
+}
+
+// forget drops what was given so far.
+func (p *tapProbe) forget() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.given = tapGiven{vectors: map[int][]byte{}, containers: map[string]bool{}}
+}
+
+// collect waits for the goroutines of the runs, callbacks included, then copies what they gave.
+func (p *tapProbe) collect() {
+	p.tap.follows.Wait()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	g := p.given
+	p.tapGiven = tapGiven{seconds: slices.Clone(g.seconds), vectors: maps.Clone(g.vectors), batches: slices.Clone(g.batches),
+		containers: maps.Clone(g.containers), audio: slices.Clone(g.audio)}
 }
 
 // write sends b as one response starting at off, in writes of at most size bytes.
@@ -184,6 +209,7 @@ func (p *tapProbe) finish() {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	p.collect()
 	if !bytes.Equal(p.sent.Bytes(), p.sink.Bytes()) {
 		p.t.Fatalf("player got %d bytes, not the %d written", p.sink.Len(), p.sent.Len())
 	}
@@ -210,6 +236,30 @@ func (p *tapProbe) wantWhole() {
 		if s != i {
 			p.t.Fatalf("seconds %v", p.seconds)
 		}
+	}
+}
+
+// wantResumed: a start of 12 s at most, then the second half of the episode, on the right seconds.
+func (p *tapProbe) wantResumed() {
+	p.t.Helper()
+	late := 0
+	for i, s := range p.seconds {
+		if i > 0 && s <= p.seconds[i-1] {
+			p.t.Fatalf("seconds %v", p.seconds)
+		}
+		if s > 12 && s < 28 {
+			p.t.Fatalf("second %d was not played (%v)", s, p.seconds)
+		}
+		if s >= 32 {
+			late++
+			p.wantLoudest(s, 1760)
+		}
+	}
+	if late < 26 {
+		p.t.Fatalf("seconds %v", p.seconds)
+	}
+	if len(p.audio) != 1 {
+		p.t.Fatalf("audio %d times, once expected (the first run)", len(p.audio))
 	}
 }
 
@@ -277,25 +327,7 @@ func TestTapFollowsResumeInMatroska(t *testing.T) {
 			if got := p.runs(); got != 2 {
 				t.Fatalf("%d runs", got)
 			}
-			late := 0
-			for i, s := range p.seconds {
-				if i > 0 && s <= p.seconds[i-1] {
-					t.Fatalf("seconds %v", p.seconds)
-				}
-				if s > 12 && s < 28 {
-					t.Fatalf("second %d was not played (%v)", s, p.seconds)
-				}
-				if s >= 32 {
-					late++
-					p.wantLoudest(s, 1760)
-				}
-			}
-			if late < 26 {
-				t.Fatalf("seconds %v", p.seconds)
-			}
-			if len(p.audio) > 1 {
-				t.Fatalf("a resumed run gave its audio: %d", len(p.audio))
-			}
+			p.wantResumed()
 		})
 	}
 }
@@ -399,9 +431,12 @@ func TestTapNeverHoldsPlaybackBack(t *testing.T) {
 		t.Fatal("playback held back")
 	}
 	p.tap.mu.Lock()
-	live := p.tap.live
+	live, overflows := p.tap.live, p.tap.overflows
 	p.tap.mu.Unlock()
 	close(release)
+	if overflows == 0 {
+		t.Fatal("no queue overflowed: nothing was tested")
+	}
 	if live > 2 {
 		t.Fatalf("%d runs at once", live)
 	}
@@ -428,7 +463,7 @@ func TestTapStderrKeepsHeadAndFirstPosition(t *testing.T) {
 	}
 }
 
-// waitRunsEnded waits until no run is live, the tap itself being kept.
+// waitRunsEnded waits until no run is left, the tap itself being kept.
 func (p *tapProbe) waitRunsEnded() {
 	p.t.Helper()
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
@@ -439,6 +474,7 @@ func (p *tapProbe) waitRunsEnded() {
 			p.t.Fatal("tap retired while it should be kept")
 		}
 		if live == 0 {
+			p.collect()
 			return
 		}
 		if time.Now().After(deadline) {
@@ -491,14 +527,14 @@ func TestTapReplayedWhileKept(t *testing.T) {
 	p.write(0, data[:len(data)/6], 32<<10)
 	first := p.tap
 	p.waitRunsEnded()
-	p.seconds = nil
+	p.forget()
 	p.write(0, data, 32<<10)
 	if p.tap != first {
 		t.Fatal("the kept tap was not used")
 	}
 	p.finish()
 	p.wantWhole()
-	if len(p.audio) != 2 || math.Abs(p.audio[1].Heard-60) > 1.5 {
+	if len(p.audio) != 1 || math.Abs(p.audio[0].Heard-60) > 1.5 {
 		t.Fatalf("audio %d times", len(p.audio))
 	}
 }
@@ -516,5 +552,120 @@ func TestTapHeaderSkipsClusterSeekID(t *testing.T) {
 		if !tp.headerDone || !tp.matroska || !bytes.Equal(tp.header, header) {
 			t.Fatalf("writes of %d: done %v, header %q", size, tp.headerDone, tp.header)
 		}
+	}
+}
+
+// A player that asks for successive closed ranges (iOS), each a response of its own and too short to say that playback
+// has moved: together they do. Reads of the end of the file in between change nothing.
+func TestTapFollowsResumeByRanges(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	mid := clusterAfter(t, data, len(data)/2)
+	for name, between := range map[string]int{"alone": 0, "index read in between": 5000} {
+		t.Run(name, func(t *testing.T) {
+			p := newTapProbe(t, 100_000)
+			p.write(0, data[:len(data)/6], 32<<10)
+			for off := mid; off < len(data); off += 20_000 {
+				p.write(off, data[off:min(off+20_000, len(data))], 32<<10)
+				if between > 0 {
+					p.write(len(data)-between, data[len(data)-between:], 32<<10)
+				}
+			}
+			p.finish()
+			if got := p.runs(); got != 2 {
+				t.Fatalf("%d runs", got)
+			}
+			p.wantResumed()
+		})
+	}
+}
+
+// Played again from byte 0 while two runs are live: what is set aside waits for its turn, and the file is heard whole.
+func TestTapReplayWaitsForLiveRuns(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	tapIdle, tapKeep = 5*time.Second, 5*time.Second // no pause here, even on a slow machine
+	release := make(chan struct{})
+	given := OnMeasures
+	OnMeasures = func(r source.Ref, container string, from int, v []byte) {
+		<-release
+		given(r, container, from, v)
+	}
+	mid := clusterAfter(t, data, len(data)/2)
+	p.write(0, data[:len(data)/6], 32<<10)
+	p.write(mid, data[mid:mid+200_000], 32<<10)
+	w := tapWriter(p.ref, 0, &p.sink)
+	p.sent.Write(data)
+	_, _ = w.Write(data[:150_000])
+	_, _ = w.Write(data[150_000:300_000])
+	p.tap.mu.Lock()
+	live := p.tap.live
+	p.tap.mu.Unlock()
+	close(release)
+	if live != 2 {
+		t.Fatalf("%d live runs", live)
+	}
+	for deadline := time.Now().Add(time.Minute); live == 2; time.Sleep(5 * time.Millisecond) {
+		p.tap.mu.Lock()
+		live = p.tap.live
+		p.tap.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("first run never ended")
+		}
+	}
+	_, _ = w.Write(data[300_000:])
+	p.finish()
+	if len(p.audio) != 2 || math.Abs(p.audio[1].Heard-60) > 1.5 {
+		t.Fatalf("audio %d times", len(p.audio))
+	}
+}
+
+// The timer of the tap may fire just as the tap is used again: it is then kept.
+func TestTapUsedAgainIsNotRetired(t *testing.T) {
+	p := newTapProbe(t, 100_000)
+	tapKeep = 300 * time.Millisecond
+	p.tap = tapWriter(p.ref, 0, &p.sink).(*tapTee).tap
+	p.tap.retire() // the late timer
+	if !p.tap.touch() {
+		t.Fatal("tap retired although just used")
+	}
+	p.finish() // it still goes in the end
+}
+
+// Bytes set aside at several places neither mix nor reset one another, and stay bounded whatever the responses.
+func TestTapAsides(t *testing.T) {
+	newTapProbe(t, 1000) // sets the limits and OnMeasures
+	file := make([]byte, 100_000)
+	for i := range file {
+		file[i] = byte(i * 7 / 5)
+	}
+	tp := &tap{header: matroskaMagic, headerDone: true, matroska: true}
+	tp.mu.Lock()
+	defer tp.mu.Unlock()
+	take := func(off, n int) {
+		if got := tp.asideLocked(int64(off), file[off:off+n]); got != int64(n) {
+			t.Fatalf("%d bytes taken of %d", got, n)
+		}
+	}
+	for i := range 9 { // two responses in turn, each reading its last 20 bytes again
+		take(10_000+80*i, 100)
+		take(50_000+80*i, 100)
+	}
+	if len(tp.asides) != 2 {
+		t.Fatalf("%d asides", len(tp.asides))
+	}
+	for _, a := range tp.asides {
+		if len(a.b) != 740 || !bytes.Equal(a.b, file[a.off:a.end()]) {
+			t.Fatalf("aside at %d: %d bytes", a.off, len(a.b))
+		}
+	}
+	for i := range 50 { // isolated reads: the least recently fed go first
+		take(60_000+600*i, 500)
+		take(10_740, 0)
+	}
+	if len(tp.asides) != tapAsideMax || tp.started != 0 {
+		t.Fatalf("%d asides, %d runs", len(tp.asides), tp.started)
+	}
+	if !slices.ContainsFunc(tp.asides, func(a *tapAside) bool { return a.off == 10_000 }) {
+		t.Fatal("the place fed all along was dropped")
 	}
 }

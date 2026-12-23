@@ -3,6 +3,7 @@ package play
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -49,6 +51,9 @@ const (
 	tapQueue    = 512  // chunks waiting for ffmpeg (64 kB each at most): beyond, the tap gives up
 	tapChunkMax = 64 << 10
 
+	tapAsideMax   = 4 // places of the file with bytes set aside at a time, tapRunCommit each at most
+	tapReplayWait = 8 // from byte 0, tapRunCommit times this: a replay may have to wait for its turn
+
 	measureBatch = 10 // seconds handed to OnMeasures at a time
 
 	// tapPositionWait: samples of a resumed run kept until ffmpeg has said where they are (a minute; it says so before
@@ -63,7 +68,7 @@ var tapIdle = 2 * time.Minute
 var tapKeep = 30 * time.Minute
 
 var (
-	// tapRunCommit: contiguous bytes a response must send away from the active run for playback to have moved there.
+	// tapRunCommit: contiguous bytes that must be sent away from the active run for playback to have moved there.
 	tapRunCommit = 2 << 20
 	// tapHeaderMax: a Matroska header (attached fonts included) larger than this is not kept: no resume followed.
 	tapHeaderMax = 8 << 20
@@ -94,14 +99,21 @@ type tap struct {
 	t   source.Ref
 	key string
 
-	mu      sync.Mutex // everything below, and the aside bytes of the tap's writers; never held while waiting
+	follows sync.WaitGroup // goroutines of the runs, callbacks included
+
+	mu      sync.Mutex // everything below; never held while waiting
 	retired bool
 	idle    *time.Timer
+	used    time.Time // last bytes, or last response started
+	asides  []*tapAside
 	run     *tapRun // the active run, nil when none is
 	last    *tapRun // the last run started, active or not
 	live    int     // runs whose ffmpeg has not ended: the active one and at most one that is finishing
 	started int     // runs started so far
-	deaf    bool    // ffmpeg cannot read this file: no resume is followed any more
+
+	overflows int // runs ended because ffmpeg could not keep up
+
+	deaf bool // ffmpeg cannot read this file: no resume is followed any more
 
 	// The start of the file, up to its first Cluster: what ffmpeg needs before bytes from the middle.
 	header     []byte
@@ -122,6 +134,16 @@ type tapRun struct {
 	onMeasures func(t source.Ref, container string, from int, vectors []byte)
 }
 
+// tapAside is a stretch of the file received away from the active run. It belongs to the tap, not to a response: some
+// players ask for successive ranges, each too short to say that playback has moved there.
+type tapAside struct {
+	off  int64
+	b    []byte
+	used uint64 // the higher, the more recently fed
+}
+
+func (a *tapAside) end() int64 { return a.off + int64(len(a.b)) }
+
 // resumed: the run does not start at the first byte of the file.
 func (r *tapRun) resumed() bool { return r.start != 0 }
 
@@ -139,7 +161,7 @@ func tapWriter(t source.Ref, offset int64, w io.Writer) io.Writer {
 		if offset != 0 {
 			return w // a file not read from its start: nothing to follow
 		}
-		tp = &tap{t: t, key: key}
+		tp = &tap{t: t, key: key, used: time.Now()}
 		tp.idle = time.AfterFunc(tapKeep, tp.retire)
 		taps.m[key] = tp
 	}
@@ -150,14 +172,12 @@ type tapTee struct {
 	w   io.Writer
 	tap *tap
 	off int64 // position in the file of the next byte written
-
-	aside []byte // last bytes written, away from the active run: tapRunCommit at most (under tap.mu)
 }
 
 func (tt *tapTee) Write(p []byte) (int, error) {
 	n, err := tt.w.Write(p)
 	if n > 0 {
-		tt.tap.feed(tt, tt.off, p[:n])
+		tt.tap.feed(tt.off, p[:n])
 		tt.off += int64(n)
 	}
 	return n, err
@@ -170,36 +190,44 @@ func (tp *tap) touch() bool {
 	if tp.retired {
 		return false
 	}
-	tp.idle.Reset(tapKeep)
+	tp.usedLocked()
 	return true
+}
+
+func (tp *tap) usedLocked() {
+	tp.used = time.Now()
+	tp.idle.Reset(tapKeep)
 }
 
 // retire ends the tap: its run gives what it has heard, and the next playback starts another tap.
 func (tp *tap) retire() {
 	taps.Lock()
 	defer taps.Unlock()
+	tp.mu.Lock()
+	defer tp.mu.Unlock()
+	if left := tapKeep - time.Since(tp.used); left > 0 {
+		tp.idle.Reset(left) // used again while the timer was firing
+		return
+	}
 	if taps.m[tp.key] == tp {
 		delete(taps.m, tp.key)
 	}
-	tp.mu.Lock()
-	defer tp.mu.Unlock()
 	tp.retired = true
-	tp.header = nil
+	tp.header, tp.asides = nil, nil
 	if tp.run != nil {
 		tp.closeLocked(tp.run)
 	}
 }
 
-// feed hands the tap the bytes p written by tt, at offset off of the file. It never waits: neither for ffmpeg nor for
+// feed hands the tap the bytes p sent to the player, at offset off of the file. It never waits: neither for ffmpeg nor for
 // a callback.
-func (tp *tap) feed(tt *tapTee, off int64, p []byte) {
+func (tp *tap) feed(off int64, p []byte) {
 	tp.mu.Lock()
 	defer tp.mu.Unlock()
 	if tp.retired {
-		tt.aside = nil
 		return
 	}
-	tp.idle.Reset(tapKeep)
+	tp.usedLocked()
 	tp.headerLocked(off, p)
 	for len(p) > 0 {
 		r := tp.run
@@ -210,17 +238,15 @@ func (tp *tap) feed(tt *tapTee, off int64, p []byte) {
 		n := int64(len(p))
 		switch {
 		case r != nil && off == r.pos:
-			tt.aside = nil
 			tp.pushLocked(r, p)
 			return
 		case r != nil && off >= r.start && off < r.pos: // already heard
-			tt.aside = nil
 			n = min(n, r.pos-off)
 		default: // a jump
 			if r != nil && off < r.start {
 				n = min(n, r.start-off)
 			}
-			n = tp.asideLocked(tt, off, p[:n])
+			n = tp.asideLocked(off, p[:n])
 		}
 		off += n
 		p = p[n:]
@@ -235,6 +261,7 @@ func (tp *tap) pushLocked(r *tapRun, p []byte) {
 		case r.queue <- append([]byte(nil), c...):
 		default:
 			// ffmpeg cannot keep up (player reading far ahead): the run stops rather than hold playback back.
+			tp.overflows++
 			tp.closeLocked(r)
 			return
 		}
@@ -242,35 +269,68 @@ func (tp *tap) pushLocked(r *tapRun, p []byte) {
 		p = p[len(c):]
 	}
 	r.idle.Reset(tapIdle)
+	tp.asides = slices.DeleteFunc(tp.asides, func(a *tapAside) bool { return a.off >= r.start && a.end() <= r.pos })
 }
 
-// asideLocked sets aside bytes that do not continue the active run, and returns how many it took. Once the writer has
-// tapRunCommit of them, playback has moved there: they start a new run.
-func (tp *tap) asideLocked(tt *tapTee, off int64, p []byte) int64 {
-	start := off - int64(len(tt.aside))
+// asideLocked sets aside bytes that do not continue the active run, and returns how many it dealt with. Once there are
+// tapRunCommit of them in a row, whatever the responses they came by, playback has moved there: they start a new run.
+func (tp *tap) asideLocked(off int64, p []byte) int64 {
+	var a *tapAside
+	last := uint64(0)
+	for _, o := range tp.asides {
+		last = max(last, o.used)
+		if off >= o.off && off <= o.end() && (a == nil || o.off < a.off) {
+			a = o
+		}
+	}
+	start := off
+	if a != nil {
+		start = a.off
+	}
 	if start != 0 && (tp.deaf || tp.headerDone && tp.header == nil || OnMeasures == nil) {
-		tt.aside = nil // no run can start here
-		return int64(len(p))
+		return int64(len(p)) // no run can start here
 	}
-	n := min(len(p), tapRunCommit-len(tt.aside))
-	tt.aside = append(tt.aside, p[:n]...)
-	if len(tt.aside) < tapRunCommit {
-		return int64(n)
+	if a == nil {
+		if len(tp.asides) >= tapAsideMax {
+			tp.dropLocked(slices.MinFunc(tp.asides, func(x, y *tapAside) int { return cmp.Compare(x.used, y.used) }))
+		}
+		a = &tapAside{off: off}
+		tp.asides = append(tp.asides, a)
 	}
-	b := tt.aside
-	tt.aside = nil
+	a.used = last + 1
+	limit := tapRunCommit
+	if start == 0 {
+		limit *= tapReplayWait
+	}
+	known := min(a.end()-off, int64(len(p))) // bytes read again
+	n := min(len(p)-int(known), limit-len(a.b))
+	a.b = append(a.b, p[known:int(known)+n]...)
+	done := known + int64(n)
+	if len(a.b) < tapRunCommit {
+		return done
+	}
 	if tp.live >= 2 || start != 0 && !tp.headerDone {
-		return int64(n) // the previous change of run is still being digested, or the header is not known yet
+		// The previous change of run is still being digested, or the header is not known yet. A replay from byte 0 waits:
+		// without its first bytes it would not be heard whole.
+		if len(a.b) >= limit {
+			tp.dropLocked(a)
+		}
+		return done
 	}
+	tp.dropLocked(a)
 	if tp.run != nil {
 		tp.closeLocked(tp.run)
 	}
 	if start == 0 {
-		tp.startLocked(0, int64(len(b)), b)
+		tp.startLocked(0, a.end(), a.b)
 	} else {
-		tp.startLocked(start, off+int64(n), tp.header, b)
+		tp.startLocked(start, a.end(), tp.header, a.b)
 	}
-	return int64(n)
+	return done
+}
+
+func (tp *tap) dropLocked(a *tapAside) {
+	tp.asides = slices.DeleteFunc(tp.asides, func(o *tapAside) bool { return o == a })
 }
 
 // headerLocked keeps the start of the file up to its first Cluster, if it is a Matroska file.
@@ -351,7 +411,9 @@ func (tp *tap) startLocked(start, pos int64, lead ...[]byte) {
 	for _, b := range lead {
 		in = append(in, bytes.NewReader(b))
 	}
-	go tp.follow(r, io.MultiReader(append(in, &queueReader{q: r.queue})...), previous)
+	tp.follows.Go(func() {
+		tp.follow(r, io.MultiReader(append(in, &queueReader{q: r.queue})...), previous)
+	})
 }
 
 // closeLocked ends the run: ffmpeg finishes what is queued, then its result is given.
