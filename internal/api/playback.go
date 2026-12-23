@@ -150,7 +150,7 @@ func (s *Server) plan(r *http.Request, t *store.Title, src source.Source) (play.
 	if r.URL.Query().Get("direct") == "1" {
 		// Native player (Kinoria TV): it plays the original file itself, without conversion.
 		// A version nobody checked yet is probed first (3 s at most, only if the provider connection is free).
-		s.launchCheck(r.Context(), currentUser(r), fmt.Sprintf("movie:%d", t.ID), t, src, target, ver.Tech.Checked != 0)
+		s.launchCheck(r.Context(), currentUser(r), playbackKey(r, "movie", t.ID), t, src, target, ver.Tech.Checked != 0)
 		return play.Info{Mode: play.Direct, Container: ver.Container}, ver.Tech.Clean(), target, nil
 	}
 	if known {
@@ -241,7 +241,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	s.failover(w, r, t, src, fmt.Sprintf("movie:%d", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
+	s.failover(w, r, t, src, playbackKey(r, "movie", t.ID), label, func(r *http.Request) (source.Ref, func() error, error) {
 		info, tc, target, err := s.plan(r, t, src)
 		return target, func() error { return s.serveMovie(w, r, t, src, info, tc, target) }, err
 	})
