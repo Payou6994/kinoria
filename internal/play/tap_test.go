@@ -172,9 +172,24 @@ func (p *tapProbe) forget() {
 	p.given = tapGiven{vectors: map[int][]byte{}, containers: map[string]bool{}}
 }
 
+// waitFollows waits for the goroutines of the tap's runs, not for ever.
+func waitFollows(t *testing.T, tp *tap) {
+	t.Helper()
+	ended := make(chan struct{})
+	go func() { tp.follows.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		tp.mu.Lock()
+		defer tp.mu.Unlock()
+		t.Fatalf("a run is blocked: its goroutines have not ended after 30 s (%d runs started, %d with ffmpeg not ended)", tp.started, tp.live)
+	}
+}
+
 // collect waits for the goroutines of the runs, callbacks included, then copies what they gave.
 func (p *tapProbe) collect() {
-	p.tap.follows.Wait()
+	p.t.Helper()
+	waitFollows(p.t, p.tap)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	g := p.given
@@ -673,7 +688,7 @@ func TestTapBackgroundBesideViewing(t *testing.T) {
 	var sink bytes.Buffer
 	w := tapFor(p.ref, 0, &sink, true)
 	_, _ = w.Write(data[:50_000])
-	defer w.(*tapTee).tap.follows.Wait() // its ffmpeg ends within tapIdle
+	defer waitFollows(t, w.(*tapTee).tap) // its ffmpeg ends within tapIdle
 	p.write(0, data[:200_000], 32<<10)
 	if w := tapFor(p.ref, 0, &sink, true); w != io.Writer(&sink) {
 		t.Fatal("an episode being watched heard twice")
@@ -686,7 +701,78 @@ func TestTapBackgroundBesideViewing(t *testing.T) {
 	}
 }
 
-// The filter of the tap changes no sample, and speaks once per second of audio (not once per frame of the file).
+// makeLayoutChanges: 61.8 s of AC3 in Matroska, six pieces of 10.3 s in stereo then 5.1 in turn; 440 Hz, 1760 Hz in the
+// last piece.
+func makeLayoutChanges(t *testing.T) []byte {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg absent")
+	}
+	var pieces bytes.Buffer
+	for i := range 6 {
+		hz, layout := 440, []string{"stereo", "5.1"}[i%2]
+		if i == 5 {
+			hz = 1760
+		}
+		out, err := exec.Command("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", fmt.Sprintf("sine=frequency=%d:duration=10.3:sample_rate=48000", hz),
+			"-af", "aformat=channel_layouts="+layout, "-c:a", "ac3", "-f", "ac3", "pipe:1").Output()
+		if err != nil {
+			t.Skipf("test file not made: %v", err)
+		}
+		pieces.Write(out)
+	}
+	file := filepath.Join(t.TempDir(), "layout.mkv")
+	mux := exec.Command("ffmpeg", "-loglevel", "error", "-f", "ac3", "-i", "pipe:0", "-c", "copy", file)
+	mux.Stdin = &pieces
+	if out, err := mux.CombinedOutput(); err != nil {
+		t.Skipf("test file not made: %v %s", err, out)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// The number of channels changes inside the file (a stereo logo, then the episode in 5.1): nothing is lost on the way.
+func TestTapHearsThroughLayoutChanges(t *testing.T) {
+	data := makeLayoutChanges(t)
+	p := newTapProbe(t, 100_000)
+	p.write(0, data, 32<<10)
+	p.finish()
+	if len(p.audio) != 1 {
+		t.Fatalf("audio %d times", len(p.audio))
+	}
+	if math.Abs(p.audio[0].Heard-61.8) > 0.3 {
+		t.Fatalf("heard %.1f s of 61.8", p.audio[0].Heard)
+	}
+	p.wantLoudest(50, 440) // the tone changes at 51.5 s, after five changes of layout
+	p.wantLoudest(52, 1760)
+}
+
+// ffmpeg gone by itself: the tap follows no resume any more, and keeps nothing set aside.
+func TestTapReleasesAsidesWhenFFmpegDies(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	tapIdle, tapKeep = time.Minute, time.Minute // no pause here
+	release := p.hold()
+	defer release()
+	p.write(0, data[:len(data)/6], 32<<10)
+	mid := clusterAfter(t, data, len(data)/2)
+	p.write(mid, data[mid:mid+50_000], 32<<10)
+	t.Setenv("PATH", "") // no ffmpeg: it ends before the bytes do
+	release()
+	p.waitRunsEnded()
+	p.tap.mu.Lock()
+	deaf, asides := p.tap.deaf, len(p.tap.asides)
+	p.tap.mu.Unlock()
+	if !deaf || asides != 0 {
+		t.Fatalf("deaf %v, %d asides kept", deaf, asides)
+	}
+	p.finishNow()
+}
+
+// The filter of the tap changes no sample, and says where the audio starts once (not once per frame of the file).
 func TestTapFilterKeepsSamples(t *testing.T) {
 	data := makeEpisode(t, "mkv")
 	decode := func(filter ...string) (pcm []byte, lines int) {
@@ -704,8 +790,8 @@ func TestTapFilterKeepsSamples(t *testing.T) {
 	if len(plain) == 0 || !bytes.Equal(pcm, plain) {
 		t.Fatalf("%d bytes with the filter, %d without, not the same", len(pcm), len(plain))
 	}
-	if lines < 59 || lines > 62 {
-		t.Fatalf("%d lines for 60 s", lines)
+	if lines != 1 {
+		t.Fatalf("%d position lines", lines)
 	}
 }
 

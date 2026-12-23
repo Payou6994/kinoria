@@ -194,6 +194,9 @@ func tapFor(t source.Ref, offset int64, w io.Writer, background bool) io.Writer 
 		if offset != 0 {
 			return w // a file not read from its start: nothing to follow
 		}
+		if tp != nil {
+			tp.idle.Stop() // replaced: nothing left for its timer to do
+		}
 		tp = &tap{t: t, key: key, background: background, used: time.Now()}
 		tp.idle = time.AfterFunc(tp.keep(), tp.retire)
 		taps.m[key] = tp
@@ -261,6 +264,7 @@ func (tp *tap) retire() {
 		delete(taps.m, tp.key)
 	}
 	tp.retired = true
+	tp.idle.Stop() // it may have been set again while firing
 	tp.header, tp.asides = nil, nil
 	if tp.run != nil {
 		tp.closeLocked(tp.run)
@@ -517,6 +521,7 @@ func (tp *tap) follow(r *tapRun, in io.Reader, previous *tapRun) {
 	// one may just not have reached a Cluster.)
 	if !r.closed || r.resumed() && !heard && r.pos-r.start >= 8*int64(tapRunCommit) {
 		tp.deaf = true
+		tp.releaseLocked()
 	}
 	tp.closeLocked(r)
 	tp.live--
@@ -556,9 +561,10 @@ func (r *queueReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// tapFilter: ashowinfo tells where the audio starts. It comes last, on frames of one second (aresample gives 8 kHz
-// already): a line per frame of the file would cost more than the decoding (TrueHD: 1200 a second).
-const tapFilter = "aresample=async=1,asetnsamples=8000:p=0,ashowinfo"
+// tapFilter: ashowinfo tells where the audio starts, from a side branch that ends with the first sample: a line per frame
+// would cost more than the decoding (TrueHD: 1200 a second). Nothing on the way of the audio may hold samples back
+// (asetnsamples): ffmpeg makes the filters anew when the layout changes inside a file, and what they hold is lost.
+const tapFilter = "aresample=async=1,asplit[a][b];[b]atrim=end_sample=1,ashowinfo,anullsink;[a]anull"
 
 // listen decodes a run with ffmpeg (first audio track, mono, 8 kHz) and measures the audio as it comes; the audio of a
 // run from the start of the file is also fingerprinted. heard: ffmpeg gave some audio.
@@ -734,7 +740,7 @@ func (ms *runMeasures) end() {
 }
 
 // tapStderr reads ffmpeg's messages: it keeps their beginning (inputs, chapters) and the first position ashowinfo
-// gives. The rest, a line per second of audio, is thrown away.
+// gives. The rest is thrown away.
 type tapStderr struct {
 	mu    sync.Mutex // written by the goroutine that copies ffmpeg's output, read by the one that listens
 	head  []byte
