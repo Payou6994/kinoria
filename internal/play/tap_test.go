@@ -6,6 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,5 +61,369 @@ func TestTapHearsContiguousPlayback(t *testing.T) {
 	}
 	if sink.Len() != cut+1000+len(data)-cut+5000 {
 		t.Fatalf("player got %d bytes", sink.Len())
+	}
+}
+
+// Sample episodes, built once per test binary: 60 s, a 440 Hz tone for 30 s then 1760 Hz, one key frame per second.
+var episodes = struct {
+	sync.Mutex
+	m map[string][]byte
+}{m: map[string][]byte{}}
+
+func makeEpisode(t *testing.T, ext string) []byte {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg absent")
+	}
+	episodes.Lock()
+	defer episodes.Unlock()
+	if data := episodes.m[ext]; data != nil {
+		return data
+	}
+	file := filepath.Join(t.TempDir(), "ep."+ext)
+	args := []string{"-hide_banner", "-loglevel", "error",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=30", "-f", "lavfi", "-i", "sine=frequency=1760:duration=30",
+		"-f", "lavfi", "-i", "color=c=black:s=320x180:r=25:d=60",
+		"-filter_complex", "[0:a][1:a]concat=n=2:v=0:a=1[a]", "-map", "2:v", "-map", "[a]",
+		"-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-c:a", "aac", "-b:a", "128k"}
+	if ext == "mkv" {
+		args = append(args, "-cluster_time_limit", "1000")
+	} else {
+		args = append(args, "-movflags", "+faststart")
+	}
+	if out, err := exec.Command("ffmpeg", append(args, file)...).CombinedOutput(); err != nil {
+		t.Skipf("test file not made: %v %s", err, out)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	episodes.m[ext] = data
+	return data
+}
+
+// tapProbe plays an episode through the tap and collects what the tap gives.
+type tapProbe struct {
+	t    *testing.T
+	ref  source.Ref
+	tap  *tap
+	sent bytes.Buffer // what was written
+	sink bytes.Buffer // what the player got
+
+	mu         sync.Mutex
+	seconds    []int // in the order received
+	vectors    map[int][]byte
+	batches    []int // sizes, in seconds
+	containers map[string]bool
+	audio      []EpisodeAudio
+}
+
+func newTapProbe(t *testing.T, commit int) *tapProbe {
+	p := &tapProbe{t: t, ref: source.Ref{Kind: "episode", ID: t.Name()}, vectors: map[int][]byte{}, containers: map[string]bool{}}
+	oldAudio, oldMeasures, oldIdle, oldCommit, oldHeader := OnAudio, OnMeasures, tapIdle, tapRunCommit, tapHeaderMax
+	t.Cleanup(func() {
+		OnAudio, OnMeasures, tapIdle, tapRunCommit, tapHeaderMax = oldAudio, oldMeasures, oldIdle, oldCommit, oldHeader
+	})
+	tapIdle, tapRunCommit = 500*time.Millisecond, commit
+	OnAudio = func(_ source.Ref, a EpisodeAudio) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.audio = append(p.audio, a)
+	}
+	OnMeasures = func(_ source.Ref, container string, from int, v []byte) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.containers[container] = true
+		p.batches = append(p.batches, len(v)/MeasureSize)
+		for i := 0; i+MeasureSize <= len(v); i += MeasureSize {
+			p.seconds = append(p.seconds, from+i/MeasureSize)
+			p.vectors[from+i/MeasureSize] = v[i : i+MeasureSize]
+		}
+	}
+	return p
+}
+
+// write sends b as one response starting at off, in writes of at most size bytes.
+func (p *tapProbe) write(off int, b []byte, size int) {
+	w := tapWriter(p.ref, int64(off), &p.sink)
+	if tt, ok := w.(*tapTee); ok {
+		p.tap = tt.tap
+	}
+	p.sent.Write(b)
+	for len(b) > 0 {
+		n, err := w.Write(b[:min(size, len(b))])
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		b = b[n:]
+	}
+}
+
+func (p *tapProbe) runs() int {
+	p.tap.mu.Lock()
+	defer p.tap.mu.Unlock()
+	return p.tap.started
+}
+
+// finish waits until the tap is retired and all its runs have ended, then checks what the player got.
+func (p *tapProbe) finish() {
+	p.t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		taps.Lock()
+		held := taps.m[trackKey(p.ref)] != nil
+		taps.Unlock()
+		p.tap.mu.Lock()
+		live := p.tap.live
+		p.tap.mu.Unlock()
+		if !held && live == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			p.t.Fatalf("tap never finished: held %v, %d runs", held, live)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !bytes.Equal(p.sent.Bytes(), p.sink.Bytes()) {
+		p.t.Fatalf("player got %d bytes, not the %d written", p.sink.Len(), p.sent.Len())
+	}
+}
+
+func (p *tapProbe) wantLoudest(second int, hz float64) {
+	p.t.Helper()
+	v := p.vectors[second]
+	if v == nil {
+		p.t.Fatalf("second %d not measured (%v)", second, p.seconds)
+	}
+	if got := slices.Index(v[:measureBands], slices.Max(v[:measureBands])); got != measureBandOf(hz) {
+		p.t.Fatalf("second %d: loudest band %d, want %d (%v Hz)", second, got, measureBandOf(hz), hz)
+	}
+}
+
+// wantWhole: seconds 0..58 at least, each exactly once, in order.
+func (p *tapProbe) wantWhole() {
+	p.t.Helper()
+	if len(p.seconds) < 59 {
+		p.t.Fatalf("seconds %v", p.seconds)
+	}
+	for i, s := range p.seconds {
+		if s != i {
+			p.t.Fatalf("seconds %v", p.seconds)
+		}
+	}
+}
+
+var clusterID = []byte{0x1F, 0x43, 0xB6, 0x75}
+
+// clusterAfter is the position of the first Cluster found from off on.
+func clusterAfter(t *testing.T, data []byte, off int) int {
+	t.Helper()
+	i := bytes.Index(data[off:], clusterID)
+	if i < 0 {
+		t.Fatal("no cluster")
+	}
+	return off + i
+}
+
+// Played from the start: one vector per second, in order, in batches, and OnAudio still fires.
+func TestTapMeasuresFromStart(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	p.write(0, data, 32<<10)
+	p.finish()
+	p.wantWhole()
+	p.wantLoudest(10, 440)
+	p.wantLoudest(45, 1760)
+	if len(p.containers) != 1 || !p.containers["mkv"] {
+		t.Fatalf("containers %v", p.containers)
+	}
+	for i, n := range p.batches {
+		if n > measureBatch || n == 0 || i < len(p.batches)-1 && n != measureBatch {
+			t.Fatalf("batches %v", p.batches)
+		}
+	}
+	if len(p.audio) != 1 || math.Abs(p.audio[0].Heard-60) > 1.5 {
+		t.Fatalf("audio %d times", len(p.audio))
+	}
+}
+
+// Header read from 0, then a jump to the middle: the measures land on the right seconds, whether the bytes start on a
+// Cluster or anywhere, and whatever the size of the writes.
+func TestTapFollowsResumeInMatroska(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	mid := clusterAfter(t, data, len(data)/2)
+	for name, c := range map[string]struct{ mid, size int }{
+		"cluster":     {mid, 32 << 10},
+		"any byte":    {mid + 1234, 32 << 10},
+		"tiny header": {mid, 0}, // the start written three bytes at a time
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTapProbe(t, 100_000)
+			first := len(data) / 6
+			if c.size == 0 {
+				first = clusterAfter(t, data, 0) + 6
+				c.size = 32 << 10
+				w := tapWriter(p.ref, 0, &p.sink)
+				for i := 0; i < first; i += 3 {
+					b := data[i:min(i+3, first)]
+					p.sent.Write(b)
+					_, _ = w.Write(b)
+				}
+			} else {
+				p.write(0, data[:first], c.size)
+			}
+			p.write(c.mid, data[c.mid:], c.size)
+			p.finish()
+			if got := p.runs(); got != 2 {
+				t.Fatalf("%d runs", got)
+			}
+			late := 0
+			for i, s := range p.seconds {
+				if i > 0 && s <= p.seconds[i-1] {
+					t.Fatalf("seconds %v", p.seconds)
+				}
+				if s > 12 && s < 28 {
+					t.Fatalf("second %d was not played (%v)", s, p.seconds)
+				}
+				if s >= 32 {
+					late++
+					p.wantLoudest(s, 1760)
+				}
+			}
+			if late < 26 {
+				t.Fatalf("seconds %v", p.seconds)
+			}
+			if len(p.audio) > 1 {
+				t.Fatalf("a resumed run gave its audio: %d", len(p.audio))
+			}
+		})
+	}
+}
+
+func TestTapSkipsResumeOutsideMatroska(t *testing.T) {
+	data := makeEpisode(t, "mp4")
+	p := newTapProbe(t, 100_000)
+	p.write(0, data[:len(data)/6], 32<<10)
+	p.write(len(data)/2, data[len(data)/2:], 32<<10)
+	p.finish()
+	if got := p.runs(); got != 1 {
+		t.Fatalf("%d runs", got)
+	}
+	if p.containers["mkv"] {
+		t.Fatal("an MP4 taken for a Matroska file")
+	}
+	for _, s := range p.seconds {
+		if s >= 20 {
+			t.Fatalf("seconds %v", p.seconds)
+		}
+	}
+}
+
+func TestTapIgnoresShortExcursions(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	cut := len(data) / 3
+	p.write(0, data[:cut], 32<<10)
+	for range 20 { // many short jumps never add up to a run
+		p.write(len(data)-10_000, data[len(data)-10_000:], 32<<10)
+	}
+	p.write(cut-5000, data[cut-5000:], 32<<10)
+	p.finish()
+	p.wantWhole()
+	if got := p.runs(); got != 1 {
+		t.Fatalf("%d runs", got)
+	}
+}
+
+func TestTapDropsOversizedHeader(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	tapHeaderMax = 100
+	mid := clusterAfter(t, data, len(data)/2)
+	p.write(0, data[:len(data)/6], 32<<10)
+	p.write(mid, data[mid:], 32<<10)
+	p.finish()
+	if got := p.runs(); got != 1 {
+		t.Fatalf("%d runs", got)
+	}
+	for _, s := range p.seconds {
+		if s >= 20 {
+			t.Fatalf("seconds %v", p.seconds)
+		}
+	}
+}
+
+// Back to the first byte while a resumed run is active: the file is heard from its start again, OnAudio included.
+func TestTapRestartsFromStartAfterResume(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	mid := clusterAfter(t, data, len(data)/2)
+	p.write(0, data[:len(data)/6], 32<<10)
+	p.write(mid, data[mid:], 32<<10)
+	// The first run must have ended: at most one run may wait for another.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		p.tap.mu.Lock()
+		live := p.tap.live
+		p.tap.mu.Unlock()
+		if live < 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first run never ended")
+		}
+	}
+	p.write(0, data, 32<<10)
+	p.finish()
+	if len(p.audio) == 0 || math.Abs(p.audio[len(p.audio)-1].Heard-60) > 1.5 {
+		t.Fatalf("audio %d times", len(p.audio))
+	}
+}
+
+// A listener that hangs (ffmpeg not read, queue full) never holds the player back, and the tap recovers its runs.
+func TestTapNeverHoldsPlaybackBack(t *testing.T) {
+	data := makeEpisode(t, "mkv")
+	p := newTapProbe(t, 100_000)
+	release := make(chan struct{})
+	OnMeasures = func(source.Ref, string, int, []byte) { <-release }
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 5 {
+			p.write(0, data, 200) // thousands of small writes: the queues overflow
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(20 * time.Second):
+		close(release)
+		t.Fatal("playback held back")
+	}
+	p.tap.mu.Lock()
+	live := p.tap.live
+	p.tap.mu.Unlock()
+	close(release)
+	if live > 2 {
+		t.Fatalf("%d runs at once", live)
+	}
+	p.finish()
+}
+
+// The first position is found whatever the way ffmpeg's output is cut, and nothing is kept after it.
+func TestTapStderrKeepsHeadAndFirstPosition(t *testing.T) {
+	text := "Input #0\n    title : pts_time:3\n" + strings.Repeat("x", 100<<10) +
+		"\n[Parsed_ashowinfo_0 @ 0x1] n:0 pts:1 pts_time:NOPTS fmt\n[Parsed_ashowinfo_0 @ 0x1] n:1 pts:1488 pts_time:30.999 fmt\n"
+	for _, size := range []int{1, 7, len(text)} {
+		h := newTapStderr()
+		for i := 0; i < len(text); i += size {
+			_, _ = h.Write([]byte(text[i:min(i+size, len(text))]))
+		}
+		if at, ok := h.position(); !ok || at != 30.999 {
+			t.Fatalf("writes of %d: position %v %v", size, at, ok)
+		}
+		n := len(h.String())
+		_, _ = h.Write([]byte(text))
+		if len(h.String()) != n || !strings.HasPrefix(h.String(), "Input #0") {
+			t.Fatalf("writes of %d: head of %d then %d bytes", size, n, len(h.String()))
+		}
 	}
 }
