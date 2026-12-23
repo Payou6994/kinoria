@@ -76,7 +76,7 @@ function CensusPanel({ census }: { census: CreditsStatus["census"] }) {
     <div className="panel">
       <h3>{t("Recensement")}</h3>
       <p className="muted">{t("Ce que Kinoria sait des épisodes déjà lus ou appris, pas de tout le catalogue.")}</p>
-      <dl className="facts">
+      <dl className="facts facts-stack">
         <dt>{t("Épisodes à chapitres nommés")}</dt>
         <dd>{(census?.markers.chapters ?? 0).toLocaleString(locale())}</dd>
         <dt>{t("Saisons apprises avec chapitres")}</dt>

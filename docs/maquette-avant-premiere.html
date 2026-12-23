@@ -266,6 +266,7 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
 .about .brand{font-size:1.5rem}
 .facts-m{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:10px 0 12px;font-size:.88rem}
 .facts-m dt{color:var(--mu)}.facts-m dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.facts-m.stack{grid-template-columns:minmax(0,1fr);gap:2px}.facts-m.stack dd+dt{margin-top:10px}}
 .about .btn{height:40px;padding:0 16px;font-size:.78rem}
 
 /* Sources (administration) */
@@ -997,13 +998,13 @@ kbd{font:700 .72rem var(--ft);padding:1px 6px;border:1px solid var(--line);backg
     <div class="stat">
      <small>Recensement</small>
      <p class="help">Ce que Kinoria sait des épisodes déjà lus ou appris, pas de tout le catalogue.</p>
-     <table class="mtable"><tbody><tr><td>Épisodes à chapitres nommés</td><td>12</td></tr><tr><td>Saisons apprises avec chapitres</td><td>3 sur 8</td></tr><tr><td>Épisodes écoutés</td><td>40 en MKV, 2 dans un autre format</td></tr><tr><td>Son mesuré</td><td>27,2 h</td></tr></tbody></table>
+     <dl class="facts-m stack"><dt>Épisodes à chapitres nommés</dt><dd>12</dd><dt>Saisons apprises avec chapitres</dt><dd>3 sur 8</dd><dt>Épisodes écoutés</dt><dd>40 en MKV, 2 dans un autre format</dd><dt>Son mesuré</dt><dd>27,2 h</dd></dl>
     </div>
     <div class="tblwrap"><table class="mtable"><thead><tr><th>Identifiant</th><th>Rôle</th><th>Profils</th><th>Créé le</th></tr></thead><tbody><tr><td>payou</td><td><span class="role">Administrateur</span></td><td>3</td><td>20/11/2026</td></tr><tr><td>maman</td><td><span class="role">Compte</span></td><td>1</td><td>01/12/2026</td></tr></tbody></table></div>
     <div class="tblwrap"><table class="mtable"><thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th><th>Appareil</th><th>Durée</th></tr></thead><tbody><tr><td>4 déc., 10:33</td><td>payou</td><td>Les Évadés · Film</td><td>Kinoria TV</td><td>23 min</td></tr><tr><td>4 déc., 09:30</td><td>maman</td><td>TF1 FHD · TV</td><td>iPhone</td><td>6 min</td></tr></tbody></table></div>
    </div>
   </div>
-  <p class="note">Menu latéral en blocs (le choisi en ivoire), en onglets défilants sur un téléphone. Chiffres en grand, barres vermillon pour les progressions. Tableaux à filets fins ; sur un téléphone ils défilent sans masquer de colonne. Serveur : mêmes champs que le premier démarrage ; Relais du fournisseur et Sources : sections dédiées plus bas. Génériques : bloc « Recensement » en lecture seule, ce que Kinoria sait des épisodes (ticket #297).</p>
+  <p class="note">Menu latéral en blocs (le choisi en ivoire), en onglets défilants sur un téléphone. Chiffres en grand, barres vermillon pour les progressions. Tableaux à filets fins ; sur un téléphone ils défilent sans masquer de colonne. Serveur : mêmes champs que le premier démarrage ; Relais du fournisseur et Sources : sections dédiées plus bas. Génériques : bloc « Recensement » en lecture seule, ce que Kinoria sait des épisodes ; sur un téléphone, la valeur passe sous son libellé (ticket #297).</p>
  </section>
 
  <section aria-labelledby="t-states">
