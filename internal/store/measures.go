@@ -90,7 +90,7 @@ WHERE stream_uuid = ? AND schema = ? ORDER BY minute`, uuid, schema)
 		if mask == 0 || len(data) != 60*size {
 			continue
 		}
-		start, end := minute*60, minute*60+bits.Len64(uint64(mask))
+		start, end := minute*60, minute*60+bits.Len64(uint64(mask)) // #nosec G115 -- a bit pattern, not a number
 		have = append(have, make([]bool, end-len(have))...)
 		vectors = append(vectors, make([]byte, end*size-len(vectors))...)
 		copy(vectors[start*size:], data)
@@ -143,7 +143,7 @@ func (s *Store) CreditsCensus(ctx context.Context, schema int) (CreditsCensus, e
 		if err := rows.Scan(&mask); err != nil {
 			return CreditsCensus{}, err
 		}
-		c.HeardSeconds += int64(bits.OnesCount64(uint64(mask)))
+		c.HeardSeconds += int64(bits.OnesCount64(uint64(mask))) // #nosec G115 -- a bit pattern, not a number
 	}
 	if err := rows.Err(); err != nil {
 		return CreditsCensus{}, err
