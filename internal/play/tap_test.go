@@ -558,8 +558,9 @@ func TestTapDeafAfterLongSilentRun(t *testing.T) {
 	data := makeEpisode(t, "mkv")
 	mid := clusterAfter(t, data, len(data)/2)
 	for name, c := range map[string]struct{ silent, runs int }{
-		"long":  {9 * 20_000, 2},
-		"short": {2 * 20_000, 3},
+		"long":     {(tapSilentMax + 1) * 20_000, 2},
+		"short":    {2 * 20_000, 3},
+		"4K start": {12 * 20_000, 3}, // 24 MB with the real tapRunCommit
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTapProbe(t, 20_000)

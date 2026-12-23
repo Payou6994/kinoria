@@ -57,6 +57,10 @@ const (
 	tapAsideMax   = 4 // places of the file with bytes set aside at a time, tapRunCommit each at most
 	tapReplayWait = 8 // from byte 0, tapRunCommit times this: a replay may have to wait for its turn
 
+	// tapSilentMax: a resumed run without a sound after tapRunCommit times this (128 MB) says that ffmpeg cannot read the
+	// file from its middle. In 4K, ffmpeg can need more than 20 MB to reach a Cluster and find the audio.
+	tapSilentMax = 64
+
 	tapOverflowMax = 3 // runs ffmpeg could not keep up with before the tap lets go
 
 	measureBatch = 10  // seconds handed to OnMeasures at a time
@@ -538,9 +542,9 @@ func (tp *tap) follow(r *tapRun, in io.Reader, previous *tapRun) {
 	a, heard, err := tp.listen(r, in)
 	close(r.batches) // listen was the only one to fill it
 	tp.mu.Lock()
-	// ffmpeg gone before the end of the bytes, or silent on a long resumed run: another one would do no better. (A short
-	// one may just not have reached a Cluster.)
-	if !r.closed || r.resumed() && !heard && r.pos-r.start >= 8*int64(tapRunCommit) {
+	// ffmpeg gone before the end of the bytes, or silent on a long resumed run: another one would do no better. (A
+	// shorter one may just not have reached the audio.)
+	if !r.closed || r.resumed() && !heard && r.pos-r.start >= tapSilentMax*int64(tapRunCommit) {
 		tp.deaf = true
 		tp.releaseLocked()
 	}
