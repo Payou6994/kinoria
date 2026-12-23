@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homeKey } from "../src/homecache.ts";
 import { retryPosition } from "../src/retry.ts";
+import { mayReload } from "../src/stale.ts";
 import { erasesText } from "../src/textfield.ts";
 
 test("Backspace erases in a text field, and goes back elsewhere", () => {
@@ -28,4 +29,14 @@ test("« Réessayer » starts again where the apps' player stopped", () => {
   assert.equal(retryPosition(600, 0), 600);
   assert.equal(retryPosition(600, undefined), 600);
   assert.equal(retryPosition(600, NaN), 600);
+});
+
+test("a page older than the server is loaded again once, not in a loop", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  assert.equal(mayReload(store, 1_000_000), true);
+  assert.equal(mayReload(store, 1_005_000), false);
+  assert.equal(mayReload(store, 1_000_000 + 3_600_000), true);
+  const broken = { getItem: () => { throw new Error("storage off"); }, setItem: () => {} };
+  assert.equal(mayReload(broken, 1), false);
 });

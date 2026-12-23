@@ -42,7 +42,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const caps = !pattern && !source && !best ? capsParam() : "";
   const hevc = [hevcParam(), source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&");
   const video = useRef<HTMLVideoElement>(null);
-  const wrap = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
   const [error, setError] = useState<string>();
   const [offset, setOffset] = useState(0);
@@ -234,7 +233,11 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       delete w.kinoriaPlayerDone;
     };
   }, [native]);
-  const current = remux ? offset + startFix + time : time;
+  // Position being chosen by steps of 10 s (see step), and where they started from.
+  const [jump, setJump] = useState<number>();
+  const jumpFrom = useRef<number>(undefined);
+  const jumpTimer = useRef<number>(undefined);
+  const current = jump ?? (remux ? offset + startFix + time : time);
 
   // What the viewer does around the credits (ticket #273): leaving, seeking, skipping. Several viewings agreeing
   // correct the episode's markers on the server.
@@ -247,9 +250,26 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const currentRef = useRef(0);
   currentRef.current = current;
   const userSeek = (t: number) => {
-    report.current("seek", current, t);
+    window.clearTimeout(jumpTimer.current);
+    setJump(undefined);
+    report.current("seek", jumpFrom.current ?? current, t);
+    jumpFrom.current = undefined;
     seek(t);
   };
+  // Steps of 10 s: a conversion starts again at each seek, at the provider too. Steps in a row are added up, shown at
+  // once, and played when they stop.
+  const step = (delta: number) => {
+    const total = duration || tech?.duration || 0;
+    const to = Math.max(0, total ? Math.min(current + delta, total - 1) : current + delta);
+    if (!remux) return userSeek(to);
+    jumpFrom.current ??= current;
+    setJump(to);
+    window.clearTimeout(jumpTimer.current);
+    jumpTimer.current = window.setTimeout(() => seekNow.current(to), 400);
+  };
+  const seekNow = useRef(userSeek);
+  seekNow.current = userSeek;
+  useEffect(() => () => window.clearTimeout(jumpTimer.current), []);
 
   // Real start of the conversion (see seekToken): asked once playback begins, ffmpeg has muxed its first packets by
   // then. A few tries, the answer can lag slightly behind the first bytes.
@@ -287,6 +307,9 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         v.load();
         setTime(0);
         setOffset(t);
+        // Always a new video element: back to the position the stream already started at (« −10 s » in the first
+        // seconds), nothing else changes and the emptied one stayed black.
+        setReload((n) => n + 1);
         // New stream: new subtitle session (cue times counted from the seek).
         if (hasSubs) setSid(newSubtitleSession());
       } else {
@@ -417,7 +440,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
 
   const fullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void wrap.current?.requestFullscreen();
+    // The page rather than the player: the next episode is another player, and full screen ended with this one.
+    else void document.documentElement.requestFullscreen?.().catch(() => {});
   }, []);
 
   const poke = useCallback(() => {
@@ -449,8 +473,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     if (tapTimer.current !== undefined) {
       window.clearTimeout(tapTimer.current);
       tapTimer.current = undefined;
-      if (x < 0.4) userSeek(current - 10);
-      else if (x > 0.6) userSeek(current + 10);
+      if (x < 0.4) step(-10);
+      else if (x > 0.6) step(10);
       poke();
       return;
     }
@@ -468,7 +492,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       // A control button is selected (remote): arrows and OK belong to it (see nav.ts). The panel, the error box and the
       // top bar too: OK there paused the film instead of choosing.
       const onControl = !!(document.activeElement as HTMLElement | null)?.closest(
-        ".player-controls, .player-panel, .player-error, .player-top, .player-start",
+        ".player-controls, .player-panel, .player-error, .player-top, .player-start, .player-skip, .player-next",
       );
       switch (e.key) {
         case " ":
@@ -482,19 +506,19 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
           toggle();
           break;
         case "ArrowRight":
-          if (!onControl) userSeek(current + 10);
+          if (!onControl) step(10);
           break;
         case "ArrowLeft":
-          if (!onControl) userSeek(current - 10);
+          if (!onControl) step(-10);
           break;
         case "ArrowUp":
         case "ArrowDown":
           break;
         case "l":
-          userSeek(current + 10);
+          step(10);
           break;
         case "j":
-          userSeek(current - 10);
+          step(-10);
           break;
         case "f":
           fullscreen();
@@ -681,7 +705,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const audioLabel = listened ? trackLabel(listened) : t("Audio et sous-titres");
 
   return (
-    <div ref={wrap} className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
+    <div className={`player${ui ? "" : " hide-ui"}`} onMouseMove={poke} onClick={poke} data-nav-seek>
       {movie?.backdrop && waiting && !error && <img className="player-backdrop" src={img(movie.backdrop, "w1280")} alt="" />}
       {src && hls.url && !error && (
         <video
@@ -717,6 +741,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
             const v = e.currentTarget;
             v.defaultPlaybackRate = rate;
             v.playbackRate = rate;
+            v.muted = muted; // a new stream is a new video element, with its sound on
             v.play().catch((err: unknown) => {
               if (err instanceof DOMException && err.name === "NotAllowedError") {
                 setBlocked(true);
@@ -813,14 +838,13 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
             aria-valuetext={t("{current} sur {total}", { current: fmt(current), total: fmt(total) })}
             onKeyDown={(e) => {
               // Keyboard: arrows ±10 s, Page Up / Page Down ±1 min, Home / End.
-              const step = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
-              let to: number | undefined = step !== undefined ? current + step : undefined;
-              if (e.key === "Home") to = 0;
-              if (e.key === "End" && total) to = total - 1;
-              if (to === undefined) return;
+              const by = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
+              const to = e.key === "Home" ? 0 : e.key === "End" && total ? total - 1 : undefined;
+              if (by === undefined && to === undefined) return;
               e.preventDefault();
               e.stopPropagation();
-              userSeek(to);
+              if (by !== undefined) step(by);
+              else userSeek(to!);
             }}
             onClick={(e) => {
               if (!total) return;
@@ -832,13 +856,13 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
             <div className="player-progress-knob" style={{ left: `${pct}%` }} />
           </div>
           <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={() => userSeek(current - 10)} aria-label={t("Reculer de 10 secondes")}>
+            <button className="player-btn" data-nav-item onClick={() => step(-10)} aria-label={t("Reculer de 10 secondes")}>
               <Icon name="back10" size={30} />
             </button>
             <button className="player-btn player-btn-main" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
               <Icon name={playing ? "pause" : "play"} size={30} />
             </button>
-            <button className="player-btn" data-nav-item onClick={() => userSeek(current + 10)} aria-label={t("Avancer de 10 secondes")}>
+            <button className="player-btn" data-nav-item onClick={() => step(10)} aria-label={t("Avancer de 10 secondes")}>
               <Icon name="fwd10" size={30} />
             </button>
             <span className="player-time">
@@ -880,9 +904,11 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         </div>
       )}
 
-      {info && !error && !native && !menu && (
+      {info && !error && !native && (
         <PlayerCredits
           current={current}
+          running={playing && !waiting}
+          hidden={menu}
           intro={info.intro}
           credits={info.credits}
           next={next}

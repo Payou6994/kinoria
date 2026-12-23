@@ -203,15 +203,15 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	client := &clientWriter{w: w}
 	out := tapFor(t.ref, off, client, t.background) // the episode's audio heard on the way (tap.go)
-	n, err := io.Copy(out, resp.Body)
-	// Partial response cut midway by the provider: we request the rest (same connection freed first),
+	body := guardStall(resp.Body)
+	n, err := io.Copy(out, body)
+	// Response cut midway by the provider (or silent, stall.go): we request the rest (same connection freed first),
 	// so that ffmpeg gets all the announced bytes without restarting playback itself. A client that went away (ffprobe
 	// done with the header, ffmpeg stopped) is no cut: nothing is reopened at the provider.
-	if status != http.StatusPartialContent || length <= 0 || ctx.Err() != nil || client.err != nil {
+	if status != http.StatusPartialContent && status != http.StatusOK || length <= 0 || ctx.Err() != nil || client.err != nil {
 		return
 	}
-	pos, end := from+n, from+length-1
-	body := resp.Body
+	pos, end := off+n, off+length-1
 	for tries := 0; pos <= end && tries < directRetries; tries++ {
 		if err == nil {
 			err = io.ErrUnexpectedEOF
@@ -232,7 +232,7 @@ func (rl *relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("relay: resume refused by the provider", "status", next.StatusCode)
 			return
 		}
-		body = next.Body
+		body = guardStall(next.Body)
 		var m int64
 		m, err = io.Copy(out, io.LimitReader(body, end-pos+1))
 		pos += m

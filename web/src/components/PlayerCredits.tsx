@@ -13,6 +13,8 @@ const NEXT_IN = 8;
  */
 export function PlayerCredits({
   current,
+  running,
+  hidden,
   intro,
   credits,
   next,
@@ -21,6 +23,10 @@ export function PlayerCredits({
   onNext,
 }: {
   current: number;
+  /** The video plays: the countdown waits otherwise (paused to read a name). */
+  running: boolean;
+  /** Something is over the picture (audio panel): nothing is shown, but « Voir le générique » is remembered. */
+  hidden: boolean;
   intro?: { start: number; end: number };
   credits?: number;
   next?: Episode | null;
@@ -35,7 +41,7 @@ export function PlayerCredits({
   const [left, setLeft] = useState(NEXT_IN);
   const skip = useRef<HTMLButtonElement>(null);
   const play = useRef<HTMLButtonElement>(null);
-  const showCard = inCredits && !cardClosed;
+  const showCard = inCredits && !cardClosed && !hidden;
 
   // Back before the credits (a seek): the card can come again.
   useEffect(() => {
@@ -46,28 +52,31 @@ export function PlayerCredits({
   }, [inCredits]);
 
   useEffect(() => {
-    if (inIntro) skip.current?.focus();
-  }, [inIntro]);
+    if (inIntro && !hidden) skip.current?.focus();
+  }, [inIntro, hidden]);
 
   useEffect(() => {
     if (!showCard) return;
     play.current?.focus();
-    const tick = window.setInterval(() => setLeft((n) => n - 1), 1000);
     const back = (e: Event) => {
       e.preventDefault();
       setCardClosed(true);
     };
     window.addEventListener("kinoria-back", back);
-    return () => {
-      window.clearInterval(tick);
-      window.removeEventListener("kinoria-back", back);
-    };
+    return () => window.removeEventListener("kinoria-back", back);
   }, [showCard]);
+
+  useEffect(() => {
+    if (!showCard || !running) return;
+    const tick = window.setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearInterval(tick);
+  }, [showCard, running]);
 
   useEffect(() => {
     if (showCard && left <= 0) onNext(false);
   }, [showCard, left, onNext]);
 
+  if (hidden) return null;
   if (inIntro && !showCard)
     return (
       <button

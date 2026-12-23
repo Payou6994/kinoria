@@ -97,12 +97,17 @@ func LiveTranscodeArgs(joining bool, device string, f FileInfo) []string {
 // The video is copied, unless the channel needs the GPU (liveTranscode): what ffmpeg described of it is remembered
 // for the next viewing (the first one copies, the stream is only known once opened). A GPU conversion that fails
 // before sending anything falls back to the copy, on the same broadcast.
-func (p *Player) ServeLive(w http.ResponseWriter, r *http.Request, key string, open func() (io.ReadCloser, func(), error), o LiveOpts) error {
-	sub, err := p.hub.Join(key, open)
+func (p *Player) ServeLive(w http.ResponseWriter, r *http.Request, key string, open OpenLive, o LiveOpts) error {
+	sub, err := p.hub.Join(r.Context(), key, open)
 	if err != nil {
 		return err
 	}
 	defer sub.Close()
+	return p.convertLive(w, r, key, sub, sub.Joined(), o)
+}
+
+// convertLive converts an MPEG-TS stream read from in (joining: it starts midway).
+func (p *Player) convertLive(w http.ResponseWriter, r *http.Request, key string, in io.Reader, joining bool, o LiveOpts) error {
 	remember := func(head string) {
 		if f := parseFile(head); f.VideoCodec != "" {
 			p.formats.Store("live:"+key, f)
@@ -110,35 +115,40 @@ func (p *Player) ServeLive(w http.ResponseWriter, r *http.Request, key string, o
 	}
 	if v, ok := p.formats.Load("live:" + key); ok && liveTranscode(v.(FileInfo), o) {
 		w.Header().Set("Kinoria-Video", "gpu") // what the server chose, for diagnosis
-		wrote, err := runFFmpegInput(w, r, "live transcode", 0, LiveTranscodeArgs(sub.Joined(), o.Device, v.(FileInfo)), remember, sub, nil)
+		wrote, err := runFFmpegInput(w, r, "live transcode", 0, LiveTranscodeArgs(joining, o.Device, v.(FileInfo)), remember, in, nil)
 		if wrote || err == nil || r.Context().Err() != nil || errors.Is(err, source.ErrBusy) {
 			return err
 		}
 		slog.Warn("live: GPU conversion failed, video copied", "err", err)
 		w.Header().Set("Kinoria-Video", "copy")
-		_, err = runFFmpegInput(w, r, "live", 0, LiveArgs(true), remember, sub, nil)
+		_, err = runFFmpegInput(w, r, "live", 0, LiveArgs(true), remember, in, nil)
 		return err
 	}
 	w.Header().Set("Kinoria-Video", "copy")
-	_, err = runFFmpegInput(w, r, "live", 0, LiveArgs(sub.Joined()), remember, sub, nil)
+	_, err := runFFmpegInput(w, r, "live", 0, LiveArgs(joining), remember, in, nil)
 	return err
 }
 
 // ServeLiveDirect sends the channel as is (MPEG-TS of the shared broadcast) to the native player of Kinoria TV:
 // original audio (AC3, E-AC3 5.1), interlaced picture deinterlaced by the TV, no conversion. Always a single
 // provider connection: the player joins the channel's broadcast like the other viewers.
-func (p *Player) ServeLiveDirect(w http.ResponseWriter, r *http.Request, key string, open func() (io.ReadCloser, func(), error)) error {
-	sub, err := p.hub.Join(key, open)
+func (p *Player) ServeLiveDirect(w http.ResponseWriter, r *http.Request, key string, open OpenLive) error {
+	sub, err := p.hub.Join(r.Context(), key, open)
 	if err != nil {
 		return err
 	}
 	defer sub.Close()
+	stop := context.AfterFunc(r.Context(), func() { _ = sub.Close() }) // viewer gone: playback stops
+	defer stop()
+	return sendLive(w, r, sub)
+}
+
+// sendLive sends an MPEG-TS stream as is, until its end or the viewer's departure.
+func sendLive(w http.ResponseWriter, r *http.Request, in io.Reader) error {
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", "no-store")
 	fw := &flushWriter{w: w, rc: http.NewResponseController(w)}
-	stop := context.AfterFunc(r.Context(), func() { _ = sub.Close() }) // viewer gone: playback stops
-	defer stop()
-	_, err = io.Copy(fw, sub)
+	_, err := io.Copy(fw, in)
 	if r.Context().Err() != nil {
 		return nil
 	}

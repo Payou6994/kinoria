@@ -39,7 +39,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Cache-Control", "no-store")
 
-	body, status := io.ReadCloser(resp.Body), resp.StatusCode
+	body, status := guardStall(resp.Body), resp.StatusCode
 	from, to, ranged := parseRange(rng)
 	got, last, total := responseSpan(resp)
 	if ranged && from < 0 && total == 0 && resp.StatusCode == http.StatusPartialContent {
@@ -53,7 +53,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 				return err
 			}
 			defer resp.Body.Close()
-			h, body, status = resp.Header, resp.Body, resp.StatusCode
+			h, body, status = resp.Header, guardStall(resp.Body), resp.StatusCode
 			from, to = start, size-1
 			got, last, total = responseSpan(resp)
 		}
@@ -152,7 +152,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 				resp.Body.Close()
 				return fmt.Errorf("reprise refusée par le fournisseur (statut %d)", resp.StatusCode)
 			}
-			body = resp.Body
+			body = guardStall(resp.Body)
 		}
 	}
 	// The provider sometimes cuts a response midway (a single connection, another request arrives):
@@ -183,7 +183,7 @@ func ServeDirect(w http.ResponseWriter, r *http.Request, src source.Source, t so
 			resp.Body.Close()
 			return fmt.Errorf("reprise refusée par le fournisseur (statut %d)", resp.StatusCode)
 		}
-		body = resp.Body
+		body = guardStall(resp.Body)
 	}
 }
 

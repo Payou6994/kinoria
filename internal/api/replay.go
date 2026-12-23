@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -74,12 +75,12 @@ func (s *Server) replayStream(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	key := fmt.Sprintf("replay:%d:%d", c.Key, from.Unix())
 	stream := src.Stream(source.Ref{Kind: "timeshift", ID: strconv.FormatInt(c.Key, 10), Start: from, Minutes: minutes})
-	open := func() (io.ReadCloser, func(), error) {
-		release, err := s.channelLease(r, "0:"+key, c.Key, label)
+	open := func(ctx context.Context) (io.ReadCloser, func(), error) {
+		release, err := s.channelLease(r, "0:"+key+":"+playerID(r), c.Key, label) // each viewer has their own stream
 		if err != nil {
 			return nil, nil, err
 		}
-		resp, err := stream.Open(r.Context(), "")
+		resp, err := stream.Open(ctx, "")
 		if err != nil {
 			release()
 			return nil, nil, err
@@ -87,10 +88,10 @@ func (s *Server) replayStream(w http.ResponseWriter, r *http.Request) {
 		return resp.Body, release, nil
 	}
 	if q.Get("direct") == "1" {
-		err = s.play.ServeLiveDirect(w, r, key, open)
+		err = s.play.ServeReplayDirect(w, r, open)
 	} else {
 		hw := s.hardware()
-		err = s.play.ServeLive(w, r, key, open, play.LiveOpts{GPU: hw.Available, Device: hw.Device, NoHEVC: q.Get("hevc") == "0"})
+		err = s.play.ServeReplay(w, r, key, open, play.LiveOpts{GPU: hw.Available, Device: hw.Device, NoHEVC: q.Get("hevc") == "0"})
 	}
 	var refused errLiveRefused
 	switch {
