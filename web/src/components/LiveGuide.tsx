@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type Programme, type ScheduleRow } from "../api";
 import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES } from "../paths";
-import { ChannelLogo, clock } from "./Live";
+import { ChannelLogo, clock } from "./Channel";
 import { locale, t } from "../i18n";
 
 // Programme guide as a grid: one line per channel of the chosen list (category or favourites), HOURS hours

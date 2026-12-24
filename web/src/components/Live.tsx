@@ -6,8 +6,9 @@ import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePagePath, livePath } from "../paths";
 import { useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
+import { ChannelLogo, clock } from "./Channel";
 import { LiveGuide } from "./LiveGuide";
-import { locale, t } from "../i18n";
+import { t } from "../i18n";
 
 // Live TV: a row of categories (Favourites, then the provider's) and the grid of the chosen channels.
 // Choosing a channel starts it (LivePlayer); zapping then stays in the same category. Favourites are added during
@@ -39,16 +40,6 @@ export function commonPrefix(groups: ChannelGroup[]) {
   return cut > 0 ? p.slice(0, cut) : "";
 }
 
-// Time formatter, rebuilt when the interface language changes.
-let hm: { loc: string; f: Intl.DateTimeFormat } | undefined;
-function hourFormat() {
-  const loc = locale();
-  if (hm?.loc !== loc) hm = { loc, f: new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" }) };
-  return hm.f;
-}
-/** Time of a programme (Unix seconds or ISO date). */
-export const clock = (t: number | string) => hourFormat().format(typeof t === "number" ? t * 1000 : new Date(t));
-
 /** Elapsed fraction of a programme, between 0 and 1. */
 export function elapsed(start: number, stop: number, now = Date.now() / 1000) {
   return stop > start ? Math.min(1, Math.max(0, (now - start) / (stop - start))) : 0;
@@ -65,23 +56,6 @@ function NowOn({ now }: { now?: Slot }) {
       </span>
     </span>
   );
-}
-
-export function ChannelLogo({ channel }: { channel: Channel }) {
-  const [failed, setFailed] = useState(false);
-  if (channel.logo && !failed) {
-    return <img className="channel-logo" src={`/api/live/${channel.id}/logo`} alt="" loading="lazy" onError={() => setFailed(true)} />;
-  }
-  // No logo: channel initials.
-  const initials = channel.name
-    .split(/\s+/)
-    .filter((w) => /^[\p{L}\p{N}]/u.test(w) && !/^(HD|FHD|UHD|SD|4K|HEVC|H265)$/i.test(w))
-    .slice(0, 3)
-    .map((w) => (/^\d+$/.test(w) ? w : w[0]))
-    .join("")
-    .slice(0, 4)
-    .toUpperCase();
-  return <span className="channel-initials">{initials || "TV"}</span>;
 }
 
 function ChannelTile({ channel, favorite, onPlay }: { channel: Channel; favorite: boolean; onPlay: () => void }) {
