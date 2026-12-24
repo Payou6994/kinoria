@@ -7,6 +7,7 @@ import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
+import { clampPosition, endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
 import { resumeAt } from "../progress";
 import { retryPosition } from "../retry";
 import { playerParam } from "../playerid";
@@ -23,10 +24,14 @@ import {
   trackLabel,
   type Track,
 } from "../tracks";
-import { explain, fmt, type PlayInfo } from "./playerInfo";
+import { explain, type PlayInfo } from "./playerInfo";
+import { PlayerControls } from "./PlayerControls";
 import { PlayerCredits } from "./PlayerCredits";
+import { PlayerError } from "./PlayerError";
 import { PlayerPanel } from "./PlayerPanel";
+import { PlayerTop } from "./PlayerTop";
 import { useTech } from "./TechInfo";
+import { usePlayerUi, useVideoTap } from "./usePlayerUi";
 
 /**
  * Full-screen player for a movie, or for a series episode when episode (id at the source) is given.
@@ -52,8 +57,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   // Autoplay refused by the browser (iPhone, iPad: video with sound started without a recent tap).
   const [blocked, setBlocked] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [ui, setUi] = useState(true);
-  const hideTimer = useRef<number>(undefined);
+  const { ui, setUi, poke, menu, setMenu, menuOpen } = usePlayerUi(video);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [audio, setAudio] = useState(0);
   // Subtitles: chosen track (-1: none) and current stream extraction session (empty: no extraction).
@@ -62,11 +66,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   // TV application in the background: stream cut (provider connection released), resumed on return.
   const [suspended, setSuspended] = useState(false);
   const [reload, setReload] = useState(0);
-  const [menu, setMenu] = useState(false);
   // Playback speed: kept for this playback (a new stream, after a seek or a track change, starts at it again).
   const [rate, setRate] = useState(1);
-  const menuOpen = useRef(false);
-  menuOpen.current = menu;
   const techState = useTech(id, !episode && !pattern, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
   const tech = techState === "error" ? null : techState;
   const pid = useProfile()?.id ?? 0;
@@ -146,9 +147,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   );
   const [startFix, setStartFix] = useState(0);
   useEffect(() => setStartFix(0), [seekToken]);
-  const query = [playerParam, hevc, remux && offset > 0 ? `start=${offset.toFixed(1)}` : "", seekToken ? `seek=${seekToken}` : "", remux && audio > 0 ? `audio=${audio}` : "", remux && sid ? `sid=${sid}` : ""]
-    .filter(Boolean)
-    .join("&");
+  const query = streamQuery({ player: playerParam, version: hevc, converted: remux, offset, seekToken, audio, sid });
   // TV application: playback is handed to the native player (original file), the page plays nothing itself.
   const native = nativePlayer();
   const src = info && ready && !native ? `${base}/stream${query ? `?${query}` : ""}` : undefined;
@@ -260,7 +259,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   // once, and played when they stop.
   const step = (delta: number) => {
     const total = duration || tech?.duration || 0;
-    const to = Math.max(0, total ? Math.min(current + delta, total - 1) : current + delta);
+    const to = clampPosition(current + delta, total);
     if (!remux) return userSeek(to);
     jumpFrom.current ??= current;
     setJump(to);
@@ -298,7 +297,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       const v = video.current;
       if (!v) return;
       const total = duration || tech?.duration || (remux ? 0 : v.duration) || 0;
-      t = Math.max(0, total ? Math.min(t, total - 1) : t);
+      t = clampPosition(t, total);
       if (remux) {
         // Cut the old stream right away: otherwise the browser keeps it open for several seconds
         // and the seek briefly uses a second provider connection.
@@ -336,10 +335,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   // First conversion of this file: ffmpeg describes its tracks and duration at startup, fetch them a few
   // seconds later (the duration is used when the source doesn't declare it).
   const audioTracks = tracks.filter((t) => t.kind === "audio");
-  // Audio processing: announced by the HLS session (Safari, iOS), otherwise deduced from the selected track (the server
-  // converts multichannel audio to AAC 5.1 for other browsers).
   const listened = audioTracks.find((t) => t.index === audio);
-  const soundOut = hls.audio ?? (listened?.channels && !/^(mono|stereo|[12] channels?)$/.test(listened.channels) ? "aac51" : "aac");
+  const soundOut = soundOutput(hls.audio, listened?.channels);
   const known = tracks.length > 0 && duration > 0;
   useEffect(() => {
     if (!remux || known || playing === false) return;
@@ -444,47 +441,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     else void document.documentElement.requestFullscreen?.().catch(() => {});
   }, []);
 
-  const poke = useCallback(() => {
-    setUi(true);
-    clearTimeout(hideTimer.current);
-    // Controls stay visible while the audio menu is open.
-    hideTimer.current = window.setTimeout(
-      () => {
-        if (video.current?.paused || menuOpen.current) return;
-        setUi(false);
-        // Controls hidden: no button selected any more, arrows go back to seeking forward and back.
-        if ((document.activeElement as HTMLElement | null)?.closest(".player-controls")) (document.activeElement as HTMLElement).blur();
-      },
-      4000, // mockup: the controls hide after 4 s of playback
-    );
-  }, []);
-
-  // Touch screens (mockup, « Lecteur Kinoria »): a tap shows or hides the controls instead of pausing, a double tap on
-  // either side moves 10 s back or forward, like the native players.
-  const coarse = useMemo(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches, []);
-  const tapTimer = useRef<number | undefined>(undefined);
-  const onVideoTap = (e: React.MouseEvent<HTMLVideoElement>) => {
-    if (!coarse) {
-      toggle();
-      return;
-    }
-    e.stopPropagation(); // the player's own click shows the controls
-    const x = e.clientX / window.innerWidth;
-    if (tapTimer.current !== undefined) {
-      window.clearTimeout(tapTimer.current);
-      tapTimer.current = undefined;
-      if (x < 0.4) step(-10);
-      else if (x > 0.6) step(10);
-      poke();
-      return;
-    }
-    tapTimer.current = window.setTimeout(() => {
-      tapTimer.current = undefined;
-      if (ui && !video.current?.paused) setUi(false);
-      else poke();
-    }, 280);
-  };
-  useEffect(() => () => window.clearTimeout(tapTimer.current), []);
+  const { coarse, onVideoTap } = useVideoTap({ video, ui, setUi, poke, toggle, step });
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -494,44 +451,18 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       const onControl = !!(document.activeElement as HTMLElement | null)?.closest(
         ".player-controls, .player-panel, .player-error, .player-top, .player-start, .player-skip, .player-next",
       );
-      switch (e.key) {
-        case " ":
-        case "Enter":
-          if (onControl) break;
-          e.preventDefault();
-          toggle();
-          break;
-        case "k":
-          e.preventDefault();
-          toggle();
-          break;
-        case "ArrowRight":
-          if (!onControl) step(10);
-          break;
-        case "ArrowLeft":
-          if (!onControl) step(-10);
-          break;
-        case "ArrowUp":
-        case "ArrowDown":
-          break;
-        case "l":
-          step(10);
-          break;
-        case "j":
-          step(-10);
-          break;
-        case "f":
-          fullscreen();
-          break;
-        case "m":
-          setMuted((m) => !m);
-          break;
-        case "Escape":
-          if (menuOpen.current) setMenu(false);
-          else if (!document.fullscreenElement) onExit();
-          break;
-        default:
-          return;
+      const action = keyAction(e.key, onControl);
+      if (!action) return;
+      if (action === "toggle") {
+        e.preventDefault();
+        toggle();
+      } else if (action === "forward") step(10);
+      else if (action === "back") step(-10);
+      else if (action === "fullscreen") fullscreen();
+      else if (action === "mute") setMuted((m) => !m);
+      else if (action === "escape") {
+        if (menuOpen.current) setMenu(false);
+        else if (!document.fullscreenElement) onExit();
       }
       poke();
     };
@@ -542,32 +473,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   useEffect(() => {
     if (video.current) video.current.muted = muted;
   }, [muted]);
-
-  useEffect(() => () => clearTimeout(hideTimer.current), []);
-
-  // Menu open: focus on the active item; closed while we were in it (remote): back to its button.
-  const menuWasOpen = useRef(false);
-  useEffect(() => {
-    if (menu) {
-      const el =
-        document.querySelector<HTMLElement>(".player-panel .player-panel-item.active") ??
-        document.querySelector<HTMLElement>(".player-panel .player-panel-item");
-      el?.focus();
-    } else if (menuWasOpen.current && (!document.activeElement || document.activeElement === document.body)) {
-      document.querySelector<HTMLElement>(".player-chip[aria-expanded]")?.focus();
-    }
-    menuWasOpen.current = menu;
-  }, [menu]);
-
-  useEffect(() => {
-    const back = (e: Event) => {
-      if (!menuOpen.current) return;
-      e.preventDefault();
-      setMenu(false);
-    };
-    window.addEventListener("kinoria-back", back);
-    return () => window.removeEventListener("kinoria-back", back);
-  }, []);
 
   // When the player closes (back, next episode), cut the stream right away: once removed from the page,
   // the video element would keep its connection open for several seconds and hold a provider connection.
@@ -588,7 +493,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
 
   // While converting, video.duration only reflects what has been received so far: prefer the catalogue duration, then the technical info's.
   const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
-  const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const movie = info?.title;
 
 
@@ -671,36 +575,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     };
   }, []);
 
-  // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar, and how the browser gets it, in words.
+  // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar.
   const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
-  const formatTitle = !info
-    ? ""
-    : info.mode === "transcode"
-      ? info.tonemapOff
-        ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
-        : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
-      : remux
-        ? soundOut === "copy"
-          ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
-          : soundOut === "surround"
-            ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
-            : soundOut === "aac51"
-              ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
-              : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
-        : t("Fichier lu tel quel par le navigateur");
-  const formatText = !info
-    ? ""
-    : info.mode === "transcode"
-      ? info.tonemapOff
-        ? t("transcodage · HDR non converti")
-        : t("transcodage")
-      : remux
-        ? soundOut === "copy"
-          ? t("vidéo et son d'origine")
-          : soundOut === "surround" || soundOut === "aac51"
-            ? t("vidéo d'origine · son 5.1 converti")
-            : t("vidéo d'origine · son converti")
-        : t("lecture directe");
   // Menu button: language and format of the audio being played (« FRANÇAIS · E-AC3 5.1 »).
   const audioLabel = listened ? trackLabel(listened) : t("Audio et sous-titres");
 
@@ -763,7 +639,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
             saveRef.current();
             // Ended well before the expected duration: stream cut (playback stopped by the administrator, failure). Explain it
             // instead of leaving or moving to the next episode.
-            if (src && total > 0 && current < total - 90) {
+            if (src && endedEarly(current, total)) {
               void explain(src, null).then(setError);
               return;
             }
@@ -773,36 +649,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         />
       )}
 
-      <div className="player-top">
-        <button className="player-btn" onClick={onExit} aria-label={t("Retour")}>
-          <Icon name="left" size={30} />
-        </button>
-        {movie && (
-          <div className="player-titles">
-            <span className="player-title">{movie.name}</span>
-            {info?.episode && (
-              <span className="player-episode">
-                {episodeCode(info.episode)}
-                {info.episode.name ? ` · ${info.episode.name}` : ""}
-              </span>
-            )}
-            {info && (
-              <span className="player-format" title={formatTitle}>
-                {info.container.toUpperCase()} · {formatText}
-              </span>
-            )}
-          </div>
-        )}
-        {pills.length > 0 && (
-          <div className="player-pills">
-            {pills.map((q) => (
-              <span key={q} className={`badge-q${/vision|^dv$/i.test(q) ? " q-dv" : /hdr|hlg/i.test(q) ? " q-hdr" : ""}`}>
-                {q}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <PlayerTop info={info} pills={pills} soundOut={soundOut} onExit={onExit} />
 
       {(waiting || !info) && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {blocked && !error && (
@@ -811,97 +658,28 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         </button>
       )}
 
-      {error && (
-        <div className="player-error" role="alert" data-nav-row>
-          <p>{error}</p>
-          <div className="player-error-actions">
-            <button className="btn btn-play" onClick={retry} autoFocus data-nav-item>
-              {t("Réessayer")}
-            </button>
-            <button className="btn btn-more" onClick={onExit} data-nav-item>
-              {t("Retour")}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <PlayerError message={error} onRetry={retry} onExit={onExit} />}
 
       {info && !error && !native && (
-        <div className="player-bottom">
-          <div
-            className="player-progress"
-            role="slider"
-            tabIndex={0}
-            aria-label={t("Position")}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(total)}
-            aria-valuenow={Math.round(current)}
-            aria-valuetext={t("{current} sur {total}", { current: fmt(current), total: fmt(total) })}
-            onKeyDown={(e) => {
-              // Keyboard: arrows ±10 s, Page Up / Page Down ±1 min, Home / End.
-              const by = { ArrowLeft: -10, ArrowRight: 10, ArrowDown: -10, ArrowUp: 10, PageDown: -60, PageUp: 60 }[e.key];
-              const to = e.key === "Home" ? 0 : e.key === "End" && total ? total - 1 : undefined;
-              if (by === undefined && to === undefined) return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (by !== undefined) step(by);
-              else userSeek(to!);
-            }}
-            onClick={(e) => {
-              if (!total) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              userSeek(((e.clientX - r.left) / r.width) * total);
-            }}
-          >
-            <div className="player-progress-fill" style={{ width: `${pct}%` }} />
-            <div className="player-progress-knob" style={{ left: `${pct}%` }} />
-          </div>
-          <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={() => step(-10)} aria-label={t("Reculer de 10 secondes")}>
-              <Icon name="back10" size={30} />
-            </button>
-            <button className="player-btn player-btn-main" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
-              <Icon name={playing ? "pause" : "play"} size={30} />
-            </button>
-            <button className="player-btn" data-nav-item onClick={() => step(10)} aria-label={t("Avancer de 10 secondes")}>
-              <Icon name="fwd10" size={30} />
-            </button>
-            <span className="player-time">
-              {fmt(current)} <span className="player-time-total">/ {total ? fmt(total) : "--:--"}</span>
-            </span>
-            <button className="player-btn push" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
-              <Icon name={muted ? "mute" : "sound"} size={28} />
-            </button>
-            <button
-              className="player-chip"
-              data-nav-item
-              onClick={() => setMenu((m) => !m)}
-              aria-label={t("Audio et sous-titres")}
-              aria-expanded={menu}
-              title={t("Audio et sous-titres")}
-            >
-              <Icon name="audio" size={22} />
-              <span>{audioLabel}</span>
-            </button>
-            {next && (
-              <button
-                className="player-chip"
-                data-nav-item
-                onClick={() => {
-                  report.current("skip-credits", current);
-                  playNext();
-                }}
-                aria-label={t("Épisode suivant")}
-                title={t("Épisode suivant : {code}", { code: episodeCode(next) })}
-              >
-                <Icon name="next" size={20} />
-                <span>{t("Épisode suivant")}</span>
-              </button>
-            )}
-            <button className="player-btn" data-nav-item onClick={fullscreen} aria-label={t("Plein écran")}>
-              <Icon name="fullscreen" size={28} />
-            </button>
-          </div>
-        </div>
+        <PlayerControls
+          current={current}
+          total={total}
+          playing={playing}
+          muted={muted}
+          menu={menu}
+          audioLabel={audioLabel}
+          next={next}
+          onSeek={userSeek}
+          onStep={step}
+          onToggle={toggle}
+          onMute={() => setMuted((m) => !m)}
+          onMenu={() => setMenu((m) => !m)}
+          onNext={() => {
+            report.current("skip-credits", current);
+            playNext();
+          }}
+          onFullscreen={fullscreen}
+        />
       )}
 
       {info && !error && !native && (

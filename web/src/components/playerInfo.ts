@@ -49,3 +49,36 @@ export async function explain(url: string, mediaError: MediaError | null): Promi
   }
   return t("La lecture s'est interrompue.");
 }
+
+/**
+ * How the browser gets the version played, in words: a short text for the top bar and its full explanation.
+ * soundOut is what became of the sound: "copy", "surround", "aac51" or "aac".
+ */
+export function formatInfo(info: PlayInfo, soundOut: string): { title: string; text: string } {
+  const remux = info.mode === "remux";
+  const title = info.mode === "transcode"
+    ? info.tonemapOff
+      ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
+      : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
+    : remux
+      ? soundOut === "copy"
+        ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
+        : soundOut === "surround"
+          ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
+          : soundOut === "aac51"
+            ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
+            : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
+      : t("Fichier lu tel quel par le navigateur");
+  const text = info.mode === "transcode"
+    ? info.tonemapOff
+      ? t("transcodage · HDR non converti")
+      : t("transcodage")
+    : remux
+      ? soundOut === "copy"
+        ? t("vidéo et son d'origine")
+        : soundOut === "surround" || soundOut === "aac51"
+          ? t("vidéo d'origine · son 5.1 converti")
+          : t("vidéo d'origine · son converti")
+      : t("lecture directe");
+  return { title, text };
+}
