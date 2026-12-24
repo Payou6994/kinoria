@@ -7,7 +7,8 @@ import { Icon } from "../icons";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
 import { androidApp, iosApp, nativePlayer, tvApp, type NativeResult } from "../device";
-import { allChannels, ChannelLogo, clock, elapsed } from "./Live";
+import { ChannelLogo, clock } from "./Channel";
+import { allChannels, elapsed } from "./Live";
 import { currentLang, t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
