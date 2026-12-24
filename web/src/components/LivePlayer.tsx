@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { browserPlaysHEVC } from "../hevc";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
-import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, type Replay } from "../liverules";
+import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath } from "../liverules";
 import { livePath } from "../paths";
 import { navigate } from "../router";
 import { androidApp, iosApp, nativePlayer, tvApp } from "../device";
@@ -11,6 +11,7 @@ import { PlayerError } from "./PlayerError";
 import { useChannelGuide, useZapList } from "./useLiveChannels";
 import { useLiveStream } from "./useLiveStream";
 import { useNativeLive } from "./useNativeLive";
+import { useTimeshift } from "./useTimeshift";
 import { t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
@@ -41,18 +42,10 @@ export function LivePlayer({
   const zapTimer = useRef<number>(undefined);
   const bannerTimer = useRef<number>(undefined);
   const favButton = useRef<HTMLButtonElement>(null);
-  // Replay (ticket #228): a programme of the channel played from the provider's archive, from « from » (Unix seconds).
-  const [replay, setReplay] = useState<Replay | null>(
-    replayStart ? { start: replayStart, from: Math.max(replayStart, replayFrom) } : null,
-  );
-  // Live TV paused on an archived channel (ticket #229): the stream stops (its connection freed) and resumes from
-  // the archive at the paused minute; start: the programme airing then.
-  const [paused, setPaused] = useState<{ at: number; start: number } | null>(null);
-  const [still, setStill] = useState<string>(); // last picture before the pause, kept on screen
+  const { replay, setReplay, paused, still, pause, resume, goLive } = useTimeshift(video, replayStart, replayFrom);
 
   const channels = useZapList({ id, list, favorites: favorites.ids });
   const shown = channels.find((c) => c.id === shownId);
-
   const guide = useChannelGuide({ shownId, playingId, replayStart: replay?.start });
 
   const showBanner = useCallback(() => {
@@ -68,22 +61,18 @@ export function LivePlayer({
     return () => window.clearTimeout(bannerTimer.current);
   }, [showBanner]);
 
-  const zap = useCallback(
-    (step: number) => {
-      const next = neighbour(channels, shownId, step);
-      if (!next) return;
-      setShownId(next.id);
-      setReplay(null); // another channel: its live broadcast
-      setPaused(null);
-      showBanner();
-      window.clearTimeout(zapTimer.current);
-      zapTimer.current = window.setTimeout(() => {
-        setPlayingId(next.id);
-        navigate(livePath(next.id, list), { replace: true });
-      }, ZAP_DELAY);
-    },
-    [channels, shownId, list, showBanner],
-  );
+  const zap = (step: number) => {
+    const next = neighbour(channels, shownId, step);
+    if (!next) return;
+    setShownId(next.id);
+    goLive();
+    showBanner();
+    window.clearTimeout(zapTimer.current);
+    zapTimer.current = window.setTimeout(() => {
+      setPlayingId(next.id);
+      navigate(livePath(next.id, list), { replace: true });
+    }, ZAP_DELAY);
+  };
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
   const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
@@ -98,12 +87,11 @@ export function LivePlayer({
     subtitle: guide.channel === playingId ? (guide.now?.title ?? "") : "",
     onStart: () => setError(undefined),
     onZap: (step) => {
-      setReplay(null); // another channel: its live broadcast, not its past at the time of the programme left
+      goLive(); // another channel: its live broadcast, not its past at the time of the programme left
       const next = neighbour(channels, playingId, step);
       if (!next) return false;
       setShownId(next.id);
       setPlayingId(next.id);
-      setPaused(null);
       navigate(livePath(next.id, list), { replace: true });
       return true;
     },
@@ -115,80 +103,54 @@ export function LivePlayer({
   const progStart = guide.now ? Date.parse(guide.now.start) / 1000 : 0;
   const progStop = guide.now ? Date.parse(guide.now.stop) / 1000 : 0;
   const at = replay ? replay.from + position : 0;
-  // Pause and rewind of a live archived channel (ticket #229): no disk buffer, the provider's archive.
+  // Pause and rewind of a live channel: only when its programme is in the provider's archive.
   const archived = !replay && !!shown?.archive && shown.id === playingId && !!guide.now && guide.channel === shown.id;
-  const pauseLive = useCallback(() => {
-    if (paused) {
-      setReplay({ start: paused.start, from: paused.at });
-      setPaused(null);
-    } else if (archived) {
-      // The picture stays on screen while the stream is closed (same-origin video: the canvas can read it).
-      const v = video.current;
-      if (v && v.videoWidth) {
-        const c = document.createElement("canvas");
-        c.width = v.videoWidth;
-        c.height = v.videoHeight;
-        c.getContext("2d")?.drawImage(v, 0, 0);
-        try {
-          setStill(c.toDataURL("image/jpeg", 0.85));
-        } catch {
-          setStill(undefined);
-        }
-      }
-      setPaused({ at: Math.floor(Date.now() / 1000), start: progStart });
-    }
+  const pauseLive = () => {
+    if (paused) resume();
+    else if (archived) pause(progStart);
     showBanner();
-  }, [paused, archived, progStart, showBanner]);
-  const rewindLive = useCallback(() => {
-    if (!archived) return;
-    setReplay({ start: progStart, from: Math.max(progStart, Math.floor(Date.now() / 1000) - REPLAY_STEP) });
-    showBanner();
-  }, [archived, progStart, showBanner]);
+  };
 
-  const seek = useCallback(
-    (delta: number) => {
-      if (!replay || !progStop) return;
-      setReplay(moveReplay(replay, position, delta, progStop));
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // OK on a button (banner, error, back) belongs to it; previously, « Réessayer » after an
+    // error moved the focus to the favourite button instead.
+    const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top, .player-start") != null;
+    const action = liveKey(e.key, onButton);
+    if (action === "previous" || action === "next") {
+      e.preventDefault();
+      zap(action === "next" ? 1 : -1);
+    } else if (action === "show") showBanner();
+    else if (action === "ok") {
+      e.preventDefault();
       showBanner();
-    },
-    [replay, position, progStop, showBanner],
-  );
-
+      window.setTimeout(() => favButton.current?.focus(), 0);
+    } else if ((action === "back" || action === "forward") && replay) {
+      e.preventDefault();
+      if (!progStop) return;
+      setReplay(moveReplay(replay, position, action === "forward" ? REPLAY_STEP : -REPLAY_STEP, progStop));
+      showBanner();
+    } else if (action === "back" && archived) {
+      e.preventDefault();
+      setReplay({ start: progStart, from: Math.max(progStart, Math.floor(Date.now() / 1000) - REPLAY_STEP) });
+      showBanner();
+    } else if (action === "pause") {
+      e.preventDefault();
+      if (paused || archived) return pauseLive();
+      if (video.current?.paused) void video.current.play();
+      else video.current?.pause();
+      showBanner();
+    } else if (action === "exit") {
+      e.preventDefault();
+      onExit();
+    }
+  };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
-      // OK on a button (banner, error, back) belongs to it; previously, « Réessayer » after an
-      // error moved the focus to the favourite button instead.
-      const onButton = (document.activeElement as HTMLElement | null)?.closest(".live-banner, .player-error, .player-top, .player-start") != null;
-      const action = liveKey(e.key, onButton);
-      if (action === "previous" || action === "next") {
-        e.preventDefault();
-        zap(action === "next" ? 1 : -1);
-      } else if (action === "show") showBanner();
-      else if (action === "ok") {
-        e.preventDefault();
-        showBanner();
-        window.setTimeout(() => favButton.current?.focus(), 0);
-      } else if ((action === "back" || action === "forward") && replay) {
-        e.preventDefault();
-        seek(action === "forward" ? REPLAY_STEP : -REPLAY_STEP);
-      } else if (action === "back" && archived) {
-        e.preventDefault();
-        rewindLive();
-      } else if (action === "pause") {
-        e.preventDefault();
-        if (paused || archived) return pauseLive();
-        if (video.current?.paused) void video.current.play();
-        else video.current?.pause();
-        showBanner();
-      } else if (action === "exit") {
-        e.preventDefault();
-        onExit();
-      }
-    };
+    const key = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [zap, showBanner, onExit, replay, seek, paused, archived, pauseLive, rewindLive]);
+  }, []);
 
   const fav = shown ? favorites.has(shown.id) : false;
 
