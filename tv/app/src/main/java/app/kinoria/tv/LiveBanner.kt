@@ -20,7 +20,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 
-/** Channel banner: logo, number and name, current programme and its progress, next one; refreshed every minute. */
+/**
+ * Channel banner: logo, number and name, current programme and its progress, next one; refreshed every minute. A replay
+ * (replayFrom, Unix seconds) shows the programme replayed and where it is watched.
+ */
 internal class LiveBanner(
     private val ctx: Activity,
     private val args: JSONObject,
@@ -47,6 +50,8 @@ internal class LiveBanner(
     private var nowTitle = args.optString("subtitle")
     private var nextTitle = ""
     private var nextStart = 0L
+    /** Replayed programme: how far behind the clock it is watched (0: live broadcast). */
+    private val behindMs = args.optLong("replayFrom", 0).let { if (it > 0) System.currentTimeMillis() - it * 1000 else 0L }
     private val hm = SimpleDateFormat("HH:mm", Locale.ROOT)
 
     init {
@@ -177,7 +182,7 @@ internal class LiveBanner(
 
     fun refresh() {
         programme.text = nowTitle.ifBlank { args.optString("title") }
-        val nowMs = System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis() - behindMs
         if (nowStart > 0 && nowStop > nowStart) {
             val f = ((nowMs - nowStart).toFloat() / (nowStop - nowStart)).coerceIn(0f, 1f)
             bar.visibility = View.VISIBLE
@@ -189,7 +194,7 @@ internal class LiveBanner(
         }
         val parts = mutableListOf<String>()
         if (nowStart > 0 && nowStop > 0) parts += "${hm.format(Date(nowStart))} – ${hm.format(Date(nowStop))}"
-        if (nextTitle.isNotBlank()) {
+        if (nextTitle.isNotBlank() && behindMs == 0L) {
             parts += if (nextStart > 0) {
                 t("À suivre : $nextTitle, ${hm.format(Date(nextStart))}", "Up next: $nextTitle, ${hm.format(Date(nextStart))}")
             } else {

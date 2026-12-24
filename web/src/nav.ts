@@ -3,6 +3,7 @@
 
 import { tvApp } from "./device";
 import { findAgain, placeOf, type Item, type Place } from "./focusmemory";
+import { scrollBy } from "./navscroll";
 import { erasesText } from "./textfield";
 
 /**
@@ -53,21 +54,24 @@ function centerX(el: Element) {
   return r.left + r.width / 2;
 }
 
+/**
+ * Banner stuck at the top of the page (programme guide): its bottom once stuck, for an element after it, which must stay
+ * below. Not where the banner is now: before the first scroll it is still under the screen, and the page did not move.
+ */
+function coveredBy(el: HTMLElement): number {
+  const banner = document.querySelector<HTMLElement>("[data-nav-sticky]");
+  if (!banner || !(banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) return 0;
+  return (parseFloat(getComputedStyle(banner).top) || 0) + banner.offsetHeight;
+}
+
 function focus(el: HTMLElement, row: Element) {
   el.focus({ preventScroll: true });
   if (row.closest("header")) {
     window.scrollTo({ top: 0, behavior: SCROLL });
     return;
   }
-  const r = el.getBoundingClientRect();
-  // Banner stuck at the top of the page (programme guide): the selected element must stay below it.
-  const sticky = document.querySelector("[data-nav-sticky]")?.getBoundingClientRect().bottom ?? 0;
-  const top = Math.max(80, sticky);
-  // Bottom margin: the selected (enlarged) tile must not touch the edge of the screen.
-  if (r.top < top || r.bottom > window.innerHeight - 40) {
-    const at = sticky > 0 ? sticky + 12 : window.innerHeight * 0.25;
-    window.scrollTo({ top: window.scrollY + r.top - at, behavior: SCROLL });
-  }
+  const by = scrollBy(el.getBoundingClientRect(), window.innerHeight, coveredBy(el));
+  if (by !== undefined) window.scrollTo({ top: window.scrollY + by, behavior: SCROLL });
 }
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]:not([tabindex='-1'])";

@@ -16,6 +16,8 @@ struct PlayRequest: Decodable {
     /// Profile language ("fr", "en") for the player's texts; the device language without it.
     var lang: String?
     var live = false
+    /// Channel replayed from the archive: where from (Unix seconds); 0 on the live broadcast.
+    var replayFrom: Double = 0
     var number = 0
     var logoUrl = ""
     var guideUrl = ""
@@ -32,7 +34,7 @@ struct PlayRequest: Decodable {
     var season = 0
 
     private enum CodingKeys: String, CodingKey {
-        case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live,
+        case url, title, subtitle, quality, startMs, durationMs, progressUrl, episode, audioLang, subtitleLang, lang, live, replayFrom,
              number, logoUrl, guideUrl, nextTitle, introStart, introEnd, creditsStart, eventsUrl, seriesId, episodeUuid, season
     }
 
@@ -50,6 +52,7 @@ struct PlayRequest: Decodable {
         subtitleLang = try c.decodeIfPresent(String.self, forKey: .subtitleLang) ?? ""
         lang = try c.decodeIfPresent(String.self, forKey: .lang)
         live = try c.decodeIfPresent(Bool.self, forKey: .live) ?? false
+        replayFrom = try c.decodeIfPresent(Double.self, forKey: .replayFrom) ?? 0
         number = try c.decodeIfPresent(Int.self, forKey: .number) ?? 0
         logoUrl = try c.decodeIfPresent(String.self, forKey: .logoUrl) ?? ""
         guideUrl = try c.decodeIfPresent(String.self, forKey: .guideUrl) ?? ""

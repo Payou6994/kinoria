@@ -319,18 +319,26 @@ final class NativePlayerController: UIViewController, AVPictureInPictureControll
         pills.alignment = .center
         for q in request.quality.components(separatedBy: " · ") where !q.isEmpty { pills.addArrangedSubview(K.pill(q)) }
         if request.live {
-            // « En direct » badge of the mockup: ivory dot that pulses (it was still), capitals, never red.
-            // Still when the system asks for reduced motion.
-            let dot = UILabel()
-            dot.text = "●"
-            dot.font = K.condensed(12, .heavy)
-            dot.textColor = K.ivory
-            pills.addArrangedSubview(dot)
-            if !UIAccessibility.isReduceMotionEnabled {
-                UIView.animate(withDuration: 0.8, delay: 0, options: [.repeat, .autoreverse, .allowUserInteraction]) { dot.alpha = 0.3 }
+            let replay = request.replayFrom > 0
+            if !replay {
+                // « En direct » badge of the mockup: ivory dot that pulses (it was still), capitals, never red.
+                // Still when the system asks for reduced motion.
+                let dot = UILabel()
+                dot.text = "●"
+                dot.font = K.condensed(12, .heavy)
+                dot.textColor = K.ivory
+                pills.addArrangedSubview(dot)
+                if !UIAccessibility.isReduceMotionEnabled {
+                    UIView.animate(withDuration: 0.8, delay: 0, options: [.repeat, .autoreverse, .allowUserInteraction]) { dot.alpha = 0.3 }
+                }
             }
             let onAir = UILabel()
-            onAir.text = t("EN DIRECT", "LIVE")
+            // Replay from the archive: a framed « Revoir » instead of the dot.
+            onAir.text = replay ? "  \(t("REVOIR", "REPLAY"))  " : t("EN DIRECT", "LIVE")
+            if replay {
+                onAir.layer.borderColor = K.ivory.cgColor
+                onAir.layer.borderWidth = 1
+            }
             onAir.font = K.condensed(12, .heavy)
             onAir.textColor = K.ivory
             pills.addArrangedSubview(onAir)
