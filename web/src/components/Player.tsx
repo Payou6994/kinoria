@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, episodeCode, img, saveProgress } from "../api";
+import { episodeCode, img } from "../api";
 import { nativeBest, nativePlayer } from "../device";
 import { errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
@@ -8,7 +8,6 @@ import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
 import { clampPosition, endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
-import { resumeAt } from "../progress";
 import { playerParam } from "../playerid";
 import { navigate } from "../router";
 import {
@@ -29,7 +28,7 @@ import { PlayerPanel } from "./PlayerPanel";
 import { PlayerTop } from "./PlayerTop";
 import { useTech } from "./TechInfo";
 import { useNativePlayback } from "./useNativePlayback";
-import { useCreditsReport } from "./usePlaybackProgress";
+import { useCreditsReport, useResume, useSaveProgress } from "./usePlaybackProgress";
 import { usePlayerUi, useVideoTap } from "./usePlayerUi";
 import { useSubtitles } from "./useSubtitles";
 
@@ -71,25 +70,10 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const techState = useTech(id, !episode && !pattern, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
   const tech = techState === "error" ? null : techState;
   const pid = useProfile()?.id ?? 0;
-  // Start position: forced ?t= ("Start over": t=0), otherwise the profile's saved position.
-  const startParam = new URLSearchParams(window.location.search).get("t");
-  const [resume, setResume] = useState<number>();
+  const resume = useResume({ pid, id, episode, pattern });
   const [ready, setReady] = useState(false);
   const pendingSeek = useRef(0);
   const started = useRef(false);
-
-  useEffect(() => {
-    if (pattern) return setResume(0);
-    if (startParam !== null) return setResume(Math.max(0, Number(startParam) || 0));
-    if (!pid) return setResume(0);
-    const ac = new AbortController();
-    const key = episode ? String(episode) : "";
-    api
-      .progress(pid, id, ac.signal)
-      .then((rows) => setResume(resumeAt(rows.find((r) => (r.episode ?? "") === key))))
-      .catch(() => !ac.signal.aborted && setResume(0));
-    return () => ac.abort();
-  }, [pid, id, episode, startParam, pattern]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -174,8 +158,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const jumpTimer = useRef<number>(undefined);
   const current = jump ?? (remux ? offset + startFix + time : time);
 
-  const currentRef = useRef(0);
-  currentRef.current = current;
   const userSeek = (t: number) => {
     window.clearTimeout(jumpTimer.current);
     setJump(undefined);
@@ -387,14 +369,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
   const movie = info?.title;
 
-
-  // Saving the position (resume playback): every 15 s during playback, on pause, at the end and when
-  // leaving the player. Nothing is sent until the video has started.
-  const saveRef = useRef<(keepalive?: boolean) => void>(() => {});
-  saveRef.current = (keepalive = false) => {
-    if (!pid || !info || !started.current || pattern) return;
-    saveProgress(pid, id, { episode, position: current, duration: total }, keepalive);
-  };
+  const save = useSaveProgress({ pid, id, episode, ready: () => !!info && started.current && !pattern, current, total, playing, report });
   // Kinoria TV in the background (Home key): save the position and cut the stream; on return, playback
   // resumes from the same place (new conversion, or seeking a file played as is).
   const suspendedAt = useRef(0);
@@ -434,7 +409,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       const v = video.current;
       if (!v || !src) return;
       suspendedAt.current = positionRef.current;
-      saveRef.current(true);
+      save.current(true);
       v.pause();
       v.removeAttribute("src");
       v.load();
@@ -448,24 +423,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       window.removeEventListener("kinoria-show", show);
     };
   }, [src]);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => saveRef.current(), 15000);
-    return () => window.clearInterval(timer);
-  }, [playing]);
-  useEffect(() => {
-    // Tab closed, page reloaded or navigating to another page: the component is not unmounted.
-    const leave = () => {
-      saveRef.current(true);
-      report.current("leave", currentRef.current, -1, true);
-    };
-    window.addEventListener("pagehide", leave);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      leave();
-    };
-  }, []);
 
   // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar.
   const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
@@ -491,7 +448,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
           onPause={() => {
             setPlaying(false);
             setUi(true);
-            saveRef.current();
+            save.current();
           }}
           onWaiting={() => setWaiting(true)}
           onPlaying={() => {
@@ -528,7 +485,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
           onError={onError}
           onEnded={() => {
             // Position actually reached, not the duration: a stream cut before the end doesn't mark the title as watched.
-            saveRef.current();
+            save.current();
             // Ended well before the expected duration: stream cut (playback stopped by the administrator, failure). Explain it
             // instead of leaving or moving to the next episode.
             if (src && endedEarly(current, total)) {
