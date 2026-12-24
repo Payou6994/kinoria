@@ -24,7 +24,7 @@ function usePerPage(top10: boolean) {
 function TopCard({ title, rank }: { title: Title; rank: number }) {
   const [broken, setBroken] = useState(false);
   return (
-    <button className="top-card" data-nav-item onClick={() => navigate(titlePath(title.id))} aria-label={`${rank}. ${title.name}`}>
+    <button className="top-card" data-nav-item data-nav-key={title.id} onClick={() => navigate(titlePath(title.id))} aria-label={`${rank}. ${title.name}`}>
       <span className="top-rank" aria-hidden="true">
         {rank}
       </span>
@@ -83,7 +83,7 @@ export function Row({
   };
 
   return (
-    <section className={`row${top10 ? " row-top10" : ""}`} style={{ ["--per-page" as string]: n }} data-nav-row>
+    <section className={`row${top10 ? " row-top10" : ""}`} style={{ ["--per-page" as string]: n }} data-nav-row data-nav-id={row.id}>
       <div className="row-head">
         <h2>
           {onTitle ? (
