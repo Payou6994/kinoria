@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The page hands playback to the native players as JSON (web useNativePlayback.ts, LivePlayer.tsx), and they answer with a
+// The page hands playback to the native players as JSON (web useNativePlayback.ts, useNativeLive.ts), and they answer with a
 // result (NativeResult in web/src/device.ts). Nothing checked these fields across the three languages:
 // a renamed key silently broke the resume point or the next episode.
 
@@ -78,7 +78,7 @@ func TestNativePlayerContract(t *testing.T) {
 	for _, k := range strings.FieldsFunc(keys[1], func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
 		iosKeys[k] = true
 	}
-	for _, page := range []string{"web/src/components/useNativePlayback.ts", "web/src/components/LivePlayer.tsx"} {
+	for _, page := range []string{"web/src/components/useNativePlayback.ts", "web/src/components/useNativeLive.ts"} {
 		for _, f := range pageFields(t, page) {
 			if !regexp.MustCompile(`opt\w*\("` + f + `"`).MatchString(kotlin) {
 				t.Errorf("%s sends %q, never read by the Android player", page, f)
@@ -93,7 +93,7 @@ func TestNativePlayerContract(t *testing.T) {
 	device := read(t, "web/src/device.ts")
 	result := device[strings.Index(device, "interface NativeResult"):]
 	result = result[:strings.Index(result, "}")]
-	live := read(t, "web/src/components/LivePlayer.tsx")
+	live := read(t, "web/src/components/useNativeLive.ts")
 	known := func(k string) bool {
 		return strings.Contains(result, k+"?:") || strings.Contains(live, k+"?:")
 	}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { episodeCode } from "../api";
-import { iosApp, nativeBest, nativeHas, type nativePlayer, type NativeResult } from "../device";
+import { iosApp, nativeBest, nativeHas, type nativePlayer } from "../device";
 import { currentLang, t } from "../i18n";
 import { playerParam } from "../playerid";
 import { retryPosition } from "../retry";
 import { preferredAudioLang, preferredSubtitleLang } from "../tracks";
 import type { PlayInfo } from "./playerInfo";
+import { useNativeResult } from "./useNativeResult";
 import type { ReportCredits } from "./usePlaybackProgress";
 
 /**
@@ -82,8 +83,7 @@ export function useNativePlayback({ native, info, resume, base, source, best, pi
   }, [native, info, resume, base, source, best, pid, id, episode, pattern, reload]);
 
   // Back from the native player: next episode at the end of an episode, message on error, otherwise back to the page.
-  const nativeDone = useRef<(r: NativeResult) => void>(() => {});
-  nativeDone.current = (r: NativeResult) => {
+  useNativeResult(native, (r) => {
     // Where the viewer left; « next » is reported by apps that report their own actions (creditsEvents).
     if (!r.error && !r.ended && r.position !== undefined && !(r.next && nativeHas("creditsEvents")))
       report.current(r.next ? "skip-credits" : "leave", r.position);
@@ -92,21 +92,7 @@ export function useNativePlayback({ native, info, resume, base, source, best, pi
       onError(r.error);
     } else if ((r.ended || r.next) && onNext) onNext();
     else onExit();
-  };
-  useEffect(() => {
-    if (!native) return;
-    const w = window as unknown as { kinoriaPlayerDone?: (json: string) => void };
-    w.kinoriaPlayerDone = (json: string) => {
-      try {
-        nativeDone.current(JSON.parse(json) as NativeResult);
-      } catch {
-        nativeDone.current({});
-      }
-    };
-    return () => {
-      delete w.kinoriaPlayerDone;
-    };
-  }, [native]);
+  });
 
   return useCallback(() => void (nativeStarted.current = false), []);
 }

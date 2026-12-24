@@ -6,11 +6,12 @@ import { Icon } from "../icons";
 import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, type Replay } from "../liverules";
 import { livePath } from "../paths";
 import { navigate } from "../router";
-import { androidApp, iosApp, nativePlayer, tvApp, type NativeResult } from "../device";
+import { androidApp, iosApp, nativePlayer, tvApp } from "../device";
 import { LiveBanner } from "./LiveBanner";
 import { PlayerError } from "./PlayerError";
 import { useChannelGuide, useZapList } from "./useLiveChannels";
-import { currentLang, t } from "../i18n";
+import { useNativeLive } from "./useNativeLive";
+import { t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
 // ↑ / ↓ and the remote's channel + / − keys change channel; the channel only opens after a short
@@ -89,63 +90,29 @@ export function LivePlayer({
   );
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
-  // Kinoria TV, Android and iOS apps: the channel is played by the native player, as is (original 5.1 audio,
-  // deinterlacing by the device); channel + / − (or a swipe on a phone) come back here to zap within the same list.
   const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
-  const nativeFor = useRef("");
-  const [again, setAgain] = useState(0); // the app's player is started again on the same channel
-  const nativeDone = useRef<(r: NativeResult & { zap?: number }) => void>(() => {});
-  nativeDone.current = (r) => {
-    const next = r.zap ? neighbour(channels, playingId, r.zap) : undefined;
-    if (r.zap && !next) {
-      nativeFor.current = ""; // the only channel of its list: it goes on
-      setReplay(null);
-      setAgain((n) => n + 1);
-    } else if (next) {
+  useNativeLive({
+    native,
+    channel: channels.find((c) => c.id === playingId),
+    replay,
+    subtitle: guide.channel === playingId ? (guide.now?.title ?? "") : "",
+    onStart: () => setError(undefined),
+    onZap: (step) => {
+      setReplay(null); // another channel: its live broadcast, not its past at the time of the programme left
+      const next = neighbour(channels, playingId, step);
+      if (!next) return false;
       setShownId(next.id);
       setPlayingId(next.id);
-      setReplay(null); // another channel: its live broadcast, not its past at the time of the programme left
       setPaused(null);
       navigate(livePath(next.id, list), { replace: true });
-    } else if (r.error) {
+      return true;
+    },
+    onExit,
+    onError: (message) => {
       setWaiting(false);
-      setError(r.error);
-    } else onExit();
-  };
-  useEffect(() => {
-    if (!native) return;
-    const w = window as unknown as { kinoriaPlayerDone?: (json: string) => void };
-    w.kinoriaPlayerDone = (json: string) => {
-      try {
-        nativeDone.current(JSON.parse(json) as NativeResult & { zap?: number });
-      } catch {
-        nativeDone.current({});
-      }
-    };
-    return () => {
-      delete w.kinoriaPlayerDone;
-    };
-  }, [native]);
-  const playingChannel = channels.find((c) => c.id === playingId);
-  useEffect(() => {
-    const what = `${playingId}:${replay?.from ?? 0}`;
-    if (!native || !playingChannel || nativeFor.current === what) return;
-    nativeFor.current = what;
-    setError(undefined);
-    native.play(
-      JSON.stringify({
-        url: `${location.origin}${streamPath(playingId, replay, "direct=1")}`,
-        title: playingChannel.name,
-        subtitle: guide.channel === playingId ? (guide.now?.title ?? "") : "",
-        live: true,
-        lang: currentLang(),
-        // Channel banner of the native player: number, logo and guide (re-read by the player every minute).
-        number: playingChannel.num ?? 0,
-        logoUrl: playingChannel.logo ? `${location.origin}/api/live/${playingId}/logo` : "",
-        guideUrl: `${location.origin}/api/live/${playingId}/guide`,
-      }),
-    );
-  }, [native, playingChannel, playingId, guide.now?.title, replay, again]);
+      setError(message);
+    },
+  });
 
   // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
   // keep its request open for a while, and with it the provider connection).
