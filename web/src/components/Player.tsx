@@ -23,7 +23,7 @@ import {
   trackLabel,
   type Track,
 } from "../tracks";
-import { explain, fmt, type PlayInfo } from "./playerInfo";
+import { explain, fmt, formatInfo, type PlayInfo } from "./playerInfo";
 import { PlayerCredits } from "./PlayerCredits";
 import { PlayerPanel } from "./PlayerPanel";
 import { useTech } from "./TechInfo";
@@ -671,36 +671,9 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     };
   }, []);
 
-  // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar, and how the browser gets it, in words.
+  // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar.
   const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
-  const formatTitle = !info
-    ? ""
-    : info.mode === "transcode"
-      ? info.tonemapOff
-        ? t("Image réencodée en H.264 par le GPU du serveur, mais le HDR n'a pas pu être converti : couleurs délavées. Une version H.264 ou un appareil qui lit le HEVC donnera une image juste.")
-        : t("Image réencodée en H.264 par le GPU du serveur (ce navigateur ne lit pas le HEVC), HDR converti en SDR")
-      : remux
-        ? soundOut === "copy"
-          ? t("Image et son d'origine recopiés sans perte ; seul le conteneur change (segments HLS)")
-          : soundOut === "surround"
-            ? t("Image d'origine recopiée sans perte ; son multicanal converti en Dolby Digital Plus 5.1")
-            : soundOut === "aac51"
-              ? t("Image d'origine recopiée sans perte ; son multicanal converti en AAC 5.1 et le fichier remis au format MP4")
-              : t("Image d'origine recopiée sans perte ; seul le son est converti (stéréo AAC) et le fichier remis au format MP4")
-        : t("Fichier lu tel quel par le navigateur");
-  const formatText = !info
-    ? ""
-    : info.mode === "transcode"
-      ? info.tonemapOff
-        ? t("transcodage · HDR non converti")
-        : t("transcodage")
-      : remux
-        ? soundOut === "copy"
-          ? t("vidéo et son d'origine")
-          : soundOut === "surround" || soundOut === "aac51"
-            ? t("vidéo d'origine · son 5.1 converti")
-            : t("vidéo d'origine · son converti")
-        : t("lecture directe");
+  const format = info ? formatInfo(info, soundOut) : { title: "", text: "" };
   // Menu button: language and format of the audio being played (« FRANÇAIS · E-AC3 5.1 »).
   const audioLabel = listened ? trackLabel(listened) : t("Audio et sous-titres");
 
@@ -787,8 +760,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
               </span>
             )}
             {info && (
-              <span className="player-format" title={formatTitle}>
-                {info.container.toUpperCase()} · {formatText}
+              <span className="player-format" title={format.title}>
+                {info.container.toUpperCase()} · {format.text}
               </span>
             )}
           </div>
