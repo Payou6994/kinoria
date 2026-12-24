@@ -128,12 +128,16 @@ export function useSeeking({ position, converted, length, seek, report }: {
   const jumpTimer = useRef<number>(undefined);
   const current = jump ?? position;
 
-  const userSeek = (to: number) => {
+  /** Goes there now; steps still waiting to be played are dropped, they would bring the viewer back. */
+  const jumpTo = (to: number) => {
     window.clearTimeout(jumpTimer.current);
     setJump(undefined);
-    report.current("seek", jumpFrom.current ?? current, to);
     jumpFrom.current = undefined;
     seek(to);
+  };
+  const userSeek = (to: number) => {
+    report.current("seek", jumpFrom.current ?? current, to);
+    jumpTo(to);
   };
   const step = (delta: number) => {
     const to = clampPosition(current + delta, length);
@@ -147,7 +151,7 @@ export function useSeeking({ position, converted, length, seek, report }: {
   seekNow.current = userSeek;
   useEffect(() => () => window.clearTimeout(jumpTimer.current), []);
 
-  return { current, userSeek, step };
+  return { current, userSeek, jumpTo, step };
 }
 
 /**

@@ -135,7 +135,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     onError: setError,
   });
 
-  const { current, userSeek, step } = useSeeking({ position, converted: remux, length, seek, report });
+  const { current, userSeek, jumpTo, step } = useSeeking({ position, converted: remux, length, seek, report });
 
   // Tracks discovered during the first conversion: preferred audio language different from the first track, or
   // subtitles in the usual language, restart at the current position with the right settings.
@@ -395,7 +395,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
           fallbackImage={movie?.backdrop}
           onSkip={(to) => {
             report.current("skip-intro", current, to);
-            seek(to);
+            jumpTo(to);
           }}
           onNext={(byViewer) => {
             if (byViewer) report.current("skip-credits", current);
