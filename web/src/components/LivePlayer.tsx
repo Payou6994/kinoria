@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { browserPlaysHEVC } from "../hevc";
 import { needsHLS, useHLS } from "../hls";
-import { api, type ChannelGroup } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
-import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, zapList, type Replay } from "../liverules";
-import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
+import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, type Replay } from "../liverules";
+import { livePath } from "../paths";
 import { navigate } from "../router";
 import { androidApp, iosApp, nativePlayer, tvApp, type NativeResult } from "../device";
-import { LiveBanner, type ChannelGuide } from "./LiveBanner";
+import { LiveBanner } from "./LiveBanner";
 import { PlayerError } from "./PlayerError";
+import { useChannelGuide, useZapList } from "./useLiveChannels";
 import { currentLang, t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
@@ -32,7 +32,6 @@ export function LivePlayer({
   replayFrom?: number;
   onExit: () => void;
 }) {
-  const [groups, setGroups] = useState<ChannelGroup[] | null>(null);
   const favorites = useChannelFavorites();
   const [shownId, setShownId] = useState(id); // channel shown in the banner (follows zapping immediately)
   const [playingId, setPlayingId] = useState(id); // channel being played (after the zapping pause)
@@ -54,39 +53,10 @@ export function LivePlayer({
   const [paused, setPaused] = useState<{ at: number; start: number } | null>(null);
   const [still, setStill] = useState<string>(); // last picture before the pause, kept on screen
 
-  useEffect(() => {
-    const ac = new AbortController();
-    api
-      .live(ac.signal)
-      .then((r) => setGroups(r.categories))
-      .catch(() => {});
-    return () => ac.abort();
-  }, []);
-
-  // Zapping list: the original category, favourites, otherwise all channels.
-  const channels = useMemo(
-    () => zapList(groups ?? [], { all: list === ALL_CHANNELS, favorites: list === FAVORITES ? favorites.ids : undefined, name: list }, id),
-    [groups, list, favorites.ids, id],
-  );
+  const channels = useZapList({ id, list, favorites: favorites.ids });
   const shown = channels.find((c) => c.id === shownId);
 
-  // Guide of the displayed channel (with synopses), re-read on each zap and every minute.
-  // channel: the channel this guide belongs to (a zap must not hand the previous channel's programme to the player).
-  const [guide, setGuide] = useState<ChannelGuide>({});
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const t = window.setInterval(() => setTick((n) => n + 1), 60_000);
-    return () => window.clearInterval(t);
-  }, []);
-  useEffect(() => {
-    const ac = new AbortController();
-    setGuide({});
-    api
-      .channelGuide(shownId, ac.signal, replay && shownId === playingId ? replay.start : undefined)
-      .then((g) => setGuide({ ...g, channel: shownId }))
-      .catch(() => {});
-    return () => ac.abort();
-  }, [shownId, tick, replay?.start, playingId]);
+  const guide = useChannelGuide({ shownId, playingId, replayStart: replay?.start });
 
   const showBanner = useCallback(() => {
     setBanner(true);
