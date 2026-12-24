@@ -92,6 +92,7 @@ export function Card({
       ref={ref}
       className={`card card-${variant}${current ? " card-current" : ""}`}
       data-nav-item
+      data-nav-key={title.id}
       onClick={() => navigate(titlePath(title.id))}
       onMouseEnter={() => {
         if (!matchMedia("(hover: hover)").matches) return;
@@ -122,7 +123,7 @@ export function ResumeCard({ item, onForget }: { item: ResumeItem; onForget: () 
   const label = t("Reprendre {name}", { name: `${title.name}${episode ? ` ${episodeCode(episode)}` : ""}` });
   return (
     <div className="resume-card">
-      <button className="card card-landscape" data-nav-item onClick={() => navigate(playPath(title.id, episode?.id))} aria-label={label} title={label}>
+      <button className="card card-landscape" data-nav-item data-nav-key={title.id} onClick={() => navigate(playPath(title.id, episode?.id))} aria-label={label} title={label}>
         <CardArt title={title} />
         <span className="resume-play" aria-hidden="true">
           <Icon name="play" size={28} />
@@ -153,7 +154,7 @@ export function NewEpisodeCard({ item }: { item: NewEpisodeItem }) {
   const label = t("Regarder {name}", { name: code });
   return (
     <div className="resume-card">
-      <button className="card card-landscape" data-nav-item onClick={() => navigate(playPath(title.id, episode.id))} aria-label={label} title={label}>
+      <button className="card card-landscape" data-nav-item data-nav-key={title.id} onClick={() => navigate(playPath(title.id, episode.id))} aria-label={label} title={label}>
         <CardArt title={{ ...title, new: false }} />
         <span className="card-new">{count > 1 ? t("{n} nouveaux", { n: count }) : t("Nouveau")}</span>
         <span className="resume-play" aria-hidden="true">

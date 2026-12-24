@@ -2,6 +2,7 @@
 // A row carries data-nav-row, its focusable elements data-nav-item.
 
 import { tvApp } from "./device";
+import { findAgain, placeOf, type Item, type Place } from "./focusmemory";
 import { erasesText } from "./textfield";
 
 /**
@@ -214,34 +215,46 @@ function move(key: string) {
 }
 
 /**
- * Focus memory per page: coming back to a page (Back, end of a player) selects again the element that
- * was selected there, by its rank among the page's items; the remote no longer starts from nothing. Pages come
- * back from their cache in the same order; a page still loading is retried for a second.
+ * Focus memory per page: coming back to a page (Back, end of a player) selects again the element that was selected
+ * there (focusmemory.ts); the remote no longer starts from nothing. A page still loading is waited for (RESTORE_FOR).
  */
-const lastFocus = new Map<string, number>();
+const lastFocus = new Map<string, Place>();
+const RESTORE_FOR = 4000;
+
+/** Items of the page, as the focus memory knows them: data-nav-id of their row, data-nav-key of their tile. */
+const known = (els: ArrayLike<Element>): Item[] =>
+  Array.from(els, (el) => {
+    const key = el.getAttribute("data-nav-key") ?? undefined;
+    return { key, row: key === undefined ? undefined : (el.closest("[data-nav-id]")?.getAttribute("data-nav-id") ?? undefined) };
+  });
 const pageKey = () => location.pathname + location.search;
 
 function rememberFocus(e: FocusEvent) {
   const el = e.target as HTMLElement | null;
   if (!el?.matches?.(ITEM)) return;
-  const i = Array.prototype.indexOf.call(document.querySelectorAll(ITEM), el);
-  if (i >= 0) lastFocus.set(pageKey(), i);
+  const all = document.querySelectorAll(ITEM);
+  const i = Array.prototype.indexOf.call(all, el);
+  if (i < 0) return;
+  // Without a title (channel tiles, by the thousand): its rank is all there is to know, at each key press.
+  lastFocus.set(pageKey(), el.hasAttribute("data-nav-key") ? placeOf(known(all), i) : { rank: i, inRow: 0 });
 }
 
 function restoreFocus() {
   const key = pageKey();
-  const rank = lastFocus.get(key);
-  if (rank === undefined) return;
-  let tries = 0;
+  const place = lastFocus.get(key);
+  if (!place) return;
+  const until = performance.now() + RESTORE_FOR;
   const attempt = () => {
     if (pageKey() !== key) return; // left again meanwhile
     const active = document.activeElement;
     if (active && active !== document.body) return; // the page chose its own focus
-    const el = document.querySelectorAll<HTMLElement>(ITEM)[rank];
+    const late = performance.now() >= until;
+    const all = document.querySelectorAll<HTMLElement>(ITEM);
+    const el = all[findAgain(known(all), place, late)];
     if (el) {
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
-    } else if (++tries < 10) window.setTimeout(attempt, 100);
+    } else if (!late) window.setTimeout(attempt, 100);
   };
   window.setTimeout(attempt, 50);
 }
