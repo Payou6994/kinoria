@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { episodeCode, img } from "../api";
 import { nativeBest, nativePlayer } from "../device";
 import { errorText, t } from "../i18n";
@@ -7,12 +7,11 @@ import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
-import { clampPosition, endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
+import { endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
 import { playerParam } from "../playerid";
 import { navigate } from "../router";
 import {
   isTextSubtitle,
-  newSubtitleSession,
   pickAudio,
   pickSubtitle,
   setPreferredAudioLang,
@@ -30,6 +29,7 @@ import { useTech } from "./TechInfo";
 import { useNativePlayback } from "./useNativePlayback";
 import { useCreditsReport, useResume, useSaveProgress } from "./usePlaybackProgress";
 import { usePlayerUi, useVideoTap } from "./usePlayerUi";
+import { cutStream, useBackgroundCut, useSeeking, useStream } from "./useStream";
 import { useSubtitles } from "./useSubtitles";
 
 /**
@@ -48,8 +48,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const video = useRef<HTMLVideoElement>(null);
   const [info, setInfo] = useState<PlayInfo | null>(null);
   const [error, setError] = useState<string>();
-  const [offset, setOffset] = useState(0);
-  const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
@@ -59,12 +57,8 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const { ui, setUi, poke, menu, setMenu, menuOpen } = usePlayerUi(video);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [audio, setAudio] = useState(0);
-  // Subtitles: chosen track (-1: none) and current stream extraction session (empty: no extraction).
+  // Subtitles: chosen track (-1: none).
   const [sub, setSub] = useState(-1);
-  const [sid, setSid] = useState("");
-  // TV application in the background: stream cut (provider connection released), resumed on return.
-  const [suspended, setSuspended] = useState(false);
-  const [reload, setReload] = useState(0);
   // Playback speed: kept for this playback (a new stream, after a seek or a track change, starts at it again).
   const [rate, setRate] = useState(1);
   const techState = useTech(id, !episode && !pattern, [source ? `source=${source}` : "", best ? nativeBest() : "", caps].filter(Boolean).join("&"));
@@ -72,7 +66,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const pid = useProfile()?.id ?? 0;
   const resume = useResume({ pid, id, episode, pattern });
   const [ready, setReady] = useState(false);
-  const pendingSeek = useRef(0);
   const started = useRef(false);
 
   useEffect(() => {
@@ -97,21 +90,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     };
   }, [base, hevc]);
 
-  // Starting at the resume position: the converted stream starts right there; a file played as is
-  // is seeked there as soon as its metadata is loaded.
-  useEffect(() => {
-    if (!info || resume === undefined || ready) return;
-    if (info.mode === "remux" || info.mode === "transcode") {
-      setOffset(resume);
-      // Tracks already known: text subtitles are extracted from the start, so they can be shown without a restart.
-      if ((info.tracks ?? []).some(isTextSubtitle)) {
-        setSid(newSubtitleSession());
-        setSub(pickSubtitle(info.tracks ?? []));
-      }
-    } else pendingSeek.current = resume;
-    setReady(true);
-  }, [info, resume, ready]);
-
   const next = info?.next;
   const playNext = useCallback(() => next && navigate(playPath(id, next.id, Number(source) || undefined), { replace: true }), [id, next, source]);
 
@@ -121,16 +99,21 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   const hasSubs = remux && textSubs.length > 0;
   // Image subtitles (PGS, VobSub): the browser can't display them; flagged in the menu rather than hidden.
   const imageSubs = tracks.filter((t) => t.kind === "subtitle" && !isTextSubtitle(t));
-  // A conversion started past 0 begins on the keyframe before that position (video copied): the server tells where,
-  // under this token, and the displayed position is corrected (it was ahead by up to one GOP).
-  const seekToken = useMemo(
-    () => (remux && offset > 0 ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("") : ""),
-    // A new token for every new stream: position, track, subtitles session or reload.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [remux, offset, audio, sid, reload],
-  );
-  const [startFix, setStartFix] = useState(0);
-  useEffect(() => setStartFix(0), [seekToken]);
+  const length = duration || tech?.duration || 0;
+  const { offset, setTime, reload, sid, pendingSeek, seekToken, position, fixStart, restartAt, reopenAt, seek } = useStream({ video, converted: remux, hasSubs, audio, length });
+
+  // Starting at the resume position: the converted stream starts right there; a file played as is
+  // is seeked there as soon as its metadata is loaded.
+  useEffect(() => {
+    if (!info || resume === undefined || ready) return;
+    if (remux) {
+      // Tracks already known: text subtitles are extracted from the start, so they can be shown without a restart.
+      restartAt(resume, hasSubs);
+      if (hasSubs) setSub(pickSubtitle(tracks));
+    } else pendingSeek.current = resume;
+    setReady(true);
+  }, [info, resume, ready]);
+
   const query = streamQuery({ player: playerParam, version: hevc, converted: remux, offset, seekToken, audio, sid });
   // TV application: playback is handed to the native player (original file), the page plays nothing itself.
   const native = nativePlayer();
@@ -152,81 +135,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     onError: setError,
   });
 
-  // Position being chosen by steps of 10 s (see step), and where they started from.
-  const [jump, setJump] = useState<number>();
-  const jumpFrom = useRef<number>(undefined);
-  const jumpTimer = useRef<number>(undefined);
-  const current = jump ?? (remux ? offset + startFix + time : time);
-
-  const userSeek = (t: number) => {
-    window.clearTimeout(jumpTimer.current);
-    setJump(undefined);
-    report.current("seek", jumpFrom.current ?? current, t);
-    jumpFrom.current = undefined;
-    seek(t);
-  };
-  // Steps of 10 s: a conversion starts again at each seek, at the provider too. Steps in a row are added up, shown at
-  // once, and played when they stop.
-  const step = (delta: number) => {
-    const total = duration || tech?.duration || 0;
-    const to = clampPosition(current + delta, total);
-    if (!remux) return userSeek(to);
-    jumpFrom.current ??= current;
-    setJump(to);
-    window.clearTimeout(jumpTimer.current);
-    jumpTimer.current = window.setTimeout(() => seekNow.current(to), 400);
-  };
-  const seekNow = useRef(userSeek);
-  seekNow.current = userSeek;
-  useEffect(() => () => window.clearTimeout(jumpTimer.current), []);
-
-  // Real start of the conversion (see seekToken): asked once playback begins, ffmpeg has muxed its first packets by
-  // then. A few tries, the answer can lag slightly behind the first bytes.
-  const fixedFor = useRef("");
-  const fixStart = () => {
-    const token = seekToken;
-    if (!token || fixedFor.current === token) return;
-    fixedFor.current = token;
-    const want = offset;
-    let tries = 0;
-    const ask = () =>
-      void fetch(`/api/seek-start?token=${token}`)
-        .then((r) => (r.ok ? (r.json() as Promise<{ start: number }>) : Promise.reject(new Error(String(r.status)))))
-        .then((r) => {
-          const fix = r.start - want;
-          if (fix <= 0 && fix > -60) setStartFix(fix);
-        })
-        .catch(() => {
-          if (++tries < 5) window.setTimeout(ask, 600);
-        });
-    ask();
-  };
-
-  const seek = useCallback(
-    (t: number) => {
-      const v = video.current;
-      if (!v) return;
-      const total = duration || tech?.duration || (remux ? 0 : v.duration) || 0;
-      t = clampPosition(t, total);
-      if (remux) {
-        // Cut the old stream right away: otherwise the browser keeps it open for several seconds
-        // and the seek briefly uses a second provider connection.
-        v.pause();
-        v.removeAttribute("src");
-        v.load();
-        setTime(0);
-        setOffset(t);
-        // Always a new video element: back to the position the stream already started at (« −10 s » in the first
-        // seconds), nothing else changes and the emptied one stayed black.
-        setReload((n) => n + 1);
-        // New stream: new subtitle session (cue times counted from the seek).
-        if (hasSubs) setSid(newSubtitleSession());
-      } else {
-        v.currentTime = t;
-      }
-    },
-    [duration, remux, tech?.duration, hasSubs],
-  );
+  const { current, userSeek, step } = useSeeking({ position, converted: remux, length, seek, report });
 
   // Tracks discovered during the first conversion: preferred audio language different from the first track, or
   // subtitles in the usual language, restart at the current position with the right settings.
@@ -237,9 +146,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     if (wantAudio === audio && wantSub < 0) return;
     setAudio(wantAudio);
     setSub(wantSub);
-    if (wantSub >= 0) setSid(newSubtitleSession());
-    setTime(0);
-    setOffset(current);
+    restartAt(current, wantSub >= 0);
   };
 
   // First conversion of this file: ffmpeg describes its tracks and duration at startup, fetch them a few
@@ -280,11 +187,9 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
       setMenu(false);
       if (index === audio) return;
       setAudio(index);
-      setTime(0);
-      setOffset(current);
-      if (hasSubs) setSid(newSubtitleSession());
+      restartAt(current);
     },
-    [tracks, audio, current, hasSubs],
+    [tracks, audio, current, restartAt],
   );
 
   // Choosing subtitles: if the current stream doesn't extract any (tracks discovered during playback), it is
@@ -293,11 +198,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     setMenu(false);
     setPreferredSubtitle(index < 0 ? "off" : (tracks.find((t) => t.kind === "subtitle" && t.index === index)?.lang ?? "off"));
     setSub(index);
-    if (index >= 0 && !sid && remux) { // i18n-ignore
-      setSid(newSubtitleSession());
-      setTime(0);
-      setOffset(current);
-    }
+    if (index >= 0 && !sid && remux) restartAt(current, true); // i18n-ignore
   };
 
   useSubtitles({ video, src: pattern ? undefined : src, base, sid, sub });
@@ -353,10 +254,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   useEffect(() => {
     const v = video.current;
     return () => {
-      if (!v) return;
-      v.pause();
-      v.removeAttribute("src");
-      v.load();
+      if (v) cutStream(v);
     };
   }, [src]);
 
@@ -366,63 +264,18 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
   };
 
   // While converting, video.duration only reflects what has been received so far: prefer the catalogue duration, then the technical info's.
-  const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
+  const total = length || (remux ? 0 : (video.current?.duration ?? 0));
   const movie = info?.title;
 
   const save = useSaveProgress({ pid, id, episode, ready: () => !!info && started.current && !pattern, current, total, playing, report });
-  // Kinoria TV in the background (Home key): save the position and cut the stream; on return, playback
-  // resumes from the same place (new conversion, or seeking a file played as is).
-  const suspendedAt = useRef(0);
-  const resumeRef = useRef<() => void>(() => {});
-  resumeRef.current = () => {
-    if (!suspended) return;
-    setSuspended(false);
-    const at = suspendedAt.current;
-    if (remux) {
-      setTime(0);
-      setOffset(at);
-      if (hasSubs) setSid(newSubtitleSession());
-    } else {
-      pendingSeek.current = at;
-    }
-    setReload((n) => n + 1);
-  };
-  const positionRef = useRef(0);
-  positionRef.current = current;
+  useBackgroundCut({ video, src, current, save, reopenAt });
   // Retry after an error: same position, stream reopened (new conversion if needed).
   const retry = () => {
-    const at = positionRef.current;
     setError(undefined);
-    // Native player (TV, iPhone): restart it with the same version.
+    // Native player (TV, iPhone): start it again with the same version.
     rearmNative();
-    if (remux) {
-      setTime(0);
-      setOffset(at);
-      if (hasSubs) setSid(newSubtitleSession());
-    } else {
-      pendingSeek.current = at;
-    }
-    setReload((n) => n + 1);
+    reopenAt(current);
   };
-  useEffect(() => {
-    const hide = () => {
-      const v = video.current;
-      if (!v || !src) return;
-      suspendedAt.current = positionRef.current;
-      save.current(true);
-      v.pause();
-      v.removeAttribute("src");
-      v.load();
-      setSuspended(true);
-    };
-    const show = () => resumeRef.current();
-    window.addEventListener("kinoria-hide", hide);
-    window.addEventListener("kinoria-show", show);
-    return () => {
-      window.removeEventListener("kinoria-hide", hide);
-      window.removeEventListener("kinoria-show", show);
-    };
-  }, [src]);
 
   // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar.
   const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
