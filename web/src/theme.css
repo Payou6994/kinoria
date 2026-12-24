@@ -419,6 +419,11 @@ body { font-family: var(--ui); }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1.5rem; margin: 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+/* On a phone, long labels would leave the values a few letters a line: value under label. */
+@media (max-width: 640px) {
+  .facts-stack { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  .facts-stack dd + dt { margin-top: 0.6rem; }
+}
 .pulse { display: inline-block; width: 10px; height: 10px; margin-right: 0.4rem; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.3; transform: scale(0.8); } }
 .table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }

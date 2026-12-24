@@ -25,7 +25,7 @@ func (p *Player) ProbeQuality(ctx context.Context, src source.Source, t source.R
 	if err != nil {
 		return FileInfo{}, 0, ErrNoFFmpeg
 	}
-	input, target, done, err := p.relay.registerTarget(src, t)
+	input, target, done, err := p.relay.registerTarget(src, t, true)
 	if err != nil {
 		return FileInfo{}, 0, fmt.Errorf("%w: %v", ErrNotOpened, err)
 	}

@@ -35,8 +35,9 @@ func (s *Store) ResetCatalog(ctx context.Context) error {
 	}
 	for _, q := range []string{
 		`DELETE FROM streams`,
-		`DELETE FROM titles`,   // playback positions deleted along with them (set aside just before: pendUserData)
-		`DELETE FROM channels`, // favorites stay: reattached by name after the sync (RelinkFavorites)
+		`DELETE FROM titles`,           // playback positions deleted along with them (set aside just before: pendUserData)
+		`DELETE FROM episode_measures`, // kept by episode ID, which another provider gives to other episodes
+		`DELETE FROM channels`,         // favorites stay: reattached by name after the sync (RelinkFavorites)
 		`DELETE FROM programmes`,
 		`DELETE FROM settings WHERE key = 'guide_at'`,
 	} {

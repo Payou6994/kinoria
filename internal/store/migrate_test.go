@@ -14,7 +14,7 @@ func TestSchemaVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		var v int
-		if err := st.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v < 30 {
+		if err := st.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v < 58 {
 			t.Fatalf("user_version %d, %v", v, err)
 		}
 		st.Close()
