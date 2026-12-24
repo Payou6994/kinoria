@@ -42,7 +42,7 @@ export function LivePlayer({
   const zapTimer = useRef<number>(undefined);
   const bannerTimer = useRef<number>(undefined);
   const favButton = useRef<HTMLButtonElement>(null);
-  const { replay, setReplay, paused, still, pause, resume, goLive } = useTimeshift(video, replayStart, replayFrom);
+  const { replay, playFrom, paused, still, pause, resume, goLive } = useTimeshift(video, replayStart, replayFrom);
 
   const channels = useZapList({ id, list, favorites: favorites.ids });
   const shown = channels.find((c) => c.id === shownId);
@@ -65,10 +65,11 @@ export function LivePlayer({
     const next = neighbour(channels, shownId, step);
     if (!next) return;
     setShownId(next.id);
-    goLive();
     showBanner();
     window.clearTimeout(zapTimer.current);
     zapTimer.current = window.setTimeout(() => {
+      // Together with the channel: before it, the live broadcast of the channel being left was opened at the provider.
+      goLive();
       setPlayingId(next.id);
       navigate(livePath(next.id, list), { replace: true });
     }, ZAP_DELAY);
@@ -102,11 +103,14 @@ export function LivePlayer({
   // Programme being replayed: its start and end (guide read at its start), and where playback is in it.
   const progStart = guide.now ? Date.parse(guide.now.start) / 1000 : 0;
   const progStop = guide.now ? Date.parse(guide.now.stop) / 1000 : 0;
-  const at = replay ? replay.from + position : 0;
+  // While zapping, the replay or the pause of the channel being left is no longer shown nor controlled.
+  const zapping = shownId !== playingId;
+  const replaying = zapping ? null : replay;
+  const pausedHere = zapping ? null : paused;
   // Pause and rewind of a live channel: only when its programme is in the provider's archive.
-  const archived = !replay && !!shown?.archive && shown.id === playingId && !!guide.now && guide.channel === shown.id;
+  const archived = !replaying && !!shown?.archive && !zapping && !!guide.now && guide.channel === shown.id;
   const pauseLive = () => {
-    if (paused) resume();
+    if (pausedHere) resume();
     else if (archived) pause(progStart);
     showBanner();
   };
@@ -126,18 +130,18 @@ export function LivePlayer({
       e.preventDefault();
       showBanner();
       window.setTimeout(() => favButton.current?.focus(), 0);
-    } else if ((action === "back" || action === "forward") && replay) {
+    } else if ((action === "back" || action === "forward") && replaying) {
       e.preventDefault();
       if (!progStop) return;
-      setReplay(moveReplay(replay, position, action === "forward" ? REPLAY_STEP : -REPLAY_STEP, progStop));
+      playFrom(moveReplay(replaying, position, action === "forward" ? REPLAY_STEP : -REPLAY_STEP, progStop));
       showBanner();
     } else if (action === "back" && archived) {
       e.preventDefault();
-      setReplay({ start: progStart, from: Math.max(progStart, Math.floor(Date.now() / 1000) - REPLAY_STEP) });
+      playFrom({ start: progStart, from: Math.max(progStart, Math.floor(Date.now() / 1000) - REPLAY_STEP) });
       showBanner();
     } else if (action === "pause") {
       e.preventDefault();
-      if (paused || archived) return pauseLive();
+      if (pausedHere || archived) return pauseLive();
       if (video.current?.paused) void video.current.play();
       else video.current?.pause();
       showBanner();
@@ -173,10 +177,10 @@ export function LivePlayer({
         onError={() => void explainStop()}
         // A live stream doesn't end: an end of stream is a cut (playback stopped, failure), explain it. A replayed
         // programme ends: back to the channel's live broadcast.
-        onEnded={() => (replay ? setReplay(null) : void explainStop())}
+        onEnded={() => (replay ? goLive() : void explainStop())}
       />
-      {waiting && !error && !blocked && !paused && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
-      {paused && !error && (
+      {waiting && !error && !blocked && !pausedHere && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
+      {pausedHere && !error && (
         <button className="player-start" onClick={pauseLive} aria-label={t("Reprendre la lecture")}>
           <Icon name="play" size={44} />
         </button>
@@ -191,24 +195,24 @@ export function LivePlayer({
         <button className="player-btn" onClick={onExit} aria-label={t("Retour aux chaînes")}>
           <Icon name="left" size={28} />
         </button>
-        <span className={`live-badge${replay ? " replay" : ""}`}>{replay ? t("REVOIR") : t("EN DIRECT")}</span>
+        <span className={`live-badge${replaying ? " replay" : ""}`}>{replaying ? t("REVOIR") : t("EN DIRECT")}</span>
       </div>
       {shown && (
         <LiveBanner
           channel={shown}
           guide={guide}
-          replayAt={replay ? at : undefined}
-          pausedAt={paused?.at}
+          replayAt={replaying ? replaying.from + position : undefined}
+          pausedAt={pausedHere?.at}
           favorite={fav}
           favButton={favButton}
           onLive={() => {
-            setReplay(null);
+            goLive();
             showBanner();
           }}
           onRestart={
             archived
               ? () => {
-                  setReplay({ start: progStart, from: progStart });
+                  playFrom({ start: progStart, from: progStart });
                   showBanner();
                 }
               : undefined

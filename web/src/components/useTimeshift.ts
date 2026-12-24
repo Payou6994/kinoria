@@ -30,15 +30,17 @@ export function useTimeshift(video: RefObject<HTMLVideoElement | null>, start: n
     if (video.current?.videoWidth) setStill(picture(video.current));
     setPaused({ at: Math.floor(Date.now() / 1000), start: progStart });
   };
-  const resume = () => {
-    if (paused) setReplay({ start: paused.start, from: paused.at });
+  /** Plays from the archive; a pause ends (it kept the stream closed). */
+  const playFrom = (r: Replay) => {
+    setReplay(r);
     setPaused(null);
   };
+  const resume = () => paused && playFrom({ start: paused.start, from: paused.at });
   /** Back to the live broadcast, of this channel or of another one. */
   const goLive = () => {
     setReplay(null);
     setPaused(null);
   };
 
-  return { replay, setReplay, paused, still, pause, resume, goLive };
+  return { replay, playFrom, paused, still, pause, resume, goLive };
 }
