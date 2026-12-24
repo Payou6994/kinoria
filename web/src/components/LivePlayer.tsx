@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { browserPlaysHEVC } from "../hevc";
-import { needsHLS, useHLS } from "../hls";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
 import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, type Replay } from "../liverules";
@@ -10,6 +9,7 @@ import { androidApp, iosApp, nativePlayer, tvApp } from "../device";
 import { LiveBanner } from "./LiveBanner";
 import { PlayerError } from "./PlayerError";
 import { useChannelGuide, useZapList } from "./useLiveChannels";
+import { useLiveStream } from "./useLiveStream";
 import { useNativeLive } from "./useNativeLive";
 import { t } from "../i18n";
 
@@ -37,9 +37,6 @@ export function LivePlayer({
   const [shownId, setShownId] = useState(id); // channel shown in the banner (follows zapping immediately)
   const [playingId, setPlayingId] = useState(id); // channel being played (after the zapping pause)
   const [banner, setBanner] = useState(true);
-  const [waiting, setWaiting] = useState(true);
-  const [blocked, setBlocked] = useState(false); // autoplay refused (iPhone, iPad)
-  const [error, setError] = useState<string>();
   const video = useRef<HTMLVideoElement>(null);
   const zapTimer = useRef<number>(undefined);
   const bannerTimer = useRef<number>(undefined);
@@ -48,7 +45,6 @@ export function LivePlayer({
   const [replay, setReplay] = useState<Replay | null>(
     replayStart ? { start: replayStart, from: Math.max(replayStart, replayFrom) } : null,
   );
-  const [position, setPosition] = useState(0); // seconds played since « from »
   // Live TV paused on an archived channel (ticket #229): the stream stops (its connection freed) and resumes from
   // the archive at the paused minute; start: the programme airing then.
   const [paused, setPaused] = useState<{ at: number; start: number } | null>(null);
@@ -91,6 +87,10 @@ export function LivePlayer({
   useEffect(() => () => window.clearTimeout(zapTimer.current), []);
 
   const native = tvApp || androidApp || iosApp ? nativePlayer() : undefined;
+  // hevc=0: an HEVC channel is converted by the server's GPU, like interlaced or MPEG-2 channels.
+  const hevc = browserPlaysHEVC() ? "" : "hevc=0";
+  const src = native || paused ? undefined : streamPath(playingId, replay, hevc);
+  const { waiting, setWaiting, blocked, setBlocked, error, setError, fail, position, setPosition, explainStop } = useLiveStream(video, src);
   useNativeLive({
     native,
     channel: channels.find((c) => c.id === playingId),
@@ -108,64 +108,8 @@ export function LivePlayer({
       return true;
     },
     onExit,
-    onError: (message) => {
-      setWaiting(false);
-      setError(message);
-    },
+    onError: fail,
   });
-
-  // New channel: start again from an empty player. The old stream is cut explicitly (otherwise the browser may
-  // keep its request open for a while, and with it the provider connection).
-  // hevc=0: an HEVC channel is converted by the server's GPU, like interlaced or MPEG-2 channels.
-  const hevc = browserPlaysHEVC() ? "" : "hevc=0";
-  const src = native || paused ? undefined : streamPath(playingId, replay, hevc);
-  // Safari, iPhone, iPad: the channel goes through an HLS session (see hls.ts).
-  const hls = useHLS(src, needsHLS());
-  useEffect(() => {
-    if (hls.error) {
-      setWaiting(false);
-      setError(hls.error);
-    }
-  }, [hls.error]);
-  const playable = hls.url;
-  useEffect(() => {
-    setWaiting(true);
-    setError(undefined);
-    setPosition(0);
-    const v = video.current;
-    if (!v || !playable) return;
-    v.src = playable;
-    setBlocked(false);
-    v.play().catch((err: unknown) => {
-      if (err instanceof DOMException && err.name === "NotAllowedError") {
-        setBlocked(true);
-        setWaiting(false);
-      }
-    });
-    return () => {
-      v.pause();
-      v.removeAttribute("src");
-      v.load();
-    };
-  }, [playable]);
-  const onError = useCallback(async () => {
-    setWaiting(false);
-    // The player doesn't expose the server's message: fetch it again (immediate refusal, no stream, if there is one).
-    const ac = new AbortController();
-    if (!src) return;
-    try {
-      const r = await fetch(src, { signal: ac.signal });
-      if (!r.ok) {
-        setError((await r.text()).trim() || t("Chaîne indisponible."));
-        return;
-      }
-    } catch {
-      /* network */
-    } finally {
-      ac.abort();
-    }
-    setError(t("Cette chaîne ne peut pas être lue ici (format de diffusion non pris en charge par ce lecteur)."));
-  }, [src]);
 
   // Programme being replayed: its start and end (guide read at its start), and where playback is in it.
   const progStart = guide.now ? Date.parse(guide.now.start) / 1000 : 0;
@@ -264,10 +208,10 @@ export function LivePlayer({
           if (replay && video.current) setPosition(video.current.currentTime);
         }}
         onWaiting={() => setWaiting(true)}
-        onError={() => video.current?.getAttribute("src") && void onError()}
+        onError={() => void explainStop()}
         // A live stream doesn't end: an end of stream is a cut (playback stopped, failure), explain it. A replayed
         // programme ends: back to the channel's live broadcast.
-        onEnded={() => (replay ? setReplay(null) : video.current?.getAttribute("src") && void onError())}
+        onEnded={() => (replay ? setReplay(null) : void explainStop())}
       />
       {waiting && !error && !blocked && !paused && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {paused && !error && (
