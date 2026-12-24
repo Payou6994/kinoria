@@ -3,6 +3,7 @@ import { LoadError } from "./EmptyState";
 import { api, type Channel, type ChannelGroup, type Programme, type Slot } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
+import { allChannels, elapsed } from "../liverules";
 import { ALL_CHANNELS, FAVORITES, livePagePath, livePath } from "../paths";
 import { useProfile } from "../profile";
 import { navigate, useLocation } from "../router";
@@ -23,12 +24,6 @@ function shortName(name: string, prefix: string) {
  * Prefix common to all categories, cut after its last separator ("ⓘTV ║ ", "FR | "): never removes
  * part of a word ("ⓘTV ║ FRANCE FHD" and "ⓘTV ║ FRANCE 4K" have "ⓘTV ║ " in common, not "FRANCE").
  */
-/** All channels, in the provider's numbering order (channels without a number at the end). */
-export function allChannels(groups: ChannelGroup[]): Channel[] {
-  const n = (c: Channel) => c.num || Number.MAX_SAFE_INTEGER;
-  return groups.flatMap((g) => g.channels).sort((a, b) => n(a) - n(b));
-}
-
 export function commonPrefix(groups: ChannelGroup[]) {
   if (groups.length < 2) return "";
   let p = groups[0].name;
@@ -38,11 +33,6 @@ export function commonPrefix(groups: ChannelGroup[]) {
   let cut = -1;
   for (const m of p.matchAll(/[║|│┃:»]|\s-\s/g)) cut = (m.index ?? 0) + m[0].length;
   return cut > 0 ? p.slice(0, cut) : "";
-}
-
-/** Elapsed fraction of a programme, between 0 and 1. */
-export function elapsed(start: number, stop: number, now = Date.now() / 1000) {
-  return stop > start ? Math.min(1, Math.max(0, (now - start) / (stop - start))) : 0;
 }
 
 /** Programme currently on a channel: title and progress bar (nothing without a guide). */
