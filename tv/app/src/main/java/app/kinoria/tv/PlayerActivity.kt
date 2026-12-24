@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -529,22 +530,30 @@ class PlayerActivity : Activity() {
             pills.addView(pill(q), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         }
         if (live) {
+            val replay = args.optLong("replayFrom", 0) > 0
             // « En direct » badge of the mockup: ivory dot that pulses (it was still), capitals, never red.
             // The animator follows the system's animation scale (off when animations are turned off).
-            val dot = TextView(this).apply {
-                text = "●"
-                textSize = 12f
-                setTextColor(Ui.ivory)
+            if (!replay) {
+                val dot = TextView(this).apply {
+                    text = "●"
+                    textSize = 12f
+                    setTextColor(Ui.ivory)
+                }
+                ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f).apply {
+                    duration = 800
+                    repeatMode = ValueAnimator.REVERSE
+                    repeatCount = ValueAnimator.INFINITE
+                    start()
+                }
+                pills.addView(dot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(14) })
             }
-            ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, 0.3f).apply {
-                duration = 800
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-                start()
-            }
-            pills.addView(dot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(14) })
             pills.addView(TextView(this).apply {
-                text = t("EN DIRECT", "LIVE")
+                // Replay from the archive: a framed « Revoir » instead of the dot.
+                text = if (replay) t("REVOIR", "REPLAY") else t("EN DIRECT", "LIVE")
+                if (replay) {
+                    background = GradientDrawable().apply { setStroke(dp(1), Ui.ivory) }
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                }
                 textSize = 12f
                 letterSpacing = 0.12f
                 typeface = Ui.condensed

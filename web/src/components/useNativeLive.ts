@@ -42,11 +42,13 @@ export function useNativeLive({ native, channel, replay, subtitle, onStart, onZa
         title: channel.name,
         subtitle,
         live: true,
+        // Archive: the application shows « Revoir » and the progress from there (0: live broadcast).
+        replayFrom: replay?.from ?? 0,
         lang: currentLang(),
         // Channel banner of the native player: number, logo and guide (re-read by the player every minute).
         number: channel.num ?? 0,
         logoUrl: channel.logo ? `${location.origin}/api/live/${channel.id}/logo` : "",
-        guideUrl: `${location.origin}/api/live/${channel.id}/guide`,
+        guideUrl: `${location.origin}/api/live/${channel.id}/guide${replay ? `?at=${replay.start}` : ""}`,
       }),
     );
   }, [native, channel, subtitle, replay, again]);

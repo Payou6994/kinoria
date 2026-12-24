@@ -1,7 +1,7 @@
 import UIKit
 
 /// Live TV channel banner: logo (or initials), number and name, current programme and its progress, next one;
-/// the guide is re-read every minute.
+/// the guide is re-read every minute. A replay shows the programme replayed and where it is watched.
 @MainActor
 final class LiveBannerView: UIView {
     private let request: PlayRequest
@@ -21,6 +21,8 @@ final class LiveBannerView: UIView {
     private var nextTitle = ""
     private var nextStart: Date?
     private var timer: Timer?
+    /// Replayed programme: how far behind the clock it is watched, in seconds (0: live broadcast).
+    private let behind: TimeInterval
 
     init(request: PlayRequest, headers: [String: String], french: Bool, locale: Locale) {
         self.request = request
@@ -28,6 +30,7 @@ final class LiveBannerView: UIView {
         self.french = french
         self.locale = locale
         nowTitle = request.subtitle
+        behind = request.replayFrom > 0 ? Date().timeIntervalSince1970 - request.replayFrom : 0
         super.init(frame: .zero)
         let shade = ShadeView(top: false)
         let logoBox = UIView()
@@ -162,7 +165,7 @@ final class LiveBannerView: UIView {
         let hm = DateFormatter()
         hm.dateFormat = "HH:mm"
         if let start = nowStart, let stop = nowStop, stop > start {
-            let f = min(max(Date().timeIntervalSince(start) / stop.timeIntervalSince(start), 0), 1)
+            let f = min(max(Date().addingTimeInterval(-behind).timeIntervalSince(start) / stop.timeIntervalSince(start), 0), 1)
             bar.isHidden = false
             layoutIfNeeded()
             fillWidth?.constant = bar.bounds.width * f
@@ -171,7 +174,7 @@ final class LiveBannerView: UIView {
         }
         var parts: [String] = []
         if let start = nowStart, let stop = nowStop { parts.append("\(hm.string(from: start)) – \(hm.string(from: stop))") }
-        if !nextTitle.isEmpty {
+        if !nextTitle.isEmpty, behind == 0 {
             if let s = nextStart {
                 parts.append(t("À suivre : \(nextTitle), \(hm.string(from: s))", "Up next: \(nextTitle), \(hm.string(from: s))"))
             } else {
