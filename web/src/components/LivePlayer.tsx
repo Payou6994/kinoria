@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { browserPlaysHEVC } from "../hevc";
 import { needsHLS, useHLS } from "../hls";
-import { api, type ChannelGroup, type Programme } from "../api";
+import { api, type ChannelGroup } from "../api";
 import { useChannelFavorites } from "../favorites";
 import { Icon } from "../icons";
-import { elapsed, liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, zapList, type Replay } from "../liverules";
+import { liveKey, moveReplay, neighbour, REPLAY_STEP, streamPath, zapList, type Replay } from "../liverules";
 import { ALL_CHANNELS, FAVORITES, livePath } from "../paths";
 import { navigate } from "../router";
 import { androidApp, iosApp, nativePlayer, tvApp, type NativeResult } from "../device";
-import { ChannelLogo, clock } from "./Channel";
+import { LiveBanner, type ChannelGuide } from "./LiveBanner";
+import { PlayerError } from "./PlayerError";
 import { currentLang, t } from "../i18n";
 
 // Live TV player: full screen, zapping within the list we came from (category or favourites).
@@ -17,8 +18,6 @@ import { currentLang, t } from "../i18n";
 
 const ZAP_DELAY = 700;
 const BANNER_TIME = 5000;
-
-const iso = (unix: number) => new Date(unix * 1000).toISOString();
 
 export function LivePlayer({
   id,
@@ -73,7 +72,7 @@ export function LivePlayer({
 
   // Guide of the displayed channel (with synopses), re-read on each zap and every minute.
   // channel: the channel this guide belongs to (a zap must not hand the previous channel's programme to the player).
-  const [guide, setGuide] = useState<{ now?: Programme; next?: Programme; channel?: number }>({});
+  const [guide, setGuide] = useState<ChannelGuide>({});
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 60_000);
@@ -344,19 +343,7 @@ export function LivePlayer({
           <Icon name="play" size={44} />
         </button>
       )}
-      {error && (
-        <div className="player-error" role="alert" data-nav-row>
-          <p>{error}</p>
-          <div className="player-error-actions">
-            <button className="btn btn-play" onClick={() => location.reload()} autoFocus data-nav-item>
-              {t("Réessayer")}
-            </button>
-            <button className="btn btn-more" onClick={onExit} data-nav-item>
-              {t("Retour aux chaînes")}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <PlayerError message={error} back={t("Retour aux chaînes")} onRetry={() => location.reload()} onExit={onExit} />}
       <div className="player-top">
         <button className="player-btn" onClick={onExit} aria-label={t("Retour aux chaînes")}>
           <Icon name="left" size={28} />
@@ -364,84 +351,30 @@ export function LivePlayer({
         <span className={`live-badge${replay ? " replay" : ""}`}>{replay ? t("REVOIR") : t("EN DIRECT")}</span>
       </div>
       {shown && (
-        <div className="live-banner" role="status" aria-live="polite">
-          <span className="live-banner-logo">
-            <ChannelLogo channel={shown} />
-          </span>
-          <span className="live-banner-text">
-            <span className="live-banner-eyebrow">
-              {shown.num ? `${shown.num} · ` : ""}
-              {shown.name}
-            </span>
-            <span className="live-banner-name">{guide.now?.title ?? shown.name}</span>
-            {guide.now && (
-              <span className="channel-now-bar live-now-bar">
-                <span
-                  style={{
-                    width: `${Math.round(elapsed(progStart, progStop, replay ? at : undefined) * 100)}%`,
-                  }}
-                />
-              </span>
-            )}
-            {(guide.now || guide.next) && (
-              <span className="live-banner-times">
-                {paused ? (
-                  t("En pause à {time}", { time: clock(paused.at) })
-                ) : replay && guide.now ? (
-                  `${clock(iso(at))} / ${clock(guide.now.stop)} · ${t("← → 1 min")}`
-                ) : (
-                  <>
-                    {guide.now ? `${clock(guide.now.start)} – ${clock(guide.now.stop)}` : ""}
-                    {guide.now && guide.next ? " · " : ""}
-                    {guide.next ? t("À suivre : {title}, {time}", { title: guide.next.title, time: clock(guide.next.start) }) : ""}
-                  </>
-                )}
-              </span>
-            )}
-            {guide.now?.description && <span className="live-now-desc">{guide.now.description}</span>}
-            {!guide.now && <span className="muted live-banner-hint">{t("↑ ↓ chaîne précédente / suivante")}</span>}
-          </span>
-          {replay ? (
-            <button
-              className="btn btn-more live-replay"
-              onClick={(e) => {
-                e.stopPropagation();
-                setReplay(null);
-                showBanner();
-              }}
-            >
-              {t("Revenir au direct")}
-            </button>
-          ) : (
-            shown.archive &&
-            guide.now &&
-            guide.channel === shown.id &&
-            shown.id === playingId && (
-              <button
-                className="btn btn-more live-replay"
-                onClick={(e) => {
-                  e.stopPropagation();
+        <LiveBanner
+          channel={shown}
+          guide={guide}
+          replayAt={replay ? at : undefined}
+          pausedAt={paused?.at}
+          favorite={fav}
+          favButton={favButton}
+          onLive={() => {
+            setReplay(null);
+            showBanner();
+          }}
+          onRestart={
+            archived
+              ? () => {
                   setReplay({ start: progStart, from: progStart });
                   showBanner();
-                }}
-              >
-                {t("↺ Reprendre au début")}
-              </button>
-            )
-          )}
-          <button
-            ref={favButton}
-            className={`btn btn-more live-fav${fav ? " active" : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              favorites.toggle(shown.id);
-              showBanner();
-            }}
-            aria-pressed={fav}
-          >
-            <Icon name="star" size={18} /> {fav ? t("Favori") : t("Ajouter aux favoris")}
-          </button>
-        </div>
+                }
+              : undefined
+          }
+          onFavorite={() => {
+            favorites.toggle(shown.id);
+            showBanner();
+          }}
+        />
       )}
     </div>
   );

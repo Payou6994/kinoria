@@ -1,7 +1,7 @@
 import { t } from "../i18n";
 
 /** Playback error: its message, « Réessayer » (selected at once for the remote) and back. */
-export function PlayerError({ message, onRetry, onExit }: { message: string; onRetry: () => void; onExit: () => void }) {
+export function PlayerError({ message, back = t("Retour"), onRetry, onExit }: { message: string; back?: string; onRetry: () => void; onExit: () => void }) {
   return (
     <div className="player-error" role="alert" data-nav-row>
       <p>{message}</p>
@@ -10,7 +10,7 @@ export function PlayerError({ message, onRetry, onExit }: { message: string; onR
           {t("Réessayer")}
         </button>
         <button className="btn btn-more" onClick={onExit} data-nav-item>
-          {t("Retour")}
+          {back}
         </button>
       </div>
     </div>
