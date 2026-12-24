@@ -7,7 +7,7 @@ import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
 import { playPath } from "../paths";
 import { useProfile } from "../profile";
-import { clampPosition, endedEarly, keyAction, sliderMove, soundOutput, streamQuery } from "../playerrules";
+import { clampPosition, endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
 import { resumeAt } from "../progress";
 import { retryPosition } from "../retry";
 import { playerParam } from "../playerid";
@@ -24,9 +24,12 @@ import {
   trackLabel,
   type Track,
 } from "../tracks";
-import { explain, fmt, formatInfo, type PlayInfo } from "./playerInfo";
+import { explain, type PlayInfo } from "./playerInfo";
+import { PlayerControls } from "./PlayerControls";
 import { PlayerCredits } from "./PlayerCredits";
+import { PlayerError } from "./PlayerError";
 import { PlayerPanel } from "./PlayerPanel";
+import { PlayerTop } from "./PlayerTop";
 import { useTech } from "./TechInfo";
 
 /**
@@ -559,7 +562,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
 
   // While converting, video.duration only reflects what has been received so far: prefer the catalogue duration, then the technical info's.
   const total = duration || tech?.duration || (remux ? 0 : (video.current?.duration ?? 0));
-  const pct = total ? Math.min(100, (current / total) * 100) : 0;
   const movie = info?.title;
 
 
@@ -644,7 +646,6 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
 
   // Version played (mockup « Lecteur Kinoria »): quality pills in the top bar.
   const pills = info ? [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter((q): q is string => !!q) : [];
-  const format = info ? formatInfo(info, soundOut) : { title: "", text: "" };
   // Menu button: language and format of the audio being played (« FRANÇAIS · E-AC3 5.1 »).
   const audioLabel = listened ? trackLabel(listened) : t("Audio et sous-titres");
 
@@ -717,36 +718,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         />
       )}
 
-      <div className="player-top">
-        <button className="player-btn" onClick={onExit} aria-label={t("Retour")}>
-          <Icon name="left" size={30} />
-        </button>
-        {movie && (
-          <div className="player-titles">
-            <span className="player-title">{movie.name}</span>
-            {info?.episode && (
-              <span className="player-episode">
-                {episodeCode(info.episode)}
-                {info.episode.name ? ` · ${info.episode.name}` : ""}
-              </span>
-            )}
-            {info && (
-              <span className="player-format" title={format.title}>
-                {info.container.toUpperCase()} · {format.text}
-              </span>
-            )}
-          </div>
-        )}
-        {pills.length > 0 && (
-          <div className="player-pills">
-            {pills.map((q) => (
-              <span key={q} className={`badge-q${/vision|^dv$/i.test(q) ? " q-dv" : /hdr|hlg/i.test(q) ? " q-hdr" : ""}`}>
-                {q}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <PlayerTop info={info} pills={pills} soundOut={soundOut} onExit={onExit} />
 
       {(waiting || !info) && !error && !blocked && <div className="player-spinner" role="status" aria-label={t("Chargement")} />}
       {blocked && !error && (
@@ -755,95 +727,28 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
         </button>
       )}
 
-      {error && (
-        <div className="player-error" role="alert" data-nav-row>
-          <p>{error}</p>
-          <div className="player-error-actions">
-            <button className="btn btn-play" onClick={retry} autoFocus data-nav-item>
-              {t("Réessayer")}
-            </button>
-            <button className="btn btn-more" onClick={onExit} data-nav-item>
-              {t("Retour")}
-            </button>
-          </div>
-        </div>
-      )}
+      {error && <PlayerError message={error} onRetry={retry} onExit={onExit} />}
 
       {info && !error && !native && (
-        <div className="player-bottom">
-          <div
-            className="player-progress"
-            role="slider"
-            tabIndex={0}
-            aria-label={t("Position")}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(total)}
-            aria-valuenow={Math.round(current)}
-            aria-valuetext={t("{current} sur {total}", { current: fmt(current), total: fmt(total) })}
-            onKeyDown={(e) => {
-              const move = sliderMove(e.key, total);
-              if (!move) return;
-              e.preventDefault();
-              e.stopPropagation();
-              if ("by" in move) step(move.by);
-              else userSeek(move.to);
-            }}
-            onClick={(e) => {
-              if (!total) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              userSeek(((e.clientX - r.left) / r.width) * total);
-            }}
-          >
-            <div className="player-progress-fill" style={{ width: `${pct}%` }} />
-            <div className="player-progress-knob" style={{ left: `${pct}%` }} />
-          </div>
-          <div className="player-controls" data-nav-row>
-            <button className="player-btn" data-nav-item onClick={() => step(-10)} aria-label={t("Reculer de 10 secondes")}>
-              <Icon name="back10" size={30} />
-            </button>
-            <button className="player-btn player-btn-main" data-nav-item onClick={toggle} aria-label={playing ? t("Pause") : t("Lecture")}>
-              <Icon name={playing ? "pause" : "play"} size={30} />
-            </button>
-            <button className="player-btn" data-nav-item onClick={() => step(10)} aria-label={t("Avancer de 10 secondes")}>
-              <Icon name="fwd10" size={30} />
-            </button>
-            <span className="player-time">
-              {fmt(current)} <span className="player-time-total">/ {total ? fmt(total) : "--:--"}</span>
-            </span>
-            <button className="player-btn push" data-nav-item onClick={() => setMuted((m) => !m)} aria-label={muted ? t("Activer le son") : t("Couper le son")}>
-              <Icon name={muted ? "mute" : "sound"} size={28} />
-            </button>
-            <button
-              className="player-chip"
-              data-nav-item
-              onClick={() => setMenu((m) => !m)}
-              aria-label={t("Audio et sous-titres")}
-              aria-expanded={menu}
-              title={t("Audio et sous-titres")}
-            >
-              <Icon name="audio" size={22} />
-              <span>{audioLabel}</span>
-            </button>
-            {next && (
-              <button
-                className="player-chip"
-                data-nav-item
-                onClick={() => {
-                  report.current("skip-credits", current);
-                  playNext();
-                }}
-                aria-label={t("Épisode suivant")}
-                title={t("Épisode suivant : {code}", { code: episodeCode(next) })}
-              >
-                <Icon name="next" size={20} />
-                <span>{t("Épisode suivant")}</span>
-              </button>
-            )}
-            <button className="player-btn" data-nav-item onClick={fullscreen} aria-label={t("Plein écran")}>
-              <Icon name="fullscreen" size={28} />
-            </button>
-          </div>
-        </div>
+        <PlayerControls
+          current={current}
+          total={total}
+          playing={playing}
+          muted={muted}
+          menu={menu}
+          audioLabel={audioLabel}
+          next={next}
+          onSeek={userSeek}
+          onStep={step}
+          onToggle={toggle}
+          onMute={() => setMuted((m) => !m)}
+          onMenu={() => setMenu((m) => !m)}
+          onNext={() => {
+            report.current("skip-credits", current);
+            playNext();
+          }}
+          onFullscreen={fullscreen}
+        />
       )}
 
       {info && !error && !native && (
