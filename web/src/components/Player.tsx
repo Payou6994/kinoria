@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, episodeCode, img, saveProgress, sendCreditsEvent, type CreditsEvent } from "../api";
-import { iosApp, nativeBest, nativeHas, nativePlayer, type NativeResult } from "../device";
-import { currentLang, errorText, t } from "../i18n";
+import { api, episodeCode, img, saveProgress } from "../api";
+import { nativeBest, nativePlayer } from "../device";
+import { errorText, t } from "../i18n";
 import { useHLS, needsHLS } from "../hls";
 import { capsParam, hevcParam } from "../hevc";
 import { Icon } from "../icons";
@@ -9,15 +9,12 @@ import { playPath } from "../paths";
 import { useProfile } from "../profile";
 import { clampPosition, endedEarly, keyAction, soundOutput, streamQuery } from "../playerrules";
 import { resumeAt } from "../progress";
-import { retryPosition } from "../retry";
 import { playerParam } from "../playerid";
 import { navigate } from "../router";
 import {
   isTextSubtitle,
   newSubtitleSession,
   pickAudio,
-  preferredAudioLang,
-  preferredSubtitleLang,
   pickSubtitle,
   setPreferredAudioLang,
   setPreferredSubtitle,
@@ -31,6 +28,8 @@ import { PlayerError } from "./PlayerError";
 import { PlayerPanel } from "./PlayerPanel";
 import { PlayerTop } from "./PlayerTop";
 import { useTech } from "./TechInfo";
+import { useNativePlayback } from "./useNativePlayback";
+import { useCreditsReport } from "./usePlaybackProgress";
 import { usePlayerUi, useVideoTap } from "./usePlayerUi";
 import { useSubtitles } from "./useSubtitles";
 
@@ -159,94 +158,22 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     if (hls.error) setError(hls.error);
   }, [hls.error]);
 
-  const nativeStarted = useRef(false);
-  // Where the app's player stopped on an error: « Réessayer » starts there (the page itself has played nothing).
-  const nativeFrom = useRef<number>(undefined);
-  useEffect(() => {
-    if (!native || !info || resume === undefined || nativeStarted.current) return;
-    nativeStarted.current = true;
-    const q = [source ? `source=${source}` : "", best ? nativeBest() : "", "direct=1", playerParam].filter(Boolean).join("&");
-    // iOS application: its player (VLC) doesn't send the session cookie, it gets a playback token.
-    const token = iosApp
-      ? fetch(`/api/play-token?path=${encodeURIComponent(`${base}/stream`)}`)
-          .then((r) => (r.ok ? (r.json() as Promise<{ token: string }>) : { token: "" }))
-          .then((r) => (r.token ? `&t=${r.token}` : ""))
-          .catch(() => "")
-      : Promise.resolve("");
-    const credits = nativeHas("credits");
-    const events = nativeHas("creditsEvents");
-    void token.then((tok) =>
-    native.play(
-      JSON.stringify({
-        url: `${location.origin}${base}/stream?${q}${tok}`,
-        title: info.title.name,
-        subtitle: pattern ? t("Mire de test") : info.episode ? `${episodeCode(info.episode)}${info.episode.name ? ` · ${info.episode.name}` : ""}` : "",
-        quality: [info.resolution || tech?.resolution, info.hdr || tech?.hdr].filter(Boolean).join(" · "),
-        startMs: Math.round((nativeFrom.current ?? resume) * 1000),
-        durationMs: Math.round((info.duration || 0) * 1000),
-        progressUrl: pid && !pattern ? `${location.origin}/api/profiles/${pid}/progress/${id}` : "",
-        episode: episode ?? 0,
-        audioLang: preferredAudioLang() ?? "",
-        subtitleLang: preferredSubtitleLang() ?? "",
-        lang: currentLang(),
-        // Next episode: button in the native players' bar.
-        frameRate: info.frameRate ?? 0,
-        // Opening and end credits, when known and when the app draws them: -1 when
-        // unknown.
-        introStart: credits ? (info.intro?.start ?? -1) : -1,
-        introEnd: credits ? (info.intro?.end ?? -1) : -1,
-        creditsStart: credits ? (info.credits ?? -1) : -1,
-        nextTitle: info.next ? `${episodeCode(info.next)}${info.next.name ? ` · ${info.next.name}` : ""}` : "",
-        // What the viewer does around the credits, reported by the app's player itself (ticket #278).
-        eventsUrl: events && pid && info.episode ? `${location.origin}/api/profiles/${pid}/credits-events` : "",
-        seriesId: id,
-        episodeUuid: info.episode?.uuid ?? "",
-        season: info.episode?.season ?? 0,
-      }),
-    ),
-    );
-  }, [native, info, resume, base, source, best, pid, id, episode, pattern, reload]);
+  const report = useCreditsReport({ pid, id, info, duration });
+  const rearmNative = useNativePlayback({
+    native, info, resume, base, source, best, pid, id, episode, pattern, reload,
+    quality: [info?.resolution || tech?.resolution, info?.hdr || tech?.hdr].filter(Boolean).join(" · "),
+    report,
+    onNext: next ? playNext : undefined,
+    onExit,
+    onError: setError,
+  });
 
-  // Back from the native player: next episode at the end of an episode, message on error, otherwise back to the page.
-  const nativeDone = useRef<(r: NativeResult) => void>(() => {});
-  nativeDone.current = (r: NativeResult) => {
-    // Where the viewer left; « next » is reported by apps that report their own actions (creditsEvents).
-    if (!r.error && !r.ended && r.position !== undefined && !(r.next && nativeHas("creditsEvents")))
-      report.current(r.next ? "skip-credits" : "leave", r.position);
-    if (r.error) {
-      nativeFrom.current = retryPosition(nativeFrom.current ?? resume ?? 0, r.position);
-      setError(r.error);
-    } else if ((r.ended || r.next) && next) playNext();
-    else onExit();
-  };
-  useEffect(() => {
-    if (!native) return;
-    const w = window as unknown as { kinoriaPlayerDone?: (json: string) => void };
-    w.kinoriaPlayerDone = (json: string) => {
-      try {
-        nativeDone.current(JSON.parse(json) as NativeResult);
-      } catch {
-        nativeDone.current({});
-      }
-    };
-    return () => {
-      delete w.kinoriaPlayerDone;
-    };
-  }, [native]);
   // Position being chosen by steps of 10 s (see step), and where they started from.
   const [jump, setJump] = useState<number>();
   const jumpFrom = useRef<number>(undefined);
   const jumpTimer = useRef<number>(undefined);
   const current = jump ?? (remux ? offset + startFix + time : time);
 
-  // What the viewer does around the credits (ticket #273): leaving, seeking, skipping. Several viewings agreeing
-  // correct the episode's markers on the server.
-  const report = useRef<(kind: CreditsEvent["kind"], at: number, target?: number, keepalive?: boolean) => void>(() => {});
-  report.current = (kind, at, target = -1, keepalive = false) => {
-    const ep = info?.episode;
-    if (!pid || !ep?.uuid || !(at >= 0)) return;
-    sendCreditsEvent(pid, { title: id, uuid: ep.uuid, season: ep.season, kind, at, target, duration: info?.duration || duration || 0 }, keepalive);
-  };
   const currentRef = useRef(0);
   currentRef.current = current;
   const userSeek = (t: number) => {
@@ -492,7 +419,7 @@ export function Player({ id, episode, pattern, onExit }: { id: number; episode?:
     const at = positionRef.current;
     setError(undefined);
     // Native player (TV, iPhone): restart it with the same version.
-    if (native) nativeStarted.current = false;
+    rearmNative();
     if (remux) {
       setTime(0);
       setOffset(at);
